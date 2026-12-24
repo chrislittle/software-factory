@@ -129,7 +129,7 @@ proven yet. A dashed ring is not built yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/readme/factory-loops-dark.svg">
-  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no workflow runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 ## 1. What it is
@@ -1005,21 +1005,21 @@ each run that steps the job:
   adds only the labels that are missing. Adding a label that is on the job
   ticket changes nothing. A run that stops after the label call adds no
   label in the next run.
-- **Not built yet.** The reader of the decider's answer and the wait while
-  the decider runs are built (SF-DECIDER-1). Nothing asks the decider yet:
-  the coordinator does not post the question record or start the decider
-  (SF-DECIDER-FIRE-1). The decider's prompt and the code that writes its
-  answer comment are built (SF-DECIDER-PROMPT-1), but no decider workflow
-  runs them (SF-DECIDER-WORKFLOW-1). So each job at To sort with a missing fact waits
+- **Not built yet.** The reader of the decider's answer (SF-DECIDER-1), the
+  question to the decider (SF-DECIDER-FIRE-1; section 6, How the
+  coordinator asks the decider), and the decider's prompt with the code
+  that writes its answer comment (SF-DECIDER-PROMPT-1) are built. No
+  decider workflow runs them (SF-DECIDER-WORKFLOW-1), so the coordinator
+  asks nothing, and each job at To sort with a missing fact waits
   for the owner. The move from To sort to Ready by the intake answer is
   SF-INTAKE-READY-1.
 - **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
   job ticket, and each run with no issue (section 5). The run with no issue
   never picks a job at To sort that waits for the owner. A job at To sort
   that waits for the decider gets a read in each run with no issue, and no
-  write and no claim. The question to the decider (SF-DECIDER-FIRE-1) and the
-  move to Ready (SF-INTAKE-READY-1) change only the step table at To sort.
-  They get both kinds of run with no change to the pick.
+  write and no claim. The question to the decider (SF-DECIDER-FIRE-1) goes
+  from both kinds of run. The move to Ready (SF-INTAKE-READY-1) changes only
+  the step table at To sort, so it gets both kinds of run too.
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -1216,7 +1216,9 @@ owner decides only when the decider is not sure. This part is not built
 - If the decider is not sure, it writes no priority label. The job waits for
   the owner. The owner gets a judgement question in Your actions, with the
   four priorities as choices and a recommendation (SF-JUDGEMENT-QUESTIONS-1).
-- The owner can change the priority of any job at any time in the app.
+- The owner can change the priority of any job at any time in the app. This
+  is not built (SF-APP-ACTIONS-1). Until then, the owner changes the label on
+  GitHub.
 - The decider proposes only for a job ticket that has no priority label. It
   never replaces a priority label that is on the job ticket, whoever set it.
   So a priority that the owner set stays. A work type label has the same
@@ -1252,6 +1254,9 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
+| To sort | a fact that the decider gives is missing, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
+| To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
+| To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
@@ -2329,8 +2334,25 @@ Not known, and the job waits for the owner.
   - Not measured: a run of the decider workflow on the builder-only pool.
     That the environment `factory-decider` gives its secret to a job on a
     self-hosted runner is not measured either (SF-DECIDER-WORKFLOW-1).
-- **What starts the workflow** is for SF-DECIDER-FIRE-1 and
-  SF-DECIDER-WORKFLOW-1 to choose. The two candidates, from Events that
+- **What starts the workflow** (decided 2026-12-24, SF-DECIDER-FIRE-1): a
+  `workflow_dispatch` that the coordinator sends on the default branch.
+  Not `issue_comment`: the first run uses the GitHub Actions coordinator,
+  and a comment that it makes with `GITHUB_TOKEN` starts no run (section
+  14.5). The contract that the workflow file must keep:
+  - The file is `.github/workflows/factory-decider.yml`.
+  - It has two inputs, both text: `job` (the number of the job ticket) and
+    `question` (the comment id of the question record).
+  - Its `run-name` is `Factory decider: job <job>, question <question>`
+    (`Get-SfDeciderRunName`). The coordinator finds the run by this name.
+  - One `concurrency` group for each job ticket, and no run in progress is
+    cancelled. The second run then finds the answer and writes nothing
+    (`Get-SfDeciderRun`). So two starts still give one answer.
+  - Its `timeout-minutes` is less than 30. A late answer can still come: a
+    start can go out until minute 30, and a run can wait for a runner. A
+    late answer changes nothing. The job waits for the owner by then, and
+    the label `factory:needs-owner` stops each step.
+
+  The two candidates were, from Events that
   trigger workflows (read 2026-12-14):
   - `workflow_dispatch`, sent by the coordinator. It needs the file on the
     default branch, but "Once a workflow has run at least once, you can
@@ -3024,6 +3046,43 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
+expects (a defect, or a document that the code cannot take) stops one job. It
+never ends the run for the jobs after it. The rules:
+
+- An error in a step stops the job as a failed step does. The job waits for
+  the owner, and the status comment gives the reason. Then the run posts its
+  release and goes on to the next job.
+- The stop itself can throw: it reads the job and runs the step table again,
+  so the same error can come again. Then the run writes one thing more for
+  the job, the label `factory:needs-owner`. It writes no status comment,
+  because the read that names the status comment did not work. When the job
+  ticket has no status comment, the app says that the job waits for the
+  owner and that the reason is Not known. The run's line has both errors.
+  The hourly run then leaves the job alone, so the same error does not come
+  back each hour with no word to the owner.
+- The run's line says that the job waits for the owner only when the owner
+  label is on the job ticket: the run wrote it, or a read after a stop that
+  failed shows it. If not, the line says that the coordinator could not make
+  the job wait for the owner. This holds for each stop: after a failed step,
+  at the step limit and for the lock notes.
+- A lock read whose answer the code cannot take is Not known, as a lock read
+  that GitHub does not answer (above).
+- An error while a run reads whether the lock notes reach the owner also
+  makes the job wait for the owner. That wait follows the rule of the lock
+  notes: if the run cannot write all of it, or its stop throws, the run posts
+  no release. So the count of the notes stays, and the claim is stale after
+  the time limit.
+- The run also has one catch around each whole job, for an error in no rule
+  above. It writes nothing on GitHub: at that place the run does not know
+  whether it holds the lock. A claim that stays is stale after the time
+  limit. The run's line keeps what the rounds before the error did, and says
+  Not known. The run goes on to the next job.
+- The run's line names an error by its type, and by the file and the line of
+  the code. It never holds the message of the error: a message can hold text
+  from a job ticket, which any account can write on a public repository. The
+  status comment holds only the fixed sentence of the step.
+
 **The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
 cloud scheduled task's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
 this one entry point with the target and the issue number of the event, or
@@ -3099,7 +3158,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   status comment still shows it and the new one is a state the step table
   moves it to. A move to Merged is never repaired that way;
 - makes a job wait for the owner when a step fails, with the reason
-  ("The coordinator could not change the labels. The step stopped.").
+  ("The coordinator could not change the labels. The step stopped.");
+- goes on to the next job when one job throws (One job that throws, above).
 
 **How the coordinator reads a job** (SF-STEP-INPUT-1,
 `Read-SfCoordinatorJob`). Each read is a GET through the boundary, and
@@ -3595,13 +3655,127 @@ The judgement steps all have a fixed set of answers:
   when nobody changed it after it was made (`updated_at` equals
   `created_at`). Any other question record counts for nothing. A
   coordinator source is an account that a builder can also post as: the
-  forged question is a known gap (SF-DECIDER-FIRE-1).
-  The newest one for the job gives the time of the question (its
-  `created_at`, which GitHub sets). While the question is less than 30
-  minutes old, and no answer is there, the decider runs: the job waits at
-  To sort, and not for the owner. A question with no time that the
-  coordinator can read is Not known. Nothing posts the question record yet
-  (SF-DECIDER-FIRE-1).
+  forged question, below.
+  Its time is its `created_at`, which GitHub sets. A question with no time
+  or no comment id that the coordinator can read is Not known. While a
+  question is less than 30 minutes old, and no answer is there, the decider
+  workflow answers it (`Get-SfDeciderRun`).
+- **How the coordinator asks the decider** (SF-DECIDER-FIRE-1; decided
+  2026-12-24; `DeciderAsk.ps1`, `Read-SfDeciderAsk`).
+  - **When it asks.** The job is at To sort, a fact that the decider gives
+    is missing, no trusted answer is there, and the job ticket has no
+    `factory:needs-owner`. The settings file has a decider source of its
+    own. The registry entry `decider-workflow` is on, and it is proven or
+    the owner accepted it. The decider workflow is on the default branch.
+    The factory is not paused (section 14.2). In any other case the
+    coordinator asks nothing. When the registry entry is off or not built,
+    a question record counts for nothing, and the job waits for the owner
+    at once.
+  - **The order.** First the question record. Then one `workflow_dispatch`
+    with the comment id of the question. Then the status: "The coordinator
+    asked the decider for the job facts. The job waits for the answer." The
+    run does no more steps for the job.
+  - **One series, one start.** A series starts when an owner last removed
+    `factory:needs-owner`, or with the job. "Asked already" has two records:
+    a question record that counts, and a run of the decider workflow whose
+    name is for the job, whatever question it names. The coordinator writes
+    no question when one of the two is in the series. It sends no dispatch
+    when a run is. Anybody with write access can delete or edit a comment.
+    So the run on GitHub's list is the record that bounds the Claude use. A
+    run of this job with no time that the coordinator can read is a failed
+    read, never "no run". A completed or failed run counts, so it is not
+    started again. A title change to another item starts no second run.
+  - **A stop between two writes.** A later run reads the question record and
+    the list of the decider workflow's runs. The question is there and no
+    run for the job is: the run sends the dispatch, and writes no second
+    question. The run is there: it writes only the status that is missing.
+  - **A question less than 2 minutes old, and no run on the list.** GitHub
+    can list a new run late (not measured), so nobody can say yet if the
+    decider started. The coordinator sends no dispatch and writes no
+    status. The run line says Not known. One exception: the status shows a
+    count of failed reads above 0. The run then writes the count 0 (section
+    14.1), with the same Not known sentence and with no wait for the owner.
+  - **With the comment lock,** the claim of a stopped run is stale only
+    after 30 minutes (section 5). So a job that stopped after its question
+    goes to the owner. The GitHub Actions host has no comment lock, and its
+    next run for the job sends the dispatch.
+  - **GitHub refuses** the question or the dispatch (a 4xx answer): the job
+    waits for the owner, and the reason says which of the two GitHub
+    refused. **GitHub does not confirm** (no
+    answer, a 5xx answer, or a question with no comment id): Not known. The run writes no status and no
+    wait for the owner, and a later run reads first. Neither POST is sent
+    again in the same run.
+  - **The 30 minutes** go from the earliest question or run of the series.
+    A later one never makes the wait longer. After 30 minutes with no
+    answer the job waits for the owner. The reason says that the decider did
+    not answer, or, when the list has no run for the job, that GitHub lists
+    no run. The pause or a stop can hold the start for that whole time. The
+    limit stays a constant
+    (`Get-SfDeciderAnswerMinutes`): the decider has no worker start record,
+    and nothing reads the time limit of a work type yet
+    (SF-WORKER-TIME-LIMIT-1).
+  - **The rule for a second question.** While a question that counts or a run
+    of the series is on GitHub, only an owner's removal of
+    `factory:needs-owner` lets the coordinator ask again. When both are gone,
+    the coordinator cannot know that it asked, and it asks again (The forged
+    question, below). A question from
+    before the removal that is less than 30 minutes old still counts, so no
+    second question comes beside it.
+  - **An answer from before the newest question counts,** also when the item
+    file changed after it. A trusted answer always wins, and the coordinator
+    asks nothing while one is there. A "not sure" answer stays: the owner
+    writes the labels.
+  - **The reads.** The issue events of the job ticket (who removed the
+    label), the runs of the decider workflow, and the pause. A read that
+    fails is a failed read of the job (section 14.1), and nothing is asked.
+    HTTP 404 on the list of runs means that the target has no decider
+    workflow: the job waits for the owner with that cause. That GitHub
+    answers 404 there is not measured. The list has the limit of the test
+    record run's list (SF-TEST-RECORD-RUN-LIST-1).
+  - **Which run sees the answer.** The answer comment has the decider GitHub
+    App's token, so its `issue_comment` event starts the coordinator
+    workflow. GitHub names only `GITHUB_TOKEN` as the token whose events
+    start no run (section 14.5). A run that the App's comment starts is not
+    measured (SF-DECIDER-WORKFLOW-1). A cloud scheduled task has no
+    trigger on a comment, so its hourly run reads the answer.
+  - **Which run sees that no answer came.** The next event on the job
+    ticket, or the next run with no issue. On the GitHub Actions host no
+    schedule runs by default, so with no event the job stays at To sort and
+    waits for the decider (SF-DECIDER-NO-ANSWER-RUN-1).
+- **The forged question.** On the cloud scheduled task host a builder posts
+  as the coordinator's account, so a question record that a builder writes
+  looks like a real one. What holds, each with a test in
+  `Coordinator.Tests.ps1`:
+  - More forged questions do not hold the job: the earliest question or run
+    gives the 30 minutes.
+  - A question that somebody deletes, edits, or deletes and posts again after
+    its start gives no second start and no more time. The run stays on the
+    list.
+  - A forged first question only makes the coordinator start the decider for
+    it. The job goes to the owner after 30 minutes, as for a real one.
+  - A forged question never ends a wait for the owner. The label stops every
+    step. If another account, or an account through a GitHub App, removed
+    the label, no question counts, and the job waits for the owner again. If
+    the status comment shows a wait that no owner ended, it is the same.
+
+  What stays open (SF-DECIDER-ASK-RECORD-1 closes it):
+  - An account that can delete the question and also the workflow run removes
+    both records. The coordinator asks again and starts a new paid run. A
+    test shows it.
+  - Somebody deletes or edits the question before its run is on the list: in
+    a stop between the two writes, or while GitHub lists the run late. The
+    coordinator asks again.
+  - Who does this again and again holds the job at To sort with no wait for
+    the owner. Each new start costs a run of the decider: Claude use, and
+    GitHub Actions minutes on a private target.
+  - An account that can start a workflow can start the decider workflow
+    itself. A run with the job's number in its name makes the coordinator
+    wait for it, and the job goes to the owner after 30 minutes.
+
+  An identity that a builder cannot post as (SF-COORDINATOR-IDENTITY-1) stops
+  the forged question. It does not stop another writer who deletes or edits
+  the coordinator's comment. No question and no run gives a job fact or a
+  merge.
 - The Claude use comes from the owner's Claude plan through
   `CLAUDE_CODE_OAUTH_TOKEN`, or from API credit through `ANTHROPIC_API_KEY`
   (section 5, The decider's identity). On the owner's current plan, the
@@ -3637,13 +3811,13 @@ CI runners in its settings file (section 9), not from the factory.
 |---|---|---|---|---|
 | Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
-| GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
+| GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
 | GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
 | Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
-| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
-| Security reviewer | the target's security reviewer agent | Claude Opus | as the Independent reviewer | One per item in review on a risky path |
+| Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
+| Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |
 | Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | One per pull request |
-| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model chosen in Copilot CLI (to be measured) | To be proven, in the review bake-off | One per item in review |
+| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | To be proven, in the review bake-off | One per item in review |
 
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
@@ -3659,12 +3833,13 @@ that is set in the tool itself:
 - Claude Code on the PC: the `model` line of the agent file, or the default
   of Claude Code;
 - the Copilot cloud agent: Auto, when the assignment call names no model;
-- GitHub Copilot CLI: the model that the organization setting fixes
-  (measured, SF-COPILOT-CLI-1).
+- GitHub Copilot CLI: the model that is set in the tool. In the one run of
+  SF-COPILOT-CLI-1, an organization setting fixed the model.
 
 SF-MODEL-CHOICE-1 lists the documentation page of each tool, read 2026-11-30,
-and makes the field take effect. Until then, the app and the user guide must
-not show the model as the model that runs (SF-APP-HONEST-1). One rule reads
+and makes the field take effect. Until then, the app and the user guide say
+beside each model that the factory does not use it yet to start a worker
+(SF-APP-HONEST-1). One rule reads
 the field today: the model family of a work type (below). It gives the owner
 a fact, and it starts no worker.
 
@@ -3745,7 +3920,8 @@ The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
-work type of one job in the app.
+work type of one job with its `worker:<type>` label on GitHub. A change in
+the app is not built (SF-APP-ACTIONS-1).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -3879,8 +4055,8 @@ measured:
 The compare holds the case of each word. The `product` field never gives a
 family: GitHub Copilot is a product, never a family. Copilot code review at
 Max names Claude and GPT models together, so its family is Not known. The
-Copilot CLI entries say that their model is to be measured, so their family
-is Not known too.
+Copilot CLI entries say that the model is set in the tool or by an
+organization setting. That names no model, so their family is Not known too.
 
 - The builder is the job's own work type, from its `worker:<type>` label.
   The reviewer is the work type that the coordinator starts for the review:
@@ -3963,6 +4139,18 @@ with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
 each such job goes to a builder on the PC or in Anthropic's cloud. That is
 strict on purpose. The guard
 still reads the real changed files at the merge.
+
+**A pattern with `!`, `{`, `}` or a comma is refused (decided 2026-12-24 by
+the owner; SF-RISKY-GLOB-1).** The factory has no rule that removes a path
+(`!infra/**`) and no list in braces (`src/{a,b}/k.ps1`). It read each of
+these characters as plain text, so a negation or a list in braces protected
+no path that the owner meant. A plain name such as `infra,old` did protect a
+real folder of that name. The settings reader now refuses the pattern, names it, and says
+how to write it: one path pattern for each path (section 9). The other choice
+was to support lists in braces. The owner chose the refusal, because it is
+the safe choice. The refusal is for each list of path patterns in the
+settings file, and for a file of each schema version. Settings version 10 has
+the rule in its schema.
 
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` is risky: it
@@ -5610,9 +5798,19 @@ Azure region.
 A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
-and says how to write one. One function answers "is this path risky" for the
-whole factory, from this file and the floor of risky paths (section 5,
-Merging).
+and says how to write one. The reader also refuses a pattern that holds `!`,
+`{`, `}` or a comma (settings version 10; section 7, When a Paths entry is
+risky). The factory reads these characters as plain text, so the pattern
+matches only a path that has the character in its name. The owner writes one
+path pattern for each path, such as `src/a/**` and `src/b/**`. If a real path
+holds one of these characters, the owner writes `?` in its place. A pattern
+with a `?` does not cover the paths under it. So a pattern for a file ends
+with the file name (`docs/a?b.md`), and a pattern for a folder must end with
+`/**` (`infra?old/**`). The rule is the same for the four lists:
+`risk.securityPassPaths`, `risk.layer2ScanPaths`,
+`testRecord.notNeededPaths` and `testRecord.testPaths`. One function answers
+"is this path risky" for the whole factory, from this file and the floor of
+risky paths (section 5, Merging).
 
 The reader fills a default only where this document names one:
 
@@ -5700,17 +5898,21 @@ The Claude artifact stays a second home. Both show the same page from the
 same code.
 
 Window title: "Software Factory · <repository>". The app reads GitHub and the
-coordinator, writes the owner's actions to GitHub (approve, decide, pause,
-set a version, send back), and shows notifications.
+coordinator, and writes the owner's actions to GitHub. Today it writes two:
+pause, and remove the pause (Owner actions, below). The other actions
+(approve, decide, set a version, send back) are not built
+(SF-APP-ACTIONS-1). Until then, the owner does them on GitHub. The app shows
+no notification yet (SF-APP-NOTIFY-1).
 
 Your actions is the one place where the owner does the three things of
 section 3b: he says what "done" means when the decider is not sure, he says
 yes or no to a proposed rule, and he answers a judgement question. Each one
 is in plain words. A judgement question has plain choices and a
 recommendation. The app shows no code and no diff to approve. These three
-are not built (SF-DONE-MEANS-1, SF-MEMORY-LOOP-1, SF-JUDGEMENT-QUESTIONS-1).
+are not built (SF-DONE-MEANS-OWNER-1, SF-MEMORY-LOOP-1,
+SF-JUDGEMENT-QUESTIONS-1).
 
-Today the app is a Claude artifact, so it needs Claude. That an artifact
+The Claude artifact needs Claude. That an artifact
 installs as a desktop app is not verified (SF-ARCH-REVIEW-1). The factory
 runs the same without the app (design rule 1): the owner can act on GitHub
 directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
@@ -5794,6 +5996,24 @@ types, Routing rules, Version rules, Compute, Connections (health of each sign-i
 and token, the coordinator, the decider, the API credit, and the local tools),
 Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
 page so hundreds of rows stay readable.
+
+**Values that the app only shows (SF-APP-HONEST-1).** The app can change one
+thing: the pause. Every other value comes from `.factory/settings.json` or
+`.factory/work-types.json`, and the owner changes it with a pull request. So:
+
+- Each screen that shows such a value names the file and the field, and says
+  how to change it.
+- Each field of the two files is on a screen. A node test reads the schemas
+  and holds the screens to them.
+- A value that no code of the factory uses yet has "Not used by the factory
+  yet" beside it. One list in the app names these fields. A node test finds
+  the fields of both files that no code of the module reads, and holds the
+  list to them. So the words go away when a part starts to use a field.
+- The model of a work type says "Not used by the factory yet to start a
+  worker" (section 7, The model is a label for now).
+- An optional field that the file leaves out says "Not set". Words after it
+  say what the reader's default does. A required field
+  that is missing, and a value of a wrong form, says "Not known".
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
@@ -6146,6 +6366,14 @@ The steps:
    pull request does not see either case. A second run stops in the second
    case, because the commit does not start from a commit of the default
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
+
+   When its pull request is open from an earlier run, the bootstrap vouches
+   for it only when it is unchanged. The author, the branch it merges into
+   (the default branch), the one commit, its parent and its files must be what
+   the plan makes. The parent, the file lists and
+   the texts are read by the id of the head commit, never by the number of the
+   pull request. If the commit list does not give that id, the commit is Not
+   known, and the bootstrap vouches for nothing (SF-BOOTSTRAP-VOUCH-2).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -6214,8 +6442,19 @@ The steps:
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.
+   - On a public target: limit comments to collaborators, and set the limit
+     again before it ends (The comment limit, below; SF-STRANGER-RUNS-1).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
+     The line names the full id of the commit that the bootstrap checked, or
+     that this run made. It says to merge only when GitHub shows that commit
+     as the head. A run with `-PlanOnly` made no commit, so its line names
+     none (SF-BOOTSTRAP-VOUCH-2).
+
+   Every line of the report, and the text of the pull request, goes through
+   one filter. A line break in a name becomes a space, and other control and
+   format characters go out. So a name from GitHub, such as a path, cannot
+   change the terminal or add a line (SF-BOOTSTRAP-VOUCH-2).
 
 **An existing backlog in another format.** The bootstrap lists its entries:
 the issues or the files it found in step 1. The owner approves the import in
@@ -6378,7 +6617,7 @@ The owner publishes it with his own key; no build session publishes it
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
   decider identity, the merge identity, the Copilot start, the merge
-  environment and the worker
+  environment, the comment limit and the worker
   admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
@@ -6397,7 +6636,10 @@ The owner publishes it with his own key; no build session publishes it
   list, `Get-SfDeciderRefusedLogin`); it is Passed otherwise. The bootstrap
   writes no decider source, so this line is Missing after an install. The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
-  coordinator is Missing without its workflow or `factory-commit.txt`.
+  coordinator is Missing without its workflow or `factory-commit.txt`. It is
+  also Missing when the workflow does not name an account of the settings
+  file, or when the target is not private and the workflow has no rule about
+  who can start a run with a comment (section 14.5, Who can start a run).
   The merge identity (SF-MERGE-IDENTITY-BYPASS-1; section 5, The merge
   identity) reads the same two answers as branch protection:
   - Passed when a ruleset rule of type `update` applies to the default
@@ -6477,6 +6719,38 @@ The owner publishes it with his own key; no build session publishes it
   repository secret of the same name, with the same rule as the Copilot
   start (`Get-SfEnvironmentKeyDecision`): Passed, Missing with each reason
   (it sends the owner to docs/owner-actions.md, action 14), or Not known.
+- **The comment limit** (SF-STRANGER-RUNS-1). On a public target, any GitHub
+  account can comment on a job ticket. GitHub can limit who comments, opens
+  issues and opens pull requests in a public repository (Settings, Moderation
+  options, Interaction limits;
+  https://docs.github.com/en/communities/moderating-comments-and-conversations/limiting-interactions-in-your-repository,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). The limit covers each coordinator host. GitHub's two pages do
+  not say the same about "collaborators only": this page says that it limits
+  users without write access, and the REST page below says users who are not
+  collaborators. Which one is true for a collaborator who can only read is
+  not verified.
+  - **It ends.** GitHub keeps a limit for one day, three days, one week, one
+    month or six months at most. Then every account can comment again. The
+    owner sets it again. The REST page below says that every limit ends.
+  - **The factory only reads it.** The readiness line Comment limit, after
+    the merge environment, reads `GET repos/<o>/<r>/interaction-limits`
+    (GitHub's REST description, npm `@octokit/openapi-types` 30.0.0, read
+    2026-12-24; https://docs.github.com/en/rest/interactions/repos, read 2026-12-24 by another
+    session of this work; not opened from this container). The answer has `limit` and `expires_at`, or it is empty when
+    there is no limit.
+  - Passed: the target is private (no read), or the limit is
+    `collaborators_only` and it has not ended. The line names the day when
+    it ends.
+  - Missing: no limit, a limit that lets more accounts comment
+    (`existing_users`, `contributors_only`), or a limit that ended.
+  - Not known: a failed read, an answer the factory cannot read, or a target
+    that GitHub does not call public or private.
+  - Not verified: that the limit lets the GitHub Apps of the factory comment
+    (the decider, the reviewer, `claude`, the Copilot cloud agent), and the
+    permission that the read needs: the REST page states none
+    (SF-STRANGER-RUNS-SANDBOX-1). Your actions says the first one to the
+    owner.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -6493,6 +6767,43 @@ no page says "not verified".
 ### 14.1 The boundary retries safe calls, and a failed read is a wait
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+**The list of calls.** A GET changes nothing, so it needs no list. Every other
+call must be on one list in the boundary, `Get-SfGitHubWriteShape`. Decided 2026-12-24 by
+SF-REST-POST-PATHS-1, from finding SR-11 of the security review:
+
+- Each line of the list is one method and one path shape. The whole call must
+  match the line, character by character: `post` is not `POST`. A path with a
+  query string, a `.` or `..` part, or a last line break does not match.
+- The calls on the list, each under `repos/<owner>/<repo>/`:
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `issues` | makes a job ticket, or the control issue |
+| POST | `issues/<n>/comments` | posts a comment |
+| POST | `issues/<n>/labels` | adds labels |
+| POST | `issues/<n>/assignees` | starts the Copilot cloud agent |
+| POST | `labels` | makes a label of the factory |
+| POST | `pulls` | opens a pull request |
+| POST | `git/trees`, `git/commits`, `git/refs` | make the branch of the bootstrap |
+| POST | `actions/workflows/factory-merge.yml/dispatches` | starts the merge workflow |
+| POST | `actions/workflows/factory-test-record.yml/dispatches` | starts the test record workflow |
+| POST | `actions/workflows/factory-decider.yml/dispatches` | starts the decider workflow |
+| PATCH | `issues/comments/<id>` | edits the status comment |
+| DELETE | `issues/<n>/labels/<name>` | removes a label |
+| PUT | `pulls/<n>/merge` | the merge call |
+
+- `Invoke-SfGitHubRest` and `Invoke-SfGitHubCall` both read the list. Each
+  refuses any other call before `gh` runs, and the refusal names the list.
+- `Invoke-SfGitHubRest` does not take PUT at all. Only the merge call sends it.
+- GitHub also has a POST that merges one branch into another
+  (`/repos/{owner}/{repo}/merges`). It is not on the list. GitHub's OpenAPI
+  description names it "Merge a branch"
+  (https://github.com/github/rest-api-description, commit 969698b, read
+  2026-12-24).
+- A new call adds one line to the list and one test case. A test fails when
+  the code makes a call that is not on the list. It also fails when a line of
+  the list has no call.
 
 **Retry.** The boundary's GitHub REST call retries only a call that is safe
 to make twice:
@@ -6585,7 +6896,10 @@ with a failed read for the job, from 0 to 3.
 - While the job waits for the owner, the count does not change. If the owner
   removes `factory:needs-owner` while GitHub still fails, the count stays at
   3: the next run with a failed read makes the job wait for the owner again.
-  The first run whose reads all work writes 0.
+  The first run whose reads all work writes 0. A run that writes no status
+  leaves the count as it is, and the next run whose reads all work writes 0
+  (for example: GitHub did not confirm the question to the decider, section
+  6).
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
@@ -6646,6 +6960,10 @@ SF-PAUSE-WORKERS-1 builds it, with a kill-resume test.
   for the owner.
 - A step that starts no worker (for example Review to CI) does not wait for
   the pause. The guard reads the pause again before a merge.
+- The question to the decider spends Claude use, so the pause stops it too
+  (SF-DECIDER-FIRE-1). At To sort the coordinator reads the pause only
+  before it asks or starts the decider. The status comment then says "The
+  factory is paused. The coordinator does not ask the decider."
 
 ### 14.3 Each work type has a time limit
 
@@ -6883,7 +7201,15 @@ holds:
   when it cannot name one CI workflow (none has a `name:` line, more than one
   runs on pull requests, or one cannot be read), or when the name could leave
   its quotes in the YAML. A workflow file the target has already is never
-  changed; when its text is not the template's, Your actions says so.
+  changed; when its text is not the template's, Your actions says so. The
+  workflow gives the run the parameter `-CommentBot`, and not every module
+  copy takes it. The bootstrap knows that a copy takes it only when the copy
+  is new, current or updated in this pull request. A copy that is changed,
+  newer than the factory clone, not in its history or not known is not
+  proven to take it. So when the target has no workflow and has such a copy,
+  the bootstrap does not write the workflow. Your actions says that the
+  bootstrap cannot tell, and its line about the module copy says what the
+  bootstrap found (SF-STRANGER-RUNS-1).
 - `.github/workflows/factory-merge.yml`, the merge workflow, from the
   template `Templates/bootstrap/factory-merge.yml` with no change
   (SF-MERGE-WORKFLOW-1; section 5, The merge identity). It runs the merge
@@ -7017,7 +7343,8 @@ and its write, the pull request stays on the commit that was read (section
   that the file does not name is `none`
   (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
   read 2026-11-29). `actions: write` replaced `actions: read` for the
-  dispatch to the merge workflow (SF-MERGE-WORKFLOW-1). With it, the token
+  dispatch to the merge workflow (SF-MERGE-WORKFLOW-1). The dispatch to the
+  decider workflow uses it too (SF-DECIDER-FIRE-1). With it, the token
   can also re-run, cancel or dispatch any workflow of the target. A re-run
   of an old merge run gets no token of the merge GitHub App: the first step
   of the merge job refuses a commit that is not the head of the default
@@ -7029,7 +7356,8 @@ and its write, the pull request stays on the commit that was read (section
   pull request number, or `none`, to the coordinator, which takes only a
   number or `none`.
 - It runs `Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue
-  <number or none> -Lock none`.
+  <number or none> -Lock none -CommentBot <login or empty>`. The login is
+  there only for a comment of a bot (Who can start a run, below).
 - A `workflow_dispatch` run takes the branch that the caller chooses as its
   `GITHUB_REF`, and the checkout with no `ref` follows it. Any account with
   write access can run it on a job branch. Then the run would use that
@@ -7041,6 +7369,80 @@ and its write, the pull request stays on the commit that was read (section
   schedule only on the default branch (events page above). Not measured in
   the sandbox: that the condition lets every other event through
   (SF-ACTIONS-HOST-EVENTS-1).
+- **Who can start a run** (SF-STRANGER-RUNS-1; review finding SR-04). On a
+  public target, any GitHub account can comment, open an issue and open a
+  pull request. The same condition skips the job for a stranger in three
+  cases, and in no other (What stays open, below):
+  - A comment (`issue_comment`): the job runs when the author association of
+    the comment is `OWNER`, `MEMBER` or `COLLABORATOR`, when the login is in
+    the list of accounts of the workflow, or when the author is a bot.
+  - An issue that is opened (`issues`, `opened`): the same rule, for the
+    author of the issue. Every other issue event starts the job.
+  - A pull request (`pull_request_target`): the job runs only when the head
+    branch is in the target itself. The guard takes no pull request from a
+    fork as the pull request of a job (section 5, Merging).
+- **The list of accounts** has each login of `owners` and of
+  `trustedSources` in the settings file that is not a bot. The bootstrap
+  writes it. Why a list: GitHub hides a private organization membership from
+  the author association, and such a member can show as `CONTRIBUTOR`
+  (reported by users of GitHub for pull request events and for a comment,
+  issue 34381 of the Apache Arrow project, a search extract read
+  2026-12-24; not measured here). The cloud builder and the cloud reviewers
+  comment as the owner. Without the list, all their comments could be lost.
+- **The list is a copy, and the settings file can change.** Test-SfFactoryReady
+  compares the two. Its line Coordinator is Missing when a login of the
+  settings file is not in the list. A later bootstrap run says the same in
+  Your actions. The bootstrap does not change a workflow that the target
+  has (SF-ACTIONS-WORKFLOW-UPDATE-1).
+- **A bot is judged in the run, from the settings file of that moment.** The
+  owner adds the decider GitHub App and the reviewer GitHub App after the
+  install (docs/owner-actions.md, actions 11 and 16). A list in the workflow
+  would drop their comments. So the condition lets a bot through, and
+  the workflow gives its login to `Invoke-SfCoordinatorRun -CommentBot`.
+  The run steps no job when no trusted source has that login. This check
+  only decides if a run steps a job. Each reader of a comment still checks
+  the login and the GitHub App (section 5).
+- **Who comments, and what lets each one through:**
+
+  | Who | Posts as | Lets it through |
+  |---|---|---|
+  | The owner, a PC worker, the merge command | an owner's login | the association, or the list |
+  | The Claude cloud builder and reviewers | an owner's login, through the GitHub App `claude` | the association, or the list |
+  | The reviewer or decider GitHub App | `<app>[bot]` | the trusted sources, in the run |
+  | The coordinator (`github-actions[bot]`) | `GITHUB_TOKEN` | nothing: GitHub starts no run (above) |
+  | The Copilot cloud agent | a bot that is no trusted source | nothing: no reader counts its comments. Its pull request and its commits start runs, from a branch in the target |
+  | A collaborator | their login | the association |
+
+- What the fields mean, and their source. `comment.author_association`,
+  `comment.user.login`, `comment.user.type`, `issue.author_association`,
+  `pull_request.head.repo` (null when the fork is deleted) are in GitHub's
+  published webhook description (the npm packages
+  `@octokit/openapi-webhooks-types` 12.2.1 and `@octokit/webhooks-types`
+  7.6.1, read 2026-12-24). `==` and `contains` on an array ignore case
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). `user.type` is optional in the first package. A comment of a
+  bot with no type is judged as a person's comment, so it can be skipped.
+- What stays open:
+  - No sandbox run measured the condition (SF-STRANGER-RUNS-SANDBOX-1).
+  - A comment of a stranger still makes a workflow run whose job is skipped.
+    That such a run takes no place in the queue of 100 waiting runs is not
+    verified. GitHub cancels a run over that number
+    (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
+    read 2026-12-24 by another
+    session of this work; not opened from this container).
+    So if skipped runs take places, a flood of comments can cancel real
+    events (the same item).
+  - An organization member counts as trusted here. GitHub's page says that
+    `MEMBER` is a member of the organization that owns the repository. It
+    does not state write access
+    (https://docs.github.com/en/graphql/reference/issues, read 2026-12-24 by another
+    session of this work; not opened from this container). Such a comment only starts a run.
+  - Other ways of a stranger to start a run are in SF-STRANGER-RUNS-2: a
+    finished CI run of a fork's pull request, the close of an own issue, an
+    issue that a bot opens, an issue from an issue template that sets a
+    label, and each comment on a target whose coordinator or decider is a
+    cloud scheduled task.
 - The condition guards only a branch whose workflow file is unchanged. The
   events page does not say which workflow file a dispatch on a branch runs;
   if it is the branch's file, a branch that changes the file can remove the
@@ -8121,6 +8523,12 @@ parameter that the prompt shows. It holds the prompts of the user guide to
 the prompts of the README, word for word. It checks each command of the
 guide in the same way as each command of the README.
 
+`tests/unit/AgentGuide.Tests.ps1` holds the rules of the guide that a prompt
+depends on: the plan and the owner's yes before a change, what the agent asks
+first, the steps that only the owner does, and no secret value. A change to
+the guide or to a prompt also gets the independent review and the security
+pass (AGENTS.md section 5).
+
 ### How the agent ends
 
 The agent runs `Test-SfFactoryReady` for the target. It gives the owner each
@@ -8161,4 +8569,4 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
 | The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
-| The guide and the prompts as a risky path of the factory repository | not decided | SF-AGENT-GUIDE-RISKY-PATH-1 |
+| The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |

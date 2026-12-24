@@ -1,5 +1,5 @@
 {
-  "about": "One rule, two readers (AGENTS.md section 1, item 7): the default places of a complex job, by the schema version of the settings file (design section 9; SF-ROUTE-BUILDER-HOST-1). Version 8 changed the default of complexity.complex.runsOn. Version 9 (SF-MERGE-WORKFLOW-1) changed no default. A file of version 2 to 7 that leaves it out keeps its old meaning: the PC only. tests/unit/Settings.Tests.ps1 holds Get-SfComplexPlaceDefault and Read-SfTargetSettings to it, and tests/js/app-job-facts.test.js holds the app's complexPlaceDefault to it. A version in notRead is refused by the module's reader; the app shows Not known for it.",
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the default places of a complex job, by the schema version of the settings file (design section 9; SF-ROUTE-BUILDER-HOST-1). Version 8 changed the default of complexity.complex.runsOn. Versions 9 (SF-MERGE-WORKFLOW-1) and 10 (SF-RISKY-GLOB-1) changed no default. A file of version 2 to 7 that leaves it out keeps its old meaning: the PC only. tests/unit/Settings.Tests.ps1 holds Get-SfComplexPlaceDefault and Read-SfTargetSettings to it, and tests/js/app-job-facts.test.js holds the app's complexPlaceDefault to it. A version in notRead is refused by the module's reader; the app shows Not known for it.",
   "cases": [
     { "schemaVersion": 2, "complexRunsOn": ["pc"] },
     { "schemaVersion": 3, "complexRunsOn": ["pc"] },
@@ -8,7 +8,8 @@
     { "schemaVersion": 6, "complexRunsOn": ["pc"] },
     { "schemaVersion": 7, "complexRunsOn": ["pc"] },
     { "schemaVersion": 8, "complexRunsOn": ["pc", "anthropic-cloud"] },
-    { "schemaVersion": 9, "complexRunsOn": ["pc", "anthropic-cloud"] }
+    { "schemaVersion": 9, "complexRunsOn": ["pc", "anthropic-cloud"] },
+    { "schemaVersion": 10, "complexRunsOn": ["pc", "anthropic-cloud"] }
   ],
-  "notRead": [1, 10]
+  "notRead": [1, 11]
 }

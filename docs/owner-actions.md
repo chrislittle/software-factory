@@ -215,15 +215,6 @@ and what waits for it.
     - What waits: the proof that an agent with only the prompt does the
       task, shows the plan first, and asks you what it must ask.
 
-13. **Decide if a change to the agent guide or to a prompt gets a security pass**
-    (SF-AGENT-GUIDE-RISKY-PATH-1).
-    - An agent with your GitHub sign-in follows that text. Today a change
-      to it is a change to documents, with no review.
-    - The choices: add the agent guide and the prompts to the risky paths
-      of AGENTS.md section 5, or leave the list as it is.
-    - The build session recommends the first choice.
-    - What waits: nothing. Until you decide, the list stays as it is.
-
 14. **Make the merge GitHub App, and let only that App change main, in a sandbox first**
     (SF-MERGE-IDENTITY-BYPASS-1, design section 5, The merge identity).
     - What was found: GitHub knows nothing of the guard. Every worker writes
@@ -272,7 +263,7 @@ and what waits for it.
       1. Make sure that the reviewer and the security reviewer in
          `trustedSources` post from GitHub Apps that no builder uses.
       2. Set `factoryMergesByItself` to `true`.
-      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 9.
+      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 10.
       The merge workflow merges with no press of yours. With
       `factoryMergesByItself` false, the factory refuses the settings file.
       Then the merge command asks the merge workflow, and GitHub refuses no
@@ -616,6 +607,40 @@ and what waits for it.
       repository security advisory, read 2026-12-24. The live pages were
       not opened.)
 
+19. **Decide if a change to this repository's own rule files gets a security pass**
+    (SF-OWN-RULES-RISKY-PATH-1).
+    - `CLAUDE.md`, `AGENTS.md` and `.claude/` say what each builder and
+      reviewer of the factory does. Today a change to them is a change to
+      documents, with no review. In a target, the same files always get the
+      security pass.
+    - The choices: add the three to the risky paths of AGENTS.md section 5,
+      or leave the list as it is.
+    - The build session recommends the first choice. Its cost is one review
+      and one security pass for each such change.
+    - What waits: nothing. Until you decide, the list stays as it is.
+
+20. **Limit comments to collaborators in each public target, and set the limit
+    again before it ends** (SF-STRANGER-RUNS-1, design section 13, The
+    comment limit).
+    - Why: in a public repository, any GitHub account can comment on a job
+      ticket. A comment can start a coordinator run.
+    - Do this, first in `factory-sandbox-public`:
+      1. Open the **Settings** of the repository on GitHub.
+      2. Open **Moderation options**, then **Interaction limits**.
+      3. Select the limit to repository collaborators, for 6 months.
+      4. Run `Test-SfFactoryReady -Repository <owner>/<repo>`. The line
+         Comment limit names the day when the limit ends.
+      5. Put that day in your calendar. GitHub keeps the limit for at most 6
+         months. Then every account can comment again. Set it again before
+         that day.
+    - The limit also stops new issues and new pull requests of other
+      accounts.
+    - The factory only reads the limit. It never sets it.
+    - Not known: whether the GitHub Apps of the factory can still comment
+      under the limit. Nobody measured it. The exact words of the page on
+      GitHub are not verified.
+    - What waits: SF-STRANGER-RUNS-SANDBOX-1.
+
 ## Done
 
 - 2026-12-10: the owner said yes to a Windows CI job (old action 9). It costs
@@ -623,6 +648,9 @@ and what waits for it.
   SF-CI-WINDOWS-1 built it on 2026-12-24.
 - 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
   added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
+- 2026-12-10: the owner decided that a change to the agent guide or to a
+  prompt gets the review and the security pass (SF-AGENT-GUIDE-RISKY-PATH-1).
+  This closes open item 13. AGENTS.md section 5 names both since 2026-12-24.
 - 2026-11-29: the owner made software-factory public. Measured after: the
   coordinator cloud scheduled task could be made and cloned both
   repositories (before, claude.ai answered HTTP 403). This closes the old

@@ -198,13 +198,13 @@ test('an empty canDo says the builder takes any job with no special need, never 
   const t = types.groups.flatMap(g => g.rows).find(x => x.key === 'copilot-coding-agent');
   eq(t.canDo, [WORDS], 'work types: the words for an empty list');
   const panel = app.typeDrawerBody(t);
-  ok(panel.includes('<dt>Can take</dt><dd><span class="tag">' + app.esc(WORDS) + '</span></dd>'), 'the work type panel shows the words');
+  ok(panel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd><span class="tag">' + app.esc(WORDS) + '</span></dd>'), 'the work type panel shows the words');
   // Routing gives no job to a reviewer: its empty list never reads as "any job".
   const rev = types.groups.flatMap(g => g.rows).find(x => x.key === 'claude-reviewer');
   eq(rev.canDo, [], 'a reviewer keeps an empty list');
   const revPanel = app.typeDrawerBody(rev);
-  ok(revPanel.includes('<dt>Can take</dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the reviewer panel says it is not a builder');
-  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take</dt><dd>None</dd>'), 'the reviewer panel shows neither the words nor None');
+  ok(revPanel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the reviewer panel says it is not a builder');
+  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd>None</dd>'), 'the reviewer panel shows neither the words nor None');
   // An old registry whose list held only sizes reads as empty too.
   const old = JSON.parse(JSON.stringify(REGISTRY));
   old.schemaVersion = 2;
@@ -269,8 +269,8 @@ const BY_VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/co
 test('the default places of a complex job follow the version of the settings file, as the fixture says', () => {
   let n = 0;
   for (const c of BY_VERSION.cases) { eq(app.complexPlaceDefault(c.schemaVersion), c.complexRunsOn, 'version ' + c.schemaVersion); n++; }
-  // SF-MERGE-WORKFLOW-1 added version 9 on purpose.
-  eq(n, 8, 'every case ran');
+  // SF-MERGE-WORKFLOW-1 added version 9 on purpose, and SF-RISKY-GLOB-1 version 10.
+  eq(n, 9, 'every case ran');
   const newest = BY_VERSION.cases[BY_VERSION.cases.length - 1];
   eq(newest.complexRunsOn, global.COMPLEXITY_DEFAULTS.complex.runsOn, 'the newest version has the default of the page and the schema');
   for (const v of BY_VERSION.notRead.concat([null, undefined, '7', 7.5, true])) { eq(app.complexPlaceDefault(v), null, 'no default for ' + JSON.stringify(v)); }
@@ -294,8 +294,8 @@ test('a version 7 file shows the PC only for a complex job; a version 8 file sho
 
 test('a settings file of a version the page does not know: the default places of a complex job are Not known', () => {
   const s = JSON.parse(JSON.stringify(SETTINGS));
-  // SF-MERGE-WORKFLOW-1: version 9 is read now; 10 is the first one past it.
-  s.schemaVersion = 10;
+  // SF-RISKY-GLOB-1: version 10 is read now; 11 is the first one past it.
+  s.schemaVersion = 11;
   delete s.complexity;
   const by = byKey(app.complexityRows(repo(s)).rows);
   eq(by.complex.places, null, 'Not known, never a guess');

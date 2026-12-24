@@ -64,6 +64,13 @@ reviewer reports it under NEW TRAP KINDS).
   rule: mutate the value in the generator and regenerate.
 - A static AST gate that reads a named argument passes a splatted call, or a
   call through a variable (`& $cmd`).
+- A gate reads a block of another file with a pattern that ends early on a
+  comment or a blank line, then compares the partial list as the whole. Its
+  failure tells the reader to remove a true entry. Spot: plant a comment and
+  a blank line in the block; a line the gate cannot read must stop it.
+- An AST gate that reads `CommandElements` misses `-Name:value`: the value is
+  in `CommandParameterAst.Argument`. Spot: plant the colon form with another
+  argument after it.
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
@@ -129,6 +136,12 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A "too new to say" branch that shares the words of the success branch, so
+  Not known becomes "done" in the status. Spot: for each wait, ask what
+  confirmed the sentence it writes.
+- A "Not set" sentence that says what then happens ("no part makes the merge
+  call"), written without the reader's default. Spot: find the field's
+  `Default` in its reader, and follow that value to the code that uses it.
 - A rule that the design states is told to the owner as a thing the factory
   does ("the factory keeps it off"), while no code enforces or checks it.
   Spot: for each "the factory keeps, blocks or checks", find the line in src/
@@ -167,6 +180,12 @@ reviewer reports it under NEW TRAP KINDS).
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
   list again from the head, and compare the skip counts of the head's CI run.
+- A limit, or a "once", counted from comments that others can delete or edit:
+  removing the record resets the limit. Spot: delete one record, run again,
+  and count the starts.
+- A path that must write nothing goes through a shared helper with a write of
+  its own (a reset of a counter). The write moves a time that another rule
+  reads as evidence. Spot: run each "no write" path with every counter above 0.
 
 ## A guard reaches less, or more, than its rule
 
@@ -181,6 +200,10 @@ reviewer reports it under NEW TRAP KINDS).
 - A hand-kept list of steps or labels that leaves out one with the same risk.
   Spot: for each list, ask of every item not in it whether it needs the same
   follow-up.
+- A test holds a hand-picked list of lines from a section, while the write-up
+  says that the test holds the section. Nothing compares the list with the
+  section, so a line that nobody picked can go with every test green. Spot:
+  remove each line of the section that is not in the list, and run the test.
 - A "complete list" of call sites that leaves one out, because another call
   in the same file is on the list. Spot: run the search again, and match each
   hit by its line, never by its file.
@@ -199,3 +222,6 @@ The plain-language rules do not read a string the code builds at run time.
 - One message chosen by state alone for a state with several causes.
 - A reason text written for the values a set had when it was made, not changed
   when a value was added.
+- A refusal tells the owner how to rewrite a value, and the rewritten value is
+  accepted but means less. Spot: apply the advice to each form of the value
+  that worked before, and compare the results.
