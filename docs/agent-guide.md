@@ -226,7 +226,7 @@ The names `lint` and `tests` are examples.
 - Write each text in quotes on one line, with nothing but a comment after it. For a longer text, use `|`. An escape such as `\"` must be one that YAML has.
 - Put a text in quotes when it has a colon and a space in it, or starts with a sign such as `@`, `%` or a backtick.
 - Do not use a tag such as `!!str`, or a number after `|` or `>`. Start the text on the line after `|` or `>`.
-- Use a tab only in a text under `|` or `>`, and never before the first letter of a line.
+- Use a tab only in a text under `|` or `>`, and not before the first letter of a line.
 - Write each key as a word with a colon and a space after it, with no escape in it. Do not use `?`.
 - Use each key one time in its block, and each job id one time. For `jobs`, for a job id and in a job, `Name` and `name` are the same key.
 - In brackets, put no pair in a list (`[b: c]`) and no anchor. End each bracket, and indent its lines more than the key.
