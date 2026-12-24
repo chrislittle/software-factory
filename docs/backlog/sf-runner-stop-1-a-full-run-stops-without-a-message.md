@@ -146,7 +146,13 @@ error, and a stress reproduced it. No stopped run was measured.
 itself in a child process, on a small repository, with a stand-in analyzer
 and with the real one.
 
-**Mutation checks.** MUTATIONS
+**Mutation checks.** 30 applied, 30 caught, all run again on the code after the
+review, with a green run first. They break: the crash branch, each printed fact
+of the error, a written error, a warning, the files with no result, each file
+extension, the list of `tools`, the started files, the full path, the file
+that could not be read, its reason and its name, the silent end, each exit
+code, the code error, the syntax error, the settings line, the table width,
+the verbose lines, the place of the list, and the name in the module.
 
 **Independent review of commit 11ab9ea: FIX FIRST.** Each finding was checked by
 a run before the fix.
