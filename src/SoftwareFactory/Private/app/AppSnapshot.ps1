@@ -95,6 +95,9 @@ function Test-SfAppJobIssue {
         True when a GitHub issue is a job ticket: it is not a pull request (the
         issues list holds pull requests too, with a pull_request field) and it
         has at least one label that starts with factory: (design section 4).
+        The control issue and the lock issue can pass this test too: a reader
+        that has the settings file also leaves out the issues it names
+        (Select-SfAppJobIssue for the app, SF-CONTROL-ISSUE-JOBS-1).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -102,6 +105,53 @@ function Test-SfAppJobIssue {
     if ($Issue -isnot [System.Collections.IDictionary]) { return $false }
     if ($Issue.Contains('pull_request') -and $null -ne $Issue['pull_request']) { return $false }
     [bool]@((Get-SfAppLabelName -Issue $Issue) | Where-Object { $_.StartsWith('factory:', [System.StringComparison]::Ordinal) }).Count
+}
+
+function Select-SfAppJobIssue {
+    <#
+        The job tickets of an issues list, for the app: each issue that
+        Test-SfAppJobIssue takes, and that is not in -SkipIssues (the control
+        issue and the lock issue, from ConvertTo-SfAppDocumentRead). When the
+        settings file is not known, -SkipIssues is empty and no issue is left
+        out: a real job never disappears in silence (hard rule 13;
+        SF-CONTROL-ISSUE-JOBS-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter(Mandatory)][AllowEmptyCollection()][long[]]$SkipIssues)
+    @($Issues) | Where-Object { (Test-SfAppJobIssue -Issue $_) -and $SkipIssues -notcontains [long]$_['number'] }
+}
+
+function Get-SfAppLeftOutIssue {
+    <#
+        Each issue that Select-SfAppJobIssue leaves out by its number, and
+        that has the label of a job state (Get-SfJobLabelState knows the
+        states). A correct control issue has at most the owner's two switches,
+        and a correct lock issue has no label, so such an issue can be a real
+        job that the settings file names by mistake. The coordinator skips it
+        too, so the snapshot says so: number, link and a reason that the app
+        and the export tool both show (SF-CONTROL-ISSUE-JOBS-1). Closed
+        issues count: a merged job goes out of History the same way.
+        -Settings is the document that Read-SfTargetSettings took, or $null.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter()][AllowNull()][System.Collections.IDictionary]$Settings)
+    if ($null -eq $Settings) { return }
+    $named = @(
+        [pscustomobject]@{ Number = $Settings['controlIssue']; Name = 'the control issue'; Field = 'controlIssue' }
+        [pscustomobject]@{ Number = $(if ($Settings['coordinator'] -is [System.Collections.IDictionary]) { $Settings['coordinator']['lockIssue'] }); Name = 'the lock issue'; Field = 'coordinator.lockIssue' }
+    ) | Where-Object { $null -ne $_.Number }
+    foreach ($issue in @($Issues)) {
+        if (-not (Test-SfAppJobIssue -Issue $issue)) { continue }
+        $as = @($named | Where-Object { $_.Number -eq $issue['number'] })
+        if (-not $as.Count) { continue }
+        if (-not @((Get-SfAppLabelName -Issue $issue) | Where-Object { (Get-SfJobLabelState -Labels @($_)).State }).Count) { continue }
+        [ordered]@{
+            issue  = [int]$issue['number']
+            link   = [string]$issue['html_url']
+            reason = "Issue #$($issue['number']) has the label of a job state. The settings file (.factory/settings.json) names it as $($as.Name -join ' and '), so the factory does not step it. " +
+                "The app does not show it as a job, or a pull request that closes only it. If it is a job ticket, correct $($as.Field -join ' and ') in that file."
+        }
+    }
 }
 
 function Get-SfClosedIssueNumber {
@@ -229,27 +279,32 @@ function ConvertTo-SfAppDocumentRead {
         One file the factory reads with its own reader, as the snapshot holds
         it: ok with the document, none when the file is not there, or Not
         known with the reason when the read failed or the reader refused it.
-        Settings gives back the coordinator sources too ($null unless ok).
+        Settings gives back the coordinator sources too ($null unless ok), and
+        SkipIssues: the numbers of the control issue and the lock issue, which
+        are never job tickets (design section 4; the same two that
+        Invoke-SfCoordinatorRun skips). It is empty unless ok.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Read, [Parameter(Mandatory)][ValidateSet('settings', 'registry')][string]$Kind)
     $result = [ordered]@{ result = 'none'; document = $null; reason = $null }
     $sources = $null
-    if ($Read['result'] -eq 'none') { return [pscustomobject]@{ Document = $result; CoordinatorSources = $null } }
+    $skip = [long[]]@()
+    if ($Read['result'] -eq 'none') { return [pscustomobject]@{ Document = $result; CoordinatorSources = $null; SkipIssues = $skip } }
     if ($Read['result'] -ne 'ok') {
         $result.result = 'not-known'
         $result.reason = Get-SfAppShortText -Text ([string]$Read['reason'] ?? 'GitHub did not give the file.') -Max 1000
         if (-not $result.reason) { $result.reason = 'GitHub did not give the file.' }
-        return [pscustomobject]@{ Document = $result; CoordinatorSources = $null }
+        return [pscustomobject]@{ Document = $result; CoordinatorSources = $null; SkipIssues = $skip }
     }
     $text = [string]$Read['text']
     if ($Kind -eq 'settings') {
         try {
-            $null = Read-SfTargetSettings -Json $text
+            $settings = Read-SfTargetSettings -Json $text
             $doc = $text | ConvertFrom-Json -AsHashtable -ErrorAction Stop
             $result.result = 'ok'
             $result.document = $doc
             $sources = @(@($doc['trustedSources']) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'coordinator' })
+            $skip = [long[]]@(@($settings.coordinator.lockIssue, $settings.controlIssue) | Where-Object { $null -ne $_ })
         }
         catch {
             $result.result = 'not-known'
@@ -267,7 +322,7 @@ function ConvertTo-SfAppDocumentRead {
             $result.reason = Get-SfAppShortText -Text $registry.Reason -Max 1000
         }
     }
-    [pscustomobject]@{ Document = $result; CoordinatorSources = $sources }
+    [pscustomobject]@{ Document = $result; CoordinatorSources = $sources; SkipIssues = $skip }
 }
 
 function ConvertTo-SfAppRead {
@@ -299,11 +354,13 @@ function ConvertTo-SfAppSnapshotEntry {
     # ---- the job tickets ----
     $issuesRead = $Reads['issues']
     $jobs = $null
+    $leftOut = $null
     $jobNumbers = $null
     if ($issuesRead['result'] -eq 'ok') {
         $jobs = [System.Collections.Generic.List[object]]::new()
+        $leftOut = @(Get-SfAppLeftOutIssue -Issues $issuesRead['items'] -Settings $settings.Document.document)
         $jobNumbers = [System.Collections.Generic.HashSet[int]]::new()
-        foreach ($issue in @($issuesRead['items'] | Where-Object { Test-SfAppJobIssue -Issue $_ })) {
+        foreach ($issue in @(Select-SfAppJobIssue -Issues $issuesRead['items'] -SkipIssues $settings.SkipIssues)) {
             $number = [int]$issue['number']
             $null = $jobNumbers.Add($number)
             $commentsRead = $Reads['comments'][$number]
@@ -337,7 +394,7 @@ function ConvertTo-SfAppSnapshotEntry {
     if ($pullsRead['result'] -eq 'ok') {
         $pulls = [System.Collections.Generic.List[object]]::new()
         foreach ($pull in @($pullsRead['items'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
-            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']))
+            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $settings.SkipIssues -notcontains $_ })
             if ($null -ne $jobNumbers) { $closes = @($closes | Where-Object { $jobNumbers.Contains($_) }) }
             if (-not $closes.Count) { continue }
             $sha = [string]$pull['head']['sha']
@@ -392,6 +449,7 @@ function ConvertTo-SfAppSnapshotEntry {
             registry     = ConvertTo-SfAppRead -ReadAt $Reads['registry']['readAt'] -Ok ($Reads['registry']['result'] -in 'ok', 'none') -Reason $Reads['registry']['reason']
         }
         jobs         = if ($null -eq $jobs) { $null } else { , @($jobs) }
+        leftOutIssues = if ($null -eq $leftOut) { $null } else { , @($leftOut) }
         pullRequests = if ($null -eq $pulls) { $null } else { , @($pulls) }
         settings     = $settings.Document
         registry     = $registry.Document
@@ -426,7 +484,8 @@ function Merge-SfAppSnapshot {
     .DESCRIPTION
         Gives back the JSON text of the whole document: the entries of the
         existing file, with the entry of the same repository (GitHub names
-        ignore case) replaced in its place, or the new entry at the end. It
+        ignore case) replaced in its place, or the new entry at the end. A
+        file of version 1 becomes version 2. It
         throws, and the tool writes nothing, when the existing file is not
         JSON or has another schema version, or when the app-snapshot schema
         refuses the document.
@@ -446,17 +505,22 @@ function Merge-SfAppSnapshot {
         catch { throw 'The snapshot file is not valid JSON. The tool does not write over it.' }
         if ($existing -isnot [System.Collections.IDictionary]) { throw 'The snapshot file is not one JSON object. The tool does not write over it.' }
         $version = $existing['schemaVersion']
-        if ($version -ne 1) { throw "The snapshot file has schema version $version. This tool writes version 1, and does not write over it." }
+        if ($version -notin 1, 2) { throw "The snapshot file has schema version $version. This tool writes version 2, and does not write over it." }
         foreach ($old in @($existing['repositories'])) {
             if ($old -is [System.Collections.IDictionary] -and [string]$old['repository'] -eq [string]$Entry['repository']) {
                 if (-not $placed) { $repositories.Add($Entry); $placed = $true }
                 continue
             }
-            $repositories.Add((ConvertTo-SfAppPlainValue $old))
+            $kept = ConvertTo-SfAppPlainValue $old
+            # Version 1 has no leftOutIssues, and its tool left no issue out:
+            # none, or not known (null) when it did not read the issues. An
+            # entry that is no object stays as it is, and the schema refuses it.
+            if ($version -eq 1 -and $kept -is [System.Collections.IDictionary]) { $kept['leftOutIssues'] = if ($null -eq $kept['jobs']) { $null } else { , @() } }
+            $repositories.Add($kept)
         }
     }
     if (-not $placed) { $repositories.Add($Entry) }
-    $document = [ordered]@{ schemaVersion = 1; repositories = @($repositories) }
+    $document = [ordered]@{ schemaVersion = 2; repositories = @($repositories) }
     $json = ConvertTo-Json -InputObject $document -Depth 40
     $problems = @(Test-SfAppSnapshotDocument -Json $json)
     if ($problems.Count) { throw ('The app-snapshot schema refuses the snapshot. The tool writes nothing: ' + ($problems -join ' ')) }
