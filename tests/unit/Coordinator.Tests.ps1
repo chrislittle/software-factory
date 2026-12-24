@@ -1088,6 +1088,132 @@ Describe 'Invoke-SfCoordinatorRun: a stop between two label removals is repaired
         }
     }
 
+    # SF-OWNER-LABEL-RULE-1 (design section 4, The labels of a job ticket that
+    # gate a step): the repair and the label rules on one job ticket. Here each
+    # round label has the event of the account that set it: -Lines, such as
+    # 'claude +round:2' (claude is the coordinator, worker is another account).
+    Context 'the repair and the label rules agree' {
+        BeforeAll {
+            function New-SfHalfStep {
+                param([string]$From = 'review', [int]$Round = 1, [string[]]$States = @('factory:building'), [string[]]$Lines)
+                $g = New-SfBackStep -From $From -Round $Round -Labels $States
+                Sync-SfFakeLabelEvent -Gh $g -Issue 7
+                foreach ($line in $Lines) { Add-SfLine $g $line }
+                $g
+            }
+            function Add-SfLine {
+                param($Gh, [string]$Line)
+                $who, $what = $Line -split ' ', 2
+                $by = @{ owner = @{ Login = 'contoso-owner' }; claude = @{ Login = 'contoso-owner'; App = 'claude' }; worker = @{ Login = 'contoso-worker' } }[$who]
+                Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name $what.Substring(1) -Kind $(if ($what[0] -eq '+') { 'labeled' } else { 'unlabeled' }) @by
+            }
+            function Get-SfWaitEvents { param($Gh) @($Gh.issues['7'].events | Where-Object { $_.event -ceq 'labeled' -and $_.label.name -ceq 'factory:needs-owner' }) }
+            $script:lrRoundWords = InModuleScope SoftwareFactory { Get-SfTrustedLabelWords -Kind round }
+        }
+
+        It '<From> to Building, the round set by the coordinator, events listed <Lag> reads late, a stop after <After> calls: repaired, and the job never waits for the owner' -ForEach @(
+            foreach ($f in 'review', 'ci') { foreach ($n in 0, 1, 2, 3) { foreach ($l in 0, 2) { @{ From = $f; After = $n; Lag = $l } } } }
+        ) {
+            $g = New-SfHalfStep -From $From -States @("factory:$From") -Lines 'claude +round:1'
+            $g.eventLagReads = $Lag
+            # The writes: the claim, the add, the two removals.
+            Invoke-SfBackRuns $g 'comments' -KillAt (2 + $After)
+            Assert-SfBackDone $g 2 'comments'
+            @(Get-SfWaitEvents $g).Count | Should -Be 0
+        }
+
+        It 'the labels an older version left, set by the coordinator (<From>): repaired, and the job never waits for the owner' -ForEach @(@{ From = 'review' }, @{ From = 'ci' }) {
+            $g = New-SfHalfStep -From $From -Lines 'claude +round:1', 'claude +round:2'
+            Invoke-SfBackRuns $g 'comments'
+            Assert-SfBackDone $g 2 'comments'
+            @(Get-SfWaitEvents $g).Count | Should -Be 0
+        }
+
+        It 'the labels an older version left, and the wait: the repair keeps the wait, another account cannot clear it, and an owner clears it with that label alone' {
+            $g = New-SfHalfStep -Lines 'claude +round:1', 'claude +round:2', 'claude +factory:needs-owner'
+            Invoke-SfBackRuns $g 'comments'
+            Get-SfLabelsSorted $g | Should -BeExactly "factory:building,factory:needs-owner,round:2,$script:lrBase"
+            Add-SfLine $g 'worker -factory:needs-owner'
+            Invoke-SfBackRuns $g 'comments'
+            Get-SfLabelsSorted $g | Should -BeExactly "factory:building,factory:needs-owner,round:2,$script:lrBase"
+            @(Get-SfStarts $g).Count | Should -Be 1
+            Add-SfLine $g 'owner -factory:needs-owner'
+            Invoke-SfBackRuns $g 'comments'
+            Assert-SfBackDone $g 2 'comments'
+        }
+
+        It 'the labels an older version left, and another account removed the wait before the repair: the round is repaired, and the job waits again' {
+            $g = New-SfHalfStep -Lines 'claude +round:1', 'claude +round:2', 'claude +factory:needs-owner', 'worker -factory:needs-owner'
+            Invoke-SfBackRuns $g 'comments'
+            Get-SfLabelsSorted $g | Should -BeLike 'factory:building,factory:needs-owner,round:*'
+            @(Get-SfStarts $g).Count | Should -Be 1
+            Add-SfLine $g 'owner -factory:needs-owner'
+            Invoke-SfBackRuns $g 'comments'
+            Assert-SfBackDone $g 2 'comments'
+        }
+
+        It '<What>: no round label goes, nothing starts, and the job waits for the owner' -ForEach @(
+            @{ What = 'another account added the next round, one state label'; States = @('factory:building'); Lines = @('claude +round:1', 'worker +round:2') }
+            @{ What = 'another account added the next round, two state labels'; States = @('factory:building', 'factory:review'); Lines = @('claude +round:1', 'worker +round:2') }
+            @{ What = 'another account added the next round after CI went back in the same round'; From = 'ci'; States = @('factory:building'); Lines = @('claude +round:1', 'worker +round:2') }
+            @{ What = 'the same, two state labels'; From = 'ci'; States = @('factory:building', 'factory:ci'); Lines = @('claude +round:1', 'worker +round:2') }
+            @{ What = 'the same, and the job already waits'; From = 'ci'; States = @('factory:building'); Lines = @('claude +round:1', 'worker +round:2', 'claude +factory:needs-owner') }
+            @{ What = 'another account added the old round again'; States = @('factory:building'); Lines = @('claude +round:1', 'claude +round:2', 'claude -round:1', 'worker +round:1') }
+            @{ What = 'the same, two state labels'; States = @('factory:building', 'factory:review'); Lines = @('claude +round:1', 'claude +round:2', 'claude -round:1', 'worker +round:1') }
+            @{ What = 'another account removed the new round and added it again'; States = @('factory:building', 'factory:review'); Lines = @('claude +round:1', 'claude +round:2', 'worker -round:2', 'worker +round:2') }
+            @{ What = 'another account added a third round'; States = @('factory:building', 'factory:review'); Lines = @('claude +round:1', 'claude +round:2', 'worker +round:3') }
+            @{ What = 'another account removed the new round'; States = @('factory:building', 'factory:review'); Lines = @('claude +round:1', 'claude +round:2', 'worker -round:2') }
+        ) {
+            $g = New-SfHalfStep -From $(if ($From) { $From } else { 'review' }) -States $States -Lines $Lines
+            $rounds = @($g.issues['7'].labels | Where-Object { $_ -like 'round:*' } | Sort-Object)
+            Invoke-SfBackRuns $g 'comments'
+            @($g.issues['7'].labels | Where-Object { $_ -like 'round:*' } | Sort-Object) | Should -BeExactly $rounds
+            $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfDeletes $g | Where-Object { $_ -like 'round:*' }).Count | Should -Be 0
+            @(Get-SfStarts $g).Count | Should -Be 1 -Because 'only the start from before'
+            (Get-SfStatusDoc $g).reason | Should -BeExactly $script:lrRoundWords
+            # The owner does what the words say, from the labels on the job ticket.
+            foreach ($r in $rounds) { Add-SfLine $g "owner -$r" }
+            Add-SfLine $g 'owner +round:2'
+            Add-SfLine $g 'owner -factory:needs-owner'
+            Invoke-SfBackRuns $g 'comments'
+            Assert-SfBackDone $g 2 'comments'
+        }
+
+        It 'an owner lowered the round while the new one is still there (<What>): the repair does not take the owner''s round away' -ForEach @(
+            @{ What = 'one state label'; States = @('factory:building') }
+            @{ What = 'two state labels'; States = @('factory:building', 'factory:review') }
+        ) {
+            $g = New-SfHalfStep -States $States -Lines 'claude +round:1', 'claude +round:2', 'claude -round:1', 'owner +round:1'
+            Invoke-SfBackRuns $g 'comments'
+            @($g.issues['7'].labels | Where-Object { $_ -like 'round:*' } | Sort-Object) | Should -BeExactly @('round:1', 'round:2')
+            $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfDeletes $g | Where-Object { $_ -like 'round:*' }).Count | Should -Be 0
+            @(Get-SfStarts $g).Count | Should -Be 1
+        }
+
+        It 'another account removed the old round in the middle: the job goes on' {
+            $g = New-SfHalfStep -States @('factory:building', 'factory:review') -Lines 'claude +round:1', 'claude +round:2', 'worker -round:1'
+            Invoke-SfBackRuns $g 'comments'
+            Assert-SfBackDone $g 2 'comments'
+        }
+
+        It 'GitHub does not answer the read of the events (<What>): no label goes, and the run counts a failed read' -ForEach @(
+            @{ What = 'one state label'; States = @('factory:building') }
+            @{ What = 'two state labels'; States = @('factory:building', 'factory:review') }
+        ) {
+            $g = New-SfHalfStep -States $States -Lines 'claude +round:1', 'claude +round:2'
+            $g.failOn = { param($m, $u) $u -like '*/issues/7/events*' }
+            $null = Invoke-SfRun
+            @(Get-SfDeletes $g).Count | Should -Be 0
+            (Get-SfStatusDoc $g).failedReadRuns | Should -Be 1
+            $g.failOn = $null
+            $g.clock = $g.clock.AddMinutes(31)
+            Invoke-SfBackRuns $g 'comments'
+            Assert-SfBackDone $g 2 'comments'
+        }
+    }
+
     It 'a job that already waits for the owner with the labels of an older stop: the repair keeps the wait, and the job goes on when the owner clears it' {
         $g = New-SfBackStep -From review -Labels @('factory:building', 'round:1', 'round:2', 'factory:needs-owner')
         Invoke-SfBackRuns $g 'comments'

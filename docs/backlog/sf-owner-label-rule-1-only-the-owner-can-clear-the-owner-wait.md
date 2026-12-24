@@ -91,8 +91,8 @@ can (SF-OWNER-LABEL-SANDBOX-1). On the GitHub
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
-**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (182 tests of the parser,
-the rules and the step table, after review round 3). `tests/unit/Coordinator.Tests.ps1` has a new
+**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (189 tests of the parser,
+the rules and the step table, after review round 4). `tests/unit/Coordinator.Tests.ps1` has a new
 part with whole runs on a model of GitHub: a removed wait, a reset round, a
 changed work type, the owner's repair of each, a failed read, a late event,
 the coordinator's own work type write, and a run stopped before each write.
@@ -220,8 +220,39 @@ when no event of the label is listed. Four of its tests changed: the words in
 two, and the model of GitHub in the other two, because the model now makes
 an event for each label write.
 
+**Review round 4** (commit 52039a75, FIX FIRST), and the meeting point with
+SF-LABEL-REPAIR-PARTIAL-1, which `main` got first.
+
+1. The design gave version 6 beside `ownerWait` in one place. It is 7 now. A
+   search of all documents found no other. The trap is in the review-traps
+   skill.
+2. The review noted one sequence: the owner sets round 2, the coordinator
+   removes it, and another account and then the coordinator set round 1. It
+   is Not known now, and it was a refused change. It stays so: a rule for it
+   would also refuse a round 3 of the coordinator whose event is late. The
+   job stops in both cases.
+3. The repair of a stopped label change read names only, and it ran before
+   the label rules. It removed the old round when another account had set the
+   new one, and it could remove a round that an owner had set last. Now the
+   label rules come first (`Get-SfTrustedLabelRepair`; `docs/design.md`
+   section 5, The label repair). The reader also reads the events when the
+   repair would remove a round label.
+4. With two round labels, the status comment kept its old reason, so the
+   owner did not get the words of this rule. Now it gets them.
+
+What the tests found right, with no change: a stop after each call of Review
+to Building and of CI to Building, with the coordinator's own events, also
+listed late, ends in the correct state. The job never waits for the owner. The
+labels of an older stop are repaired. The repair keeps the wait, and only an
+owner's own removal clears it.
+
+The tests are in `tests/unit/Coordinator.Tests.ps1` (the repair and the label
+rules agree), `JobLabelRules.Tests.ps1` and `JobReader.Tests.ps1`. Twelve
+failed before the change. Mutations of the round: @@M@@
+
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
 SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels),
 SF-APP-OWNER-WAIT-EVENTS-1 (the app reads the wait from the label only),
-SF-LABEL-REPAIR-PARTIAL-1 and SF-CONTROL-LABEL-REMOVAL-1 (review round 2).
+SF-CONTROL-LABEL-REMOVAL-1 (review round 2) and SF-WAIT-REASON-NO-ROUND-1
+(round 4). SF-LABEL-REPAIR-PARTIAL-1 (review round 2) is done on `main`.

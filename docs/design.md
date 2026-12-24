@@ -1180,7 +1180,9 @@ Merged and Stopped are not checked: the step table moves nothing there.
   by an account of the table, or another account removed the label that
   counted, the job waits for the owner. To clear it, an owner removes each
   label of that kind on the GitHub page of the job ticket, adds the correct
-  one, and then removes `factory:needs-owner`. An owner's event starts the
+  one, and then removes `factory:needs-owner`. The status comment gives these
+  steps also when the job ticket has two round labels: it keeps the state and
+  the round that it showed. An owner's event starts the
   rule again: it clears every earlier change of another account. When an
   owner adds a label of the kind, that also settles each older label of the
   kind that is gone from the job ticket with no event (for example, a label
@@ -2236,7 +2238,7 @@ needs it, never an empty answer.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
-- The owner wait (`ownerWait`, version 6) comes from the labels of the job
+- The owner wait (`ownerWait`, version 7) comes from the labels of the job
   ticket and its issue events (section 4, The labels of a job ticket that
   gate a step): true while the job waits for the owner, also when an account
   that is not an owner removed the label.
@@ -3288,17 +3290,29 @@ Building after a test record. A run can stop after each call. The rules:
   exactly two round labels, and they are the round of the status comment and
   the round after it. The repair removes the lower one. So a repair never
   lowers a round, and it never gives a round after round 3.
+- **The label rules come first** (section 4, The labels of a job ticket that
+  gate a step; SF-OWNER-LABEL-RULE-1). The proof above reads names. The label
+  rules read who set each round label. The repair removes the old round label
+  only when the rules find no change of another account, know every part of
+  the answer, and say that the higher round counted last. If they refuse a
+  change, both round labels stay and the job waits for the owner. If they are
+  Not known, the run counts a failed read and removes no label. If an owner
+  set the lower round last, the repair does not take it away.
+  The repair never removes `factory:needs-owner`.
 - **A stop from an older version.** Before 2026-12-24 the state label went
   first. Such a stop leaves one state label, Building, and two round labels.
   The same proof repairs it. If the job already waits for the owner, the
-  repair keeps `factory:needs-owner`. The owner removes only that label.
+  repair keeps `factory:needs-owner`. The owner removes only that label. But
+  if the status comment says that a change of the round label does not count,
+  the owner does the steps that it gives.
 - **All else waits for the owner:** two round labels that this proof does not
   explain, three round labels, or a status comment that the coordinator
   cannot read.
 
 A second round label that another account adds after CI goes back to Building
-in the same round looks the same as a stopped step. The repair then keeps the
-higher round. The job loses a round, and it never gets one more.
+in the same round has the names of a stopped step. The event of the label
+tells them apart. The label rules refuse it, and the job waits for the owner
+with both labels. The job loses no round.
 
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It

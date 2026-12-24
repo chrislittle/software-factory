@@ -916,7 +916,8 @@ function ConvertTo-SfCoordinatorJob {
         a job; SF-STEP-INPUT-1). A part that a state needs
         (Get-SfJobReadNeed) and that -Read does not hold is Not known.
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
-        Get-SfLabelRepair names), StartLabels (the labels
+        Get-SfLabelRepair names and the label rules let through,
+        Get-SfTrustedLabelRepair), StartLabels (the labels
         Get-SfStartLabelRepair names), StatusCommentId, CommentsRead ($false when
         the comment list was not read: the count of failed reads cannot be
         read), StatusKnown ($false when the one status comment is not
@@ -1141,7 +1142,10 @@ function ConvertTo-SfCoordinatorJob {
         $placeEntry = Get-SfStartWorkType -Registry $Read['registry'] -Kind 'builder' -JobWorkType $jobWorkType
         $job['builderPlace'] = if ($null -ne $placeEntry -and $placeEntry['runsOn'] -is [string]) { [string]$placeEntry['runsOn'] } else { $null }
     }
-    $repair = if ($statusKnown) { @(Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) } else { @() }
+    # The label rules come before the repair of a round label: a change that
+    # they refuse stays on the job ticket for the owner (design section 5, The
+    # label repair).
+    $repair = if ($statusKnown) { @(Get-SfTrustedLabelRepair -Repair (Get-SfLabelRepair -Labels $labels -StatusBody $statusBody) -Rules $labelRules) } else { @() }
     # Title: the job ticket's title, for the pull request the coordinator
     # opens (New-SfJobPullRequestText; SF-COORDINATOR-2).
     # StartLabels: the start label that a running worker in Anthropic's cloud

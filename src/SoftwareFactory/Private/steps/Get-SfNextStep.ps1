@@ -214,7 +214,9 @@ function Build-SfNextStepResult {
         the needs-owner label after it. With no labels to build the status
         from, -BaseStatus (the status document as it was) gives every field
         but the count, the reason and the owner flag. A read wait that cannot
-        write the status writes nothing at all.
+        write the status writes nothing at all. A wait for the owner takes
+        -BaseStatus in the same way (SF-OWNER-LABEL-RULE-1): with two round
+        labels there is no round to write, and the owner needs the reason.
     #>
     [CmdletBinding()]
     param(
@@ -253,7 +255,7 @@ function Build-SfNextStepResult {
     foreach ($a in $Actions) { $all.Add($a) }
 
     $doc = $null
-    if ($readWait -and -not $Context.canWriteStatus) {
+    if (-not $Context.canWriteStatus -and ($readWait -or $null -ne $BaseStatus)) {
         if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
         # Version 3, with what "done" means as the comment had it
         # (SF-DONE-MEANS-1): every status write keeps the first answer.
@@ -711,7 +713,9 @@ function Get-SfNextStep {
     if ($state -cin (Get-SfLabelRuleStates)) {
         $shownReason = if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { [string]$read.Status['reason'] } else { $null }
         $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
-        if ($labelStop) { return (& $notKnown $labelStop) }
+        if ($labelStop) {
+            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
+        }
     }
 
     # The states the step table does not move. At To sort it writes only the

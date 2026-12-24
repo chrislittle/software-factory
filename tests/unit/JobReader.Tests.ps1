@@ -706,11 +706,18 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
             @{ What = 'with the wait label and a status that does not show it'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $false; Want = $true }
             @{ What = 'with no wait label and a status that shows the wait: somebody removed it'; Labels = @('factory:ready'); Status = $true; Want = $true }
             @{ What = 'with the wait label and no status'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $null; Want = $true }
+            # The status shows Review and round 1: the label repair would
+            # remove round:1 here, so who set the rounds is needed.
+            @{ What = 'with two state labels and two rounds of a stopped step'; Labels = @('factory:review', 'factory:building', 'round:1', 'round:2'); Status = $false; Want = $true }
+            @{ What = 'with two state labels and one round'; Labels = @('factory:review', 'factory:building', 'round:1'); Status = $false; Want = $false }
+            @{ What = 'with a wait that the status shows, and two rounds of a stopped step'; Labels = @('factory:building', 'round:1', 'round:2', 'factory:needs-owner'); Status = $true; Want = $true }
         ) {
             $body = $null
             if ($null -ne $Status) {
                 $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
                 $doc.needsOwner = $Status
+                $doc.state = 'review'
+                $doc.round = 1
                 $body = InModuleScope SoftwareFactory -Parameters @{ s = $doc } { param($s) ConvertTo-SfStatusComment -Status $s }
             }
             InModuleScope SoftwareFactory -Parameters @{ l = $Labels; b = $body } { param($l, $b) Test-SfLabelRuleNeed -Labels $l -StatusBody $b } | Should -Be $Want

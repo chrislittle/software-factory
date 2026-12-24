@@ -61,6 +61,10 @@ reviewer reports it under NEW TRAP KINDS).
 
 - Two open branches take the same next schema version. Spot: search the
   `schemaVersion` const in every open branch.
+- Two branches raise the same schema version, and the second one takes the
+  next number, but a document still gives the old number beside its field.
+  Spot: search the design and every document for each "version N" beside the
+  second branch's own field.
 - A schema narrowed to one writer: check every writer.
 - A field dropped as "legacy" has no entry in `docs/schema-changes.md`.
 - A generator that hard-codes a value passes tests that re-read the same

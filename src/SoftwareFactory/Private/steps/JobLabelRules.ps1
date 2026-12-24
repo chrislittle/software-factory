@@ -52,7 +52,8 @@ function Get-SfTrustedLabelProblem {
     <#
         Whether the round labels (-Kind round) or the work type labels
         (-Kind workType) of the job ticket were set by an account that may set
-        them. Returns Known and Problem (the words for the owner, or $null).
+        them. Returns Known, Problem (the words for the owner, or $null) and
+        Counts: with no problem, the label that counted last, or $null.
 
         Walking the events of the kind in order:
         - an owner's event always counts, and it clears every earlier change
@@ -95,7 +96,7 @@ function Get-SfTrustedLabelProblem {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$OwnLabels = @()
     )
-    $answer = { param($known, $why) [pscustomobject]@{ Known = [bool]$known; Problem = $why } }
+    $answer = { param($known, $why, $counts) [pscustomobject]@{ Known = [bool]$known; Problem = $why; Counts = $counts } }
     if ($null -eq $CoordinatorSources) { return (& $answer $false $null) }
     $prefix = @{ round = 'round:'; workType = 'worker:' }[$Kind]
     $list = Get-SfLabelEventList -Events $Events -Owners $Owners -Prefix $prefix -CoordinatorSources $CoordinatorSources
@@ -190,7 +191,7 @@ function Get-SfTrustedLabelProblem {
     # removes it last, and it decides nothing).
     $gone = @($on.Keys | Where-Object { $null -ne $on[$_] -and $now -cnotcontains $_ -and ($_ -ceq $last -or -not ($settled[$_] -or ($Kind -ceq 'round' -and $on[$_] -ceq 'trusted'))) })
     if ($gone.Count) { return (& $answer $false $null) }
-    & $answer $true $null
+    & $answer $true $null $last
 }
 
 function Get-SfJobLabelRules {
@@ -198,7 +199,9 @@ function Get-SfJobLabelRules {
         The three rules for one job ticket, as the step table reads them
         (labelRules): ownerWait ($true, $false or $null), round and workType
         (the words for the owner when a change does not count, or $null), and
-        known ($false when a part of the answer is Not known).
+        known ($false when a part of the answer is Not known). roundCounts is
+        the round label that counted last, for the label repair
+        (Get-SfTrustedLabelRepair).
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -213,10 +216,11 @@ function Get-SfJobLabelRules {
     $round = Get-SfTrustedLabelProblem -Kind round -Labels @($Labels) -Events $Events -Owners $Owners -CoordinatorSources $CoordinatorSources -OwnLabels $OwnLabels
     $type = Get-SfTrustedLabelProblem -Kind workType -Labels @($Labels) -Events $Events -Owners $Owners -CoordinatorSources $CoordinatorSources -OwnLabels $OwnLabels
     [ordered]@{
-        ownerWait = $wait
-        round     = $round.Problem
-        workType  = $type.Problem
-        known     = ($null -ne $wait -and $round.Known -and $type.Known)
+        ownerWait   = $wait
+        round       = $round.Problem
+        workType    = $type.Problem
+        known       = ($null -ne $wait -and $round.Known -and $type.Known)
+        roundCounts = $round.Counts
     }
 }
 
@@ -228,17 +232,36 @@ function Get-SfLabelRuleStates {
     'to-sort', 'ready', 'building', 'review', 'ci'
 }
 
+function Get-SfTrustedLabelRepair {
+    <#
+        The part of the label repair (Get-SfLabelRepair) that the label rules
+        let through. The repair reads names only. A round label goes only
+        when the rules know every part of the answer, find no change of
+        another account in the rounds, and the round label that counted last
+        is another one: the coordinator never removes the newest round. The
+        old state label goes in each case.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Repair, [Parameter()][AllowNull()][object]$Rules)
+    $may = ($Rules -is [System.Collections.IDictionary] -and $Rules['known'] -eq $true -and -not $Rules['round'] -and $Rules['roundCounts'] -is [string])
+    @($Repair | Where-Object { $_ -and ($_ -cnotlike 'round:*' -or ($may -and $_ -cne $Rules['roundCounts'])) })
+}
+
 function Test-SfLabelRuleNeed {
     <#
         True when the job reader reads the events of the job ticket: at the
         states of Get-SfLabelRuleStates, unless the job waits for the owner
         with its label on and its status comment shows that wait (the step
-        table then answers with no other part). One rule for the reader and
+        table then answers with no other part). Also true when the label
+        repair would remove a round label, at each state: who set the rounds
+        decides it (Get-SfTrustedLabelRepair). One rule for the reader and
         for ConvertTo-SfCoordinatorJob.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels, [Parameter()][AllowNull()][AllowEmptyString()][string]$StatusBody)
+    if (@((Get-SfLabelRepair -Labels $Labels -StatusBody $StatusBody) | Where-Object { $_ -clike 'round:*' }).Count) { return $true }
     $state = Get-SfJobLabelState -Labels $Labels
     if ($state.State -cnotin (Get-SfLabelRuleStates)) { return $false }
     if (-not $state.NeedsOwner) { return $true }

@@ -502,6 +502,24 @@ Describe 'every short sequence of label events' {
     }
 }
 
+Describe 'the label repair goes through the label rules' {
+    It '<What>: <Want>' -ForEach @(
+        @{ What = 'the next round counted last'; Rules = @{ known = $true; round = $null; roundCounts = 'round:2' }; Want = 'round:1, factory:review' }
+        @{ What = 'the old round counted last'; Rules = @{ known = $true; round = $null; roundCounts = 'round:1' }; Want = 'factory:review' }
+        @{ What = 'no round counted'; Rules = @{ known = $true; round = $null; roundCounts = $null }; Want = 'factory:review' }
+        @{ What = 'a change of another account'; Rules = @{ known = $true; round = 'words'; roundCounts = 'round:2' }; Want = 'factory:review' }
+        @{ What = 'a part is Not known'; Rules = @{ known = $false; round = $null; roundCounts = 'round:2' }; Want = 'factory:review' }
+        @{ What = 'the rules were not read'; Rules = $null; Want = 'factory:review' }
+    ) {
+        $got = InModuleScope SoftwareFactory -Parameters @{ r = $Rules } { param($r) @(Get-SfTrustedLabelRepair -Repair @('round:1', 'factory:review') -Rules $r) }
+        $got -join ', ' | Should -BeExactly $Want
+    }
+
+    It 'nothing to repair gives an empty list' {
+        InModuleScope SoftwareFactory { @(Get-SfTrustedLabelRepair -Repair @() -Rules $null).Count } | Should -Be 0
+    }
+}
+
 Describe 'one parser of the label events' {
 
     It '<Reader> reads the events with Get-SfLabelEventList' -ForEach @(
