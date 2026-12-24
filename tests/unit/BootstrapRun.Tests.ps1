@@ -100,9 +100,13 @@ Describe 'Invoke-SfGitHubRest: the one place the bootstrap calls gh' {
 
 Describe 'Read-SfBootstrapTarget' {
     BeforeAll {
+        $script:headId = 'b' * 40
+        $script:treeId = '7' * 40
         $script:answers = @{
             'repos/contoso/app'                                        = @{ default_branch = 'main' }
-            'repos/contoso/app/git/trees/main'                         = @{ truncated = $false; tree = @(
+            'repos/contoso/app/git/ref/heads/main'                     = @{ object = @{ sha = $script:headId } }
+            "repos/contoso/app/git/commits/$($script:headId)"          = @{ tree = @{ sha = $script:treeId } }
+            "repos/contoso/app/git/trees/$($script:treeId)"            = @{ truncated = $false; tree = @(
                     @{ path = 'README.md'; type = 'blob' }
                     @{ path = '.github/workflows/ci.yml'; type = 'blob' }
                     @{ path = 'docs/backlog/my item.md'; type = 'blob' }
@@ -131,6 +135,7 @@ Describe 'Read-SfBootstrapTarget' {
             Read-SfBootstrapTarget -Repository 'contoso/app'
         }
         $target.defaultBranch | Should -Be 'main'
+        $target.headCommit | Should -BeExactly $script:headId
         $target.hasCommits | Should -BeTrue
         @($target.paths | Sort-Object) | Should -Be @(@('.github/workflows/ci.yml', 'README.md', 'docs/backlog/my item.md', 'src/app.ps1') | Sort-Object)
         $target.files['.github/workflows/ci.yml'] | Should -Be "on: pull_request`n"
@@ -149,7 +154,7 @@ Describe 'Read-SfBootstrapTarget' {
         $answers = $script:answers
         InModuleScope SoftwareFactory -Parameters @{ ans = $answers } {
             param($ans)
-            Mock Invoke-SfGitHubRest { if ($Path -like '*/git/ref/*') { throw 'GitHub answered HTTP 404.' }; $ans[$Path] }
+            Mock Invoke-SfGitHubRest { if ($Path -like '*/git/ref/heads/factory/*') { throw 'GitHub answered HTTP 404.' }; $ans[$Path] }
             $null = Read-SfBootstrapTarget -Repository 'contoso/app'
             foreach ($p in 'repos/contoso/app/labels', 'repos/contoso/app/issues', 'repos/contoso/app/pulls') {
                 Should -Invoke Invoke-SfGitHubRest -ParameterFilter { $Path -eq $p -and $Paginate } -Times 1 -Exactly
@@ -167,6 +172,8 @@ Describe 'Read-SfBootstrapTarget' {
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
                     'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
+                    '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
                     'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'h' } }) }
@@ -181,15 +188,81 @@ Describe 'Read-SfBootstrapTarget' {
             $t.openBootstrapPullRequest.commitCount | Should -Be @($c).Count
         }
     }
-    It 'says the target has no commit when GitHub answers 409 for the tree' {
-        InModuleScope SoftwareFactory {
+    # SF-BOOTSTRAP-1 measured HTTP 409 for the tree of a repository with no
+    # commit. What the head read answers there is not measured, so the tree
+    # decides (SF-BOOTSTRAP-BASE-RACE-1).
+    It 'says the target has no commit when the head read answers <_> and the tree answers 409' -ForEach @('HTTP 404', 'HTTP 409') {
+        InModuleScope SoftwareFactory -Parameters @{ said = $_ } {
+            param($said)
             Mock Invoke-SfGitHubRest {
                 if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
-                if ($Path -like '*/git/trees/*') { throw 'GitHub answered HTTP 409 for GET repos/contoso/app/git/trees/main.' }
+                if ($Path -like '*/git/ref/heads/main') { throw "GitHub answered $said for GET $Path." }
+                if ($Path -like '*/git/trees/main') { throw "GitHub answered HTTP 409 for GET $Path." }
                 @()
             }
             $t = Read-SfBootstrapTarget -Repository 'contoso/app'
             $t.hasCommits | Should -BeFalse
+            $t.headCommit | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'throws the failed head read, and never says "no commit", when <Case>' -ForEach @(
+        @{ Case = 'the head read answers 404 and the tree is there'; Head = 'HTTP 404'; Tree = $null }
+        @{ Case = 'the head read answers 409 and the tree is there'; Head = 'HTTP 409'; Tree = $null }
+        @{ Case = 'the head read answers 404 and the tree read answers 502'; Head = 'HTTP 404'; Tree = 'HTTP 502' }
+        @{ Case = 'the head read answers 502, whatever the tree says'; Head = 'HTTP 502'; Tree = 'HTTP 409' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ h = $Head; tr = $Tree } {
+            param($h, $tr)
+            $script:headSaid = $h; $script:treeSaid = $tr
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { throw "GitHub answered $script:headSaid for GET $Path." }
+                if ($Path -like '*/git/trees/*') { if ($script:treeSaid) { throw "GitHub answered $script:treeSaid for GET $Path." }; return @{ truncated = $false; tree = @() } }
+                @()
+            }
+            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw "*$h*"
+        }
+    }
+
+    It 'reads the head once, and the tree and every file text at that commit' {
+        $answers = $script:answers
+        InModuleScope SoftwareFactory -Parameters @{ ans = $answers; h = $script:headId } {
+            param($ans, $h)
+            $script:refs = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                if (-not $ans.ContainsKey($Path)) { throw "The test has no answer for $Path." }
+                if ($Path -like '*/contents/*') { $script:refs.Add([string]$Query['ref']) }
+                $ans[$Path]
+            }
+            $null = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $script:refs.Count | Should -Be 2
+            @($script:refs | Select-Object -Unique) | Should -Be @($h)
+            Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Path -like '*/git/ref/heads/main' }
+            Should -Invoke Invoke-SfGitHubRest -Times 1 -Exactly -ParameterFilter { $Path -like '*/git/trees/*' }
+        }
+    }
+
+    It 'throws Not known, and reads no file, when GitHub gives <Case>' -ForEach @(
+        @{ Case = 'no answer for the head'; Ref = $null; Commit = @{ tree = @{ sha = '7' * 40 } } }
+        @{ Case = 'no commit id for the head'; Ref = @{ object = @{} }; Commit = @{ tree = @{ sha = '7' * 40 } } }
+        @{ Case = 'a short commit id for the head'; Ref = @{ object = @{ sha = 'abc1234' } }; Commit = @{ tree = @{ sha = '7' * 40 } } }
+        @{ Case = 'no tree id for the commit'; Ref = @{ object = @{ sha = 'b' * 40 } }; Commit = @{ tree = @{} } }
+        @{ Case = 'a tree id that is not an id'; Ref = @{ object = @{ sha = 'b' * 40 } }; Commit = @{ tree = @{ sha = 'main' } } }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ r = $Ref; c = $Commit } {
+            param($r, $c)
+            $script:refAnswer = $r; $script:commitAnswer = $c
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { return $script:refAnswer }
+                if ($Path -like '*/git/commits/*') { return $script:commitAnswer }
+                if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
+                @()
+            }
+            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw '*Not known*'
+            Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly -ParameterFilter { $Path -like '*/git/trees/*' }
         }
     }
 
@@ -198,7 +271,9 @@ Describe 'Read-SfBootstrapTarget' {
             param($said)
             Mock Invoke-SfGitHubRest {
                 if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
-                if ($Path -like '*/git/trees/*') { throw "GitHub answered $said for GET repos/contoso/app/git/trees/main." }
+                if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
+                if ($Path -like '*/git/trees/*') { throw "GitHub answered $said for GET $Path." }
                 @()
             }
             { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw "*$said*"
@@ -208,6 +283,8 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $true; tree = @() } }
                 @()
             }
@@ -219,6 +296,8 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
                 throw 'GitHub answered HTTP 502 for GET.'
             }
@@ -231,6 +310,8 @@ Describe 'Read-SfBootstrapTarget' {
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
                     'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
+                    '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'abc' } } }
                     'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'someone' }; head = @{ sha = 'head999' } }) }
@@ -302,14 +383,13 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
         }
     }
 
-    It 'makes one commit on a new branch from the head of the default branch, and opens one pull request' {
+    It 'makes one commit on a new branch from the commit the plan read, reads no newer head, and opens one pull request' {
         InModuleScope SoftwareFactory {
             $script:calls = [System.Collections.Generic.List[object]]::new()
             Mock Invoke-SfGitHubRest {
                 $script:calls.Add([pscustomobject]@{ Method = $Method; Path = $Path; Body = $Body })
                 switch ($Path) {
-                    'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = 'base111' } } }
-                    'repos/contoso/app/git/commits/base111' { return @{ tree = @{ sha = 'tree111' } } }
+                    'repos/contoso/app/git/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' { return @{ tree = @{ sha = '7777777777777777777777777777777777777777' } } }
                     'repos/contoso/app/git/trees' { return @{ sha = 'tree222' } }
                     'repos/contoso/app/git/commits' { return @{ sha = 'commit222' } }
                     'repos/contoso/app/git/refs' { return @{ ref = 'refs/heads/factory/bootstrap' } }
@@ -317,32 +397,31 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
                 }
             }
             $files = @([pscustomobject]@{ path = '.factory/settings.json'; text = '{}'; change = 'add' })
-            $pr = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files $files -Title 'T' -Body 'B'
+            $pr = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files $files -Title 'T' -Body 'B'
             $pr.number | Should -Be 5
             @($script:calls | ForEach-Object { "$($_.Method) $($_.Path)" }) | Should -Be @(
-                'GET repos/contoso/app/git/ref/heads/main'
-                'GET repos/contoso/app/git/commits/base111'
+                'GET repos/contoso/app/git/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
                 'POST repos/contoso/app/git/trees'
                 'POST repos/contoso/app/git/commits'
                 'POST repos/contoso/app/git/refs'
                 'POST repos/contoso/app/pulls')
-            $tree = $script:calls[2].Body
-            $tree.base_tree | Should -Be 'tree111'
+            $tree = $script:calls[1].Body
+            $tree.base_tree | Should -Be '7777777777777777777777777777777777777777'
             $tree.tree[0].path | Should -Be '.factory/settings.json'
             $tree.tree[0].content | Should -Be '{}'
             $tree.tree[0].mode | Should -Be '100644'
-            $script:calls[3].Body.parents | Should -Be @('base111')
-            $script:calls[3].Body.tree | Should -Be 'tree222'
-            $script:calls[4].Body.ref | Should -Be 'refs/heads/factory/bootstrap'
-            $script:calls[4].Body.sha | Should -Be 'commit222'
-            $script:calls[5].Body.head | Should -Be 'factory/bootstrap'
-            $script:calls[5].Body.base | Should -Be 'main'
+            $script:calls[2].Body.parents | Should -Be @('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb')
+            $script:calls[2].Body.tree | Should -Be 'tree222'
+            $script:calls[3].Body.ref | Should -Be 'refs/heads/factory/bootstrap'
+            $script:calls[3].Body.sha | Should -Be 'commit222'
+            $script:calls[4].Body.head | Should -Be 'factory/bootstrap'
+            $script:calls[4].Body.base | Should -Be 'main'
         }
     }
 
     It 'says how far it got when the call to <Fail> fails' -ForEach @(
         @{ Fail = 'repos/contoso/app/git/trees'; Step = 'write the files'; Kind = 'write'; Branch = $false }
-        @{ Fail = 'repos/contoso/app/git/ref/heads/main'; Step = 'read the head of main'; Kind = 'read'; Branch = $false }
+        @{ Fail = 'repos/contoso/app/git/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'; Step = 'read the commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb of main'; Kind = 'read'; Branch = $false }
         @{ Fail = 'repos/contoso/app/git/refs'; Step = 'make the branch factory/bootstrap'; Kind = 'write'; Branch = $false }
         @{ Fail = 'repos/contoso/app/pulls'; Step = 'open the pull request'; Kind = 'write'; Branch = $true }
     ) {
@@ -352,26 +431,50 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
             Mock Invoke-SfGitHubRest {
                 if ($Path -eq $script:failAt) { throw "GitHub answered HTTP 422 for $Method $Path." }
                 switch ($Path) {
-                    'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = 'base111' } } }
-                    'repos/contoso/app/git/commits/base111' { return @{ tree = @{ sha = 'tree111' } } }
+                    'repos/contoso/app/git/commits/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' { return @{ tree = @{ sha = '7777777777777777777777777777777777777777' } } }
                     'repos/contoso/app/git/trees' { return @{ sha = 'tree222' } }
                     'repos/contoso/app/git/commits' { return @{ sha = 'commit222' } }
                     default { return @{} }
                 }
             }
             $progress = @{}
-            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' -Progress $progress } | Should -Throw '*422*'
+            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' -Progress $progress } | Should -Throw '*422*'
             $progress.Step | Should -Be $step
             $progress.Kind | Should -Be $kind
             $progress.BranchMade | Should -Be $br
             $progress.PullRequestMade | Should -BeFalse
         }
     }
+
+    It 'writes nothing, not even the control issue, when the commit the plan read is <Case>' -ForEach @(
+        @{ Case = 'missing'; Commit = '' }
+        @{ Case = 'a short id'; Commit = 'abc1234' }
+        @{ Case = 'a branch name'; Commit = 'main' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ c = $Commit } {
+            param($c)
+            Mock Invoke-SfGitHubRest { @{ number = 1 } }
+            $progress = @{}
+            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit $c -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = '.factory/settings.json'; text = '{}' }) -Title 'T' -Body 'B' -Progress $progress -ControlIssue @{ title = 'Factory control'; body = 'b' } } | Should -Throw '*Not known*'
+            Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly
+            $progress.Kind | Should -Be 'read'
+            $progress.BranchMade | Should -BeFalse
+        }
+    }
+
+    It 'makes no tree when GitHub gives no tree id for the commit the plan read' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest { @{ sha = 'x' } }
+            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' } | Should -Throw '*Not known*'
+            Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly -ParameterFilter { $Method -eq 'POST' }
+        }
+    }
+
     It 'refuses to write to the default branch: <Branch>' -ForEach @(@{ Branch = 'main' }, @{ Branch = 'refs/heads/main' }, @{ Branch = '' }) {
         InModuleScope SoftwareFactory -Parameters @{ b = $Branch } {
             param($b)
             Mock Invoke-SfGitHubRest { @{} }
-            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch $b -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' } | Should -Throw
+            { New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch $b -Files @([pscustomobject]@{ path = 'a'; text = 'b' }) -Title 'T' -Body 'B' } | Should -Throw
             Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly
         }
     }
@@ -380,7 +483,7 @@ Describe 'New-SfGitHubLabel and New-SfBootstrapPullRequest: the writes' {
 Describe 'Invoke-SfBootstrap: the run' {
     BeforeAll {
         $script:newTarget = @{
-            repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# App`n" }
+            repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @('README.md'); files = @{ 'README.md' = "# App`n" }
             labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
         }
     }
@@ -415,7 +518,7 @@ Describe 'Invoke-SfBootstrap: the run' {
             $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $r.Applied | Should -BeTrue
             Should -Invoke New-SfGitHubLabel -Times @($r.Plan.Labels).Count -Exactly
-            Should -Invoke New-SfBootstrapPullRequest -Times 1 -Exactly -ParameterFilter { $Branch -eq 'factory/bootstrap' -and $Base -eq 'main' -and $Repository -eq 'contoso/app' -and @($Files).Count -eq @($r.Plan.Files).Count }
+            Should -Invoke New-SfBootstrapPullRequest -Times 1 -Exactly -ParameterFilter { $Branch -eq 'factory/bootstrap' -and $Base -eq 'main' -and $BaseCommit -ceq ('b' * 40) -and $Repository -eq 'contoso/app' -and @($Files).Count -eq @($r.Plan.Files).Count }
             $r.PullRequestUrl | Should -Be 'https://example.com/pull/5'
             ($r.Report -join "`n") | Should -Match 'https://example.com/pull/5'
         }
@@ -512,12 +615,12 @@ Describe 'Invoke-SfBootstrap: the run' {
     It 'when a read inside the pull request step fails, says it was a read and that no branch was made' {
         InModuleScope SoftwareFactory {
             Mock New-SfBootstrapPullRequest {
-                $Progress['Step'] = 'read the head of main'; $Progress['Kind'] = 'read'; $Progress['BranchMade'] = $false
+                $Progress['Step'] = 'read the commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb of main'; $Progress['Kind'] = 'read'; $Progress['BranchMade'] = $false
                 throw 'GitHub answered HTTP 502 for GET.'
             }
             $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
             $text = $r.Report -join "`n"
-            $text | Should -Match 'A read from GitHub failed at this step: read the head of main'
+            $text | Should -Match 'A read from GitHub failed at this step: read the commit bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb of main'
             $text | Should -Match 'It made no branch and opened no pull request'
         }
     }
@@ -540,13 +643,63 @@ Describe 'Invoke-SfBootstrap: the run' {
             $files = @{}; foreach ($k in $script:runTarget.files.Keys) { $files[$k] = $script:runTarget.files[$k] }
             foreach ($f in $first.Files) { $files[$f.path] = $f.text }
             $script:runTarget = @{
-                repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files
+                repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @($files.Keys); files = $files
                 labels = @($first.Labels | ForEach-Object name); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false
             }
             $r = Invoke-SfBootstrap -Repository 'contoso/app'
             $r.Plan.Stop | Should -BeFalse
             Should -Invoke New-SfGitHubLabel -Times 0 -Exactly
             Should -Invoke New-SfBootstrapPullRequest -Times 0 -Exactly
+        }
+    }
+}
+
+Describe 'the default branch moves between the read and the write (SF-BOOTSTRAP-BASE-RACE-1)' {
+
+    It 'the pull request is built on the commit the plan read, not on the push that came after it' {
+        InModuleScope SoftwareFactory {
+            # A fake GitHub with one moving branch: main is at the b commit
+            # until the last read of the plan (the account gh runs as), and
+            # at the e commit after it. The two commits have other trees.
+            $script:mainHead = 'b' * 40
+            $script:writes = @{}
+            Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $true; copilotCli = $false } }
+            Mock Get-SfCopilotCodingAgentState { 'not-found' }
+            Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
+            Mock Invoke-SfGitHubRest {
+                if ($Method -eq 'POST') {
+                    $script:writes[$Path] = $Body
+                    switch ($Path) {
+                        'repos/contoso/app/issues' { return @{ number = 42 } }
+                        'repos/contoso/app/git/trees' { return @{ sha = '9' * 40 } }
+                        'repos/contoso/app/git/commits' { return @{ sha = 'c' * 40 } }
+                        'repos/contoso/app/pulls' { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
+                    }
+                    return @{}
+                }
+                switch ($Path) {
+                    'repos/contoso/app' { return @{ default_branch = 'main'; private = $false } }
+                    'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = $script:mainHead } } }
+                    "repos/contoso/app/git/commits/$('b' * 40)" { return @{ tree = @{ sha = '7' * 40 } } }
+                    "repos/contoso/app/git/commits/$('e' * 40)" { return @{ tree = @{ sha = '8' * 40 } } }
+                    "repos/contoso/app/git/trees/$('7' * 40)" { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
+                    # A read by the branch name gets the tree of its head now.
+                    'repos/contoso/app/git/trees/main' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
+                    'repos/contoso/app/labels' { return @() }
+                    'repos/contoso/app/issues' { return @() }
+                    'repos/contoso/app/pulls' { return @() }
+                    'user' { $script:mainHead = 'e' * 40; return @{ login = 'contoso-owner' } }
+                    'repos/contoso/app/git/ref/heads/factory/bootstrap' { throw "GitHub answered HTTP 404 for GET $Path." }
+                }
+                throw "The test has no answer for $Path."
+            }
+            $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
+            $r.Error | Should -BeNullOrEmpty
+            $r.Applied | Should -BeTrue
+            # The branch did move, so this test can disagree.
+            $script:mainHead | Should -BeExactly ('e' * 40)
+            $script:writes['repos/contoso/app/git/trees'].base_tree | Should -BeExactly ('7' * 40)
+            $script:writes['repos/contoso/app/git/commits'].parents | Should -Be @('b' * 40)
         }
     }
 }

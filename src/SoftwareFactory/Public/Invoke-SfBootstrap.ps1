@@ -12,7 +12,8 @@ function Invoke-SfBootstrap {
         3. The plan (New-SfBootstrapPlan): it stops, and names why, when a
            role has no choice that is on.
         4. Unless -PlanOnly: each missing label, then ONE pull request from
-           the new branch factory/bootstrap. If a label write fails, it opens
+           the new branch factory/bootstrap, built on the commit that step 2
+           read. If a label write fails, it opens
            no pull request and says what failed.
         It never pushes to the default branch, never starts a worker, and
         waits for no keyboard (hard rule 6). A second run against a target
@@ -110,7 +111,7 @@ function Invoke-SfBootstrap {
             if ($plan.PullRequest) {
                 $progress = @{}
                 $prArgs = @{
-                    Repository = $Repository; Base = $plan.PullRequest.base; Branch = $plan.PullRequest.branch
+                    Repository = $Repository; Base = $plan.PullRequest.base; BaseCommit = [string]$target['headCommit']; Branch = $plan.PullRequest.branch
                     Files = $plan.Files; Title = $plan.PullRequest.title; Body = $plan.PullRequest.body; Progress = $progress
                 }
                 if ($plan.ControlIssue -and $plan.ControlIssue.Make) { $prArgs['ControlIssue'] = @{ title = $plan.ControlIssue.Title; body = $plan.ControlIssue.Body } }
