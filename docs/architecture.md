@@ -136,7 +136,7 @@ The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd
 
 | Folder | What it holds |
 |---|---|
-| `Public/` | The exported cmdlets. The owner or a host runs: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Invoke-SfPcWorkerRun`, `Invoke-SfJobMerge`, `Start-SfApp`. A script or a workflow of the factory runs: `Invoke-SfPcWorkerScript`, `Invoke-SfCopilotAgentStart`, `Invoke-SfCopilotAgentScript`, `Test-SfCopilotStartSender`, `Test-SfMergeJobStart`, `Invoke-SfTestRecordRun`, `Publish-SfTestRecord`. The rules and the readers: `Test-SfMergeAllowed`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Get-SfCoordinatorSettingsProblem` |
+| `Public/` | The exported cmdlets. The owner or a host runs: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Invoke-SfPcWorkerRun`, `Invoke-SfJobMerge`, `Start-SfApp`. A script or a workflow of the factory runs: `Invoke-SfPcWorkerScript`, `Invoke-SfCopilotAgentStart`, `Invoke-SfCopilotAgentScript`, `Test-SfCopilotStartSender`, `Test-SfMergeJobStart`. No workflow runs `Invoke-SfTestRecordRun` and `Publish-SfTestRecord` yet ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md)). The rules and the readers: `Test-SfMergeAllowed`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Get-SfCoordinatorSettingsProblem` |
 | `Private/external/` | Every call that leaves the process: `gh`, `git`, the local listener of the control panel, the run of a worker script (section 4) |
 | `Private/guard/` | The guard: pure rules on one merge proof |
 | `Private/mergeproof/` | `New-SfMergeProof`: turns the GitHub answers into the merge proof |
@@ -173,7 +173,7 @@ No model output can open it.
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;
   - the security pass and the layer-2 scan record are there, when the settings file needs them;
   - main is merged in, and main is green;
-  - a test record shows that the new test fails on the merge base and passes on the head, only when main's settings file has a `testRecord` section. The test record workflow writes it (SF-TEST-RECORD-WRITER-1), but no install has its GitHub App yet, so this check is off ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md));
+  - a test record shows that the new test fails on the merge base and passes on the head, only when main's settings file has a `testRecord` section. The code that writes it is built (SF-TEST-RECORD-WRITER-1), but no workflow runs that code and no install has its GitHub App yet, so this check is off ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md));
   - the job does not wait for the owner;
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.

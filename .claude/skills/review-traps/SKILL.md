@@ -64,6 +64,10 @@ reviewer reports it under NEW TRAP KINDS).
   rule: mutate the value in the generator and regenerate.
 - A static AST gate that reads a named argument passes a splatted call, or a
   call through a variable (`& $cmd`).
+- A gate reads a block of another file with a pattern that ends early on a
+  comment or a blank line, then compares the partial list as the whole. Its
+  failure tells the reader to remove a true entry. Spot: plant a comment and
+  a blank line in the block; a line the gate cannot read must stop it.
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
