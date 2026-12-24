@@ -6945,7 +6945,7 @@ and its write (SF-BOOTSTRAP-BASE-RACE-1).
   writes it. Why a list: GitHub hides a private organization membership from
   the author association, and such a member can show as `CONTRIBUTOR`
   (reported by users of GitHub for pull request events and for a comment,
-  https://github.com/apache/arrow/issues/34381, a search extract read
+  issue 34381 of the Apache Arrow project, a search extract read
   2026-12-24; not measured here). The cloud builder and the cloud reviewers
   comment as the owner. Without the list, all their comments could be lost.
 - **The list is a copy, and the settings file can change.** Test-SfFactoryReady
