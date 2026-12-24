@@ -51,8 +51,8 @@ holds the table of the cases.
 - The start script answers `not-known`, not `failed`, when a process began
   and the script then lost it. Before, the command wrote the end record
   `failed` for a worker that could still run.
-- The line gives the owner the end record to post when he knows that the
-  worker does not run.
+- The line gives the owner the end record to post when it is known that the
+  worker does not run, and names the accounts that count.
 
 **The item's words and this change.** A folder with no `worker.json` is not
 always Not known. The files of the command prove that nothing started after
@@ -72,10 +72,32 @@ tests now have the worker folder that the command leaves. The tests of the
 new rules failed on the old code. The tests that a stopped run recovers passed
 on the old code too: they hold what must not change.
 
-**Mutation checks.** 27 applied, 27 caught: the check of the folder and each of
-its two proofs, the words of a stop and of a status, the claim file before
-the claim, the clear, each answer for a folder with no `worker.json`, the
-two answers of the start script, and the boundary.
+**Mutation checks.** 43 applied, 43 caught, all run on the code after the
+review. One survived at first ("only the folder itself is checked for a
+link"): the test of a worker folder that is there under a link was missing,
+and now catches it.
+
+The first round, 27: no owner check; folder made before the check; stop words
+as status words; no by-hand words in the run; no claim file before the claim;
+claim file failure goes on; no clear at a start; clear deletes the claim file;
+claim file does not prove; any claim file proves; any start record id proves;
+names file never proves; unreadable names file proves; names file list read as
+object; began reads as not-started; ended not read; names file not enough for
+not-started; claim file not enough for not-started; empty folder reads as
+not-started; stop of an ended worker; status of an ended worker; start lost
+process is failed; stop failure after start is failed; wrapper stays after its
+worker was stopped; boundary keeps the wrapper with no process; boundary
+always deletes the wrapper; no by-hand words in the script.
+
+The review, 16: no link check before the claim file; no link check before the
+clear; a claim is posted for a linked folder; a start goes on after a refused
+clear; only the folder itself is checked for a link; no link is ever seen; a
+link whose target is gone is not seen; the clear deletes the wrapper first;
+the clear deletes the wrapper last; the names file is not a proof in the
+clear; the claim files are not proofs in the clear; a stop with no process
+says stopped; a stop of a process says did not run; the words for a reviewer
+name owners; the words for a security reviewer name owners; the words for a
+builder name a trusted source.
 
 **Not measured on Windows.** All tests ran on Linux.
 SF-PC-WORKER-FOLDER-MOVE-SANDBOX-1 holds the run on Windows.
@@ -83,3 +105,33 @@ SF-PC-WORKER-FOLDER-MOVE-SANDBOX-1 holds the run on Windows.
 **New items.** SF-PC-WORKER-NOT-KNOWN-WORD-1 (the job ticket and the app do
 not show the line), SF-PC-WORKER-STOP-RACE-1 (a stop during a start of
 another run) and SF-PC-WORKER-FOLDER-MOVE-SANDBOX-1.
+
+### The review of 2026-12-24 (FIX FIRST at 9ca52773)
+
+1. **A worker folder that is a link lost the files of its target.** Fixed.
+   The command checks the whole path for a link before it writes the claim
+   file, and again just before the clear. It refuses, and the line says what
+   the owner can do. The two functions of the check are those of
+   SF-PC-WORKER-FOLDERS-1, with the same text and in the same file
+   (`PcWorkerFolder.ps1`). A linked worker root also posts no claim, as in
+   that item. The status and the stop script read through a link, so a
+   worker that runs under a linked root is still read and stopped.
+   `Write-SfPcWorkerFolderFile`, the start record file and the clone come
+   only after the second check.
+2. **Old words about a second PC.** Fixed in `PcWorkerStart.ps1` and in
+   SF-PC-WORKER-TWO-PCS-1.
+3. **The windows that read as a worker that began.** The clear deletes first
+   the proofs of an earlier claim, then `run-worker.ps1`, then the rest.
+   With `run-worker.ps1` first of all, a clear that stopped partway could
+   say that an earlier worker never started while it still runs. Two windows
+   remain, and both are Not known: a stop in the clear before the delete of
+   an old `run-worker.ps1`, and a stop between the write of a new one and
+   the begin of its process. The design table names both.
+4. **Who can post the end record.** The line names the accounts, for each
+   kind of worker.
+5. **The causes.** The line says "Possible causes", with the file that the
+   command cannot read and an older factory version.
+6. **The mutations.** Each has its name above.
+7. **"The command stopped the worker" after `not-running`.** Fixed here, one
+   line and a test: this item gives a stopped job whose run stopped just
+   after its claim that answer, and no worker ran.
