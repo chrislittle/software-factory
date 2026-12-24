@@ -504,15 +504,41 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $r.Doc.ContainsKey('reason') | Should -BeFalse
         }
 
-        It 'the Copilot CLI builder says nothing about denials: its output names none that the factory can read' {
+        It 'the Copilot CLI builder: <Name> says that the denials are Not known' -ForEach @(
+            @{ Name = 'exit code 0'; Exit = '{"exitCode":0}'; Answer = 'finished'; First = '' }
+            @{ Name = 'exit code 3'; Exit = '{"exitCode":3}'; Answer = 'failed'; First = 'The worker ended with exit code 3. ' }
+            @{ Name = 'no exit.json'; Exit = $null; Answer = 'not-running'; First = 'The worker process ended, and it wrote no exit code. ' }
+            @{ Name = 'an exit.json that cannot be read'; Exit = '{ broken'; Answer = 'not-known'; First = 'The script could not read exit.json in the worker folder. ' }
+        ) {
+            # SF-PC-COPILOT-DENIALS-1: silence reads as "none denied" (CLAUDE.md
+            # hard rule 13). worker.log holds a denial in the shape of Claude
+            # Code: the script must not read it as output of Copilot CLI.
             Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            Mock -ModuleName SoftwareFactory Read-SfPcWorkerDenials { throw 'no read of worker.log in this test' }
             $folder = New-SfTestFolder -Clone
-            Write-SfTestRecord -Folder $folder
-            Write-SfTestExit -Folder $folder -Code 0
+            # A worker.json with no tool: the tool comes from the status script.
+            [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), '{"id":4242,"startTicks":639003000000000000}')
+            if ($null -ne $Exit) { [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), $Exit) }
             Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $in = New-SfTestInput -Script status -WorkType 'copilot-cli-pc-builder'
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson $in -WorkType 'copilot-cli-pc-builder' -Tool copilot-cli
+            $r.Doc.result | Should -BeExactly $Answer
+            $r.Doc.reason | Should -BeExactly ($First + 'Permission denials of Copilot CLI: Not known. The factory cannot read denied tool calls from the output of Copilot CLI.')
+            Should -Invoke -ModuleName SoftwareFactory Read-SfPcWorkerDenials -Times 0 -Exactly
+            $read = InModuleScope SoftwareFactory -Parameters @{ j = $r.Json; i = $in } { param($j, $i) ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i }
+            $read.Result | Should -BeExactly 'ok' -Because $read.Reason
+        }
+
+        It 'the Copilot CLI builder: a worker that <Name> has no words about denials' -ForEach @(
+            @{ Name = 'runs'; Record = $true; Answer = 'running'; Reason = $null }
+            @{ Name = 'never started here'; Record = $false; Answer = 'not-running'; Reason = 'No worker started in this folder on this PC.' }
+        ) {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $true }
+            $folder = New-SfTestFolder -Clone
+            if ($Record) { Write-SfTestRecord -Folder $folder }
             $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status -WorkType 'copilot-cli-pc-builder') -WorkType 'copilot-cli-pc-builder' -Tool copilot-cli
-            $r.Doc.result | Should -BeExactly 'finished'
-            $r.Doc.ContainsKey('reason') | Should -BeFalse
+            $r.Doc.result | Should -BeExactly $Answer
+            $r.Doc['reason'] | Should -BeExactly $Reason
         }
 
         It 'the longest reason fits the schema: 9 denials with long tool names and commands, and the longest exit code' {
