@@ -429,14 +429,61 @@ Describe 'no link is followed' {
         Assert-SfTestOutside
     }
 
-    It 'a start moves nothing aside and makes nothing when the job folder became a link after the checks' {
+    It 'a start moves nothing and makes nothing outside when the job folder became a link after check <Check>' -ForEach @(
+        @{ Check = 1; Before = 'the claim file' }, @{ Check = 2; Before = 'the move' }
+    ) {
         $folder = New-SfTestFolder
         $script:jobFolder = [System.IO.Path]::GetDirectoryName($folder)
         $script:out = Join-Path $script:base 'outside'
-        Mock -ModuleName SoftwareFactory Get-SfPcFolderProblem { [System.IO.Directory]::Move($script:jobFolder, $script:out); $null = New-Item -ItemType SymbolicLink -Path $script:jobFolder -Target $script:out; $null }
-        { New-SfTestFolder } | Should -Throw '*became a link*'
+        $script:checks = 0
+        $script:swapAt = $Check
+        Mock -ModuleName SoftwareFactory Get-SfPcFolderProblem {
+            $script:checks++
+            if ($script:checks -eq $script:swapAt) { [System.IO.Directory]::Move($script:jobFolder, $script:out); $null = New-Item -ItemType SymbolicLink -Path $script:jobFolder -Target $script:out }
+            $null
+        }
+        { New-SfTestFolder -Id 300 } | Should -Throw '*became a link*'
+        $script:checks | Should -Be $Check
         @(Get-ChildItem -LiteralPath $script:out -Force).Name | Should -Be ([System.IO.Path]::GetFileName($folder))
-        [System.IO.File]::Exists((Join-Path $script:out "$([System.IO.Path]::GetFileName($folder))/clone/readme.md")) | Should -BeTrue
+        $moved = Join-Path $script:out ([System.IO.Path]::GetFileName($folder))
+        [System.IO.File]::Exists((Join-Path $moved 'clone/readme.md')) | Should -BeTrue
+        [System.IO.File]::Exists((Join-Path $moved ('claim-' + 't' * 24 + '00000300'))) | Should -Be ($Check -eq 2)
+    }
+
+    It 'a start writes no names file outside when the folder became a link after the moves' {
+        $folder = New-SfTestClaimFolder
+        $script:folder = $folder
+        $script:out = Join-Path $script:base 'outside'
+        Mock -ModuleName SoftwareFactory Move-SfPcFolderEntry { [System.IO.Directory]::Move($script:folder, $script:out); $null = New-Item -ItemType SymbolicLink -Path $script:folder -Target $script:out }
+        { New-SfTestFolder } | Should -Throw '*became a link*'
+        [System.IO.File]::Exists((Join-Path $script:out 'worker-folder.json')) | Should -BeFalse
+    }
+
+    It 'an entry does not move when <Name>' -ForEach @(
+        @{ Name = 'a folder above it is a link'; From = 'link/keep.txt'; To = 'to'; Throws = '*became a link*' }
+        @{ Name = 'a folder above the new place is a link'; From = 'from/own.txt'; To = 'link/deep'; Throws = '*became a link*' }
+        @{ Name = 'the system can read its name as another path'; From = 'from/.. '; To = 'to'; Throws = '*cannot name an entry*' }
+    ) {
+        $out = New-SfTestOutside
+        $null = New-Item -ItemType SymbolicLink -Path (Join-Path $script:base 'link') -Target $out
+        foreach ($one in 'from', 'to', 'link/deep') { $null = [System.IO.Directory]::CreateDirectory((Join-Path $script:base $one)) }
+        [System.IO.File]::WriteAllText((Join-Path $script:base 'from/own.txt'), 'x')
+        $entry = [System.IO.FileInfo]::new((Join-Path $script:base $From))
+        { InModuleScope SoftwareFactory -Parameters @{ e = $entry; t = (Join-Path $script:base $To) } { param($e, $t) Move-SfPcFolderEntry -Entry $e -To $t } } | Should -Throw $Throws
+        [System.IO.File]::Exists((Join-Path $script:base 'from/own.txt')) | Should -BeTrue
+        [System.IO.File]::Exists((Join-Path $out 'deep/own.txt')) | Should -BeFalse
+        Assert-SfTestOutside
+    }
+
+    It 'a link in the folder of an earlier start moves itself, and its target stays: <Kind>' -ForEach @(@{ Kind = 'folder' }, @{ Kind = 'file' }, @{ Kind = 'gone' }) {
+        $folder = New-SfTestFolder
+        $out = New-SfTestOutside
+        $target = switch ($Kind) { 'folder' { $out } 'file' { Join-Path $out 'keep.txt' } 'gone' { Join-Path $out 'no' } }
+        $null = New-Item -ItemType SymbolicLink -Path (Join-Path $folder 'mine') -Target $target -Force
+        $null = New-SfTestFolder -Id 300
+        $old = @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*'))[0]
+        [System.IO.FileInfo]::new((Join-Path $old 'mine')).LinkTarget | Should -BeExactly $target
+        Assert-SfTestOutside
     }
 
     It 'a start makes no worker folder and no file behind a job folder that is a link' {

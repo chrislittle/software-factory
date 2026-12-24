@@ -1687,6 +1687,36 @@ Describe 'a run that stopped between the claim and the start still recovers (SF-
         Test-Path -LiteralPath (Join-Path $folder 'link') | Should -BeFalse
     }
 
+    It 'a worker folder that a person deletes while the command waits is made again, with the file of the claim' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.onWait = { [System.IO.Directory]::Delete((Get-SfTestWorkerFolder -Hub $script:h), $true) }
+        (Invoke-SfTestRun).Started | Should -Be 1
+        $token = (@(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')[0] -split ' token ')[1]
+        [System.IO.File]::Exists((Join-Path (Get-SfTestWorkerFolder -Hub $script:h) "claim-$token")) | Should -BeTrue
+    }
+
+    It 'another run that holds the worker folders <When>: <Then>' -ForEach @(
+        @{ When = 'before the claim'; Free = 0; Then = 'no claim'; Claims = 0; Line = 'the command could not write to the worker folder. It posted no claim.' }
+        @{ When = 'after the claim'; Free = 2; Then = 'nothing moves'; Claims = 1; Line = 'the command could not make the worker folder. It wrote no end record. A later run reads the worker.' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        $null = [System.IO.Directory]::CreateDirectory($folder)
+        [System.IO.File]::WriteAllText((Join-Path $folder 'a.txt'), 'x')
+        # One lock for the claim file, one for the claim file again, and one for the move.
+        $script:free = $Free
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithFolderLock {
+            if ($script:free -le 0) { throw 'Not known: another run of the command holds the worker folders.' }
+            $script:free--
+            & $Action
+        }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be $Claims
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: $Line"
+        [System.IO.File]::Exists((Join-Path $folder 'a.txt')) | Should -BeTrue
+        $script:h.clones.Count | Should -Be 0
+    }
+
     It 'a claim file that it cannot write posts no claim' {
         $null = Add-SfTestStartRecord -Hub $script:h
         # A file is where the job folder must be.
