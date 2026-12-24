@@ -93,7 +93,25 @@ PowerShell parser: a call that is not on the list fails, a call that the test
 cannot read fails, and a line that no call uses fails. The old test "still
 takes GET and POST on every repository path" is gone: it held the old rule.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 39 applied, 39 caught, all in `Get-SfGitHubWriteShape`,
+`Test-SfGitHubRestCall`, `Assert-SfGitHubCallAllowed` and the two callers:
+
+- each of the 14 lines of the list removed (14);
+- the start and the end of a line, and the end as `$` (3); the letter case of
+  a line (1);
+- the GET rule: its start, its end, its end as `$`, its letter case, and a
+  compare with `-ceq` (5);
+- the repository `.` and `..`, a dot in an owner, a number that starts with 0,
+  the label `.` and `..`, `%2e`, and any text as a label (6);
+- the dot of each workflow file name, and any workflow file (3);
+- a line for the merges path (1);
+- the last answer true, and the refusal that never throws (2);
+- the check removed from each of the two functions (2); the method checked as
+  given (1); a refusal that does not name the list (1).
+
+The first run let one mutation through: a line with no start anchor, because
+no test sent a method with a letter before it. Two cases (`XPOST`, and a line
+before `POST`) now catch it.
 
 **Found on the way.** GitHub now recommends another merge call. Filed as
 SF-MERGE-ASYNC-1.

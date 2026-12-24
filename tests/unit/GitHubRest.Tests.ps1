@@ -105,6 +105,8 @@ BeforeDiscovery {
         @{ Method = 'delete'; Path = 'repos/contoso/target/issues/7/labels/bug' }
         @{ Method = 'put'; Path = 'repos/contoso/target/pulls/7/merge' }
         @{ Method = 'get'; Path = 'repos/contoso/target/issues' }
+        @{ Method = 'XPOST'; Path = 'repos/contoso/target/issues' }
+        @{ Method = "x`nPOST"; Path = 'repos/contoso/target/issues' }
         @{ Method = 'XGET'; Path = 'repos/contoso/target/merges' }
         @{ Method = 'GET '; Path = 'repos/contoso/target/merges' }
         @{ Method = "GET`n"; Path = 'repos/contoso/target/merges' }
