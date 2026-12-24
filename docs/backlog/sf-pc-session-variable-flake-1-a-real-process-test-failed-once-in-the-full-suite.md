@@ -44,9 +44,9 @@ processors, PowerShell 7.5.4. **Nothing was measured on Windows.**
 | 40 starts at once | 120 | 35.2 s | 44.7 s | 218, 233 | 0 |
 
 Another builder ran tests on the same machine for a part of the time. In
-1003 starts, no start reached 60 seconds. A slow start alone reaches 60
-seconds on this machine only above a load of about 230 on 4 processors. That
-makes a slow start less probable. It does not rule it out on Windows.
+1003 starts, no start reached 60 seconds, also at a load of 233 on 4
+processors. That makes a slow start less probable. It does not rule it out on
+Windows.
 
 **Ways that `exit.json` never comes, each made on purpose:**
 
