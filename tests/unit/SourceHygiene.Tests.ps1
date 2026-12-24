@@ -15,16 +15,45 @@
 # editor and every diff, so the guard is "is the byte there at all".
 BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
-    # Everything this repository writes, the documents included. SF-README-2
-    # added svg: the README pictures are text that an agent writes, and a
-    # planted control character in one passed this gate before.
-    $script:sourceFiles = @(
-        & git -C $script:repoRoot ls-files --cached --others --exclude-standard |
-            Where-Object { $_ -match '\.(ps1|psm1|psd1|sh|yml|yaml|json|js|mjs|html|css|md|bicep|svg)$' } |
-            ForEach-Object { Join-Path $script:repoRoot $_ } |
+
+    function Get-SfSourceFile {
+        <#
+            Every text file this repository writes: the tracked files, and the
+            new files that git does not ignore, so a branch is checked before
+            its first commit.
+
+            There is no list of extensions to read. The first list had no svg
+            (SF-README-2), and then no txt, no cjs and no file without an
+            extension (SF-GATES-2): each new kind passed unread. So a file is
+            text unless .gitattributes says "binary". git's own guess cannot
+            decide it: git calls a file binary when it holds a NUL, which is
+            one of the characters this gate looks for.
+        #>
+        param([Parameter(Mandatory)][string]$Root)
+        # quotePath=false: git writes a name with a letter outside ASCII as
+        # escapes, and Test-Path then drops the file with no word.
+        & git -C $Root -c core.quotePath=false ls-files --cached --others --exclude-standard -- . ':(exclude,attr:binary)' |
+            ForEach-Object { Join-Path $Root $_ } |
             Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-            ForEach-Object { Get-Item -LiteralPath $_ }
-    )
+            ForEach-Object { Get-Item -LiteralPath $_ -Force }
+    }
+
+    function Find-SfControlCharacter {
+        # Tab, carriage return and line feed are the only ones a text file may
+        # hold. Everything else arrived by accident.
+        param([object[]]$File)
+        foreach ($f in $File) {
+            $text = [System.IO.File]::ReadAllText($f.FullName)
+            $hits = [regex]::Matches($text, '[\x00-\x08\x0b\x0c\x0e-\x1f]')
+            if ($hits.Count) {
+                $line = ($text.Substring(0, $hits[0].Index) -split "`n").Count
+                $code = [int][char]$hits[0].Value
+                "$($f.Name):$line holds character $code ($($hits.Count) in the file)"
+            }
+        }
+    }
+
+    $script:sourceFiles = @(Get-SfSourceFile -Root $script:repoRoot)
 }
 
 Describe 'source hygiene: no control character survives an edit' {
@@ -36,18 +65,42 @@ Describe 'source hygiene: no control character survives an edit' {
     }
 
     It 'no source file holds a control character' {
-        # Tab, carriage return and line feed are the only ones a text file may
-        # hold. Everything else arrived by accident.
-        $bad = foreach ($file in $script:sourceFiles) {
-            $text = [System.IO.File]::ReadAllText($file.FullName)
-            $hits = [regex]::Matches($text, '[\x00-\x08\x0b\x0c\x0e-\x1f]')
-            if ($hits.Count) {
-                $line = ($text.Substring(0, $hits[0].Index) -split "`n").Count
-                $code = [int][char]$hits[0].Value
-                "$($file.Name):$line holds character $code ($($hits.Count) in the file)"
-            }
-        }
-        $bad -join '; ' | Should -BeNullOrEmpty -Because 'a control character in source is always an accident, and it is invisible in a diff'
+        $bad = @(Find-SfControlCharacter -File $script:sourceFiles)
+        $bad -join '; ' | Should -BeNullOrEmpty -Because 'a control character in source is always an accident, and it is invisible in a diff. For a new kind of picture or font, add its extension to .gitattributes as binary'
+    }
+
+    It 'skips only pictures' {
+        # A text file that .gitattributes calls binary would pass unread.
+        $skipped = @(& git -C $script:repoRoot -c core.quotePath=false ls-files --cached --others --exclude-standard -- ':(attr:binary)')
+        $skipped.Count | Should -BeGreaterThan 0
+        @($skipped | Where-Object { $_ -notmatch '\.(png|jpg)$' }) | Should -BeNullOrEmpty -Because '.gitattributes calls each of these files binary, so this gate does not read them. For a new kind of picture or font, add its extension to the list in this test'
+    }
+
+    It 'finds a planted control character in <Name>' -ForEach @(
+        @{ Name = 'noextension' }, @{ Name = '.hidden' }, @{ Name = 'notes.txt' }, @{ Name = 'view.cjs' }
+        @{ Name = 'picture.svg' }, @{ Name = 'kind.nobody-listed' }, @{ Name = "caf$([char]0xE9).md" }
+        @{ Name = 'nul.txt'; Character = 0 }
+    ) {
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $root
+        $character = if ($null -ne $Character) { $Character } else { 8 }
+        [System.IO.File]::WriteAllText((Join-Path $root $Name), "one`ntwo $([char]$character)`n")
+        [System.IO.File]::WriteAllText((Join-Path $root 'clean.txt'), "one`r`n`ttwo`n")
+        $want = "${Name}:2 holds character $character (1 in the file)"
+        @(Find-SfControlCharacter -File @(Get-SfSourceFile -Root $root)) | Should -Be @($want)
+        git -C $root add -A 2>$null
+        @(Find-SfControlCharacter -File @(Get-SfSourceFile -Root $root)) | Should -Be @($want) -Because 'a tracked file is read too'
+    }
+
+    It 'does not read a picture, or a file that git ignores' {
+        $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $root
+        [System.IO.File]::WriteAllText((Join-Path $root '.gitattributes'), "*.png binary`n")
+        [System.IO.File]::WriteAllText((Join-Path $root '.gitignore'), "out/`n")
+        [System.IO.File]::WriteAllText((Join-Path $root 'x.png'), "$([char]8)")
+        New-Item -ItemType Directory -Path (Join-Path $root 'out') | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $root 'out' 'x.txt'), "$([char]8)")
+        @(Get-SfSourceFile -Root $root | ForEach-Object Name | Sort-Object) | Should -Be @('.gitattributes', '.gitignore')
     }
 }
 
