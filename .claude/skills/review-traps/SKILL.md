@@ -135,6 +135,9 @@ reviewer reports it under NEW TRAP KINDS).
 - A "too new to say" branch that shares the words of the success branch, so
   Not known becomes "done" in the status. Spot: for each wait, ask what
   confirmed the sentence it writes.
+- A "Not set" sentence that says what then happens ("no part makes the merge
+  call"), written without the reader's default. Spot: find the field's
+  `Default` in its reader, and follow that value to the code that uses it.
 - A rule that the design states is told to the owner as a thing the factory
   does ("the factory keeps it off"), while no code enforces or checks it.
   Spot: for each "the factory keeps, blocks or checks", find the line in src/
