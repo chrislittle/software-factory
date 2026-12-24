@@ -170,5 +170,5 @@ cause, and a wait that checks its limit after a slow check with no last read.
 
 The new kind is in the writing-tests skill.
 
-Risky path: yes, `.claude/` (the review-traps skill), so the branch gets the
-security pass (AGENTS.md section 5).
+Risky path: yes, `.claude/` (the review-traps and writing-tests skills), so
+the branch gets the security pass (AGENTS.md section 5).
