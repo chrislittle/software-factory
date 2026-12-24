@@ -5,9 +5,9 @@
   "description": "The one status comment on a job ticket, as data (design section 4). The coordinator writes it at each step from the step table's output; the coordinator, the guard and the app read it. It sits in the comment body as one fenced json block between the markers <!-- software-factory:job-status --> and <!-- /software-factory:job-status -->. The labels hold the state; this document mirrors them and keeps the results and the links.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "failedReadSince", "readWaitAt", "reason", "doneMeans", "merge"],
+  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "failedReadSince", "readWaitAt", "staleHead", "reason", "doneMeans", "merge"],
   "properties": {
-    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). Version 3 added doneMeans (SF-DONE-MEANS-1). Version 4 added failedReadSince and readWaitAt (SF-READ-WAIT-TIME-1). The reader still reads versions 1, 2 and 3: an older document is a version 4 document with failedReadRuns 0, the doneMeans answer none and null for the two times, where it has no such field.", "const": 4 },
+    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). Version 3 added doneMeans (SF-DONE-MEANS-1). Version 4 added failedReadSince and readWaitAt (SF-READ-WAIT-TIME-1). Version 5 added staleHead (SF-GUARD-STALE-LOOP-1). The reader still reads versions 1 to 4: an older document is a version 5 document with failedReadRuns 0, the doneMeans answer none, and null for the two times and for staleHead, where it has no such field.", "const": 5 },
     "issue": { "description": "The job ticket: the issue number in the target repository.", "type": "integer", "minimum": 1 },
     "item": { "description": "The backlog item ID that the job builds.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
     "state": {
@@ -55,6 +55,18 @@
     "failedReadRuns": { "description": "The coordinator runs in a row with a failed read for this job (design section 14.1). It stops at 3. The job waits for the owner only with 3 runs and 2 hours since failedReadSince. A run whose reads all work writes 0.", "type": "integer", "minimum": 0, "maximum": 3 },
     "failedReadSince": { "description": "The time (UTC) from which the coordinator counts the failed reads of failedReadRuns (design section 14.1). Null when no read fails.", "$ref": "#/$defs/timeOrNull" },
     "readWaitAt": { "description": "The time (UTC) at which failed reads alone made the job wait for the owner, written just before the label. Null for every other wait. When all reads work again, the coordinator ends the wait only if GitHub shows that it set the label for this wait (design section 14.1).", "$ref": "#/$defs/timeOrNull" },
+    "staleHead": {
+      "description": "A stale head that stays (design section 5; SF-GUARD-STALE-LOOP-1): the guard's decision was for guardCommit, the head of the job read was jobCommit, and the branch did not move. runs is the coordinator runs in a row with these two commits; it stops at 3. since is the time (UTC) from which the coordinator counts them. The job waits for the owner only with 3 runs and 2 hours since that time. Null when the last run whose reads all worked found no such head.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["jobCommit", "guardCommit", "runs", "since"],
+      "properties": {
+        "jobCommit": { "$ref": "#/$defs/commit" },
+        "guardCommit": { "$ref": "#/$defs/commit" },
+        "runs": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+      }
+    },
     "reason": { "description": "Plain ASD-STE100 sentences for the owner: what the coordinator did, or why the job waits.", "type": "string", "minLength": 1, "maxLength": 1000 },
     "doneMeans": {
       "description": "What \"done\" means for the job (design section 4, What \"done\" means; SF-DONE-MEANS-1). answer written: two or three plain sentences from the decider, which each worker gets in its start record. answer not-sure: the decider is not sure, or its answer broke a rule; the sentences are the ones it proposed, or none, and no worker gets them. answer none: no decider answered. The first answer stays: each status write copies this field as it was. Text for the verifiers only: the guard never reads it.",

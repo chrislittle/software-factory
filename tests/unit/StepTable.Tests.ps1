@@ -1223,12 +1223,12 @@ Describe 'the step table: unknown is its own answer' {
     It 'a status comment of an unknown schema version: Not known, not written over' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
         $body = Write-SfBody $doc
-        # Version 4 is the version this factory writes (SF-READ-WAIT-TIME-1),
-        # so the unknown version is 5.
-        $body2 = $body -replace '"schemaVersion": 4', '"schemaVersion": 5'
+        # Version 5 is the version this factory writes (SF-GUARD-STALE-LOOP-1),
+        # so the unknown version is 6.
+        $body2 = $body -replace '"schemaVersion": 5', '"schemaVersion": 6'
         $body2 | Should -Not -Be $body
         $out = Get-SfStep (New-SfJob @{ statusComment = $body2 })
-        $out.Reason | Should -BeLike 'Not known:*schema version 5*'
+        $out.Reason | Should -BeLike 'Not known:*schema version 6*'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
     }
 
@@ -1972,8 +1972,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         Get-SfDoOrder $out | Should -Be 'write-status'
         Get-SfCount $out | Should -Be 2
         $out.Status.state | Should -Be 'ready'
-        # Version 4 since SF-READ-WAIT-TIME-1.
-        $out.Status.schemaVersion | Should -Be 4
+        # Version 5 since SF-GUARD-STALE-LOOP-1.
+        $out.Status.schemaVersion | Should -Be 5
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
 
@@ -1984,8 +1984,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         (Read-SfBody $body).Result | Should -Be 'ok'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
         Get-SfCount $out | Should -Be 1
-        # Version 4 since SF-READ-WAIT-TIME-1, with the doneMeans answer none.
-        $out.Status.schemaVersion | Should -Be 4
+        # Version 5 since SF-GUARD-STALE-LOOP-1, with the doneMeans answer none.
+        $out.Status.schemaVersion | Should -Be 5
         $out.Status.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
@@ -2069,7 +2069,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             $body = New-SfCountedBody 3 -Since $Since
             if ($Version3) {
                 $doc = (Read-SfBody $body).Status
-                $doc.schemaVersion = 3; $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+                $doc.schemaVersion = 3; $doc.Remove('staleHead'); $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
                 $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
             }
             (Read-SfBody $body).Result | Should -Be 'ok'
@@ -2197,7 +2197,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             $body = New-SfCountedBody $(if ($Old) { 3 } else { 0 }) -NeedsOwner -Reason 'The reviewer asked for a fix in round 3.'
             if ($Old) {
                 $doc = (Read-SfBody $body).Status
-                $doc.schemaVersion = 3; $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+                $doc.schemaVersion = 3; $doc.Remove('staleHead'); $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
                 $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
             }
             $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $body; readWaitLabel = 'own' })
@@ -3644,5 +3644,155 @@ Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRI
             $st.needsOwner | Should -BeTrue
             $st.reason | Should -BeExactly $script:gateMissing.reason
         }
+    }
+}
+
+Describe 'the step table: a stale head that stays (SF-GUARD-STALE-LOOP-1, design section 5)' {
+    # The guard's decision is for commit A, the job read gives commit C, and
+    # the coordinator read the branch again: it still shows C (staleHeadStays).
+    BeforeAll {
+        $script:t0 = [DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)
+        $script:shortC = $script:C.Substring(0, 7)
+        $script:shortA = $script:A.Substring(0, 7)
+        $script:staleWhat = "Not known: which commit is the head of the pull request. The head commit of the job is $script:shortC, and the pull request gives the guard the head commit $script:shortA."
+        function Get-SfStaleStep {
+            param([AllowNull()][object]$Status, [DateTimeOffset]$Now = $script:t0, [string]$GuardCommit = $script:A, [hashtable]$Change = @{})
+            $c = @{ guardDecision = (New-SfGuard -Decision 'allow' -Commit $GuardCommit); staleHeadStays = $true; now = $Now; statusComment = $(if ($null -ne $Status) { Write-SfBody $Status } else { $null }) }
+            foreach ($k in $Change.Keys) { $c[$k] = $Change[$k] }
+            Get-SfStep (New-SfCiJob $c)
+        }
+        # A status with a stale head of -Runs runs, as the step table writes it.
+        function New-SfStaleStatus {
+            param([int]$Runs, [string]$Since = '2026-12-24T09:30:00Z', [string]$Job = $script:C, [string]$Guard = $script:A)
+            $doc = (Get-SfStaleStep).Status
+            $doc.staleHead = [ordered]@{ jobCommit = $Job; guardCommit = $Guard; runs = $Runs; since = $Since }
+            $doc
+        }
+    }
+
+    It 'the first run: the job waits at CI with no owner flag, and the one write is the status with the count, the time and the two commits' {
+        $out = Get-SfStaleStep
+        $out.Step | Should -BeExactly 'stale-head'
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -BeExactly 'write-status'
+        $out.Status.state | Should -BeExactly 'ci'
+        $out.Status.needsOwner | Should -BeFalse
+        $out.Status.staleHead | ConvertTo-Json -Compress | Should -BeExactly ('{"jobCommit":"' + $script:C + '","guardCommit":"' + $script:A + '","runs":1,"since":"2026-12-24T12:00:00Z"}')
+        $out.Reason | Should -BeExactly "$script:staleWhat The coordinator counts the time from 2026-12-24 12:00 UTC. This is run 1 of 3 in a row with these two commits. The job waits for the next run. If the two commits differ for 2 hours, the job waits for the owner."
+        (Read-SfBody (Write-SfBody $out.Status)).Result | Should -BeExactly 'ok'
+    }
+
+    It '<What>: run <Want> of 3, and the owner flag is <Owner>' -ForEach @(
+        @{ What = 'a second run after 2 hours and 30 minutes'; Runs = 1; Since = '2026-12-24T09:30:00Z'; Want = 2; Owner = $false }
+        @{ What = 'a third run one second before 2 hours'; Runs = 2; Since = '2026-12-24T10:00:01Z'; Want = 3; Owner = $false }
+        @{ What = 'a third run at 2 hours'; Runs = 2; Since = '2026-12-24T10:00:00Z'; Want = 3; Owner = $true }
+        @{ What = 'a later run past the limit'; Runs = 3; Since = '2026-12-24T09:30:00Z'; Want = 3; Owner = $true }
+    ) {
+        $out = Get-SfStaleStep (New-SfStaleStatus $Runs $Since)
+        $out.Status.staleHead.runs | Should -Be $Want
+        $out.Status.staleHead.since | Should -BeExactly $Since
+        $out.NeedsOwner | Should -Be $Owner
+        $out.Status.needsOwner | Should -Be $Owner
+    }
+
+    It 'past the limit: the status comment first, then the owner label; the reason names the two commits and tells the owner what to do' {
+        $out = Get-SfStaleStep (New-SfStaleStatus 2)
+        Get-SfDoOrder $out | Should -BeExactly 'write-status,labels'
+        (Get-SfDo $out 'labels')[0].add | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0
+        $out.Reason | Should -BeExactly "$script:staleWhat The two commits differ for 2 hours or more, since 2026-12-24 09:30 UTC. Look at the head commit of the pull request on GitHub. When the branch and the pull request show the same commit, remove the label that says that the job waits for the owner."
+    }
+
+    It 'five runs in two minutes do not reach the owner, and the words do not move with the clock after run 3' {
+        $status = $null
+        foreach ($n in 0..4) {
+            $out = Get-SfStaleStep $status -Now $script:t0.AddSeconds(30 * $n)
+            $out.NeedsOwner | Should -BeFalse
+            $status = $out.Status
+        }
+        $status.staleHead.runs | Should -Be 3
+        @($out.Actions).Count | Should -Be 0 -Because 'the status comment shows this wait already'
+    }
+
+    It 'another pair of commits is not the same stale head (<What>): the count and the time start again' -ForEach @(
+        @{ What = 'another commit of the job'; Pair = 'job' }
+        @{ What = 'another commit of the guard'; Pair = 'guard' }
+    ) {
+        $old = if ($Pair -eq 'job') { New-SfStaleStatus 3 -Job $script:B } else { New-SfStaleStatus 3 -Guard $script:B }
+        $out = Get-SfStaleStep $old
+        $out.NeedsOwner | Should -BeFalse
+        $out.Status.staleHead.runs | Should -Be 1
+        $out.Status.staleHead.since | Should -BeExactly '2026-12-24T12:00:00Z'
+        $out.Status.staleHead.jobCommit | Should -BeExactly $script:C
+        $out.Status.staleHead.guardCommit | Should -BeExactly $script:A
+    }
+
+    It 'a first time after the time now is Not known: the time starts at this run, the count stays, and the owner is not asked' {
+        $out = Get-SfStaleStep (New-SfStaleStatus 3 -Since '2026-12-24T12:00:01Z')
+        $out.NeedsOwner | Should -BeFalse
+        $out.Status.staleHead.runs | Should -Be 3
+        $out.Status.staleHead.since | Should -BeExactly '2026-12-24T12:00:00Z'
+        $out.Reason | Should -BeLike '*Not known: the time of the first run with these two commits.*'
+    }
+
+    It 'with no time of the run it is Not known: the job waits for the owner' {
+        $out = Get-SfStaleStep -Change @{ now = $null }
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeLike 'Not known:*no time*'
+    }
+
+    It 'with staleHeadStays <Given>, a decision for another commit is only stale: the step table asks the guard' -ForEach @(
+        @{ Given = 'missing'; Value = $null }, @{ Given = 'false'; Value = $false }, @{ Given = 'a word'; Value = 'yes' }
+    ) {
+        (Get-SfStaleStep -Change @{ staleHeadStays = $Value }).Step | Should -BeExactly 'ask-guard'
+    }
+
+    It 'a decision for the head of the job is never a stale head: the guard''s allow stands, and the count goes' {
+        $out = Get-SfStaleStep (New-SfStaleStatus 2) -GuardCommit $script:C -Change @{ mergeCall = 'not-allowed' }
+        $out.Reason | Should -BeLike 'The guard allowed the merge at commit*'
+        $out.Status.staleHead | Should -BeNullOrEmpty
+        $out.Status.Contains('staleHead') | Should -BeTrue
+    }
+
+    It 'a run whose CI result runs again takes the count away' {
+        $out = Get-SfStaleStep (New-SfStaleStatus 2) -Change @{ guardDecision = $null; ciRuns = @(New-SfRun -Commit $script:C -Status 'in_progress') }
+        $out.Reason | Should -BeExactly 'CI runs on the head commit.'
+        $out.Status.staleHead | Should -BeNullOrEmpty
+    }
+
+    It 'a failed read (<What>) proves nothing about the two heads: the stale head stays as it was, and the failed read is counted' -ForEach @(
+        @{ What = 'the branch'; Labels = $true }, @{ What = 'the job ticket'; Labels = $false }
+    ) {
+        $change = @{ guardDecision = $null; failedReads = @($What) }
+        if (-not $Labels) { $change.labels = @() }
+        $out = Get-SfStaleStep (New-SfStaleStatus 2) -Change $change
+        $out.Step | Should -BeExactly 'read-wait'
+        $out.Status.failedReadRuns | Should -Be 1
+        $out.Status.staleHead.runs | Should -Be 2
+        $out.Status.staleHead.since | Should -BeExactly '2026-12-24T09:30:00Z'
+        { Write-SfBody $out.Status } | Should -Not -Throw
+    }
+
+    It 'a failed read with a stale head whose time is no time still writes its count: the bad stale head goes' {
+        $out = Get-SfStaleStep (New-SfStaleStatus 2 -Since '2026-13-45T09:30:00Z') -Change @{ guardDecision = $null; failedReads = @('the branch') }
+        Get-SfDoOrder $out | Should -BeExactly 'write-status'
+        $out.Status.failedReadRuns | Should -Be 1
+        $out.Status.staleHead | Should -BeNullOrEmpty
+    }
+
+    It 'the owner removed the label, and the two commits still differ: the job waits for the owner again' {
+        $first = Get-SfStaleStep (New-SfStaleStatus 2)
+        $out = Get-SfStaleStep $first.Status -Now $script:t0.AddMinutes(5)
+        $out.NeedsOwner | Should -BeTrue
+        Get-SfDoOrder $out | Should -BeExactly 'labels' -Because 'the status comment shows this wait already'
+        $out.Reason | Should -BeExactly $first.Reason
+    }
+
+    It 'the job has the owner label: nothing is written, and the reason with the two commits stays' {
+        $first = Get-SfStaleStep (New-SfStaleStatus 2)
+        $out = Get-SfStaleStep $first.Status -Change @{ guardDecision = $null; labels = @('factory:ci', 'worker:pc-claude', 'round:2', 'factory:needs-owner') }
+        @($out.Actions).Count | Should -Be 0
+        $out.Reason | Should -BeExactly $first.Reason
     }
 }

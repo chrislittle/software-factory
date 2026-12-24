@@ -3233,10 +3233,19 @@ the head commit.
   each refusal is the guard's own.
 - The decision counts only in the same run. It is not stored: each run asks
   the guard again, and never reuses an earlier decision.
-- If the guard's head commit is not the head commit of the job read, the head
-  moved while the coordinator built the proof. The old decision is stale. The
-  coordinator writes nothing for the job, and the next run decides again. A
-  push starts CI on the new head, and its `CI result` wakes the next run.
+- If the guard's head commit is not the head commit of the job read, the
+  decision is stale, and it moves nothing. The coordinator reads the branch
+  again (SF-GUARD-STALE-LOOP-1):
+  - The branch shows another commit now: the head moved while the coordinator
+    built the proof. The coordinator writes nothing for the job, and the next
+    run decides again. A push starts CI on the new head, and its `CI result`
+    wakes the next run.
+  - The branch still shows the commit of the job read, or no commit: the
+    branch and the pull request do not give the same head. The run counts
+    this (A stale head that stays, below).
+  - The branch could not be read: the coordinator writes nothing for the job.
+    If that read keeps failing, the job read fails too, and section 14.1
+    counts it.
 - The coordinator asks the guard before it claims the lock too. The guard
   only reads, so the read before the claim can ask it. A job whose status
   comment already shows the guard's answer gets no lock comment in each
@@ -3293,6 +3302,49 @@ the head commit.
 - No code path in the coordinator makes a PUT. The merge action of the step
   table still throws in the coordinator, and only the merge command calls
   `Invoke-SfGitHubMergeCall`.
+
+**A stale head that stays** (SF-GUARD-STALE-LOOP-1, decided 2026-12-24; the
+owner can reverse it; `Private/steps/StaleHead.ps1`). If GitHub keeps giving
+the merge proof another head than the branch, each decision of the guard is
+stale. Without a count, the job would write nothing in each run and never
+reach the owner. Nobody has measured such a lag.
+
+- The coordinator reads the branch again after a stale decision. Only a branch
+  that did not move counts. So a push between the two reads writes nothing: no
+  count, no reason and no wait.
+- The count lives in the status comment, never in a session (design rule 4).
+  `staleHead` (schema `job-status`, from version 5) holds the two commits, the
+  runs in a row with them, from 1 to 3, and the time of the first run.
+- The first run with a stale head that stays writes the count: a run that
+  writes nothing leaves nothing on GitHub that a later run could count. The
+  time of the `CI result` is on GitHub too, but it does not say how long the
+  two heads differ.
+- The limit is the limit of the failed reads (section 14.1): 2 hours since the
+  first run, and 3 runs in a row or more. So a burst of events does not make
+  the job wait for the owner. `Get-SfRunCount` holds the rule for both counts.
+- Another pair of commits is not the same stale head: the count and the time
+  start again.
+- Every other status write of a run whose reads all work sets `staleHead` to
+  null. So the next stale head starts at 1.
+- A run with a failed read proves nothing about the two heads: it keeps
+  `staleHead` as it was.
+- Under the limit, the status comment is the only write, and the job stays at
+  CI. The reason names the two commits.
+- Past the limit, the run writes the status comment with the owner flag, then
+  adds `factory:needs-owner`. The status comes first, so a stop between the
+  two writes keeps the reason: the next run finds the same two commits and
+  adds the label.
+- If the label write fails, the run writes nothing more for the job, and the
+  next run tries again. If the status write fails, the step stops, and the job
+  waits for the owner, as for each other step.
+- The coordinator does not end this wait: the owner removes the label. If the
+  two commits still differ then, the next run makes the job wait again.
+- A run counts a job one time, also in a second round (section 5, the lock).
+- The read before the claim finds a stale head too. If the run must write, it
+  claims the lock, and it asks again on its fresh read. If the status comment
+  shows the same count and reason already, the run posts no claim.
+- The guard is not changed. No count opens the guard, and no merge call comes
+  from a stale decision.
 
 **How the coordinator opens the pull request** (SF-COORDINATOR-2,
 `Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). The step
@@ -6609,8 +6661,8 @@ three runs in a few minutes.
 - A status comment of version 1, 2 or 3 has no time, so its count follows
   that rule. If it shows a wait for the owner, it has no mark: the cause is
   not proven, and the wait stays until the owner removes the label.
-- `Get-SfRunCount` holds the rule. It knows nothing about reads, so another
-  count of runs in a row can use it.
+- `Get-SfRunCount` holds the rule. It knows nothing about reads. The count of
+  a stale head uses it too (section 5, A stale head that stays).
 
 **The coordinator ends its own read wait** (SF-READ-WAIT-TIME-1, decided
 2026-12-24; the owner can reverse it). Only the coordinator's own wait for
@@ -7478,7 +7530,7 @@ says why.
 - Each reader refuses a schema version that it does not know. The settings
   reader reads versions 2, 3 and 4 (`Read-SfTargetSettings`). The registry
   reader reads versions 1 and 2 (`WorkTypeRegistry.ps1`). The status
-  comment reader reads versions 1, 2 and 3 (`JobStatusComment.ps1`).
+  comment reader reads versions 1 to 5 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
 
 ### The version number

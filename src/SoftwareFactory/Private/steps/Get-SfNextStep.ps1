@@ -216,6 +216,8 @@ function Build-SfNextStepResult {
         from, -BaseStatus (the status document as it was) gives every field
         but the count, its time, the reason and the owner flag. A read wait
         that cannot write the status writes nothing at all.
+        A stale head that stays (-Step stale-head; Get-SfStaleHeadStep) writes
+        the status comment first too: a stop before the label keeps the reason.
 
         AFTER A READ WAIT FOR THE OWNER (SF-READ-WAIT-TIME-1). While the
         status comment shows a read wait (the context's readWaitShown), a
@@ -257,7 +259,7 @@ function Build-SfNextStepResult {
     $nothingWritten = { param($why) [pscustomobject]@{ Step = 'read-wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = @(); Status = $null } }
     $all = [System.Collections.Generic.List[object]]::new()
     $shown = [bool]$Context['readWaitShown']
-    $statusFirst = $readWait -or $shown
+    $statusFirst = $readWait -or $shown -or $Step -ceq 'stale-head'
     if ($owner -and -not $statusFirst) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
     foreach ($a in $Actions) { $all.Add($a) }
 
@@ -279,7 +281,7 @@ function Build-SfNextStepResult {
         $sv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'security-reviewer' -Commit $head
         $ci = Get-SfCiResultOnCommit -Runs $Context.ciRuns -Commit $head
         $doc = [ordered]@{
-            schemaVersion = 4
+            schemaVersion = 5
             issue         = $Context.issue
             item          = $Context.item
             state         = $State
@@ -293,6 +295,7 @@ function Build-SfNextStepResult {
             failedReadRuns = [int]$Context.failedReadRuns
             failedReadSince = $Context['failedReadSince']
             readWaitAt    = $Context['readWaitAt']
+            staleHead     = $Context['staleHead']
             reason        = $Reason
             # What "done" means, as the status comment had it: the first
             # answer of the decider stays (design section 4; SF-DONE-MEANS-1).
@@ -345,7 +348,7 @@ function Build-SfNextStepResult {
     if ($owner -and $statusFirst) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
     [pscustomobject]@{
         Step       = $Step
-        Wait       = ($Step -in 'wait', 'wait-for-owner', 'read-wait')
+        Wait       = ($Step -in 'wait', 'wait-for-owner', 'read-wait', 'stale-head')
         NeedsOwner = [bool]$owner
         Reason     = $Reason
         Actions    = @($all)
@@ -356,15 +359,17 @@ function Build-SfNextStepResult {
 function Set-SfStatusWait {
     <#
         The status document as it was, with another wait: the count of failed
-        reads, its time and the read wait mark from the context, the owner
-        flag and the reason. Every other field stays (SF-READ-WAIT-TIME-1).
+        reads, its time, the read wait mark and the stale head from the
+        context, the owner flag and the reason. Every other field stays
+        (SF-READ-WAIT-TIME-1).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)][bool]$NeedsOwner, [Parameter(Mandatory)][string]$Reason)
-    $doc = Copy-SfStatusAsVersion4 -Status $Status
+    $doc = Copy-SfStatusAsVersion5 -Status $Status
     $doc['failedReadRuns'] = [int]$Context['failedReadRuns']
     $doc['failedReadSince'] = $Context['failedReadSince']
     $doc['readWaitAt'] = $Context['readWaitAt']
+    $doc['staleHead'] = $Context['staleHead']
     $doc['needsOwner'] = $NeedsOwner
     $doc['reason'] = $Reason
     $doc
@@ -562,8 +567,13 @@ function Get-SfNextStep {
                          in this run. The job waits for the next run, and for
                          the owner when the reads fail for 2 hours, in 3 runs
                          in a row or more (SF-READ-WAIT-TIME-1).
-        One key is read only with failedReads: now, the time of this run
-        (DateTimeOffset). Missing there, it is Not known.
+        One key is read only with failedReads or staleHeadStays: now, the time
+        of this run (DateTimeOffset). Missing there, it is Not known.
+        One more optional key, read only beside a guardDecision for another
+        commit than the branch head: staleHeadStays, $true when the
+        coordinator read the branch again and it did not move
+        (SF-GUARD-STALE-LOOP-1). The step stale-head then counts the run.
+        With any other value the answer is ask-guard, as for no decision.
         One key is read only when the status comment shows a read wait and
         the job has the needs-owner label: readWaitLabel, the answer of
         Get-SfReadWaitLabelSetter (own|other|not-known). Missing there, it
@@ -625,8 +635,10 @@ function Get-SfNextStep {
         The step read-wait (a failed read) writes the status comment first,
         and then, past the limit, the needs-owner label. The step
         end-read-wait removes that label when the reads work again, then
-        writes the status comment. If a write of one of the two fails, the
-        coordinator writes nothing more for the job.
+        writes the status comment. The step stale-head writes the status
+        comment first, and then, past the limit, the label. If a write of one
+        of the first two steps fails, or the label write of the step
+        stale-head, the coordinator writes nothing more for the job.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Job)
@@ -685,6 +697,10 @@ function Get-SfNextStep {
         # every other status write takes it away (SF-READ-WAIT-TIME-1).
         readWaitAt     = $null
         readWaitShown  = ($read.Result -eq 'ok' -and (Test-SfReadWaitShown -Status $read.Status))
+        # The stale head that the status comment holds stays in a run with a
+        # failed read: such a run proves nothing about the two heads. Every
+        # other status write takes it away (SF-GUARD-STALE-LOOP-1).
+        staleHead      = $(if ($failedReads.Count -and $read.Result -eq 'ok') { Get-SfStatusStaleHead -Status $read.Status } else { $null })
         baseStatus     = $(if ($read.Result -eq 'ok') { $read.Status } else { $null })
         # What "done" means, from the status comment as it is now. A comment
         # that cannot be read is never written over (canWriteStatus above),
@@ -1137,6 +1153,11 @@ function Get-SfNextStep {
             if ($null -ne $guard -and $null -eq $guard['headCommit']) {
                 # The guard could not read the commit: asking again would loop.
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $refusedWords)
+            }
+            if ($null -ne $guard -and $guard['headCommit'] -cne $branchHead -and $Job.Contains('staleHeadStays') -and $Job['staleHeadStays'] -is [bool] -and $Job['staleHeadStays']) {
+                # SF-GUARD-STALE-LOOP-1: the branch did not move, so asking
+                # again can give the same answer in every run. Count it.
+                return (Get-SfStaleHeadStep -Context $ctx -JobCommit $branchHead -GuardCommit $guard['headCommit'] -Now $(if ($Job.Contains('now')) { $Job['now'] } else { $null }))
             }
             if ($null -eq $guard -or $guard['headCommit'] -cne $branchHead) {
                 return (Build-SfNextStepResult -Context $ctx -Step 'ask-guard' -Reason 'CI result passed on the head commit. The coordinator asks the guard.' `

@@ -116,24 +116,26 @@ function Get-SfStatusDoneMeansField {
     Get-SfDoneMeansNone
 }
 
-function Copy-SfStatusAsVersion4 {
+function Copy-SfStatusAsVersion5 {
     <#
-        A copy of a status document that the reader accepted, as a version 4
+        A copy of a status document that the reader accepted, as a version 5
         document: the fields in the order of the step table's own write, the
         count 0 where version 1 had none, the doneMeans answer none where
-        version 1 or 2 had none, and null for the time of the first failed
-        read and the read wait mark where version 1, 2 or 3 had none
-        (SF-READ-WAIT-TIME-1). The document given is not changed.
+        version 1 or 2 had none, null for the time of the first failed read
+        and the read wait mark where version 1, 2 or 3 had none
+        (SF-READ-WAIT-TIME-1), and null for the stale head where a version
+        before 5 had none (SF-GUARD-STALE-LOOP-1). The document given is not changed.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status)
     $order = @('schemaVersion', 'issue', 'item', 'state', 'round', 'workType', 'ciRunners', 'review', 'security', 'ciResult',
-        'needsOwner', 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'reason', 'doneMeans', 'merge')
+        'needsOwner', 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'staleHead', 'reason', 'doneMeans', 'merge')
     $copy = [ordered]@{}
     foreach ($key in $order) {
-        if ($key -ceq 'schemaVersion') { $copy[$key] = 4 }
+        if ($key -ceq 'schemaVersion') { $copy[$key] = 5 }
         elseif ($key -ceq 'failedReadRuns') { $copy[$key] = Get-SfStatusFailedReadRuns -Status $Status }
         elseif ($key -cin 'failedReadSince', 'readWaitAt') { $copy[$key] = Get-SfStatusTimeText -Status $Status -Field $key }
+        elseif ($key -ceq 'staleHead') { $copy[$key] = Get-SfStatusStaleHead -Status $Status }
         elseif ($key -ceq 'doneMeans') { $copy[$key] = Get-SfStatusDoneMeansField -Status $Status }
         elseif ($Status.Contains($key)) { $copy[$key] = $Status[$key] }
     }
@@ -208,7 +210,7 @@ function Set-SfStatusDoneMeans {
         The pure part of the step at intake (SF-DONE-MEANS-INTAKE-1 calls it).
         Returns Status (the document to write), Changed, NeedsOwner and Reason.
         - The document has no answer yet (none, or version 1 or 2): the answer
-          is stored, in a version 4 copy. A not sure answer also stores the
+          is stored, in a version 5 copy. A not sure answer also stores the
           wait for the owner and its reason.
         - The document has an answer: nothing changes. The first answer stays,
           so every round of a job is checked against the same sentences, and
@@ -229,7 +231,7 @@ function Set-SfStatusDoneMeans {
         return [pscustomobject]@{ Status = $Status; Changed = $false; NeedsOwner = ($current['answer'] -ceq 'not-sure'); Reason = $null }
     }
     $read = ConvertTo-SfDoneMeans -Answer $Answer -Sentences $Sentences
-    $doc = Copy-SfStatusAsVersion4 -Status $Status
+    $doc = Copy-SfStatusAsVersion5 -Status $Status
     $doc['doneMeans'] = $read.DoneMeans
     if ($read.NeedsOwner) {
         $doc['needsOwner'] = $true

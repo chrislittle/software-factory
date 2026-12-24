@@ -220,7 +220,7 @@ Describe 'what "done" means: the answer is stored one time (CLAUDE.md hard rule 
         $out = Set-SfTestDoneMeans $before 'written' $script:first
         $out.Changed | Should -BeTrue
         $out.NeedsOwner | Should -BeFalse
-        $out.Status.schemaVersion | Should -Be 4
+        $out.Status.schemaVersion | Should -Be 5
         $out.Status.doneMeans.answer | Should -BeExactly 'written'
         @($out.Status.doneMeans.sentences) | Should -BeExactly $script:first
         # The comment holds them, and the reader gives them back.
@@ -313,7 +313,7 @@ Describe 'what "done" means: the answer is stored one time (CLAUDE.md hard rule 
     It 'a version 1 status gets the count 0 with the sentences, and the writer takes it' {
         $v1 = (Read-SfStatus (New-SfBody $script:v1Text)).Status
         $out = Set-SfTestDoneMeans $v1 'written' $script:first
-        $out.Status.schemaVersion | Should -Be 4
+        $out.Status.schemaVersion | Should -Be 5
         $out.Status.failedReadRuns | Should -Be 0
         { Write-SfStatus $out.Status } | Should -Not -Throw
     }
@@ -405,9 +405,9 @@ Describe 'what "done" means: the reader (CLAUDE.md hard rule 13)' {
 
 Describe 'what "done" means: the status comment (schema job-status version 3)' {
 
-    It 'the samples are version 4 and hold the field: one written, one none' {
+    It 'the samples are version 5 and hold the field: one written, one none' {
         $sample = Get-SfSample
-        $sample.schemaVersion | Should -Be 4
+        $sample.schemaVersion | Should -Be 5
         $sample.doneMeans.answer | Should -BeExactly 'written'
         @($sample.doneMeans.sentences).Count | Should -Be 3
         $merged = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.merged.json')) | ConvertFrom-Json -AsHashtable
@@ -459,10 +459,10 @@ Describe 'what "done" means: the status comment (schema job-status version 3)' {
 
     It 'the reader refuses a version it does not know by name, and names the versions it reads' {
         $doc = Get-SfSample
-        $doc.schemaVersion = 5
+        $doc.schemaVersion = 6
         $r = Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))
         $r.Result | Should -Be 'not-known'
-        $r.Reason | Should -BeExactly 'Not known: the status block has schema version 5. This factory reads versions 1, 2, 3 and 4.'
+        $r.Reason | Should -BeExactly 'Not known: the status block has schema version 6. This factory reads versions 1, 2, 3, 4 and 5.'
     }
 
     It 'the reader refuses by name a comment with a sentence that breaks a rule the schema cannot check: <What>' -ForEach @(
@@ -495,7 +495,7 @@ Describe 'what "done" means: the status comment (schema job-status version 3)' {
         (Get-SfStep (New-SfJob @{ statusComment = (New-SfBody ($good | ConvertTo-Json -Depth 10)) })).Step | Should -Be 'start-builder'
     }
 
-    It 'the writer writes version 4 only: a version 2 document is refused, with the field of version 3 also' {
+    It 'the writer writes version 5 only: a version 2 document is refused, with the field of version 3 also' {
         { Write-SfStatus ($script:v2Text | ConvertFrom-Json -AsHashtable) } | Should -Throw '*job-status schema*'
         $doc = New-SfJobStatus
         { Write-SfStatus $doc } | Should -Not -Throw
@@ -670,7 +670,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $out = Get-SfStep (New-SfJob @{ statusComment = $body })
         $out.Step | Should -Be 'start-builder'
         $w = Get-SfWrittenStatus $out
-        $w.schemaVersion | Should -Be 4
+        $w.schemaVersion | Should -Be 5
         $w.state | Should -Be 'building'
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($field | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
@@ -678,13 +678,13 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
 
     It 'a job with no status comment gets the answer none' {
         $w = Get-SfWrittenStatus (Get-SfStep (New-SfJob))
-        $w.schemaVersion | Should -Be 4
+        $w.schemaVersion | Should -Be 5
         $w.doneMeans.answer | Should -BeExactly 'none'
         @($w.doneMeans.sentences).Count | Should -Be 0
         { Write-SfStatus $w } | Should -Not -Throw
     }
 
-    It 'a job with a version <Version> status comment gets version 4 with the answer none' -ForEach @(
+    It 'a job with a version <Version> status comment gets version 5 with the answer none' -ForEach @(
         @{ Version = 1 }
         @{ Version = 2 }
     ) {
@@ -693,7 +693,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $body = New-SfBody ($old | ConvertTo-Json -Depth 10)
         (Read-SfStatus $body).Result | Should -Be 'ok'
         $w = Get-SfWrittenStatus (Get-SfStep (New-SfJob @{ statusComment = $body }))
-        $w.schemaVersion | Should -Be 4
+        $w.schemaVersion | Should -Be 5
         $w.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfStatus $w } | Should -Not -Throw
     }
@@ -713,17 +713,17 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $out.Step | Should -Be 'read-wait'
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 1
-        $w.schemaVersion | Should -Be 4
+        $w.schemaVersion | Should -Be 5
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($script:stored | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
     }
 
-    It 'a failed read with no labels and a version 2 status comment writes version 4 with the answer none' {
+    It 'a failed read with no labels and a version 2 status comment writes version 5 with the answer none' {
         $old = $script:v2Text | ConvertFrom-Json -AsHashtable
         $old.issue = 7; $old.item = 'SF-DEMO-1'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = (New-SfBody ($old | ConvertTo-Json -Depth 10)) })
         $w = Get-SfWrittenStatus $out
-        $w.schemaVersion | Should -Be 4
+        $w.schemaVersion | Should -Be 5
         $w.failedReadRuns | Should -Be 1
         $w.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfStatus $w } | Should -Not -Throw
@@ -744,7 +744,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $out = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); statusComment = (Write-SfStatus $doc); facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' } })
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 0
-        $w.schemaVersion | Should -Be 4
+        $w.schemaVersion | Should -Be 5
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($script:stored | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
     }

@@ -211,6 +211,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **The host check.** `Get-SfCoordinatorHostProblem` reads the registry first. A run does nothing when the registry names the other host, or when the registry cannot be read.
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
 - **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment, and `failedReadSince` holds the time of the first one. When the reads fail for 2 hours, in 3 runs in a row or more, the job waits for the owner. When all reads work again, the coordinator ends that wait if the issue events show that it set the label for it ([`ReadWait.ps1`](../src/SoftwareFactory/Private/steps/ReadWait.ps1), design section 14.1).
+- **A stale head.** When the guard's head commit is not the head of the job read and the branch did not move, the run counts it in `staleHead` of the status comment. After 2 hours, in 3 runs in a row or more with the same two commits, the job waits for the owner ([`StaleHead.ps1`](../src/SoftwareFactory/Private/steps/StaleHead.ps1), design section 5).
 - **Failed lock reads** ([SF-LOCK-UNKNOWN-1](backlog/sf-lock-unknown-1-a-lock-read-that-keeps-failing-reaches-the-owner.md), design section 5). A run that cannot read the lock issue writes nothing to the job. If it posts no release, it posts a lock note. A note comes from a run that could not read the lock issue, from a lock read that was Not known, or from a run that did steps and could not post its release. A run that holds the lock and counts 3 notes after the job's last release and after the owner's last answer makes the job wait for the owner, with the reason "Lock: Not known". The owner's answer is the time an owner last removed `factory:needs-owner` from the job ticket, read from its issue events. A run that held the lock at its last read that worked, with a claim younger than 15 minutes, posts its release after a failed read.
 - **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (343), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (32). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (64). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
 
@@ -227,7 +228,7 @@ It makes no call to GitHub.
   - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step);
   - at each worker start, whether the scripts of its work type are on the default branch ([`WorkerScriptGate.ps1`](../src/SoftwareFactory/Private/steps/WorkerScriptGate.ps1)). With no answer, the step table asks the coordinator to read them (`ask-scripts`). A missing script starts no worker, and the job waits for the owner.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
-- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v4) between two HTML comment markers, under plain lines for the owner.
+- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v5) between two HTML comment markers, under plain lines for the owner.
 - **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (240), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59), [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11) and [`WorkerScriptGate.Tests.ps1`](../tests/unit/WorkerScriptGate.Tests.ps1) (27). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
@@ -353,7 +354,7 @@ No live PowerShell object crosses a boundary.
 |---|---|---|---|
 | `target-settings` | 4 | the install; the owner | the coordinator, the merge proof, the app |
 | `work-types` | 2 | the install; the owner | the coordinator, routing, the app |
-| `job-status` | 4 | the coordinator; the merge command | the coordinator, the app |
+| `job-status` | 5 | the coordinator; the merge command | the coordinator, the app |
 | `merge-proof` | 4 | `New-SfMergeProof` | the guard |
 | `guard-decision` | 3 | the guard | the step table, the merge command |
 | `app-snapshot` | 1 | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
