@@ -9,6 +9,28 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v5 -> v6 (2026-12-24, SF-OWNER-LABEL-RULE-1)
+
+**Change.** `schemaVersion` is 6. The required field `ownerWait` is new: true,
+false or null. It is true while the job waits for the owner: the label
+`factory:needs-owner` is on the job ticket, or an account that is not an
+owner removed it. It is false when an owner removed the label, or nobody set
+it. It is null when nobody can say. The writer is `New-SfMergeProof`
+(`Get-SfOwnerWaitState`), from one new read, the issue events of the job
+ticket. No other field changed. The two samples are version 6.
+
+**Why.** The guard read the label only. Any account with write access could
+remove it, and the job then did not wait for the owner (finding SR-13 of the
+independent review). A new required field changes what a proof must hold, so
+the version goes up (hard rule 1).
+
+**Old documents.** The guard refuses a version 5 proof as Not known ("The
+guard knows only merge proof version 6."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/Guard.Tests.ps1` (versions 1 to 5 and 7 are Not known),
+`tests/unit/GuardAttacks.Tests.ps1`, `tests/unit/MergeProof.Tests.ps1` and
+`tests/unit/Schemas.Tests.ps1` (the samples).
+
 ## target-settings v8 -> v9 (2026-12-15, SF-MERGE-WORKFLOW-1)
 
 **Change.** `schemaVersion` is 9. The field `mergeCall` has one more value,

@@ -657,6 +657,65 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         (ConvertTo-SfJobOf $rd).Job.pullRequest.mainMergedIn | Should -BeFalse
     }
 
+    Context 'the labels that gate a step (SF-OWNER-LABEL-RULE-1)' {
+
+        It 'at <State>, labels that the coordinator set give the step table a clean answer' -ForEach @(@{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }) {
+            $rules = (ConvertTo-SfJobOf (New-SfRead -State $State)).Job.labelRules
+            $rules.ownerWait | Should -BeFalse
+            $rules.ownerWait | Should -BeOfType [bool]
+            $rules.round | Should -BeNullOrEmpty
+            $rules.workType | Should -BeNullOrEmpty
+        }
+
+        It 'events that were not read are a failed read, and events not given are Not known' {
+            $rd = New-SfRead
+            $rd.labelEventsError = $true
+            @((ConvertTo-SfJobOf $rd).Job.failedReads) | Should -Be @('the label events of the job ticket')
+            $rd = New-SfRead
+            $rd.Remove('labelEvents')
+            @((ConvertTo-SfJobOf $rd).Job.readErrors) | Should -Be @('the label events of the job ticket')
+        }
+
+        It 'a label with no event is a failed read, and a change by another account is an answer' {
+            $rd = New-SfRead
+            $rd.labelEvents = @()
+            @((ConvertTo-SfJobOf $rd).Job.failedReads) | Should -Be @('who changed the labels of the job ticket')
+            $rd = New-SfRead
+            $rd.labelEvents = @($rd.labelEvents[0], $rd.labelEvents[1], (New-SfLabelEvent -Name 'round:1' -Login 'contoso-worker' -App $null))
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads).Count | Should -Be 0
+            $built.Job.labelRules.round | Should -Not -BeNullOrEmpty
+        }
+
+        It 'a removed wait is an answer also when another part is Not known' {
+            $rd = New-SfRead
+            $rd.labelEvents = @($rd.labelEvents[0], $rd.labelEvents[1], (New-SfLabelEvent -Name 'factory:needs-owner'), (New-SfLabelEvent -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker' -App $null))
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads).Count | Should -Be 0
+            $built.Job.labelRules.ownerWait | Should -BeTrue
+        }
+
+        It 'the events are needed: <What>: <Want>' -ForEach @(
+            @{ What = 'at To sort'; Labels = @('factory:to-sort'); Status = $null; Want = $true }
+            @{ What = 'at Ready'; Labels = @('factory:ready'); Status = $null; Want = $true }
+            @{ What = 'at CI'; Labels = @('factory:ci', 'round:1'); Status = $null; Want = $true }
+            @{ What = 'at Merged'; Labels = @('factory:merged'); Status = $null; Want = $false }
+            @{ What = 'at Stopped'; Labels = @('factory:stopped'); Status = $null; Want = $false }
+            @{ What = 'with no state'; Labels = @('round:1'); Status = $null; Want = $false }
+            @{ What = 'with the wait label and a status that shows the wait'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $true; Want = $false }
+            @{ What = 'with the wait label and a status that does not show it'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $false; Want = $true }
+            @{ What = 'with the wait label and no status'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $null; Want = $true }
+        ) {
+            $body = $null
+            if ($null -ne $Status) {
+                $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+                $doc.needsOwner = $Status
+                $body = InModuleScope SoftwareFactory -Parameters @{ s = $doc } { param($s) ConvertTo-SfStatusComment -Status $s }
+            }
+            InModuleScope SoftwareFactory -Parameters @{ l = $Labels; b = $body } { param($l, $b) Test-SfLabelRuleNeed -Labels $l -StatusBody $b } | Should -Be $Want
+        }
+    }
+
     It 'a deleted head branch with a <State> pull request gives the branch head from the pull request' -ForEach @(@{ State = 'open'; Merged = $null }, @{ State = 'closed'; Merged = '2026-11-29T12:00:00Z' }) {
         $rd = New-SfRead -State 'ci' -Head $null
         $rd.pulls = @(New-SfPull -Number 11 -State $State -MergedAt $Merged -Head $script:headB)

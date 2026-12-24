@@ -1,8 +1,8 @@
 # SF-OWNER-LABEL-RULE-1: any account with write access can remove "Waits for the owner", reset the round or change the work type
 
-**OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-13). Kind: design and code.
+**DONE 2026-12-24.** PR: fix/sf-owner-label-rule-1-only-the-owner-clears-the-wait. Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-13). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 98 | **SF-OWNER-LABEL-RULE-1** | **A worker can remove the owner's wait label or reset the round label, because the factory reads them as plain labels** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-OWNER-LABEL-RULE-1** | 2026-12-24. **Only an owner's own label event clears the wait for the owner, lowers the round or replaces the work type** |
 
 ## What it is
 
@@ -35,3 +35,55 @@ event. Use the pause's reader; do not build a second one.
   worker's account, or through a GitHub App, still waits for the owner; a
   removal by an owner does not; a failed read of the events is Not known.
 - A mutation check of each new rule.
+
+## Done (2026-12-24)
+
+**The rules** are in `docs/design.md` section 4, The labels of a job ticket
+that gate a step. In short:
+
+- Any account can set the owner wait. Only an owner's own event clears it. A
+  GitHub App with the owner's login is not the owner.
+- The coordinator can set the same round or the next one, and a work type
+  when there is none. Only an owner can lower the round, or replace or remove
+  the work type.
+- The coordinator is the source of the kind `coordinator` in
+  `trustedSources` of the settings file.
+
+**What changed.**
+
+- `Get-SfLabelEventList` (`MergeProofOwnerFields.ps1`) is now the one parser
+  of label events. The pause's reader (`Get-SfControlLabelState`) and the
+  reader of the owner's answer to a stop (`Get-SfOwnerLabelRemovedTime`) use
+  it too. Each had its own walk of the events. The second one did not check
+  the id of an event, which its help said it did.
+- `JobLabelRules.ps1` holds the rules. The step table reads them as
+  `labelRules` at To sort, Ready, Building, Review and CI, before every step.
+  The To sort branch itself did not change.
+- After a removal that does not count, the coordinator sets the label again.
+  The status comment says so, and keeps the reason it had.
+- The guard reads the field `ownerWait` of merge proof version 6. The guard
+  does not read the round or the work type: neither is a proof of a merge.
+- The job read makes one more GitHub read at those five states, and the merge
+  proof one more. A job that shows its wait makes none.
+
+**Merge order.** Another branch (SF-CI-CONTINUE-ON-ERROR-1) also moves the
+merge proof from version 5 to 6. The branch that merges second must take
+version 7: the schema, the writer, the guard, the samples, the attack list,
+the tests and the entry in `docs/schema-changes.md`.
+
+**Limits.** A worker on the owner's PC writes as the owner, and GitHub gives
+nothing that tells them apart (SF-WORKER-ADMIN-TOKEN-1). With a cloud
+scheduled task as the coordinator, a cloud worker has the same identity: it
+can raise the round by one, or set the work type before routing
+(SF-COORDINATOR-SOURCE-1). It cannot clear the owner wait. On the GitHub
+Actions host each workflow of the target has the coordinator's identity
+(SF-ACTIONS-HOST-IDENTITY-1).
+
+**Tests.** @@TESTS@@
+
+**Mutation checks.** @@MUT@@
+
+**Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
+made; the author of a label event of each host is not measured),
+SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels) and
+SF-APP-OWNER-WAIT-EVENTS-1 (the app reads the wait from the label only).

@@ -52,7 +52,9 @@ Ways to close it, to choose by measurement:
 The `CI result` read is now one read of jobs for each workflow run of the
 head and of main, where it was one read of check runs for each commit. With
 one workflow file and three workflow runs, one merge proof is 19 GitHub
-reads, not 18 (`tests/unit/MergeProof.Tests.ps1`). Each more workflow run on
+reads, not 18 (`tests/unit/MergeProof.Tests.ps1`). Since 2026-12-24 it is
+20: the issue events of the job ticket are one read more
+(SF-OWNER-LABEL-RULE-1). Each more workflow run on
 the head or on main adds one read.
 
 The count has no fixed limit. The bootstrap's coordinator workflow runs on
