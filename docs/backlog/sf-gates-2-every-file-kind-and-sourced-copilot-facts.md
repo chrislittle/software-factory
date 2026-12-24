@@ -51,7 +51,7 @@ merged then. This branch holds its commits up to 2b448c3.
 |---|---|
 | Three Copilot facts with no source | Fixed here as "not verified". The network settings of the cloud session refuse docs.github.com, so nobody read a page. SF-COPILOT-FACTS-1 holds the work that is left. |
 | `.cjs` in the Boundary gate | Fixed here. |
-| A page that loads from another host | Fixed here for `src` and `href`. SF-BOUNDARY-PAGE-LOADS-1 holds the other ways. |
+| A page that loads from another host | Fixed here for the attributes of a tag and a refresh. SF-BOUNDARY-PAGE-LOADS-1 holds the other ways. |
 | SourceHygiene skips `.txt` and files with no extension | Fixed here. `.svg` was fixed before, by SF-README-2. |
 | Git verbs missing from both git checks | Fixed here. |
 | `git.exe` in the guard list | Fixed here. |
@@ -69,14 +69,15 @@ merged then. This branch holds its commits up to 2b448c3.
   `remote update`, `remote prune`, `remote show <name>`, `remote add -f`,
   `remote set-head -a`, `submodule update`, `submodule add`,
   `archive --remote`, `fetch-pack`, `send-pack`, `http-fetch`, `http-push`,
-  the `remote-*` helpers, `request-pull`, `send-email` and `imap-send`.
+  the `remote-*` helpers, `request-pull`, `send-email` and `imap-send`. The review
+  added more (below).
   Local git still runs: `remote -v`, `submodule status`, `archive`.
 - **The guard reads a list of words.** `git $words` ran a real `ls-remote`
   before, because the guard skipped a word that was not text. This gap was not
   in the notes.
 - **`pwsh` and `powershell` count, whatever they run.** They are in the list of
   programs that start another program.
-- **A page (`.html`) counts when a `src` or an `href` names another host.** A
+- **A page (`.html`) counts when a tag loads from another host.** A
   link that a person follows (`a`, `area`) does not count.
 - **SourceHygiene has no list of extensions now.** It reads each file that git
   tracks, and each new file that git does not ignore, as before. It skips a
@@ -96,26 +97,57 @@ code 129. Through the guard, PowerShell drops `-C:` when the function passes
 its arguments on, so git reads the folder as its command and stops. A test
 measures both on the machine that runs it.
 
-**Tests.** 86 new tests: 66 in Boundary, 10 in ExternalGuard and 10 in
+**Tests.** @N@ new tests: @B@ in Boundary, @E@ in ExternalGuard and 10 in
 SourceHygiene. In the first version, before the code, 64 cases of Boundary and
-10 of ExternalGuard failed. The SourceHygiene cases call functions that
-the test file holds, so a mutation with the old list of extensions shows that
-they fail without the change.
+10 of ExternalGuard failed. In the fix round, 34 and 7 failed first. The
+SourceHygiene cases call functions that the test file holds, so a mutation with
+the old list of extensions shows that they fail without the change.
 
-**Mutation checks.** 75 applied, 75 caught, on the merged branch:
+**Mutation checks.** 118 applied, 118 caught, on the last version of each rule:
 
-- 34 on the rule for git: each new command removed, each option and second
-  word, the place of an unknown word, and the local forms;
-- 3 on the guard: a list of words, and `git.exe` in the list and in the body;
-- 28 on the Boundary gate: `pwsh`, `powershell`, `Start-Process git`, `.cjs`,
-  the reader of git's words, and each part of the page rule;
+- 57 on the rule for git: each command, option and second word, the place of an
+  unknown word, and the local forms;
+- 6 on the guard: a list of words, a `$null` word, an empty word, and `git.exe`;
+- 45 on the Boundary gate: the reader of git's words, `pwsh`, `powershell`,
+  `Start-Process git`, `.cjs`, and each part of the page rule;
 - 10 on SourceHygiene: the old list of extensions, a list with no unknown
   kind, the picture rule, the file names, each kind of git listing, the NUL,
   hidden files, and a text file that `.gitattributes` calls binary.
 
-In the first run 5 of 80 survived. One showed a gap: `git remote show $name`
-was read as local. Two got a new planted case, one line had no effect and is
-gone, and one was in code that the merge replaced.
+Each mutation that survived a first run led to a planted case, or its line had
+no effect and is gone. One of them showed a gap: `git remote show $name` was
+read as local.
+
+**The independent review** of f2d35f6 said FIX FIRST. Each finding and what was
+done:
+
+1. The guard let `git $null ls-remote` run, which it blocked before. PowerShell
+   drops a `$null` word, and the shared rule read it as an unknown verb. Fixed:
+   the guard drops `$null` before it asks. An empty word counts in both
+   readings, because a PowerShell setting decides if git gets it.
+2. A script with `i<n` and one quote hid the tag after it. Fixed: the patterns
+   look ahead and use up no text, so each tag starts its own match.
+3. Forms that passed and had no name. Fixed: `lfs`, `subtree`, `svn`, `p4`,
+   `maintenance` with a prefetch, `submodule--helper`, `--attr-source`,
+   `--shallow-file`, git words in a list or in brackets, a refresh in a `meta`
+   tag, `action`, `formaction`, `background`, `poster` and `data`. The header
+   and the two items name the forms that stay.
+4. The tool's help said that the two generated files need no Copilot fact. The
+   review skill needs one. Fixed, in SF-COPILOT-FACTS-1 too.
+5. The count of the new tests was wrong. Fixed.
+6. False alarms. `about:` and `blob:` do not count now. The canonical address,
+   `git archive HEAD -- --remote` and `git remote add -tfoo` count, and the files
+   say that this is the safe direction.
+7. The two SourceHygiene messages name `.gitattributes`.
+8. Two trap kinds went into the review-traps skill.
+
+**The old guard against the new guard,** measured 2026-12-24 on Linux: 5952
+forms of a git call (31 beginnings, 16 commands, 6 endings, as separate words
+and as one list). Both block 966. Only the old guard blocks 144, and real git
+2.43.0 refuses each of these: a number, `True` or a folder in the place of the
+command, or `-C` that takes the command as its folder. The new guard blocks more
+in 168 groups of forms: a list of words, `--attr-source`, `--shallow-file` and an
+empty word.
 
 **New items:** SF-COPILOT-FACTS-1, SF-BOUNDARY-PAGE-LOADS-1 and SF-GATES-3 (three
 more gates skip a file whose name has a letter outside ASCII).

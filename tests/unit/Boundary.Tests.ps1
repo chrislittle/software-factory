@@ -658,7 +658,10 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'a space and a line in it';  Tag = "<script src=`" ht`ntps://example.com/x.js`"></script>" }
         @{ What = 'the second of two';         Tag = '<use href="#a" xlink:href="https://example.com/x.svg"></use>' }
         @{ What = 'after a script with < and one quote'; AtLine = 3; Tag = "<script>if (i<n) { t = 1 } // `"half`n</script><script src=`"https://example.com/x.js`"></script>" }
-        @{ What = 'after a script with < and an open value'; AtLine = 3; Tag = "<script>if (i<n) x=`"half`n</script><script src='https://example.com/x.js'></script>" }
+        @{ What = 'after a script with < and an open value'; AtLine = 3; Tag = "<script>if (i<n) x=`"half`n</script><script src=`"https://example.com/x.js`"></script>" }
+        @{ What = 'after an odd quote in the tag'; Tag = '<img "x src="https://example.com/x.png">' }
+        @{ What = 'in a tag that is no refresh'; Tag = '<img http-equiv="refresh" src="https://example.com/x.png">' }
+        @{ What = 'once, in a text that two tags hold'; Tag = '<script>if (i<n) y = "<img src=''https://example.com/x.png''>"</script>' }
         @{ What = 'after a text with < and one quote'; Tag = '<p>if i <n "half</p><script src="https://example.com/x.js"></script>' }
         @{ What = 'after a value that looks like one'; Tag = '<img title="src=''" src="https://example.com/x.png" alt="''">' }
         @{ What = 'a button of a form';        Tag = '<button formaction="https://example.com/x">Go</button>' }

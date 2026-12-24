@@ -90,6 +90,7 @@ Describe 'the external-call guard' {
         @{ What = 'an empty word';                   Words = { param($repo) , @('', 'ls-remote', 'origin') } }
         # And -C with an empty value is a real option of git.
         @{ What = 'an option with an empty value';   Words = { param($repo) , @('-C', '', 'ls-remote', 'origin') } }
+        @{ What = 'a $null word and an option with an empty value'; Words = { param($repo) , @($null, '-C', '', 'ls-remote', 'origin') } }
         @{ What = '--attr-source and its value';     Words = { param($repo) , @('--attr-source', 'HEAD', 'ls-remote', 'origin') } }
         @{ What = '--shallow-file and its value';    Words = { param($repo) , @('--shallow-file', 'x', 'ls-remote', 'origin') } }
     ) {
