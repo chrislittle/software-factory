@@ -136,7 +136,7 @@ The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd
 
 | Folder | What it holds |
 |---|---|
-| `Public/` | The 10 exported cmdlets: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Get-SfCoordinatorSettingsProblem`, `Test-SfMergeAllowed`, `Invoke-SfJobMerge`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Start-SfApp` |
+| `Public/` | The 19 exported cmdlets, for example `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Get-SfCoordinatorSettingsProblem`, `Test-SfMergeAllowed`, `Invoke-SfJobMerge`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Start-SfApp` |
 | `Private/external/` | Every call that leaves the process: `gh`, `git`, the local listener of the control panel, the run of a worker script (section 4) |
 | `Private/guard/` | The guard: pure rules on one merge proof |
 | `Private/mergeproof/` | `New-SfMergeProof`: turns the GitHub answers into the merge proof |
@@ -372,9 +372,10 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu runners.
 
-- The job `tests` runs `./tools/Invoke-SfTests.ps1 -NoJs`: the gates and the Pester tests. Its time limit is 30 minutes.
+- The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer. The time limit of each job is 30 minutes.
+- Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
 - The job `js` runs the node tests.
-- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success.
+- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success, every share reported the same split, and the files of the shares add up to every test file.
 - Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
 
 [`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
@@ -388,10 +389,11 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 | [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
 | [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
 | [`CoordinatorNoMerge`](../tests/unit/CoordinatorNoMerge.Tests.ps1) | a code path of the coordinator that can reach the merge call |
-| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or a time limit of the `tests` job that is not 30 minutes |
+| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` job that is not 30 minutes |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
+| [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide and the prompts |
 
 ### 3.13 The cloud worker start
 
@@ -400,12 +402,12 @@ It is built, and it ran once in `factory-sandbox`: one coordinator run and one c
 It is not proven end to end ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
 
 - **How a run starts.** The coordinator writes the start record, then the label `start:<kind>`. The label event starts the task. Its fixed prompt is [`src/routines/cloud-worker.prompt.md`](../src/routines/cloud-worker.prompt.md).
-- **Code.** [`Public/Invoke-SfCloudWorkerStart.ps1`](../src/SoftwareFactory/Public/Invoke-SfCloudWorkerStart.ps1) is the entry point. [`Private/workers/CloudWorkerStart.ps1`](../src/SoftwareFactory/Private/workers/CloudWorkerStart.ps1) holds the start label, the claim and the start decision. [`Private/workers/WorkerScript.ps1`](../src/SoftwareFactory/Private/workers/WorkerScript.ps1) holds the script contract. [`Private/external/WorkerScriptRun.ps1`](../src/SoftwareFactory/Private/external/WorkerScriptRun.ps1) runs the start script.
+- **Code.** [`Public/Invoke-SfCloudWorkerStart.ps1`](../src/SoftwareFactory/Public/Invoke-SfCloudWorkerStart.ps1) is the entry point. [`Private/workers/CloudWorkerStart.ps1`](../src/SoftwareFactory/Private/workers/CloudWorkerStart.ps1) holds the start label, the claim and the start decision. [`Public/Get-SfWorkerJobText.ps1`](../src/SoftwareFactory/Public/Get-SfWorkerJobText.ps1) is the second command of the prompt: it prints the start record and the trusted records only. Its rules are in [`Private/workers/WorkerJobText.ps1`](../src/SoftwareFactory/Private/workers/WorkerJobText.ps1). [`Private/workers/WorkerScript.ps1`](../src/SoftwareFactory/Private/workers/WorkerScript.ps1) holds the script contract. [`Private/external/WorkerScriptRun.ps1`](../src/SoftwareFactory/Private/external/WorkerScriptRun.ps1) runs the start script.
 - **Reads.** The settings file and the registry from the default branch, the job ticket and its comments, the pause, and the start script from the default branch.
 - **Writes.** Up to 3 claim comments on the job ticket, one for each try. With a start script answer of `refused` or `failed`, the end record with `failed`.
 - **Rules.** A start record counts only from a coordinator source of the settings file. Only the run with the lowest claim starts the worker. A read that fails is Not known, and the command starts nothing.
 - **Not proven yet.** The test tools of the prompt in a live cloud run ([SF-CLOUD-TEST-TOOLS-1](backlog/sf-cloud-test-tools-1-a-cloud-worker-gets-pester-and-psscriptanalyzer-from-pinned-files.md)), and a stop of a cloud worker ([SF-CLOUD-WORKER-STOP-1](backlog/sf-cloud-worker-stop-1-a-stopped-job-does-not-stop-a-worker-in-anthropics-cloud.md)).
-- **Tests.** [`CloudWorkerStart.Tests.ps1`](../tests/unit/CloudWorkerStart.Tests.ps1) (59) and [`CloudWorkerRoutine.Tests.ps1`](../tests/unit/CloudWorkerRoutine.Tests.ps1) (45), which reads the prompt.
+- **Tests.** [`CloudWorkerStart.Tests.ps1`](../tests/unit/CloudWorkerStart.Tests.ps1) (59) and [`CloudWorkerRoutine.Tests.ps1`](../tests/unit/CloudWorkerRoutine.Tests.ps1) (46), which reads the prompt. [`WorkerJobText.Tests.ps1`](../tests/unit/WorkerJobText.Tests.ps1) (56), which also reads each worker prompt and agent definition.
 
 ## 4. Where state lives, and the external call boundary
 

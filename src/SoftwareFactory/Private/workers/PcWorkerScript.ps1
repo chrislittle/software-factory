@@ -34,7 +34,10 @@ function Read-SfPcWorkerRecord {
     $file = Join-Path $Folder 'worker.json'
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
-        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        # -NoEnumerate: a list with one object in it must stay a list, never
+        # read as that object (SF-JSON-LIST-READ-1). A list has no field id: the
+        # read of it gives null, or throws in strict mode. Both are not-known.
+        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
         $id = $doc['id']
         $ticks = $doc['startTicks']
         if (($id -isnot [int] -and $id -isnot [long]) -or $id -lt 1 -or $id -gt [int]::MaxValue -or ($ticks -isnot [int] -and $ticks -isnot [long]) -or $ticks -le 0) { return 'not-known' }
@@ -50,7 +53,11 @@ function Read-SfPcWorkerExit {
     $file = Join-Path $Folder 'exit.json'
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
-        $code = ([System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop)['exitCode']
+        # -NoEnumerate: as in Read-SfPcWorkerRecord. A list has no field
+        # exitCode: the read gives null, or throws in strict mode. Both are
+        # not-known.
+        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+        $code = $doc['exitCode']
         if ($code -isnot [int] -and $code -isnot [long]) { return 'not-known' }
         [long]$code
     }
@@ -116,7 +123,8 @@ function Read-SfPcStartRecordFile {
     param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][long]$Job)
     $file = Join-Path $Folder 'start-record.json'
     if (-not [System.IO.File]::Exists($file)) { return $null }
-    try { $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { return $null }
+    # -NoEnumerate: as in Read-SfPcWorkerRecord.
+    try { $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return $null }
     if ($doc -isnot [System.Collections.IDictionary]) { return $null }
     $fileJob = $doc['job']
     $id = $doc['startRecord']
@@ -309,6 +317,7 @@ function Get-SfPcWorkerScriptAnswer {
             if (-not [System.IO.Directory]::Exists($clone)) { return (& $say 'failed' 'The worker folder has no clone of the default branch.') }
             $startRecordId = Read-SfPcStartRecordFile -Folder $Folder -Job ([long]$InputDocument['job'])
             if ($null -eq $startRecordId) { return (& $say 'failed' 'The worker folder has no start record id from the command.') }
+            if (-not (Get-SfPcModuleArgument)) { return (& $say 'failed' 'The folder path of the factory module on this PC has a character that a command cannot hold safely. Move the module to a folder with letters, digits and spaces only. The script started no worker.') }
             $brief = Get-SfPcWorkerBrief -InputDocument $InputDocument -AgentFile $AgentFile -StartRecordId $startRecordId
             $command = Get-SfPcWorkerCommand -Tool $Tool -Brief $brief
             # What runs for the tool, found as the sign-in read finds it
