@@ -1,8 +1,8 @@
 # SF-APP-RISKY-FLOOR-1: the app shows the floor of risky paths beside the risky paths of the settings file
 
-**OPEN.** Filed 2026-11-30 by SF-RISKY-FLOOR-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-app-risky-floor-1-the-app-shows-the-floor. Filed 2026-11-30 by SF-RISKY-FLOOR-1. Kind: code.
 
-> **Open board** | Open work | 96 | **SF-APP-RISKY-FLOOR-1** | **The app lists only the risky paths of the settings file, and not the floor of risky paths that always needs the security pass** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-RISKY-FLOOR-1** | 2026-12-24. **The Settings and Routing rules screens show the factory's own risky paths, which always need the security pass** |
 
 ## What it is
 
@@ -35,3 +35,49 @@ module and the app read one fixture in `tests/fixtures/` (AGENTS.md section
   `Get-SfRiskyPathFloor` to it, and a node test holds the app's list to it.
 - A mutation that removes one entry from the app's list makes the node test
   fail.
+
+## Done (2026-12-24)
+
+**What was out of date in this item.** The floor has 28 paths today, not the
+8 above: SF-RISKY-FLOOR-2 added the files of other agent tools. SF-APP-HONEST-1
+had put one sentence on the Routing rules screen: the factory has risky paths
+of its own. It named no path. The Settings screen still said "None".
+
+**What changed:**
+
+- The Settings and the Routing rules screens have a part "The factory's own
+  risky paths". It shows each path of the floor. It says that a change to one
+  of them always needs the security pass, and that the settings file cannot
+  remove one. It shows also when the app could not read the settings file.
+- The paths of the settings file have the words "from the settings file". An
+  empty list says "No path in the settings file. The factory's own risky
+  paths always need it.", and not "None".
+- A path of the layer-2 list needs the security pass too
+  (`Test-SfRiskyPath`). The Settings row now says so. The Routing rules
+  screen said it already.
+- `tests/fixtures/risky-path-floor.json` holds the floor. The list that was
+  written in `Settings.Tests.ps1` is gone: that test reads the fixture. A
+  change of the floor in the module fails there, and the message names the
+  fixture and the app's list. Then the node test fails until the app matches.
+- The design and the user guide match.
+
+`Get-SfRiskyPathFloor` and the classifier did not change. The app got no
+control, no read and no write.
+
+**Tests.** `tests/js/app-risky-floor.test.js` (6 tests; all 6 failed before
+the change) and one Pester test in `Settings.Tests.ps1`. Three tests of
+`app-honest.test.js` have the new words of the rows.
+
+**Mutation checks.** 20 applied, 20 caught: one entry less and one more in the
+app's list and in the module's, one entry less in the fixture (each suite
+apart), another case in the module, the floor removed from each screen, the
+floor shown only when the settings are read (each screen), a part of the floor
+only, the words about the settings file removed, "None" for an empty list
+(each screen), a wrong list read as empty (each screen), a filled list read
+as empty, the old layer-2 words, and a button in the floor.
+
+**Looked at** in Chromium with the demo, at 1280 and 600 pixels wide, with
+empty and with filled lists.
+
+**Left for other items.** The pictures `settings.png` and `routing-rules.png`
+of the user guide show the old screens: SF-GUIDE-IMAGES-1, open, names both.
