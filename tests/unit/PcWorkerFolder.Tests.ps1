@@ -9,7 +9,9 @@
 # - a clone path over the limit gives a reason, and one at the limit none;
 # - the words of a clone that fails: a path that is too long, git's first
 #   line (cleaned), a time limit, or git that did not run;
-# - the boundary keeps git's error text, from a real child process.
+# - the boundary keeps git's error text, from a real child process;
+# - the tests of a start on the PC pass with a long temporary folder path
+#   (SF-TEST-PATH-LENGTH-1).
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -298,5 +300,53 @@ exit 3
         $clock.Stop()
         $ran.TimedOut | Should -BeTrue
         $clock.Elapsed.TotalSeconds | Should -BeLessThan 30
+    }
+}
+
+Describe 'the tests of a start on the PC and the length of the temporary folder path (SF-TEST-PATH-LENGTH-1)' {
+    It 'PcWorkerStart.Tests.ps1 passes with a temporary folder path of 73 characters, and leaves no folder in it' {
+        # On the PC that measured the failure, the temporary folder path has
+        # 33 characters and the clone path had 149. 73 is 40 more. The test
+        # file runs in a child process, because Pester and the module read
+        # the temporary folder of their own process.
+        $temp = [System.IO.Path]::GetTempPath().TrimEnd('/', '\')
+        # Straight in the temporary folder, not in TestDrive: TestDrive adds
+        # 37 characters, so the length would depend on this PC again.
+        $deep = (Join-Path $temp ([guid]::NewGuid().ToString('n').Substring(0, 8))).PadRight(73, 'd')
+        $null = New-Item -ItemType Directory -Path $deep -ErrorAction Stop
+        try {
+            $deep.Length | Should -BeGreaterOrEqual 73
+            $child = Join-Path $TestDrive 'deep-temp.ps1'
+            [System.IO.File]::WriteAllText($child, @'
+param([string]$Runner)
+"The temporary folder: $([System.IO.Path]::GetTempPath())"
+& $Runner -TestsOnly -TestPath tests/unit/PcWorkerStart.Tests.ps1
+exit $LASTEXITCODE
+'@)
+            $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
+            foreach ($word in '-NoProfile', '-NonInteractive', '-File', $child, '-Runner', (Join-Path $script:repoRoot 'tools/Invoke-SfTests.ps1')) { $start.ArgumentList.Add($word) }
+            foreach ($name in 'TMP', 'TEMP', 'TMPDIR') { $start.Environment[$name] = $deep }
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardOutput = $true
+            $start.RedirectStandardError = $true
+            $process = [System.Diagnostics.Process]::Start($start)
+            try {
+                $out = $process.StandardOutput.ReadToEndAsync()
+                $err = $process.StandardError.ReadToEndAsync()
+                $ended = $process.WaitForExit(300000)
+                if (-not $ended) { $process.Kill($true); $null = $process.WaitForExit(10000) }
+                $ended | Should -BeTrue -Because 'the child run has a limit of 300 seconds'
+                $text = $out.Result + $err.Result
+                # The child must really use the long path, or its pass proves nothing.
+                $text | Should -Match ([regex]::Escape((Split-Path $deep -Leaf)))
+                $process.ExitCode | Should -Be 0 -Because $text.Substring([Math]::Max(0, $text.Length - 4000))
+                $text | Should -Match 'Tests Passed: [1-9]'
+            }
+            finally { $process.Dispose() }
+            # The worker folders and the TestDrive of the child are gone.
+            @(Get-ChildItem -LiteralPath $deep -Directory -Force | ForEach-Object Name) | Should -BeNullOrEmpty
+        }
+        finally { Remove-Item -LiteralPath $deep -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
