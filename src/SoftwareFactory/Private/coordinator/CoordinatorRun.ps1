@@ -501,7 +501,15 @@ function Read-SfCoordinatorJob {
     [string[]]$missingLabels = @()
     $labeled = @(if ($Context.Contains('Labeled') -and $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] })
     if ($labeled.Count -and $read['issue'] -is [System.Collections.IDictionary]) {
-        $missingLabels = @($labeled | Where-Object { $labels -cnotcontains $_ })
+        # The risk label counts in any case (SF-RISK-LABEL-CASE-1): GitHub can
+        # give back the spelling that the repository already has (not
+        # verified), and every reader reads that one. The work type label is
+        # read with its case, so it must be back with its case.
+        $missingLabels = @(foreach ($name in $labeled) {
+                if ($labels -ccontains $name) { continue }
+                if ((Test-SfRiskLabel -Labels @($name)) -and @($labels | Where-Object { [string]::Equals($_, $name, [System.StringComparison]::OrdinalIgnoreCase) }).Count) { continue }
+                $name
+            })
         $labelMissing = [bool]$missingLabels.Count
     }
     $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing -or $labelMissing)

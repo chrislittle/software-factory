@@ -121,9 +121,39 @@ Describe 'Test-SfBranchRiskNeed: when the coordinator reads the changed files' {
         Test-SfNeed -State 'building' -Head '' | Should -BeFalse
     }
 
-    It 'any risk: label, with its case, means no read; a label in capitals is not a risk label (SF-RISK-LABEL-CASE-1)' {
+    It 'any risk: label, in any case, means no read (SF-RISK-LABEL-CASE-1; the rule was with its case before)' {
         Test-SfNeed -State 'review' -Labels @('factory:review', 'risk:risky') | Should -BeFalse
         Test-SfNeed -State 'building' -Labels @('factory:building', 'risk:github') | Should -BeFalse
-        Test-SfNeed -State 'review' -Labels @('factory:review', 'RISK:risky') | Should -BeTrue
+        Test-SfNeed -State 'review' -Labels @('factory:review', 'RISK:risky') | Should -BeFalse
+    }
+
+    It 'reads each label of the shared fixture as the fixture says (SF-RISK-LABEL-CASE-1)' {
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        foreach ($c in $cases) { Test-SfNeed -State 'review' -Labels @('factory:review', $c.label, 'round:1') | Should -Be (-not $c.risky) -Because "label '$($c.label)'" }
+    }
+}
+
+Describe 'Test-SfRiskLabel: the one rule for a risk label (SF-RISK-LABEL-CASE-1)' {
+
+    It 'reads each label of the shared fixture in the language settings <Culture>' -ForEach @(@{ Culture = 'en-US' }, @{ Culture = 'tr-TR' }) {
+        # With tr-TR, the lower case of I is not i: -ilike misses RISK:.
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        $before = [cultureinfo]::CurrentCulture
+        try {
+            [cultureinfo]::CurrentCulture = $Culture
+            foreach ($c in $cases) {
+                InModuleScope SoftwareFactory -Parameters @{ l = $c.label } { param($l) Test-SfRiskLabel -Labels @($l) } | Should -Be $c.risky -Because "label '$($c.label)'"
+            }
+        }
+        finally { [cultureinfo]::CurrentCulture = $before }
+    }
+
+    It 'no labels, or an entry that is not text, is no risk label and does not throw' {
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels $null } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels @() } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels @($null, 7, 'round:1') } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels @($null, 'round:1', 'Risk:risky') } | Should -BeTrue
     }
 }

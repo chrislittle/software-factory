@@ -302,4 +302,21 @@ test('a settings file of a version the page does not know: the default places of
   ok(app.sRouting({ entry: repo(s) }).includes('Not known'), 'the screen says Not known');
 });
 
+/* SF-RISK-LABEL-CASE-1: a risk label counts in any case. The module's
+ * Test-SfRiskLabel and the page are held to one fixture. The board is
+ * read, so a rule that nothing calls fails too. */
+const RISK_LABELS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/risk-labels.json'), 'utf8'));
+
+test('a job is risky for each label that the shared fixture calls risky, and for no other', () => {
+  let n = 0;
+  for (const c of RISK_LABELS.cases) {
+    const e = repo(SETTINGS);
+    e.jobs[0].labels = ['factory:building', c.label, 'round:1'];
+    const v = app.boardOf(e).jobs.find(x => x.issue === e.jobs[0].issue);
+    eq(v.risky, c.risky, JSON.stringify(c.label));
+    n++;
+  }
+  eq(n, 18, 'every case ran');
+});
+
 run('app job facts');

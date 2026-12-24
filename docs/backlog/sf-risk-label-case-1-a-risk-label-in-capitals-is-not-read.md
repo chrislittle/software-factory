@@ -1,8 +1,8 @@
 # SF-RISK-LABEL-CASE-1: a risk label in capitals is not read, so a risky job can lose its security pass
 
-**OPEN.** Filed 2026-12-05 by SF-JOB-FACTS-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-risk-label-case-1-the-risk-label-ignores-case. Filed 2026-12-05 by SF-JOB-FACTS-1. Kind: code.
 
-> **Open board** | Open work | 118 | **SF-RISK-LABEL-CASE-1** | **A label Risk:risky in capitals does not make a job risky: routing and the step table read risk: with its case** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-RISK-LABEL-CASE-1** | 2026-12-24. **A risk label makes a job risky in any case, such as Risk:risky: the job gets its security pass.** |
 
 ## What is wrong
 
@@ -40,3 +40,43 @@ this matters for a label from a person, or for a writer with a defect.
   section 1, point 7).
 - A mutation check for each reader: back to a compare with case, and its
   test fails.
+
+## Done (2026-12-24)
+
+**What changed.** One rule says which label is a risk label:
+`Test-SfRiskLabel` (`Private/registry/RiskLabel.ps1`), and `isRiskLabel` in
+the app. A name that starts with `risk:`, in any case, is one. Design
+section 4 says so. `tests/fixtures/risk-labels.json` holds the two to one
+list of 18 names, 11 of which are no risk label.
+
+**Each reader.**
+
+| Place | Decision |
+|---|---|
+| Routing, `Get-SfJobRouteFacts` | reads any case now |
+| Step table, `securityNeeded` in `Get-SfNextStep` | reads any case now |
+| Branch risk step, `Test-SfBranchRiskNeed` | reads any case now; before, it wrote a second label |
+| Intake step, `Get-SfJobFactsWrite` | reads any case now; before, it wrote a second label |
+| Coordinator, the check that GitHub lists the label that this run set (`Read-SfCoordinatorJob`) | the risk label counts in any case; the work type label keeps its case |
+| App, `jobView` | reads any case now |
+| Step table, `Get-SfFactsStep` and `write-risk`; coordinator, the note of a label that the run set and the words for a missing label | no change: they read the exact name that the factory's own code wrote |
+| Bootstrap, the label that it makes | no change: it writes the exact name, and already ignores case when it looks for it |
+| Guard, merge proof, merge command | no change: none reads a risk label (SF-GUARD-RISK-LABEL-1) |
+
+**Add and remove.** No part removes a risk label. The coordinator adds
+`risk:risky` only when no risk label in any case is there. Whether GitHub
+reads two spellings as one label is not verified. The change is right with
+both answers.
+
+**Found on the way.** `-ilike` follows the language settings: with `tr-TR`
+it does not find `RISK:`. So the rule compares character codes.
+
+**Tests.** Pester: BranchRisk, JobFacts, StepTable and Coordinator. Node:
+app-job-facts. Two old tests said that a label in capitals is no risk label;
+they now say the new rule.
+
+**Mutation checks.** @@MUT@@
+
+**Filed.** SF-LABEL-CASE-PROBE-1 (how GitHub compares label names, and the
+other labels) and SF-CULTURE-COMPARE-1 (a risky path in capitals with the
+Turkish language settings).

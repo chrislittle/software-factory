@@ -2888,9 +2888,25 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
         $out.NeedsOwner | Should -BeFalse
     }
 
-    It 'a risk label in capitals is not a risk label (SF-RISK-LABEL-CASE-1): the step writes risk:risky' {
-        $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'RISK:risky'); branchRisk = $script:risky })
-        $out.Step | Should -BeExactly 'write-risk'
+    It 'a risk label in any case is a risk label (SF-RISK-LABEL-CASE-1): both reviewers start, and no second risk label is written; <Label>' -ForEach @(@{ Label = 'RISK:risky' }, @{ Label = 'Risk:risky' }, @{ Label = 'RISK:src' }) {
+        # Before this item the compare was with its case, and the step wrote risk:risky.
+        $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', $Label); branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'start-reviewers'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+        @((Get-SfDo $out 'labels') | ForEach-Object { $_.add }) | Should -Be @('factory:review')
+        @((Get-SfDo $out 'labels') | ForEach-Object { $_.remove }) | Should -Not -Contain 'risk:risky'
+        $out.Status.security.needed | Should -BeTrue
+    }
+
+    It 'the security pass is needed for each label that the shared fixture calls risky, and for no other (SF-RISK-LABEL-CASE-1)' {
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        foreach ($c in $cases) {
+            $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', $c.label) })
+            $out.Step | Should -BeExactly 'start-reviewers' -Because "label '$($c.label)'"
+            $want = @('reviewer') + @(if ($c.risky) { 'security-reviewer' })
+            @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be $want -Because "label '$($c.label)'"
+        }
     }
 
     It 'Review, the reviewer said SHIP and the head changes a risky path: writes risk:risky; the job does not go to CI' {

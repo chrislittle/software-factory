@@ -241,7 +241,7 @@ It is tested code, never a model.
 
 - **Code.** [`Private/registry/JobRouting.ps1`](../src/SoftwareFactory/Private/registry/JobRouting.ps1) and [`Select-SfWorkType.ps1`](../src/SoftwareFactory/Private/registry/Select-SfWorkType.ps1).
 - **Reads.**
-  - the job facts: the one `scope:` label, the one `complexity:` label and the `risk:` labels;
+  - the job facts: the one `scope:` label, the one `complexity:` label and the `risk:` labels, in any case;
   - the `Paths` and `Needs` lines of the item file on the default branch;
   - the setting `complexity` of the settings file: where a builder of each complexity may run;
   - the registry, and the jobs that run for each builder.

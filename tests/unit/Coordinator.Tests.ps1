@@ -4156,6 +4156,38 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
         }
 
+        It 'GitHub gives the written risk label back as <Name>: <What> (SF-RISK-LABEL-CASE-1)' -ForEach @(
+            @{ Name = 'Risk:Risky'; What = 'the run goes on, with one label write'; Listed = $true }
+            @{ Name = 'risk-risky'; What = 'another name is not the label, and the run stops'; Listed = $false }
+        ) {
+            # A repository can already have the label in capitals. Whether
+            # GitHub then gives that name back is not verified; the run must
+            # not wait for its own spelling when it does.
+            $gh = New-SfFakeGitHub
+            Set-SfJobState $gh 'building'
+            Add-SfBuilderDone $gh
+            $gh.changedFiles = @('AGENTS.md')
+            $script:givenBack = $Name
+            foreach ($n in 1..12) {
+                $gh.afterWrite[$n] = {
+                    $labels = $script:gh.issues['7'].labels
+                    if ($labels.Remove('risk:risky')) { $labels.Add($script:givenBack) }
+                }
+            }
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun
+            @(Get-SfRiskLabelPosts $gh).Count | Should -Be 1
+            if ($Listed) {
+                $r.Summary | Should -Not -BeLike '*did not list*'
+                Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
+                (Get-SfStatusDoc $gh).security.needed | Should -BeTrue
+            }
+            else {
+                $r.Summary | Should -BeLike '*Not known: GitHub did not list the risk label that this run set.*'
+                Get-SfStartKinds $gh | Should -Be @('builder')
+            }
+        }
+
         It 'a job made risky by its branch, whose builder runs on a GitHub-hosted runner: FIX FIRST starts no builder, and the job waits for the owner' {
             # Design section 7: a builder at a place outside the risky places
             # never gets a risky job. Routing chose the runner builder while
