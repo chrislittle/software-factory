@@ -186,6 +186,13 @@ reviewer reports it under NEW TRAP KINDS).
   boundary.
 - A lost update: two writers read, change and write back one shared document
   (the status comment) with no version check.
+- An in-flight list whose entries leave only when the call ends, while the
+  call has no time limit: one call that never answers blocks every later one.
+  Spot: find the limit that ends each call, and test with a call that never
+  answers.
+- A state cleared in its main display while a timed message still states the
+  old value. Spot: list every element that shows the value, and read each one
+  right after the clear.
 - A lock checked in one direction: one run asks the lock, another acts
   without it. Spot: for each change to a job, which lock it HOLDS, and whether
   every other writer asks that lock.
@@ -271,3 +278,6 @@ The plain-language rules do not read a string the code builds at run time.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A guide names a button by its name in the code, not by its text on the
+  screen. Spot: search the page for the exact words of each button that a
+  guide names.

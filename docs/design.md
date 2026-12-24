@@ -4027,12 +4027,55 @@ usable type can take a job and one that can needs the owner's acceptance, the
 job waits for the owner. If each one only needs to be set on, the job waits
 until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
-The running jobs of a type that is off still count against its limit. Jobs
+The running jobs of a type that is off still count against its limit. A type
+that is taken out of the registry can leave the places of a shared limit Not
+known (A work type taken out of the registry, below). Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
 work type of one job with its `worker:<type>` label on GitHub. A change in
 the app is not built (SF-APP-ACTIONS-1).
+
+**A work type taken out of the registry while its jobs run** (decided
+2026-12-24 by the build session of SF-REGISTRY-REMOVE-1; the owner can
+reverse it). To stop a work type, set it to off: the registry then keeps its
+limit. If the owner takes the entry out, or takes the role builder out of
+it, the factory cannot know which limit its running jobs use. The factory
+stores no old limit. One function, `Get-SfWorkTypeRoom`, gives the answer
+for the limit of one builder:
+
+- A limit for each job, or a limit of the type alone: jobs on another type
+  use no place of it. So the removed type changes nothing.
+- A shared limit that the counted jobs already fill: no room. The job waits.
+- A shared limit with free places, while a job runs on a type that is not a
+  builder in the registry: Not known. No builder starts on that limit. The
+  job waits for the owner, and the reason says why.
+
+The owner has two ways out. Put the entry back and set it to off, or let the
+jobs finish. Then the owner removes `factory:needs-owner` from the job
+ticket: the job does not go on without that. The rule holds in each place
+that counts running builders:
+
+- routing (`Select-SfWorkType`);
+- the builder room of a job that has its work type label
+  (`Test-SfBuilderRoom`);
+- the PC command (`Invoke-SfPcWorkerRun`). It counts each running builder
+  with a claim, also when the type is not a PC work type in the registry;
+- the slots of a builder in the Live view of the app. The app shows Not
+  known in place of the slots.
+
+One fixture holds the module and the app to this rule
+(`tests/fixtures/shared-limit-room.json`). A reviewer has no limit, so a
+removed reviewer type holds no builder back. The PC command does not read or
+stop a worker whose type is not in the registry (SF-REGISTRY-REMOVE-2).
+
+The coordinator and the PC command count different records. The coordinator
+counts the job tickets with the label `factory:building`. The PC command
+counts the start records with a claim and no end record, also on a stopped
+job. So the coordinator can move a job to Building while the PC command
+answers Not known and starts nothing. The limit holds, but the job stays at
+Building, and nothing on the job says why. Only the report of the PC command
+says it (SF-REGISTRY-REMOVE-2).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -5203,8 +5246,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Any other value of `needs`, or an entry with no `needs`, names no tool on
     the PC: the command checks nothing for it.
 - At most 4 PC workers run at one time, from the shared group `pc` of the
-  registry (`Get-SfWorkTypeInUse`). The command counts the workers it
-  starts in the same run.
+  registry (`Get-SfWorkTypeRoom`). The command counts the workers it
+  starts in the same run. While a builder with a claim runs on a type that
+  is not in the registry, the free places are Not known, and the command
+  starts no builder on the shared limit (SF-REGISTRY-REMOVE-1).
 - The start: the command reads the script from the default branch through
   the GitHub REST interface. It makes a new clone of the default branch in
   a folder of its own for each worker, and runs the start script there
@@ -6247,6 +6292,17 @@ Version 1 has two:
   (section 4, The control issue).
 - The answer (schema `app-action-answer`) says done only when that read gives
   what the owner asked for. Any other read is Not known.
+- The status bar shows the pause of that answer. It shows Not known before
+  the first action, while an action runs, and after the owner applies a
+  repository or source in the picker, also the same one. When the owner
+  closes the Pause part before the answer, the bar stays Not known. When two
+  actions ran at the same time, neither answer shows On or Off
+  (SF-APP-PAUSE-STATE-1).
+- An action with no answer counts as running for 250 seconds. Start-SfApp
+  takes at most 123 seconds for one request (3 for the body, 120 for the
+  work). So 250 seconds covers a write that waits behind one other request.
+- The message at the bottom closes when an action starts or a choice is
+  applied, so it does not keep the old pause.
 
 A write through `gh` uses the owner's own GitHub account, with no GitHub App.
 So it counts as the owner's (section 4, The control issue). Measured
