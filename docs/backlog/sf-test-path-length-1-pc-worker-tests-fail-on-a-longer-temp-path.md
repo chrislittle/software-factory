@@ -85,3 +85,8 @@ Not measured: no test ran on Windows for this item. The cause and the numbers
 Linux. The usual limit of 260 characters for a path on Windows does not
 exist on Linux, so the 209 above shows room, not a pass. The Windows job of
 SF-CI-WINDOWS-1 will run these tests there.
+
+Found on the way: the first full run of the suite failed 25 tests in other
+files, because `pwsh` child processes stopped at their start. Its cause is a
+damaged startup file of PowerShell, not this change. The next full run, with a
+cache folder of its own, passed. It is filed as SF-TEST-PWSH-PROFILE-1.
