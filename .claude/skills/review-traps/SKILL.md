@@ -23,6 +23,10 @@ reviewer reports it under NEW TRAP KINDS).
 - A function's help block keeps the old behaviour beside the new contract.
   Spot: read the whole help block of each function whose body changed.
 - A schema `description` still describes the old field after the edit.
+- A reworded sentence leaves a negative assertion on the old words ("does not
+  say X"). No code prints the old words now, so the test cannot fail. Spot:
+  search tests/ for the old words. Make the code print the new sentence in
+  the wrong place, and check that the test fails.
 
 ## A failure branch undoes the new rule
 
