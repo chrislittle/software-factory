@@ -109,6 +109,11 @@ function paintedText() {
     for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { html.push(app.drawerHTML('type', r.name, 'Work type', app.typeDrawerBody(r))); } }
     html.push(app.searchHTML(app.searchJobs(board, 'the'), 'the'));
     html.push(app.searchHTML([], 'zzz'));
+    // SF-APP-SEARCH-NOT-KNOWN-1: with the reads that failed, and with a pull request only.
+    for (const x of [entry, null, Object.assign({}, entry, { jobs: null }), Object.assign({}, entry, { pullRequests: null })]) {
+      const b = app.boardOf(x);
+      for (const q of ['#5', 'zzz']) { html.push(app.searchHTML(app.searchJobs(b, q), q, false, false, app.searchFacts(b, x, q))); }
+    }
   }
   html.push(app.toastHTML('The pause: Not known.'));
   const empty = { actions: [], problems: [], activity: [] };
@@ -180,6 +185,7 @@ test('the app\'s visible text has no rejected word, no product word and no long 
   ok(segs.includes('Checks before the merge'), 'the job panel is in the text');
   ok(segs.includes('Start-SfApp reads GitHub'), 'the first view is in the text');
   ok(segs.includes(global.SEARCH_WORDS.reading), 'the search while the first read runs is in the text');
+  ok(segs.includes('Job tickets: Not known'), 'the search after a failed read is in the text');
   ok(segs.some(s => s.includes(global.READ_LIMIT.file)), 'the reasons of a read past its time limit are in the text');
   eq(wordProblems(segs), [], 'problems');
 });
