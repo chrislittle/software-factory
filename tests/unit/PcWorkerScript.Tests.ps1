@@ -907,6 +907,7 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
     }
 
+    # On Windows only: only Windows finds a claude.cmd as the claude command.
     It 'a claude.cmd with no script beside it starts no worker: the start answers failed, and says why' -Skip:(-not $IsWindows) {
         $dir = New-SfTestNpmFolder -BatchOnly
         $folder = New-SfTestFolder -Clone
