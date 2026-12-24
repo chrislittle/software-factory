@@ -202,6 +202,7 @@ The parts below are for a person who runs the commands. The agent runs the same 
 
 - A GitHub repository with at least one commit. Your account needs write access to it.
 - Claude Code, GitHub Copilot, or both.
+- The plans for your choices: [which plans you need](docs/plans.md) lists each one.
 - For Claude Code: the Claude GitHub App on the target. You can install it when you own or administer the target.
 - Three tools on your PC:
 
@@ -365,6 +366,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 | Document | What it holds |
 |---|---|
 | [The user guide](docs/user-guide.md) | Each screen of the control panel, and each daily task of the owner |
+| [Which plans you need](docs/plans.md) | The GitHub, Claude and GitHub Copilot plan that each part needs |
 | [The agent guide](docs/agent-guide.md) | What an AI agent does when it installs, updates or checks the factory for you |
 | [The architecture](docs/architecture.md) | What is built today: each part, where it runs, and what it reads and writes, with pictures |
 | [The design](docs/design.md) | Every part and every rule of the factory. It is the authority. |
