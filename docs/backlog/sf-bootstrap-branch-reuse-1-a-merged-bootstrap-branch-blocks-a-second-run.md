@@ -112,3 +112,10 @@ matter, and a test holds that. The test file has 48 tests. The 2 tests of
 the stop failed before the fix. Mutation checks: 4 applied, 4 caught (no
 compare of the name; a missing name accepted; each of the two compares made
 to see letter case). That GitHub answers to an old name is not verified.
+
+The re-check of that commit found one more false sentence (Low): for a
+renamed target, each readiness line starts with "GitHub did not answer". The
+words were there before, for each other reason that stops the read, and two
+other open branches change that file. Filed as SF-READY-READ-ERROR-WORDS-1.
+
+**The security pass** said CLEAN for the branch and for the last commit.
