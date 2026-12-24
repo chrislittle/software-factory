@@ -72,6 +72,33 @@ the demo data that hold a changed sentence follow it. The page now says
 "Building now" for "Running now", and "In work" for "Working on" and "Being
 worked on".
 
+**Nothing recognises a changed sentence by its old text.** Checked on
+2026-12-24, for each sentence that this branch changes in the module and in the
+page:
+
+- `GuardRefusalClass.ps1`: it matches the check name, and for two checks the
+  text of the guard (the end of a text, and five patterns for the test record).
+  The guard folder is the same as on main, so each match still holds. The
+  releaseStop row matches the check name only. The change in this file is the
+  `why` of two rows, which nothing matches.
+- Each sentence with new words against each string of `src` and `tools`, as
+  a part, as a pattern and as a wildcard: 46 changed lines against about 4400
+  strings. What matched is a word or a pattern for other input (a field, a
+  label, a YAML line). None reads a reason, a comment or a report.
+- Each part of an old sentence of 16 characters or more, in each tracked file
+  outside the backlog: no whole old sentence is left in the code, the app, the
+  tests, the templates or the guides.
+- The other readers of a reason: `Get-SfNextStep.ps1` compares a reason with
+  the one it made in the same run. `WorkerStartOnEvent.ps1` and the boundary
+  look for the HTTP code only. The app and the snapshot take off
+  "Not known: " only.
+- The start record: the reader takes the first line and the line
+  `Rules commit:`. Neither changed. The sentence after them is for the worker.
+- A status comment from before the change: the reader takes the JSON block, and
+  no field is found by the text of the reason. A wait for the owner shows the
+  stored reason as it is. For a job whose reason has new words, the coordinator
+  compares the whole block and writes the comment one more time.
+
 **What the gates do not reach.**
 
 - An instruction whose verb is not in the list and is not on a control.
@@ -85,7 +112,7 @@ worked on".
 **Found on the way.** The full suite caught one new sentence that was too long
 for the 495 characters of a worker script reason. The sentence is shorter.
 
-**Mutation checks.** 67 applied, 67 caught: 42 against the app's gate and 25
+**Mutation checks.** 77 applied, 77 caught: 42 against the app's gate and 35
 against the module's gate, in a copy of the repository. Ten of them change the
 shared fixture, and each gate caught each one. Four passed at first: a value
 as one word, the parts of a tag, a slash in a class of a regular expression,
