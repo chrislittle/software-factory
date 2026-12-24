@@ -24,7 +24,7 @@ BeforeAll {
         param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [object[]]$Issues = @(), [string[]]$Labels = @(), $Protection = $null, $OpenPullRequest = $null)
         $t = @{
             repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($Files.Keys); files = $Files
-            labels = $Labels; issues = $Issues; openBootstrapPullRequest = $OpenPullRequest; bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+            labels = $Labels; issues = $Issues; openBootstrapPullRequest = $OpenPullRequest; bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
         if ($Protection) { $t['branchProtection'] = $Protection }
         $t
@@ -177,7 +177,7 @@ Describe '-Tools: the owner names his tools, not work type keys' {
     It 'Invoke-SfBootstrap gives -Tools to the plan' {
         InModuleScope SoftwareFactory {
             Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
-            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); ghLogin = 'contoso-owner' } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' } }
             Mock Get-SfCopilotCodingAgentState { 'not-found' }
             Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
             Mock New-SfBootstrapPlan { New-SfBootstrapStop -Repository 'contoso/app' -Reason 'r' }
@@ -395,7 +395,7 @@ Describe 'branch protection: one true line in Your actions' {
     It 'Invoke-SfBootstrap reads the protection of the default branch and gives it to the plan' {
         InModuleScope SoftwareFactory {
             Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
-            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'trunk'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); ghLogin = 'contoso-owner' } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'trunk'; hasCommits = $true; paths = @(); files = @{}; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' } }
             Mock Get-SfCopilotCodingAgentState { 'not-found' }
             Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
             $r = Invoke-SfBootstrap -Repository 'contoso/app' -Tools claude -AcceptUnproven 'routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer' -PlanOnly
@@ -621,7 +621,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
 
     It 'while a bootstrap branch is in the way, says the next pull request moves the file and makes the issue, and claims no write' {
         $t = New-SfTestTarget -Files @{ 'README.md' = "# A`n"; '.factory/settings.json' = $script:v1Settings }
-        $t.bootstrapBranchExists = $true
+        $t.bootstrapBranches = @(@{ name = 'factory/bootstrap'; commit = 'c' * 40; history = 'not-in-default'; reason = '' })
         $plan = Get-SfPlan $t -Choice 'claude'
         $plan.Files | Should -BeNullOrEmpty
         $plan.ControlIssue.Make | Should -BeFalse
@@ -674,7 +674,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
                 $text = if ($f.path -eq '.factory/settings.json') { InModuleScope SoftwareFactory -Parameters @{ t = $f.text } { param($t) Set-SfSettingsControlIssue -Text $t -Number 42 } } else { $f.text }
                 @{ path = $f.path; status = 'added'; text = $text }
             })
-        $open = @{ number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true; files = $files }
+        $open = @{ number = 7; branch = 'factory/bootstrap'; url = 'https://example.com/pull/7'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true; files = $files }
         $issues = @(@{ number = 42; title = 'Factory control'; author = 'contoso-owner' })
         $plan = Get-SfPlan (New-SfTestTarget -Issues $issues -OpenPullRequest $open) -Choice 'claude'
         $plan.Stop | Should -BeFalse
@@ -700,7 +700,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
                 if ($Method -eq 'POST' -and $Path -eq 'repos/contoso/app/issues') { return @{ number = 42 } }
                 if ($Path -like '*/git/commits/bbbb*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees') { $script:treeBody = $Body; return @{ sha = 'tree1' } }
-                if ($Path -like '*/git/commits') { return @{ sha = 'commit1' } }
+                if ($Path -like '*/git/commits') { return @{ sha = 'c' * 40 } }
                 if ($Path -like '*/git/refs') { return @{} }
                 if ($Path -like '*/pulls') { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
                 throw "No answer for $Method $Path"
@@ -722,7 +722,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
             Mock Invoke-SfGitHubRest {
                 if ($Path -like '*/git/commits/bbbb*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees') { return @{ sha = 'tree1' } }
-                if ($Path -like '*/git/commits') { return @{ sha = 'commit1' } }
+                if ($Path -like '*/git/commits') { return @{ sha = 'c' * 40 } }
                 if ($Path -like '*/pulls') { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
                 @{}
             }
@@ -734,7 +734,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     It 'Invoke-SfBootstrap asks the pull request step for the control issue, and the report names the issue it made' {
         InModuleScope SoftwareFactory {
             Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
-            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner'; bootstrapBranchExists = $false } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner'; bootstrapBranches = @() } }
             Mock Get-SfCopilotCodingAgentState { 'not-found' }
             Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
             Mock New-SfGitHubLabel { }
@@ -772,7 +772,7 @@ Describe 'the catalogue says what each work type needs: a new entry needs no cod
             $script:planted = $c
             Mock Get-SfBootstrapTemplateText -ParameterFilter { $Name -eq 'work-types.catalog.json' } { $script:planted }
             Get-SfBootstrapToolNeed -Key 'contoso-builder' | Should -Be 'claude'
-            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
             New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
         }
         $plan.Stop | Should -BeFalse
