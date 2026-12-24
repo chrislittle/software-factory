@@ -3293,7 +3293,7 @@ Describe 'Invoke-SfCoordinatorRun: the coordinator ends its own read wait, and n
             (Get-SfStatusDoc $gh).readWaitAt | Should -BeNullOrEmpty
         }
 
-        It 'the run stops after write <K> of 2: the next runs end in one state, and the mark is never beside the label' -ForEach @(@{ K = 1 }, @{ K = 2 }) {
+        It 'the run stops before write <K> of 2: the next runs end in one state, and the mark is never beside the label' -ForEach @(@{ K = 1 }, @{ K = 2 }) {
             $script:tableThrows = $false
             $gh = New-SfMarkWithNoLabel
             $script:tableThrows = $true

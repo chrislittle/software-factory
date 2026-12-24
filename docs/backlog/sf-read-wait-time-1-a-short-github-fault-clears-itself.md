@@ -114,6 +114,9 @@ The first full suite of the round had 3 failures: a test that came with main
 (`JsonListRead.Tests.ps1`) built older status comments with fields of version
 4. It now takes them out, and it reads version 4 too.
 
+The full suite after that: 6728 passed, 0 failed, 3 skipped, and the 11 node
+test files passed, on the merge of main at 959b762.
+
 Mutations of the round: 13 applied, 13 caught. One survived the first pass
 (the scripts read before the claim for every job) and showed a missing test,
 which was added.
