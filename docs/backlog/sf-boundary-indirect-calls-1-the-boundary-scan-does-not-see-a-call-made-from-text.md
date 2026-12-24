@@ -13,8 +13,9 @@ still pass:
 
 - a script block made from text: `[scriptblock]::Create('gh pr merge 1')`,
   `InvokeScript`, `AddScript`;
-- C# code in `Add-Type`, and a COM object (`New-Object -ComObject`);
-- another shell: `cmd /c gh`, `sh -c 'gh ...'` (`pwsh -c` is in SF-GATES-2);
+- C# code in `Add-Type`;
+- a program that starts another one and is not in the `$starters` list of the
+  scan (`env`, `sudo`, `cmd` and `sh` are in it; `pwsh -c` is in SF-GATES-2);
 - an alias that the code makes for a blocked command (`Set-Alias x gh`);
 - a blocked command with a module name in front of it
   (`Microsoft.PowerShell.Utility\Invoke-RestMethod`), or with a Windows folder
@@ -22,8 +23,11 @@ still pass:
 - a type found by reflection, by a name that the code builds, or by its short
   name in a string (`'Process' -as [type]`), and the `Process` that
   `Get-Process` gives back;
-- a variable that holds a script block and that `Set-Variable` or a parameter
-  such as `-OutVariable` writes again;
+- a variable that holds a script block and that a command writes again by its
+  name (`Set-Variable run gh`, `Set-Item variable:run gh`, `-OutVariable run`);
+- a script block that a function gives back and that calls `& $run`
+  (`$run = { 1 }; $b = { & $run }; $b`): it runs later, where `$run` can be a
+  variable of the caller;
 - the verb of git when it is a run-time value (`git $verb`);
 - a run-time `-FilePath` of `Start-Process` after another plain argument
   (`Start-Process -WindowStyle Hidden -FilePath $tool`). SF-GATES-2 reads
