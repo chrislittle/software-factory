@@ -386,8 +386,8 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake }, @{ path = 'ci.yml'; text = $g })
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake })
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "Jobs:`n  x:`n    runs-on: x`n" })
-            # Both readers give the same ids here, so only the count of the keys tells.
-            foreach ($second in 'jobs', 'Jobs') { Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "${second}: {}`n" }) }
+            # The ids are the same in both blocks, so only the count of the keys tells.
+            foreach ($second in 'jobs', 'Jobs') { Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "${second}:`n  lint:`n    runs-on: x`n  tests:`n    runs-on: x`n  ci-result:`n    runs-on: x`n" }) }
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'tag.yml'; text = "on: push`njobs:`n  a:`n    name: !!str x`n" }, @{ path = 'ci.yml'; text = $g })
         }
         @($path) | Should -Be @('ci.yml', $null, $null, $null, $null, $null)
