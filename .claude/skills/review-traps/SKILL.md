@@ -171,6 +171,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A lock checked in one direction: one run asks the lock, another acts
   without it. Spot: for each change to a job, which lock it HOLDS, and whether
   every other writer asks that lock.
+- A claim that two runs exclude each other because both compute the same free
+  name, while something the product invites (a deletion) makes them compute two
+  names. Spot: for each name a run computes from what is there, list what can
+  change that set between the reads of two runs, and check that a later run
+  finds both results.
 - An exemption that works only while a process is alive ("a paused factory
   still finishes merges"), while the pause stops every such process.
 - A periodic pass that writes the same line on every tick while nothing
