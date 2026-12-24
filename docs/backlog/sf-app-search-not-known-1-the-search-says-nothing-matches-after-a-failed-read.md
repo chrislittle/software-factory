@@ -51,7 +51,7 @@ What changed, in `src/app/index.html`:
 A read that was cut short: the page cannot tell. The snapshot has only "ok" or
 "failed" for a read. A failed page of a list makes the read "failed".
 
-Tests: 10 new node tests in `tests/js/app-first-load.test.js`. Eight of them
+Tests: 10 new node tests in `tests/js/app-first-load.test.js`. Nine of them
 start the page, and the search tests type in its search. `tests/js/app-words.test.js`
 reads the new sentences. The search was also looked at in Chromium: no match,
 a match, each failed read, both failed at 420 pixels wide, and the demo.
@@ -63,3 +63,5 @@ Repository survived first; it has a test now.
 
 New items: SF-APP-FILTER-NOT-KNOWN-1, SF-APP-ACTIVITY-NOT-KNOWN-1,
 SF-APP-ITEM-WORDS-1 and SF-APP-PULLS-HEADING-1.
+
+Full suite: 7457 passed, 0 failed, 3 skipped; the node tests: 11 files passed.
