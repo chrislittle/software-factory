@@ -1,8 +1,8 @@
 # SF-AGENT-GUIDE-RISKY-PATH-1: the agent guide and the prompts are not on the list of risky paths
 
-**OPEN.** Filed 2026-12-04 by SF-AGENT-INSTALL-1. Kind: rules. The owner decided on 2026-12-10 (SF-OWNER-DECISIONS-1): add the three places to the list.
+**DONE 2026-12-24.** PR: docs/sf-agent-guide-risky-path-1-add-to-the-risky-paths. Filed 2026-12-04 by SF-AGENT-INSTALL-1. Kind: rules. The owner decided on 2026-12-10 (SF-OWNER-DECISIONS-1): add the three places to the list.
 
-> **Open board** | Open work | 11 | **SF-AGENT-GUIDE-RISKY-PATH-1** | **A change to the agent guide or to a prompt in the README gets no security pass: the owner decided that it gets one** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-AGENT-GUIDE-RISKY-PATH-1** | 2026-12-24. **A change to the agent guide or to a prompt gets the independent review and the security pass, and a test holds the rules of the guide** |
 
 ## The owner's decision (2026-12-10, SF-OWNER-DECISIONS-1)
 
