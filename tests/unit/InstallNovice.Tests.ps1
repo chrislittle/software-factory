@@ -698,8 +698,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
             Mock Invoke-SfGitHubRest {
                 $script:calls.Add("$Method $Path")
                 if ($Method -eq 'POST' -and $Path -eq 'repos/contoso/app/issues') { return @{ number = 42 } }
-                if ($Path -like '*/git/ref/heads/*') { return @{ object = @{ sha = 'base1' } } }
-                if ($Path -like '*/git/commits/base1') { return @{ tree = @{ sha = 'tree0' } } }
+                if ($Path -like '*/git/commits/bbbb*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees') { $script:treeBody = $Body; return @{ sha = 'tree1' } }
                 if ($Path -like '*/git/commits') { return @{ sha = 'commit1' } }
                 if ($Path -like '*/git/refs') { return @{} }
@@ -709,7 +708,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
             $settings = (New-SfBootstrapSettingsText -CiRunners @('ubuntu-latest') -ReleaseWorkflow 'release.yml' -Owner 'contoso-owner')
             $files = @([pscustomobject]@{ path = '.factory/settings.json'; text = $settings; change = 'add' })
             $progress = @{}
-            $pr = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files $files -Title 'T' -Body 'B' -Progress $progress -ControlIssue @{ title = 'Factory control'; body = 'b' }
+            $pr = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files $files -Title 'T' -Body 'B' -Progress $progress -ControlIssue @{ title = 'Factory control'; body = 'b' }
             $script:calls[0] | Should -Be 'POST repos/contoso/app/issues'
             $progress['ControlIssueNumber'] | Should -Be 42
             $pr.controlIssue | Should -Be 42
@@ -721,14 +720,13 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     It 'the pull request step makes no issue when none is asked' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -like '*/git/ref/heads/*') { return @{ object = @{ sha = 'base1' } } }
-                if ($Path -like '*/git/commits/base1') { return @{ tree = @{ sha = 'tree0' } } }
+                if ($Path -like '*/git/commits/bbbb*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees') { return @{ sha = 'tree1' } }
                 if ($Path -like '*/git/commits') { return @{ sha = 'commit1' } }
                 if ($Path -like '*/pulls') { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
                 @{}
             }
-            $null = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b'; change = 'add' }) -Title 'T' -Body 'B'
+            $null = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files @([pscustomobject]@{ path = 'a'; text = 'b'; change = 'add' }) -Title 'T' -Body 'B'
             Should -Invoke Invoke-SfGitHubRest -Times 0 -Exactly -ParameterFilter { $Path -like '*/issues' }
         }
     }
@@ -736,7 +734,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
     It 'Invoke-SfBootstrap asks the pull request step for the control issue, and the report names the issue it made' {
         InModuleScope SoftwareFactory {
             Mock Get-SfLocalTools { @{ gh = $true; claudeCode = $false; copilotCli = $false } }
-            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner'; bootstrapBranchExists = $false } }
+            Mock Read-SfBootstrapTarget { @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner'; bootstrapBranchExists = $false } }
             Mock Get-SfCopilotCodingAgentState { 'not-found' }
             Mock Get-SfBranchProtectionState { @{ State = 'not-protected'; Reason = $null } }
             Mock New-SfGitHubLabel { }
