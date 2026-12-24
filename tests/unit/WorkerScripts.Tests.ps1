@@ -80,7 +80,7 @@ BeforeAll {
     # A bootstrap target with one file, as the bootstrap tests give it.
     function New-SfTestTarget {
         param([string[]]$Paths = @('README.md'), [hashtable]$Files = @{ 'README.md' = "# A`n" })
-        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = $Paths; files = $Files; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+        @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = $Paths; files = $Files; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
     }
 }
 
@@ -489,11 +489,11 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         # of a reviewer yet: the factory has no template for one
         # (SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1), so the tests add them.
         $script:bootTarget = InModuleScope SoftwareFactory {
-            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $t = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-code-pc-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
             $files = @{ 'README.md' = "# A`n" }
             foreach ($f in $plan.Files) { $files[$f.path] = $f.text }
-            @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); ghLogin = 'contoso-owner' }
+            @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files; labels = @($plan.Labels | ForEach-Object name); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
         }
         $script:bootRegistry = InModuleScope SoftwareFactory -Parameters @{ j = $script:bootTarget.files['.factory/work-types.json'] } { param($j) (ConvertFrom-SfWorkTypeRegistry -Json $j).Registry }
 

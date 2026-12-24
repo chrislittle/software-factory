@@ -11,7 +11,7 @@ request, during the run (SF-BOOTSTRAP-BASE-RACE-1) or while the pull request
 is open. Not verified: that GitHub then shows a conflict and refuses the merge
 (SF-BOOTSTRAP-PIN-SANDBOX-1). A second run still says "Merge the bootstrap
 pull request #N". No line says what to do: close the pull request, delete the
-branch `factory/bootstrap`, and run the bootstrap again.
+branch of the pull request, and run the bootstrap again.
 
 A force push during the run has the same answer. The bootstrap's commit still
 has the removed commits as ancestors, so a merge commit brings them back into

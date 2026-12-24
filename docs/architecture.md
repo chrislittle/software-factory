@@ -310,7 +310,7 @@ The install puts the factory into a repository with one pull request ([design se
 - **Writes.**
   - each factory label that the target does not have;
   - the Factory control issue, if there is none;
-  - one pull request from `factory/bootstrap`, with the settings file, the registry, the agent definitions and the `CI result` job;
+  - one pull request from `factory/bootstrap`, or from the next free name on the list to `factory/bootstrap-9` when the branch of an earlier run is still there and was merged with a merge commit (after a squash merge or a rebase merge, the owner deletes that branch first), with the settings file, the registry, the agent definitions and the `CI result` job;
   - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy;
   - in that pull request, the start, status and stop scripts of each work type that is on and gets a start record, from the templates that the catalogue names. It never changes a script that the target has;
   - in that pull request, when the Copilot cloud agent is on and the environment `factory-copilot-start` is ready, the workflow `factory-copilot-start.yml`, the three scripts of the work type and the module copy. Only then does it read that environment, with [`Private/external/FactoryReadyGitHub.ps1`](../src/SoftwareFactory/Private/external/FactoryReadyGitHub.ps1). The read never gets a secret's value.
