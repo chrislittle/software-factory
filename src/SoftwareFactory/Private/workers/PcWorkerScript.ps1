@@ -34,7 +34,10 @@ function Read-SfPcWorkerRecord {
     $file = Join-Path $Folder 'worker.json'
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
-        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop
+        # -NoEnumerate: a list with one object in it must stay a list, never
+        # read as that object (SF-JSON-LIST-READ-1).
+        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+        if ($doc -isnot [System.Collections.IDictionary]) { return 'not-known' }
         $id = $doc['id']
         $ticks = $doc['startTicks']
         if (($id -isnot [int] -and $id -isnot [long]) -or $id -lt 1 -or $id -gt [int]::MaxValue -or ($ticks -isnot [int] -and $ticks -isnot [long]) -or $ticks -le 0) { return 'not-known' }
@@ -50,7 +53,10 @@ function Read-SfPcWorkerExit {
     $file = Join-Path $Folder 'exit.json'
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
-        $code = ([System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop)['exitCode']
+        # -NoEnumerate: as in Read-SfPcWorkerRecord.
+        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+        if ($doc -isnot [System.Collections.IDictionary]) { return 'not-known' }
+        $code = $doc['exitCode']
         if ($code -isnot [int] -and $code -isnot [long]) { return 'not-known' }
         [long]$code
     }
@@ -116,7 +122,8 @@ function Read-SfPcStartRecordFile {
     param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][long]$Job)
     $file = Join-Path $Folder 'start-record.json'
     if (-not [System.IO.File]::Exists($file)) { return $null }
-    try { $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { return $null }
+    # -NoEnumerate: as in Read-SfPcWorkerRecord.
+    try { $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return $null }
     if ($doc -isnot [System.Collections.IDictionary]) { return $null }
     $fileJob = $doc['job']
     $id = $doc['startRecord']
