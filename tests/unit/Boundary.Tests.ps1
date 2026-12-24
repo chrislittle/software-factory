@@ -26,9 +26,15 @@
 #   - & (Get-Module <name>) { ... }, a literal script block that runs in a module;
 #   - the one line of the module loader that loads each file of the module.
 # All other forms count: a member, a value in brackets, a string with a variable
-# in it. In the same way, New-Object and Invoke-Expression count when their first
-# argument is not plain text, and Start-Process when its -FilePath is not, by any
-# name or place that PowerShell reads as -FilePath (SF-GATES-2).
+# in it. Some of these findings are false alarms. That is the safe direction: a
+# person reads the finding, and no call passes unseen.
+#
+# OTHER WAYS TO START A PROGRAM. Start-Process counts when its -FilePath is
+# not plain text, and New-Object when its type is not, by any name or place that
+# PowerShell reads as that parameter. A splatted table counts. Each
+# Invoke-Expression counts, because the scan does not read code inside text.
+# Each call of a program or a cmdlet that starts another program counts too
+# (env, sudo, xargs, cmd, sh, Invoke-Item and the rest of $starters).
 #
 # START-PROCESS GIT COUNTS, LOCAL GIT TOO (SF-GATES-2). Its verb is inside
 # -ArgumentList, as one text or as a list, so a rule for local git there needs a
@@ -48,13 +54,16 @@
 # WHAT THIS CANNOT SEE. Review catches these (review-traps, "a static AST
 # gate"), and SF-BOUNDARY-INDIRECT-CALLS-1 is the item for them:
 #   - a script block made from text ([scriptblock]::Create, InvokeScript,
-#     AddScript), C# code in Add-Type, and a COM object;
-#   - another shell than PowerShell (cmd /c, sh -c);
+#     AddScript), and C# code in Add-Type;
+#   - a program that starts another one and is not in $starters;
 #   - an alias that the code makes for a blocked command, and a blocked command
 #     with a module name or a Windows folder in front of it;
 #   - a type found by reflection, by a name that the code builds, or by its
 #     short name in a string, and the Process that Get-Process gives back;
-#   - a variable that Set-Variable or a parameter such as -OutVariable writes;
+#   - a variable that a command writes by its name (Set-Variable run,
+#     Set-Item variable:run, -OutVariable run);
+#   - a script block that a function gives back and that calls & $run: it runs
+#     later, where $run can be a variable of the caller;
 #   - the words of git when they are run-time values (git $verb, git remote
 #     $verb), and a git command that starts another one (an alias of git,
 #     submodule foreach).
@@ -86,7 +95,7 @@ BeforeAll {
                 if (($parent -is [System.Management.Automation.Language.AssignmentStatementAst] -and $parent.Left -eq $child) -or
                     ($parent -is [System.Management.Automation.Language.ParameterAst] -and $parent.Name -eq $child) -or
                     ($parent -is [System.Management.Automation.Language.ForEachStatementAst] -and $parent.Variable -eq $child) -or
-                    ($parent -is [System.Management.Automation.Language.ConvertExpressionAst] -and $parent.Type.TypeName.Name -eq 'ref')) {
+                    ($parent -is [System.Management.Automation.Language.ConvertExpressionAst] -and $parent.Type.TypeName.FullName -match '(^|\.)(ref|psreference)$')) {
                     $key = $variable.VariablePath.UserPath -replace '^(local|private|script|global|variable):'
                     if (-not $writes.ContainsKey($key)) { $writes[$key] = [System.Collections.Generic.List[object]]::new() }
                     $writes[$key].Add($parent)
@@ -94,6 +103,11 @@ BeforeAll {
                 }
                 if ($parent -is [System.Management.Automation.Language.StatementAst]) { break }
             }
+        }
+        # A data section keeps the name of its variable as text.
+        foreach ($data in $Owner.FindAll({ $args[0] -is [System.Management.Automation.Language.DataStatementAst] -and $args[0].Variable }, $true)) {
+            if (-not $writes.ContainsKey($data.Variable)) { $writes[$data.Variable] = [System.Collections.Generic.List[object]]::new() }
+            $writes[$data.Variable].Add($data)
         }
         $writes
     }
@@ -153,35 +167,28 @@ BeforeAll {
             $Command.Extent.StartOffset -ge $holder.Extent.StartOffset -and $Command.Extent.EndOffset -le $holder.Extent.EndOffset
     }
 
-    function Test-SfPlainFirstArgument {
-        <#
-            True when the first argument of a command is plain text. A variable,
-            a string with a variable in it, a splatted table and no argument at
-            all (the pipeline, or -Name:$value) are run-time values.
-        #>
-        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
-        $first = @($Command.CommandElements | Select-Object -Skip 1 |
-                Where-Object { $_ -isnot [System.Management.Automation.Language.CommandParameterAst] })[0]
-        $first -is [System.Management.Automation.Language.StringConstantExpressionAst]
-    }
-
     function Get-SfStartedProgram {
         <#
             The program that a Start-Process command names, or nothing when
             the code does not show it. PowerShell's own binder reads the
             command: a short name (-File), an alias (-Path), -FilePath:gh, and
-            a program after other parameters.
+            a program after other parameters. With -Cmdlet and -Parameter, the
+            same for another command: the type that New-Object makes.
         #>
-        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
+        param(
+            [Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command,
+            [string]$Cmdlet = 'Start-Process',
+            [string]$Parameter = 'FilePath'
+        )
         # A splatted table can hold -FilePath, and the plain word is then an
         # argument.
         if (@($Command.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }).Count) { return }
         # By its full name: the alias "start" exists on Windows only.
-        $text = 'Start-Process' + $Command.Extent.Text.Substring($Command.CommandElements[0].Extent.EndOffset - $Command.Extent.StartOffset)
+        $text = $Cmdlet + $Command.Extent.Text.Substring($Command.CommandElements[0].Extent.EndOffset - $Command.Extent.StartOffset)
         $full = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null).Find({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)
         $bound = [System.Management.Automation.Language.StaticParameterBinder]::BindCommand($full, $true).BoundParameters
-        if (-not $bound.ContainsKey('FilePath')) { return }
-        $value = $bound['FilePath'].Value
+        if (-not $bound.ContainsKey($Parameter)) { return }
+        $value = $bound[$Parameter].Value
         if ($value -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $value.Value }
     }
 
@@ -233,16 +240,19 @@ BeforeAll {
         $commandNames = @('gh', 'az', 'curl', 'wget', 'invoke-restmethod', 'irm', 'invoke-webrequest', 'iwr',
                           'invoke-azrestmethod', 'start-bitstransfer',
                           # The tools of the PC workers talk to Claude or GitHub (SF-PC-TOOL-SIGNIN-1).
-                          'claude', 'copilot',
-                          # Another PowerShell (SF-GATES-2).
-                          'pwsh', 'powershell')
-        # A blocked command inside a text.
-        $commandText = '(?i)\b(' + ($commandNames -join '|') + ')\b|\bgit\b.*\b(' + ((Get-SfGitRemoteVerb) -join '|') + ')\b'
+                          'claude', 'copilot')
         # A listener opens a port that a browser or another program can reach
         # (SF-APP-LOCAL-1: Start-SfApp), so it is a network object too.
         $netTypes = 'HttpClient|WebClient|WebRequest|HttpWebRequest|TcpClient|ClientWebSocket|HttpListener|TcpListener|Socket'
         # The two types that start a process (SF-BOUNDARY-PROCESS-SCAN-1).
         $processTypes = 'Process|ProcessStartInfo'
+        # Programs and cmdlets that start another program. What they start is
+        # in an argument that has no one form, so each call counts.
+        $starters = @('env', 'sudo', 'doas', 'xargs', 'nohup', 'setsid', 'nice', 'timeout', 'stdbuf',
+                      'cmd', 'sh', 'bash', 'dash', 'zsh', 'wsl',
+                      # Another PowerShell (SF-GATES-2).
+                      'pwsh', 'powershell',
+                      'invoke-item', 'ii', 'invoke-cimmethod', 'icim', 'invoke-wmimethod')
         # The load line of the module loader runs the files that this scan
         # reads. It is left alone as it is written, and in the loader only.
         $loaderFile = 'src/SoftwareFactory/SoftwareFactory.psm1'
@@ -266,13 +276,14 @@ BeforeAll {
                     $line = $cmd.Extent.StartLineNumber
                     if (-not $name) {
                         if ($rel -ceq $loaderFile -and $cmd.Extent.Text -ceq $loaderLine) { continue }
-                        if (-not (Test-SfScriptBlockCall -Command $cmd -WritesByOwner $writesByOwner)) { "${rel}:$line runs a command that a run-time value names: $($cmd.CommandElements[0].Extent.Text)" }
+                        if (-not (Test-SfScriptBlockCall -Command $cmd -WritesByOwner $writesByOwner)) { "${rel}:$line runs a command that a run-time value names: $($cmd.CommandElements[0].Extent.Text). Only a script block that the code shows can run this way: set the variable once, to a literal script block, before the call." }
                         continue
                     }
                     $bare = ([System.IO.Path]::GetFileNameWithoutExtension($name)).ToLowerInvariant()
                     if ($bare -in $commandNames -or $bare -match '^[a-z]+-az[a-z]') {
                         "${rel}:$line calls $name"
                     }
+                    elseif ($bare -in $starters) { "${rel}:$line starts another program through $name" }
                     elseif ($bare -eq 'git') {
                         $verb = Get-SfGitCall -Command $cmd
                         if ($verb) { "${rel}:$line calls git $verb" }
@@ -282,28 +293,25 @@ BeforeAll {
                         $target = Get-SfStartedProgram -Command $cmd
                         $tbare = if ($target) { ([System.IO.Path]::GetFileNameWithoutExtension($target)).ToLowerInvariant() }
                         if (-not $target) { "${rel}:$line starts a program that the code does not name" }
-                        elseif ($tbare -in $commandNames -or $tbare -eq 'git') { "${rel}:$line starts $target" }
+                        elseif ($tbare -in $commandNames -or $tbare -eq 'git' -or $tbare -in $starters) { "${rel}:$line starts $target" }
                     }
                     elseif ($bare -in 'invoke-expression', 'iex') {
-                        # A command built as text: any blocked name in the
-                        # text counts, because the gate cannot run it to see.
-                        $texts = $cmd.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true).Value
-                        $gitInText = foreach ($text in $texts) {
-                            [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null).FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -in 'git', 'git.exe' }, $true) |
-                                ForEach-Object { Get-SfGitCall -Command $_ }
-                        }
-                        if ($cmd.Extent.Text -match $commandText -or $gitInText) {
+                        # The scan does not read code inside text, so each
+                        # call counts. The message names the plain case.
+                        if ($cmd.Extent.Text -match '(?i)\b(gh|az|curl|wget|invoke-restmethod|irm|invoke-webrequest|iwr|claude|copilot)\b|\bgit\b.*\b(push|fetch|pull|clone|ls-remote)\b') {
                             "${rel}:$line runs a blocked command through $name"
                         }
-                        elseif (-not (Test-SfPlainFirstArgument -Command $cmd)) { "${rel}:$line runs a run-time value through $name" }
+                        else { "${rel}:$line runs text as code through $name" }
                     }
                     elseif ($bare -eq 'new-object') {
+                        $made = Get-SfStartedProgram -Command $cmd -Cmdlet 'New-Object' -Parameter 'TypeName'
+                        # The binder knows -ComObject on Windows only. On Linux it takes
+                        # a word after it as the type.
+                        if (@($cmd.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and 'ComObject' -like "$($_.ParameterName)*" }).Count) { $made = $null }
                         if ($cmd.Extent.Text -match $netTypes) { "${rel}:$line makes a network object" }
                         # The name with its namespace is found as a string, below.
-                        elseif (@($cmd.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $_.Value -match "^($processTypes)$" }).Count) {
-                            "${rel}:$line makes an object that starts a process"
-                        }
-                        elseif (-not (Test-SfPlainFirstArgument -Command $cmd)) { "${rel}:$line makes an object whose type is a run-time value" }
+                        elseif ($made -match "^($processTypes)$") { "${rel}:$line makes an object that starts a process" }
+                        elseif (-not $made) { "${rel}:$line makes an object whose type is not plain text" }
                     }
                 }
                 foreach ($t in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.TypeExpressionAst] -or
@@ -406,125 +414,163 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'iex copilot';       Code = "function Move-SfJob { iex 'copilot -p build' }" }
         # SF-BOUNDARY-PROCESS-SCAN-1: a process started through .NET, in each
         # spelling of the type. Count is 1 unless the case uses the type twice.
-        @{ What = 'Process.Start gh'; Code = "function Move-SfJob { [System.Diagnostics.Process]::Start('gh', 'pr merge 12') }" }
-        @{ What = 'Process.Start gh with no System.'; Code = "function Move-SfJob { [Diagnostics.Process]::Start('gh', 'pr merge 12') }" }
-        @{ What = 'Process.Start gh after using namespace'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { [Process]::Start('gh', 'pr merge 12') }" }
-        @{ What = 'Process.Start gh with the assembly in the type name'; Code = "function Move-SfJob { [System.Diagnostics.Process, System.Diagnostics.Process]::Start('gh', 'pr merge 12') }" }
-        @{ What = 'Process.Start of a run-time value'; Code = "function Move-SfJob { param(`$tool) [System.Diagnostics.Process]::Start(`$tool, 'pr merge 12') }" }
-        @{ What = 'a Process whose StartInfo is set afterwards'; Code = "function Move-SfJob { `$run = [System.Diagnostics.Process]::new(); `$run.StartInfo.FileName = 'gh'; `$run.Start() }" }
-        @{ What = 'a list of Process'; Code = "function Move-SfJob { [System.Collections.Generic.List[System.Diagnostics.Process]]::new() }" }
-        @{ What = 'a Process array'; Code = "function Move-SfJob { param([System.Diagnostics.Process[]]`$Running) `$Running[0].Start() }" }
-        @{ What = 'ProcessStartInfo::new gh'; Code = "function Move-SfJob { [System.Diagnostics.ProcessStartInfo]::new('gh') }" }
-        @{ What = 'ProcessStartInfo::new gh with no System.'; Code = "function Move-SfJob { [Diagnostics.ProcessStartInfo]::new('gh') }" }
-        @{ What = 'ProcessStartInfo::new gh after using namespace'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { [ProcessStartInfo]::new('gh') }" }
-        @{ What = 'a ProcessStartInfo cast from a hashtable'; Code = "function Move-SfJob { [System.Diagnostics.ProcessStartInfo]@{ FileName = 'gh'; Arguments = 'pr merge 12' } }" }
-        @{ What = 'a ProcessStartInfo whose FileName is set afterwards'; Code = "function Move-SfJob { `$info = [System.Diagnostics.ProcessStartInfo]::new(); `$info.FileName = 'gh'; `$info }" }
-        @{ What = 'a ProcessStartInfo and the start of it'; Count = 2; Code = "function Move-SfJob { `$info = [System.Diagnostics.ProcessStartInfo]::new(); `$info.FileName = 'gh'; [System.Diagnostics.Process]::Start(`$info) }" }
-        @{ What = 'New-Object ProcessStartInfo'; Code = "function Move-SfJob { New-Object System.Diagnostics.ProcessStartInfo 'gh' }" }
-        @{ What = 'New-Object Process with no System.'; Code = "function Move-SfJob { New-Object -TypeName Diagnostics.Process }" }
-        @{ What = 'New-Object ProcessStartInfo after using namespace'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { New-Object ProcessStartInfo 'gh' }" }
-        @{ What = 'New-Object of a run-time type'; Code = "function Move-SfJob { param(`$type) New-Object `$type 'gh' }" }
-        @{ What = 'the type of Process from its name in a string'; Code = "function Move-SfJob { ('System.Diagnostics.Process' -as [type])::Start('gh', 'pr merge 12') }" }
+        @{ What = 'Process.Start gh'; Says = ' uses '; Code = "function Move-SfJob { [System.Diagnostics.Process]::Start('gh', 'pr merge 12') }" }
+        @{ What = 'Process.Start gh with no System.'; Says = ' uses '; Code = "function Move-SfJob { [Diagnostics.Process]::Start('gh', 'pr merge 12') }" }
+        @{ What = 'Process.Start gh after using namespace'; Says = ' uses '; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { [Process]::Start('gh', 'pr merge 12') }" }
+        @{ What = 'Process.Start gh with the assembly in the type name'; Says = ' uses '; Code = "function Move-SfJob { [System.Diagnostics.Process, System.Diagnostics.Process]::Start('gh', 'pr merge 12') }" }
+        @{ What = 'Process.Start of a run-time value'; Says = ' uses '; Code = "function Move-SfJob { param(`$tool) [System.Diagnostics.Process]::Start(`$tool, 'pr merge 12') }" }
+        @{ What = 'a Process whose StartInfo is set afterwards'; Says = ' uses '; Code = "function Move-SfJob { `$run = [System.Diagnostics.Process]::new(); `$run.StartInfo.FileName = 'gh'; `$run.Start() }" }
+        @{ What = 'a list of Process'; Says = ' uses '; Code = "function Move-SfJob { [System.Collections.Generic.List[System.Diagnostics.Process]]::new() }" }
+        @{ What = 'a Process array'; Says = ' uses '; Code = "function Move-SfJob { param([System.Diagnostics.Process[]]`$Running) `$Running[0].Start() }" }
+        @{ What = 'ProcessStartInfo::new gh'; Says = ' uses '; Code = "function Move-SfJob { [System.Diagnostics.ProcessStartInfo]::new('gh') }" }
+        @{ What = 'ProcessStartInfo::new gh with no System.'; Says = ' uses '; Code = "function Move-SfJob { [Diagnostics.ProcessStartInfo]::new('gh') }" }
+        @{ What = 'ProcessStartInfo::new gh after using namespace'; Says = ' uses '; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { [ProcessStartInfo]::new('gh') }" }
+        @{ What = 'a ProcessStartInfo cast from a hashtable'; Says = ' uses '; Code = "function Move-SfJob { [System.Diagnostics.ProcessStartInfo]@{ FileName = 'gh'; Arguments = 'pr merge 12' } }" }
+        @{ What = 'a ProcessStartInfo whose FileName is set afterwards'; Says = ' uses '; Code = "function Move-SfJob { `$info = [System.Diagnostics.ProcessStartInfo]::new(); `$info.FileName = 'gh'; `$info }" }
+        @{ What = 'a ProcessStartInfo and the start of it'; Count = 2; Says = ' uses '; Code = "function Move-SfJob { `$info = [System.Diagnostics.ProcessStartInfo]::new(); `$info.FileName = 'gh'; [System.Diagnostics.Process]::Start(`$info) }" }
+        @{ What = 'New-Object ProcessStartInfo'; Says = 'names the type'; Code = "function Move-SfJob { New-Object System.Diagnostics.ProcessStartInfo 'gh' }" }
+        @{ What = 'New-Object Process with no System.'; Says = 'names the type'; Code = "function Move-SfJob { New-Object -TypeName Diagnostics.Process }" }
+        @{ What = 'New-Object ProcessStartInfo after using namespace'; Says = 'makes an object that starts a process'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { New-Object ProcessStartInfo 'gh' }" }
+        @{ What = 'New-Object of a run-time type'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { param(`$type) New-Object `$type 'gh' }" }
+        @{ What = 'the type of Process from its name in a string'; Says = 'names the type'; Code = "function Move-SfJob { ('System.Diagnostics.Process' -as [type])::Start('gh', 'pr merge 12') }" }
         # SF-BOUNDARY-PROCESS-SCAN-1: a command that a variable or another
         # run-time value names.
-        @{ What = '& of a variable that holds gh'; Code = "function Move-SfJob { `$tool = 'gh'; & `$tool pr merge 12 }" }
-        @{ What = '. of a variable that holds gh'; Code = "function Move-SfJob { `$tool = 'gh'; . `$tool pr merge 12 }" }
-        @{ What = '& of a parameter'; Code = "function Move-SfJob { param([string]`$Tool) & `$Tool pr merge 12 }" }
-        @{ What = '& of a variable nothing in the function sets'; Code = "function Move-SfJob { & `$tool pr merge 12 }" }
-        @{ What = '& of an environment variable'; Code = "function Move-SfJob { `$env:TOOL = { 1 }; & `$env:TOOL pr merge 12 }" }
-        @{ What = '& of a variable of the script scope'; Code = "function Move-SfJob { `$script:tool = { 1 }; & `$script:tool pr merge 12 }" }
-        @{ What = '& of a script block variable that gets a second value'; Code = "function Move-SfJob { `$tool = { 1 }; `$tool = 'gh'; & `$tool pr merge 12 }" }
-        @{ What = '& of a script block variable that a scoped name sets again'; Code = "function Move-SfJob { `$tool = { 1 }; `$local:tool = 'gh'; & `$tool pr merge 12 }" }
-        @{ What = '& of a script block variable set again in a list'; Code = "function Move-SfJob { `$tool = { 1 }; `$other, `$tool = 'x', 'gh'; & `$tool pr merge 12 }" }
-        @{ What = '& of a script block variable that a loop sets again'; Code = "function Move-SfJob { `$tool = { 1 }; foreach (`$tool in 'gh') { & `$tool pr merge 12 } }" }
-        @{ What = '& of a script block variable passed as [ref]'; Code = "function Move-SfJob { `$tool = { 1 }; Set-X ([ref]`$tool); & `$tool pr merge 12 }" }
-        @{ What = '& of a [scriptblock] parameter that gets a second value'; Code = "function Move-SfJob { param([scriptblock]`$Run) [string]`$Run = 'gh'; & `$Run pr merge 12 }" }
-        @{ What = '& of a variable set to a script block only after the call'; Code = "function Move-SfJob { & `$tool pr merge 12; `$tool = { 1 } }" }
-        @{ What = '& of a variable set to a script block only in a branch'; Code = "function Move-SfJob { if (`$x) { `$tool = { 1 } }; & `$tool pr merge 12 }" }
-        @{ What = '& of a [scriptblock] parameter of another script block'; Code = "function Move-SfJob { `$run = { param([scriptblock]`$Tool) `$Tool }; & `$Tool pr merge 12 }" }
-        @{ What = '& of a parameter with no type, in brackets after the name'; Code = "function Move-SfJob(`$Tool) { & `$Tool pr merge 12 }" }
-        @{ What = '& of a variable that a file sets outside every function'; Code = "`$tool = 'gh'; & `$tool pr merge 12" }
-        @{ What = '& of a variable another function sets to a script block'; Code = "function Get-SfOther { `$tool = { 1 } }`nfunction Move-SfJob { & `$tool pr merge 12 }" }
-        @{ What = '& of a variable added to'; Code = "function Move-SfJob { `$tool += { 1 }; & `$tool pr merge 12 }" }
-        @{ What = '& of a string with a variable in it'; Code = "function Move-SfJob { & `"`$name.exe`" pr merge 12 }" }
-        @{ What = '& of a member'; Code = "function Move-SfJob { & `$settings.Tool pr merge 12 }" }
-        @{ What = '& of a value built in brackets'; Code = "function Move-SfJob { & ('g' + 'h') pr merge 12 }" }
-        @{ What = '& of Get-Command'; Code = "function Move-SfJob { & (Get-Command gh) pr merge 12 }" }
-        @{ What = '& of Get-Command with a script block as its argument'; Code = "function Move-SfJob { & (Get-Command gh) { 1 } }" }
-        @{ What = '& of a script block that a type turns into text'; Code = "function Move-SfJob { [string]`$tool = { tool.exe }; & `$tool }" }
-        @{ What = '& of a module that runs a named command'; Code = "function Move-SfJob { & (Get-Module SoftwareFactory) gh pr merge 12 }" }
-        @{ What = 'gh inside a script block that a variable holds'; Code = "function Move-SfJob { `$run = { gh pr merge 12 }; & `$run }" }
-        @{ What = 'Start-Process of a variable'; Code = "function Move-SfJob { Start-Process `$tool -ArgumentList 'pr' }" }
-        @{ What = 'Start-Process -FilePath of a variable'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool }" }
-        @{ What = 'Start-Process with its parameters in a variable'; Code = "function Move-SfJob { Start-Process @with }" }
-        @{ What = 'Invoke-Expression of a variable'; Code = "function Move-SfJob { Invoke-Expression `$line }" }
-        @{ What = 'Invoke-Expression of a string with a variable in it'; Code = "function Move-SfJob { iex `"`$tool pr merge 12`" }" }
-        @{ What = 'Invoke-Expression of the pipeline'; Code = "function Move-SfJob { `$line | Invoke-Expression }" }
-        # SF-GATES-2: git itself refuses -C:dir (ExternalGuard.Tests.ps1).
-        @{ What = 'git -C:dir push'; Code = "function Move-SfJob { git -C:dir push }" }
+        @{ What = '& of a variable that holds gh'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = 'gh'; & `$tool pr merge 12 }" }
+        @{ What = '. of a variable that holds gh'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = 'gh'; . `$tool pr merge 12 }" }
+        @{ What = '& of a parameter'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { param([string]`$Tool) & `$Tool pr merge 12 }" }
+        @{ What = '& of a variable nothing in the function sets'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & `$tool pr merge 12 }" }
+        @{ What = '& of an environment variable'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$env:TOOL = { 1 }; & `$env:TOOL pr merge 12 }" }
+        @{ What = '& of a variable of the script scope'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$script:tool = { 1 }; & `$script:tool pr merge 12 }" }
+        @{ What = '& of a script block variable that gets a second value'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = { 1 }; `$tool = 'gh'; & `$tool pr merge 12 }" }
+        @{ What = '& of a script block variable that a scoped name sets again'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = { 1 }; `$local:tool = 'gh'; & `$tool pr merge 12 }" }
+        @{ What = '& of a script block variable set again in a list'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = { 1 }; `$other, `$tool = 'x', 'gh'; & `$tool pr merge 12 }" }
+        @{ What = '& of a script block variable that a loop sets again'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = { 1 }; foreach (`$tool in 'gh') { & `$tool pr merge 12 } }" }
+        @{ What = '& of a script block variable passed as [ref]'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool = { 1 }; Set-X ([ref]`$tool); & `$tool pr merge 12 }" }
+        @{ What = '& of a [scriptblock] parameter that gets a second value'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { param([scriptblock]`$Run) [string]`$Run = 'gh'; & `$Run pr merge 12 }" }
+        @{ What = '& of a variable set to a script block only after the call'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & `$tool pr merge 12; `$tool = { 1 } }" }
+        @{ What = '& of a variable set to a script block only in a branch'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { if (`$x) { `$tool = { 1 } }; & `$tool pr merge 12 }" }
+        @{ What = '& of a [scriptblock] parameter of another script block'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$run = { param([scriptblock]`$Tool) `$Tool }; & `$Tool pr merge 12 }" }
+        @{ What = '& of a parameter with no type, in brackets after the name'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob(`$Tool) { & `$Tool pr merge 12 }" }
+        @{ What = '& of a variable that a file sets outside every function'; Says = 'runs a command that a run-time value names'; Code = "`$tool = 'gh'; & `$tool pr merge 12" }
+        @{ What = '& of a variable another function sets to a script block'; Says = 'runs a command that a run-time value names'; Code = "function Get-SfOther { `$tool = { 1 } }`nfunction Move-SfJob { & `$tool pr merge 12 }" }
+        @{ What = '& of a variable added to'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$tool += { 1 }; & `$tool pr merge 12 }" }
+        @{ What = '& of a string with a variable in it'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & `"`$name.exe`" pr merge 12 }" }
+        @{ What = '& of a member'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & `$settings.Tool pr merge 12 }" }
+        @{ What = '& of a value built in brackets'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & ('g' + 'h') pr merge 12 }" }
+        @{ What = '& of Get-Command'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & (Get-Command gh) pr merge 12 }" }
+        @{ What = '& of Get-Command with a script block as its argument'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & (Get-Command gh) { 1 } }" }
+        @{ What = '& of a script block that a type turns into text'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { [string]`$tool = { tool.exe }; & `$tool }" }
+        @{ What = '& of a module that runs a named command'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & (Get-Module SoftwareFactory) gh pr merge 12 }" }
+        @{ What = 'gh inside a script block that a variable holds'; Says = 'calls gh'; Code = "function Move-SfJob { `$run = { gh pr merge 12 }; & `$run }" }
+        @{ What = 'Start-Process of a variable'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process `$tool -ArgumentList 'pr' }" }
+        @{ What = 'Start-Process -FilePath of a variable'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool }" }
+        @{ What = 'Start-Process with its parameters in a variable'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process @with }" }
+        @{ What = 'Invoke-Expression of a variable'; Says = 'runs text as code through'; Code = "function Move-SfJob { Invoke-Expression `$line }" }
+        @{ What = 'Invoke-Expression of a string with a variable in it'; Says = 'runs text as code through'; Code = "function Move-SfJob { iex `"`$tool pr merge 12`" }" }
+        # The review of SF-BOUNDARY-PROCESS-SCAN-1: a value joined to its
+        # parameter with a colon, and another plain argument after it.
+        @{ What = 'Start-Process -FilePath:variable, then an argument'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool -ArgumentList 'pr merge 1' }" }
+        @{ What = 'Start-Process -FilePath:gh, then an argument'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -FilePath:gh -ArgumentList 'pr merge 1' }" }
+        @{ What = 'Start-Process sudo gh'; Says = 'starts sudo'; Code = "function Move-SfJob { Start-Process sudo -ArgumentList 'gh pr merge 1' }" }
+        @{ What = 'New-Object -TypeName:variable, then an argument'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -TypeName:`$t 'gh' }" }
+        @{ What = 'New-Object -TypeName:ProcessStartInfo, then an argument'; Says = 'makes an object that starts a process'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { New-Object -TypeName:ProcessStartInfo 'gh' }" }
+        @{ What = 'New-Object with a run-time type after another argument'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -ArgumentList 'gh' -TypeName `$t }" }
+        @{ What = 'New-Object with a short parameter name'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -ArgumentList 'gh' -Type `$t }" }
+        @{ What = 'New-Object with a run-time type after a common parameter'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -ErrorAction Stop `$t }" }
+        @{ What = 'New-Object -ComObject'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -ComObject WScript.Shell }" }
+        @{ What = 'Invoke-Expression -Command:variable, then an argument'; Says = 'runs text as code through'; Code = "function Move-SfJob { iex -Command:`$t -OutVariable x }" }
+        @{ What = 'Invoke-Expression of text that names no blocked command'; Says = 'runs text as code through'; Code = "function Move-SfJob { Invoke-Expression 'Get-Date' }" }
+        @{ What = 'git -C:dir push'; Says = 'calls git push'; Code = "function Move-SfJob { git -C:dir push }" }
+        # The re-check: PowerShell's own binder reads the parameters.
+        @{ What = 'Start-Process -FilePath gh after -WindowStyle:Hidden'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -WindowStyle:Hidden -FilePath gh -ArgumentList 'pr merge 1' }" }
+        @{ What = 'Start-Process gh after -WindowStyle:Hidden'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -WindowStyle:Hidden gh }" }
+        @{ What = 'Start-Process of a variable after -WindowStyle:Hidden'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -WindowStyle:Hidden `$tool }" }
+        @{ What = 'Start-Process -FilePath git after -ErrorAction:Stop'; Says = 'starts git'; Code = "function Move-SfJob { Start-Process -ErrorAction:Stop -FilePath git -ArgumentList 'push' }" }
+        @{ What = 'Start-Process -FilePath of a variable after a plain value'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden -FilePath `$tool }" }
+        @{ What = 'Start-Process -FilePath git after its arguments'; Says = 'starts git'; Code = "function Move-SfJob { Start-Process -ArgumentList push -FilePath git }" }
+        @{ What = 'Start-Process of a plain word with a splatted table'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process notepad @with }" }
+        @{ What = 'start gh, the alias of Windows'; Says = 'starts gh'; Code = "function Move-SfJob { start -WindowStyle Hidden -File gh }" }
+        @{ What = 'New-Object -Verbose of a run-time type'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Verbose `$t 'gh' }" }
+        @{ What = 'New-Object -Debug of a run-time type'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Debug `$t 'gh' }" }
+        @{ What = 'New-Object -Verbose ProcessStartInfo'; Says = 'makes an object that starts a process'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { New-Object -Verbose ProcessStartInfo 'gh' }" }
+        @{ What = 'New-Object -Com'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Com:WScript.Shell }" }
+        @{ What = 'New-Object -Com and a word after it'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Com WScript.Shell Contoso.Type }" }
+        # The same review: a program or a cmdlet that starts another program.
+        @{ What = 'env gh'; Says = 'starts another program'; Code = "function Move-SfJob { env gh pr merge 1 }" }
+        @{ What = 'sudo gh'; Says = 'starts another program'; Code = "function Move-SfJob { sudo gh pr merge 1 }" }
+        @{ What = 'xargs gh'; Says = 'starts another program'; Code = "function Move-SfJob { '1' | xargs gh pr merge }" }
+        @{ What = 'cmd /c gh'; Says = 'starts another program'; Code = "function Move-SfJob { cmd.exe /c 'gh pr merge 1' }" }
+        @{ What = 'sh -c gh'; Says = 'starts another program'; Code = "function Move-SfJob { sh -c 'gh pr merge 1' }" }
+        @{ What = 'Invoke-Item gh'; Says = 'starts another program'; Code = "function Move-SfJob { Invoke-Item /usr/bin/gh }" }
+        @{ What = 'Invoke-CimMethod Win32_Process'; Says = 'starts another program'; Code = "function Move-SfJob { Invoke-CimMethod Win32_Process -MethodName Create }" }
+        @{ What = '& of a script block variable passed as [psreference]'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$run = { 1 }; Set-X ([psreference]`$run); & `$run }" }
+        @{ What = '& of a script block variable that a data section sets again'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { `$run = { 1 }; data run { 'gh' }; & `$run }" }
+        @{ What = 'Invoke-Expression of the pipeline'; Says = 'runs text as code through'; Code = "function Move-SfJob { `$line | Invoke-Expression }" }
         # SF-GATES-2: git commands whose first word alone does not say that they
         # reach a remote, and the low-level ones.
-        @{ What = 'git remote update'; Code = "function Move-SfJob { git remote update }" }
-        @{ What = 'git remote -v update'; Code = "function Move-SfJob { git remote -v update }" }
-        @{ What = 'git remote prune origin'; Code = "function Move-SfJob { git remote prune origin }" }
-        @{ What = 'git remote show origin'; Code = "function Move-SfJob { git remote show origin }" }
-        @{ What = 'git remote show of a run-time name'; Code = "function Move-SfJob { git remote show `$name }" }
-        @{ What = 'git remote add -f o ../o'; Code = "function Move-SfJob { git remote add -f o ../o }" }
-        @{ What = 'git remote add --fetch o ../o'; Code = "function Move-SfJob { git remote add --fetch o ../o }" }
-        @{ What = 'git remote set-head origin -a'; Code = "function Move-SfJob { git remote set-head origin -a }" }
-        @{ What = 'git remote set-head origin --auto'; Code = "function Move-SfJob { git remote set-head origin --auto }" }
-        @{ What = 'git submodule update'; Code = "function Move-SfJob { git submodule update }" }
-        @{ What = 'git submodule update --remote'; Code = "function Move-SfJob { git submodule update --remote }" }
-        @{ What = 'git submodule --quiet update'; Code = "function Move-SfJob { git submodule --quiet update }" }
-        @{ What = 'git submodule add ../o'; Code = "function Move-SfJob { git submodule add ../o }" }
-        @{ What = 'git archive --remote=../o HEAD'; Code = "function Move-SfJob { git archive --remote=../o HEAD }" }
-        @{ What = 'git archive --remote ../o HEAD'; Code = "function Move-SfJob { git archive --remote ../o HEAD }" }
-        @{ What = 'git archive -o x.tar HEAD --remote=../o'; Code = "function Move-SfJob { git archive -o x.tar HEAD --remote=../o }" }
-        @{ What = 'git fetch-pack ../o main'; Code = "function Move-SfJob { git fetch-pack ../o main }" }
-        @{ What = 'git send-pack ../o main'; Code = "function Move-SfJob { git send-pack ../o main }" }
-        @{ What = 'git http-fetch x'; Code = "function Move-SfJob { git http-fetch x }" }
-        @{ What = 'git http-push x'; Code = "function Move-SfJob { git http-push x }" }
-        @{ What = 'git remote-https x'; Code = "function Move-SfJob { git remote-https x }" }
-        @{ What = 'git remote-ext x'; Code = "function Move-SfJob { git remote-ext x }" }
-        @{ What = 'git send-email x'; Code = "function Move-SfJob { git send-email x }" }
-        @{ What = 'git imap-send'; Code = "function Move-SfJob { git imap-send }" }
-        @{ What = 'git request-pull v1 ../o'; Code = "function Move-SfJob { git request-pull v1 ../o }" }
-        @{ What = 'git.exe push'; Code = "function Move-SfJob { & 'git.exe' push }" }
-        @{ What = 'git -C $dir remote update'; Code = "function Move-SfJob { git -C `$dir remote update }" }
-        @{ What = 'git archive --remote of a run-time value'; Code = "function Move-SfJob { git archive --remote=`$url HEAD }" }
-        @{ What = 'git remote update in Invoke-Expression'; Code = "function Move-SfJob { Invoke-Expression 'git remote update' }" }
-        @{ What = 'git push in the text of another shell in Invoke-Expression'; Code = "function Move-SfJob { iex 'cmd /c git push origin' }" }
-        @{ What = 'git fetch-pack in Invoke-Expression'; Code = "function Move-SfJob { iex 'git fetch-pack ../o main' }" }
+        @{ What = 'git remote update'; Says = 'calls git remote update'; Code = "function Move-SfJob { git remote update }" }
+        @{ What = 'git remote -v update'; Says = 'calls git remote update'; Code = "function Move-SfJob { git remote -v update }" }
+        @{ What = 'git remote prune origin'; Says = 'calls git remote prune'; Code = "function Move-SfJob { git remote prune origin }" }
+        @{ What = 'git remote show origin'; Says = 'calls git remote show'; Code = "function Move-SfJob { git remote show origin }" }
+        @{ What = 'git remote show of a run-time name'; Says = 'calls git remote show'; Code = "function Move-SfJob { git remote show `$name }" }
+        @{ What = 'git remote add -f o ../o'; Says = 'calls git remote add'; Code = "function Move-SfJob { git remote add -f o ../o }" }
+        @{ What = 'git remote add --fetch o ../o'; Says = 'calls git remote add'; Code = "function Move-SfJob { git remote add --fetch o ../o }" }
+        @{ What = 'git remote set-head origin -a'; Says = 'calls git remote set-head'; Code = "function Move-SfJob { git remote set-head origin -a }" }
+        @{ What = 'git remote set-head origin --auto'; Says = 'calls git remote set-head'; Code = "function Move-SfJob { git remote set-head origin --auto }" }
+        @{ What = 'git submodule update'; Says = 'calls git submodule update'; Code = "function Move-SfJob { git submodule update }" }
+        @{ What = 'git submodule update --remote'; Says = 'calls git submodule update'; Code = "function Move-SfJob { git submodule update --remote }" }
+        @{ What = 'git submodule --quiet update'; Says = 'calls git submodule update'; Code = "function Move-SfJob { git submodule --quiet update }" }
+        @{ What = 'git submodule add ../o'; Says = 'calls git submodule add'; Code = "function Move-SfJob { git submodule add ../o }" }
+        @{ What = 'git archive --remote=../o HEAD'; Says = 'calls git archive --remote'; Code = "function Move-SfJob { git archive --remote=../o HEAD }" }
+        @{ What = 'git archive --remote ../o HEAD'; Says = 'calls git archive --remote'; Code = "function Move-SfJob { git archive --remote ../o HEAD }" }
+        @{ What = 'git archive -o x.tar HEAD --remote=../o'; Says = 'calls git archive --remote'; Code = "function Move-SfJob { git archive -o x.tar HEAD --remote=../o }" }
+        @{ What = 'git fetch-pack ../o main'; Says = 'calls git fetch-pack'; Code = "function Move-SfJob { git fetch-pack ../o main }" }
+        @{ What = 'git send-pack ../o main'; Says = 'calls git send-pack'; Code = "function Move-SfJob { git send-pack ../o main }" }
+        @{ What = 'git http-fetch x'; Says = 'calls git http-fetch'; Code = "function Move-SfJob { git http-fetch x }" }
+        @{ What = 'git http-push x'; Says = 'calls git http-push'; Code = "function Move-SfJob { git http-push x }" }
+        @{ What = 'git remote-https x'; Says = 'calls git remote-https'; Code = "function Move-SfJob { git remote-https x }" }
+        @{ What = 'git remote-ext x'; Says = 'calls git remote-ext'; Code = "function Move-SfJob { git remote-ext x }" }
+        @{ What = 'git send-email x'; Says = 'calls git send-email'; Code = "function Move-SfJob { git send-email x }" }
+        @{ What = 'git imap-send'; Says = 'calls git imap-send'; Code = "function Move-SfJob { git imap-send }" }
+        @{ What = 'git request-pull v1 ../o'; Says = 'calls git request-pull'; Code = "function Move-SfJob { git request-pull v1 ../o }" }
+        @{ What = 'git.exe push'; Says = 'calls git push'; Code = "function Move-SfJob { & 'git.exe' push }" }
+        @{ What = 'git -C $dir remote update'; Says = 'calls git remote update'; Code = "function Move-SfJob { git -C `$dir remote update }" }
+        @{ What = 'git archive --remote of a run-time value'; Says = 'calls git archive --remote'; Code = "function Move-SfJob { git archive --remote=`$url HEAD }" }
         # SF-GATES-2: each start of another PowerShell, whatever it runs.
-        @{ What = 'pwsh -c'; Code = "function Move-SfJob { pwsh -c 'gh pr merge 1' }" }
-        @{ What = 'pwsh -Command'; Code = "function Move-SfJob { pwsh -NoProfile -Command 'Get-Date' }" }
-        @{ What = 'pwsh -EncodedCommand'; Code = "function Move-SfJob { pwsh -EncodedCommand x }" }
-        @{ What = 'pwsh of a script block'; Code = "function Move-SfJob { pwsh { 1 } }" }
-        @{ What = 'powershell.exe'; Code = "function Move-SfJob { & 'powershell.exe' -c 'gh pr merge 1' }" }
-        @{ What = 'pwsh from the pipeline'; Code = "function Move-SfJob { 'gh pr merge 1' | pwsh - }" }
-        @{ What = 'Start-Process pwsh'; Code = "function Move-SfJob { Start-Process pwsh -ArgumentList '-c', 'gh pr merge 1' }" }
-        @{ What = 'pwsh in Invoke-Expression'; Code = "function Move-SfJob { iex 'pwsh -c x' }" }
-        # SF-GATES-2: Start-Process, read by the name of its parameter.
-        @{ What = 'Start-Process with -FilePath after the arguments'; Code = "function Move-SfJob { Start-Process -ArgumentList push -FilePath git }" }
-        @{ What = 'Start-Process with a short parameter name'; Code = "function Move-SfJob { Start-Process -ArgumentList push -File gh }" }
-        @{ What = 'Start-Process with an alias of the parameter'; Code = "function Move-SfJob { Start-Process -Args push -Path gh }" }
-        @{ What = 'Start-Process -FilePath:gh'; Code = "function Move-SfJob { Start-Process -FilePath:gh }" }
-        @{ What = 'Start-Process -FilePath:gh with an argument after it'; Code = "function Move-SfJob { Start-Process -FilePath:gh -ArgumentList 'x' }" }
-        @{ What = 'Start-Process -FilePath: of a variable with an argument after it'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool -ArgumentList 'x' }" }
-        @{ What = 'Start-Process gh after a switch'; Code = "function Move-SfJob { Start-Process -NoNewWindow gh }" }
-        @{ What = 'Start-Process gh after another parameter'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden gh pr }" }
-        @{ What = 'Start-Process -FilePath of a variable after another parameter'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden -FilePath `$tool }" }
-        @{ What = 'Start-Process of a variable after another parameter'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden `$tool }" }
-        @{ What = 'Start-Process of a program and a splatted table'; Code = "function Move-SfJob { Start-Process notepad @with }" }
-        @{ What = 'Start-Process with a parameter name that names two'; Code = "function Move-SfJob { Start-Process -W notepad }" }
-        @{ What = 'Start-Process with no program'; Code = "function Move-SfJob { 'gh' | Start-Process }" }
-        @{ What = 'saps with -FilePath after the arguments'; Code = "function Move-SfJob { saps -ArgumentList push -FilePath git }" }
-        @{ What = 'start with -FilePath after the arguments'; Code = "function Move-SfJob { start -ArgumentList push -FilePath git }" }
-        @{ What = 'Start-Process of local git (SF-GATES-2 keeps this)'; Code = "function Move-SfJob { Start-Process git -ArgumentList 'status' }" }
+        @{ What = 'pwsh -c'; Says = 'starts another program'; Code = "function Move-SfJob { pwsh -c 'gh pr merge 1' }" }
+        @{ What = 'pwsh -Command'; Says = 'starts another program'; Code = "function Move-SfJob { pwsh -NoProfile -Command 'Get-Date' }" }
+        @{ What = 'pwsh -EncodedCommand'; Says = 'starts another program'; Code = "function Move-SfJob { pwsh -EncodedCommand x }" }
+        @{ What = 'pwsh of a script block'; Says = 'starts another program'; Code = "function Move-SfJob { pwsh { 1 } }" }
+        @{ What = 'powershell.exe'; Says = 'starts another program'; Code = "function Move-SfJob { & 'powershell.exe' -c 'gh pr merge 1' }" }
+        @{ What = 'pwsh from the pipeline'; Says = 'starts another program'; Code = "function Move-SfJob { 'gh pr merge 1' | pwsh - }" }
+        @{ What = 'Start-Process pwsh'; Says = 'starts pwsh'; Code = "function Move-SfJob { Start-Process pwsh -ArgumentList '-c', 'gh pr merge 1' }" }
+        # SF-GATES-2: more forms of Start-Process.
+        @{ What = 'Start-Process with an alias of the parameter'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -Args push -Path gh }" }
+        @{ What = 'Start-Process gh after a switch'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -NoNewWindow gh }" }
+        @{ What = 'Start-Process with a parameter name that names two'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -W notepad }" }
+        @{ What = 'Start-Process with no program'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { 'gh' | Start-Process }" }
+        @{ What = 'saps with -FilePath after the arguments'; Says = 'starts git'; Code = "function Move-SfJob { saps -ArgumentList push -FilePath git }" }
+        @{ What = 'Start-Process of local git (SF-GATES-2 keeps this)'; Says = 'starts git'; Code = "function Move-SfJob { Start-Process git -ArgumentList 'status' }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = $Code }
         $expected = if ($Count) { $Count } else { 1 }
-        @(Find-SfBoundaryViolation -Root $root).Count | Should -Be $expected -Because "$What outside the boundary is a defect"
+        $found = @(Find-SfBoundaryViolation -Root $root)
+        $found.Count | Should -Be $expected -Because "$What outside the boundary is a defect"
+        # The rule that must find it, so that another rule cannot hide a gap.
+        if ($Says) { foreach ($one in $found) { $one | Should -BeLike "*$Says*" } }
+    }
+
+    # Each name of $starters, written here a second time on purpose: a name that
+    # somebody removes from the scan fails its own case.
+    It 'finds <_>, a program or a cmdlet that starts another program' -ForEach @(
+        'env', 'sudo', 'doas', 'xargs', 'nohup', 'setsid', 'nice', 'timeout', 'stdbuf',
+        'cmd', 'sh', 'bash', 'dash', 'zsh', 'wsl', 'pwsh', 'powershell',
+        'Invoke-Item', 'ii', 'Invoke-CimMethod', 'icim', 'Invoke-WmiMethod'
+    ) {
+        $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Move-SfJob.ps1' = "function Move-SfJob { $_ gh pr merge 1 }" }
+        $found = @(Find-SfBoundaryViolation -Root $root)
+        $found.Count | Should -Be 1
+        $found[0] | Should -BeLike "*starts another program through $_"
     }
 
     It 'finds <What> in the app' -ForEach @(
@@ -610,16 +656,17 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         @{ What = '& of a literal script block'; Code = "function Step { & { 1 } }" }
         @{ What = 'a literal script block run in a module'; Code = "function Step { & (Get-Module SoftwareFactory) { param(`$r) `$r } 1 }" }
         @{ What = 'a type whose name only contains Process'; Code = "function Step { [System.Diagnostics.ProcessPriorityClass]::Normal; [Contoso.SubProcess]::Start('x'); [System.Diagnostics.Stopwatch]::StartNew() }" }
+        @{ What = 'Start-Process of a local program after a switch with a value'; Code = "function Step { Start-Process -Wait:`$true notepad }" }
+        @{ What = 'Start-Process of a local program with a run-time argument first'; Code = "function Step { Start-Process -ArgumentList `$list -FilePath notepad }" }
+        # SF-GATES-2.
         @{ What = 'start and saps of a local program after another parameter'; Code = "function Step { start -WindowStyle Hidden -FilePath notepad; saps -NoNewWindow notepad }" }
         @{ What = 'git with a run-time verb, which this scan cannot read'; Code = "function Step { git `$verb origin; git remote `$verb }" }
+        @{ What = 'git commands with a remote word that stay local'; Code = "function Step { git remote; git remote -v; git remote show; git remote show -n origin; git remote add o ../o; git remote get-url origin; git remote set-head origin main; git submodule status; git submodule init; git archive HEAD; git archive -o x.tar HEAD; git log update }" }
         @{ What = 'New-Object of another type'; Code = "function Step { New-Object System.Text.StringBuilder }" }
         @{ What = 'the name of the type inside a sentence'; Code = "function Step { 'The call of System.Diagnostics.Process is refused.' }" }
         @{ What = 'Start-Process of a local program named in plain text'; Code = "function Step { Start-Process notepad }" }
-        @{ What = 'Invoke-Expression of plain text with no blocked command'; Code = "function Step { Invoke-Expression 'Get-Date' }" }
-        # SF-GATES-2.
-        @{ What = 'git commands with a remote word that stay local'; Code = "function Step { git remote; git remote -v; git remote show; git remote show -n origin; git remote add o ../o; git remote get-url origin; git remote set-head origin main; git submodule status; git submodule init; git archive HEAD; git archive -o x.tar HEAD; git log update }" }
-        @{ What = 'git remote text in Invoke-Expression'; Code = "function Step { iex 'git remote -v' }" }
-        @{ What = 'Start-Process of a local program after another parameter'; Code = "function Step { Start-Process -WindowStyle Hidden -ArgumentList gh -FilePath notepad }" }
+        @{ What = 'New-Object of another type, with a short parameter name'; Code = "function Step { New-Object -ArgumentList `$size -Type System.Text.StringBuilder }" }
+        @{ What = 'New-Object of another type, with a run-time argument'; Code = "function Step { New-Object -ArgumentList `$size -TypeName:System.Text.StringBuilder }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Step.ps1' = $Code }
         @(Find-SfBoundaryViolation -Root $root) | Should -BeNullOrEmpty

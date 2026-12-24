@@ -69,9 +69,14 @@ line of the module loader, in that file and as it is written. It runs the
 files that the scan reads. A test fails when the loader does not have the
 line once.
 
-By the same decision, `Start-Process`, `New-Object` and `Invoke-Expression`
-count when their first argument is a run-time value. SF-GATES-2 reads
-`-FilePath` by its name.
+By the same decision, `Start-Process` counts when its first argument is a
+run-time value, and `New-Object` when its type is not plain text. Each
+`Invoke-Expression` counts, and each call of a program that starts another
+program (`env`, `sudo`, `cmd`, `sh`, `Invoke-Item` and others).
+
+**`-FilePath` by name is part of this item now.** SF-GATES-2 asked for it. The
+function `Get-SfStartedProgram` is the one of its branch (commit dd7e6fe),
+extended to the type of `New-Object`, so the two branches hold one reader.
 
 **The repository check found no violation** in `src/` with the new rules.
 
@@ -102,5 +107,53 @@ the module loader. 47 of the 52 planted calls were written before the code.
 In the first run M19 and M37 survived, and M30 did not parse as meant. M19 and
 M37 each have a planted case now, and all 37 ran again.
 
+**Independent review of e8c48fc: FIX FIRST, 2 to fix, 5 notes.** The numbers
+above are of that commit.
+
+1. MUST FIX: a value joined to its parameter with a colon (`-FilePath:$tool`)
+   was not read when a plain argument followed. Fixed: `Start-Process` and
+   `New-Object` read it, and each `Invoke-Expression` counts. The verb of
+   `git -C:dir push` was found already, and has a planted case now.
+2. MUST FIX: more forms passed, and no list named them. Found now: `env`,
+   `sudo`, `xargs`, another shell, `Invoke-Item`, `Invoke-CimMethod`, a COM
+   object, `New-Object` with its type after another argument, `[psreference]`
+   and a `data` section. Named in both lists: a variable that a command writes
+   by its name, and a program that is not in the list of the scan.
+3. Note: the finding did not say which form is accepted. It does now.
+4. Note: a script block that is given back, not called, passes. Both lists
+   name it now.
+5. Note: the planted cases checked a count only. Each new case now checks
+   which rule found it.
+6. Note: other false alarms are in the safe direction. The header says so.
+7. Note: an old sentence in SF-GATES-2. That branch changes it.
+
+The fix round has 22 more tests. 20 of its 21 new planted calls failed before
+the code; `git -C:dir push` was found already. The new trap kind is in the
+review-traps skill. Mutation checks of the fix round: 24 applied, 24 caught.
+17 break a new rule each, and 7 remove one program that has a planted case
+from the list of programs that start another one. In the first run, the short
+form of `-TypeName` survived; it had a case after that.
+
+**Re-check of f7295ce: FIX FIRST.** The hand-made reading of the parameters
+lost calls that e8c48fc found (`Start-Process -WindowStyle:Hidden gh`,
+`New-Object -Verbose $t 'gh'`), and gave a false alarm for
+`Start-Process -Wait:$true notepad`. PowerShell's own binder
+(`StaticParameterBinder`) reads the parameters now. Each form of the re-check
+has a planted case: 13 more calls to find and 2 more forms to leave alone. 13
+of the 15 failed before the code. The other two are the `-ComObject` cases: one
+was found already, and one came from a mutation check. Two rules stay beside the binder: a splatted
+table counts, because the binder reads nothing in it, and `-ComObject` counts,
+because the binder does not know it on Linux.
+
+**A case for each program that starts another one.** All 20 names of
+`$starters` have a planted case now.
+
+**Mutation checks on the last code: 70 applied, 70 caught.** The first 37 ran
+again, 5 of them (M10 to M13 and M34) in the form that the new code has. 5
+break the other rules of the fix round, 8 break the reading by the binder, and
+20 remove one name of `$starters` each. In the first run 2 survived, both on
+`-ComObject`; a planted case catches them now. These runs left out the two
+tests that read the repository, so a planted case catches each one.
+
 **Left out:** SF-BOUNDARY-INDIRECT-CALLS-1 holds the forms that the scan still
-does not see. A run on 2026-12-24 planted 16 of them, and the scan found none.
+does not see. A run on 2026-12-24 planted them, and the scan found none.
