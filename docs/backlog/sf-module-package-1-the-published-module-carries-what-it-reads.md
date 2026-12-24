@@ -1,8 +1,9 @@
 # SF-MODULE-PACKAGE-1: the published module carries every file it reads, and a fixed module id
 
-**OPEN.** Filed 2026-11-29 by SF-INSTALL-NOVICE-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-module-package-1-the-package-holds-what-it-reads.
+Filed 2026-11-29 by SF-INSTALL-NOVICE-1. Kind: code.
 
-> **Open board** | Open work | 46 | **SF-MODULE-PACKAGE-1** | **A module installed from the PowerShell Gallery would not find the schemas it reads** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-MODULE-PACKAGE-1** | 2026-12-24. **A tool makes the folder of the module package with every file that the module reads, and the module has a fixed id. Nothing is published** |
 
 ## What is wrong
 

@@ -522,7 +522,7 @@ The factory is two things: a PowerShell 7 module, and one HTML page with plain J
 - The owner must install PowerShell 7 and `gh` first.
 - The owner starts each command from a command line. There is no desktop app and no icon.
 - The module is not on the PowerShell Gallery yet. The owner runs it from a clone ([SF-GALLERY-PUBLISH-1](backlog/sf-gallery-publish-1-the-module-on-the-powershell-gallery.md)).
-- An installed module would not find the schemas it reads ([SF-MODULE-PACKAGE-1](backlog/sf-module-package-1-the-published-module-carries-what-it-reads.md)).
+- [`tools/Build-SfModulePackage.ps1`](../tools/Build-SfModulePackage.ps1) makes the folder of the module package, with the schemas, the page and the agent guide in it ([`ModulePackage.Tests.ps1`](../tests/unit/ModulePackage.Tests.ps1)). An installed module cannot write the module copy of a target, so a first install needs a clone ([SF-PACKAGE-MODULE-COPY-1](backlog/sf-package-module-copy-1-an-installed-module-writes-the-module-copy.md)).
 - There is no signed installer. Nobody has measured the install on a clean PC for a security warning ([SF-INSTALL-CLEAN-PC-1](backlog/sf-install-clean-pc-1-the-install-on-a-clean-pc.md)).
 - `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
 - The factory's CI tests on Linux only ([SF-CI-WINDOWS-1](backlog/sf-ci-windows-1-ci-runs-the-tests-on-windows.md)).

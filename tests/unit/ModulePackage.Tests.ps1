@@ -196,10 +196,38 @@ Describe 'the package folder of a clone with local files' {
         finally { foreach ($rel in 'src/SoftwareFactory/Private/local.txt', 'schemas/local.schema.json', 'src/app/snapshot.json') { [System.IO.File]::Delete((Join-Path $script:small $rel)) } }
     }
 
-    It 'says not to publish when the guide has a change that no commit holds' {
-        [System.IO.File]::AppendAllText((Join-Path $script:small 'docs/agent-guide.md'), 'changed')
-        try { (Invoke-SfSmallTool 'changed').Text | Should -Match 'Do not publish' }
-        finally { [System.IO.File]::Copy((Join-Path $script:repoRoot 'docs/agent-guide.md'), (Join-Path $script:small 'docs/agent-guide.md'), $true) }
+    It 'says not to publish when <_> has a change that no commit holds' -ForEach @(
+        'docs/agent-guide.md', 'schemas/work-types.schema.json', 'src/app/index.html', 'src/SoftwareFactory/SoftwareFactory.psm1'
+    ) {
+        [System.IO.File]::AppendAllText((Join-Path $script:small $_), "`n")
+        try { (Invoke-SfSmallTool "changed-$([System.IO.Path]::GetFileName($_))").Text | Should -Match 'Do not publish' }
+        finally { [System.IO.File]::Copy((Join-Path $script:repoRoot $_), (Join-Path $script:small $_), $true) }
+    }
+
+    It 'stops when git does not track a file of the list' {
+        & git -C $script:small rm -q --cached docs/agent-guide.md
+        try {
+            $run = Invoke-SfSmallTool 'untracked'
+            $run.ExitCode | Should -Not -Be 0
+            $run.Text | Should -Match 'docs/agent-guide\.md'
+            $run.Text | Should -Match 'does not track'
+            $run.Package | Should -Not -Exist
+        }
+        finally { & git -C $script:small add docs/agent-guide.md }
+    }
+
+    It 'stops when the module folder holds a second copy of a file of the list' {
+        $second = Join-Path $script:small 'src/SoftwareFactory/docs/agent-guide.md'
+        $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($second))
+        [System.IO.File]::WriteAllText($second, 'second')
+        & git -C $script:small add src/SoftwareFactory/docs/agent-guide.md
+        try {
+            $run = Invoke-SfSmallTool 'second'
+            $run.ExitCode | Should -Not -Be 0
+            $run.Text | Should -Match 'one copy of each file'
+            $run.Package | Should -Not -Exist
+        }
+        finally { & git -C $script:small rm -q -f src/SoftwareFactory/docs/agent-guide.md }
     }
 
     It 'stops, and leaves no package folder, when a file of the list is missing' {

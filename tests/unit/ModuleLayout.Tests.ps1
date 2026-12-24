@@ -105,7 +105,9 @@ Describe 'the layout of the module' {
 
     It 'reads the Windows path of a module copy the same' {
         (Get-SfLayoutOf 'C:\work\app\.factory\module\src\SoftwareFactory').Kind | Should -BeExactly 'module-copy'
+        # Both folder names make a module copy: one alone does not.
         (Get-SfLayoutOf 'C:\work\module\src\SoftwareFactory').Kind | Should -BeExactly 'clone'
+        (Get-SfLayoutOf 'C:\work\.factory\other\src\SoftwareFactory').Kind | Should -BeExactly 'clone'
     }
 
     It 'reads a folder with the mark as a package, with its own folder as the root: <_>' -ForEach @(
@@ -161,6 +163,20 @@ Describe 'the path of a factory file' {
         New-SfTestFile (Join-Path $root 'schemas/a.schema.json')
         New-SfTestFile (Join-Path $root 'Modules/SoftwareFactory/schemas/a.schema.json')
         { Get-SfPathFrom (Join-Path $root 'Modules/SoftwareFactory') 'schemas/a.schema.json' } | Should -Throw '*not a clone of the factory, a module copy of a target or an installed package*'
+    }
+
+    It 'Start-SfApp stops before it opens a port, and names the file of the page that is not there' {
+        $folder = Join-Path (New-SfTestFolder) 'Modules/SoftwareFactory'
+        New-SfTestFile (Join-Path $folder $script:mark)
+        New-SfTestFile (Join-Path $folder 'src/app/index.html')
+        New-SfTestFile (Join-Path $folder 'src/app/demo/demo-snapshot.js')
+        InModuleScope SoftwareFactory -Parameters @{ f = $folder } {
+            param($f); $script:tfolder = $f
+            Mock Get-SfModuleFolder { $script:tfolder }
+            Mock New-SfAppWorker { throw 'the start went on' }
+            Mock Open-SfAppListener { throw 'the start went on' }
+            { Start-SfApp -Demo -NoBrowser } | Should -Throw '*src/app/external/data.js*Install the module again*'
+        }
     }
 
     It 'takes no path that leaves the root: <_>' -ForEach @('../a.json', 'schemas/../../a.json', 'schemas/./a.json', '/etc/a.json', 'schemas\a.json', 'a.json', 'schemas/a.json/') {
