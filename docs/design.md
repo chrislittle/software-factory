@@ -1121,6 +1121,96 @@ it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an
 `unlabeled` event is not measured yet (SF-MERGE-PROOF-SANDBOX-1).
 
+**The labels of a job ticket that gate a step** (SF-OWNER-LABEL-RULE-1,
+decided 2026-12-24). Anybody with write access can set or remove a label of
+a job ticket. Three of them decide what the factory does next:
+`factory:needs-owner` (the owner wait), `round:<n>` and `worker:<type>`. So
+the factory also reads the issue events of the job ticket, and a label counts
+only by who made its event. The rule has one parser of events for the pause,
+the release stop and these three labels (`Get-SfLabelEventList`). The author
+of an event is one of these:
+
+- **An owner.** The login is in `owners` of the settings file (case counts),
+  and the event has no GitHub App (`performed_via_github_app` is null). This
+  is the rule of the control issue, above.
+- **The coordinator.** The login and the GitHub App match a trusted source
+  of the kind `coordinator` in `trustedSources` of the settings file. A
+  source login that ends in `[bot]` also matches with no GitHub App on the
+  event: such a login belongs to a GitHub App. It is not verified which
+  value GitHub writes there for a label event of `GITHUB_TOKEN`
+  (SF-OWNER-LABEL-SANDBOX-1).
+- **Not known.** The event does not have the field
+  `performed_via_github_app`.
+- **Another account.** Every other author: a worker, a GitHub App that uses
+  the login of an owner, and an account that GitHub deleted.
+
+Which events count:
+
+| Label | Who can set it | Who can clear or change it |
+|---|---|---|
+| `factory:needs-owner` | any account. More waiting is always safe. | only an owner, with an `unlabeled` event of the owner's own |
+| `round:<n>` | an owner: any round. The coordinator: the same round, or one round more. The first round it sets is 1, or 2 if no round label was set before. | only an owner can lower the round, or remove the newest round label |
+| `worker:<type>` | an owner: any type. The coordinator: a type when the job has none (routing), or the same type again. | only an owner can remove or replace the work type |
+
+What the factory does with them, at To sort, Ready, Building, Review and CI.
+Merged and Stopped are not checked: the step table moves nothing there.
+
+- **The owner wait.** If an account that is not an owner removes the label,
+  the job still waits. The coordinator sets the label again and says so in
+  the status comment, before the reason that the comment had. No other step
+  runs. The guard refuses the merge in the same case (merge proof version 6,
+  the field `ownerWait`). To go on, an owner removes the label on the GitHub
+  page of the job ticket.
+- **The round and the work type.** If a label on the job ticket was not set
+  by an account of the table, or another account removed the label that
+  counted, the job waits for the owner. To clear it, an owner removes each
+  label of that kind on the GitHub page of the job ticket, adds the correct
+  one, and then removes `factory:needs-owner`. An owner's event starts the
+  rule again: it clears every earlier change of another account. The step
+  table reads these two labels. The guard does not: neither is a proof of a
+  merge.
+- **Not known.** A failed read of the events, an event of the label with no
+  id, no time or no label name, or an event with a Not known author is never
+  a pass. Labels and events that do not agree are also Not known: a label is
+  on the job ticket and no event set it, or it is off and no event removed
+  it. GitHub can list an event late (not verified). So each of these is a
+  failed read (section 14.1): the job waits for the next run, and for the
+  owner after 3 runs in a row. An owner's own event on the label makes a Not
+  known author clear. The guard reads each of them as Not known and refuses.
+- **The run's own label writes.** A label that the run itself wrote counts as
+  the coordinator's, also when GitHub does not list its event yet.
+
+The coordinator must keep its identity in `trustedSources`. For each host:
+
+- **A cloud scheduled task** writes with the login of the owner through the
+  GitHub App `claude`. The settings file has that pair as the coordinator
+  source. A worker in Anthropic's cloud writes with the same pair (SR-01),
+  so for the round and the work type it cannot be told from the coordinator.
+  It still cannot clear the owner wait, lower the round, or replace a work
+  type. It can raise the round, which costs the job a round, and it can set
+  a work type before routing (SF-COORDINATOR-SOURCE-1).
+- **GitHub Actions** writes as `github-actions[bot]`. Each workflow of the
+  target that has write access to issues has the same identity
+  (SF-ACTIONS-HOST-IDENTITY-1), with the same limits as above.
+- **The Azure Functions app** (not built) needs its own GitHub App, and its
+  own coordinator source in the settings file.
+
+Limits. A worker on the owner's PC writes with the login of the owner and no
+GitHub App. GitHub gives nothing that tells it from the owner, so this rule
+does not stop it (SF-WORKER-ADMIN-TOKEN-1). The state labels
+(`factory:ready` and the others) are still plain labels
+(SF-STATE-LABEL-RULE-1).
+
+Old job tickets need no move. GitHub keeps the events, and the rule reads
+all of them. They are judged by the settings file as it is now. If the owner
+changes the coordinator source while a job is open, the round and the work
+type that the old source set no longer count. That job waits for the owner
+one time.
+
+The cost is one more read for each read of a job at these five states, and
+one more for each 100 events. There is no such read while the status comment
+shows the owner wait and the label is on.
+
 ## 4a. Features: a larger item split into parts
 
 Most items are one job for one builder. A feature or a larger improvement is not:
@@ -1424,7 +1514,11 @@ label, not a state. The job keeps its state. While the flag is set, the step
 table moves nothing. A status comment that shows the wait is not written
 again, so it keeps the reason the owner was asked for. If the comment does
 not show the wait, the step table writes it with the reason of the owner
-wait, or "The job waits for the owner." when there is none.
+wait, or "The job waits for the owner." when there is none. Only an owner's
+own removal of the label ends the wait (section 4, The labels of a job
+ticket that gate a step). After a removal by another account, the step table
+sets the label again. The same section says when the round label and the work
+type label make the job wait.
 
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
@@ -1456,7 +1550,8 @@ the guard tests make to its class.
 | securityPass | every other refusal, and the same reason with no security reviewer that runs on the head commit | needs the owner | At CI the step table starts no security reviewer. |
 | layer2Scan | every refusal | needs the owner | The owner runs the layer-2 scan. |
 | mainMergedIn | every refusal | clears by itself | The next run reads that main is not merged in, and the step table's own row for it answers. |
-| waitsForOwner | every refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
+| waitsForOwner | an account that is not an owner removed the owner wait | needs the owner | Only an owner can clear it (section 4, The labels of a job ticket that gate a step). |
+| waitsForOwner | every other refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
 | factoryPaused | every refusal | clears by itself | The owner set the pause, and the guard allows again when the pause ends. |
 | mainGreen | a run "did not finish" | clears by itself | The run on `main` ends, and the next run asks the guard again. |
 | mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
@@ -2004,6 +2099,10 @@ needs it, never an empty answer.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
+- The owner wait (`ownerWait`, version 6) comes from the labels of the job
+  ticket and its issue events (section 4, The labels of a job ticket that
+  gate a step): true while the job waits for the owner, also when an account
+  that is not an owner removed the label.
 - The version comes from the item file that the job ticket's text names,
   read from main at `mainHeadCommit`, and from `versionInWork` in main's
   settings (section 8). The pull request must add or change that file. An issue text that names no item file, or two, is
@@ -3144,6 +3243,10 @@ job wait for the owner at once.
 - The settings file and the registry come from the run (section 5, The
   coordinator run): the trusted sources, the owners, the merge call, the
   risky paths and the builder room.
+- At To sort, Ready, Building, Review and CI: every issue event of the job
+  ticket, for the labels that gate a step (section 4). Not read while the
+  label `factory:needs-owner` is on and the status comment shows the wait. A
+  read that GitHub does not answer is a failed read.
 - Not in this read: the scripts of a work type. The coordinator reads them
   only when the step table would start a worker, on its lock (The scripts
   check before a worker start, above).
@@ -3198,7 +3301,7 @@ the head commit.
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
-- The question has a cost. The merge proof is 18 GitHub reads with one
+- The question has a cost. The merge proof is 19 GitHub reads with one
   workflow file, and 2 more for each workflow file more. A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
   even when nothing changed, and twice in a run that writes. Nothing in the
