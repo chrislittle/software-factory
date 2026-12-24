@@ -142,5 +142,6 @@ one reader removed, and five changes to the matchers.
 **Looked at** in Chromium with the demo, at 1280 and 600 pixels wide.
 
 **Left for other items:** SF-SCHEMA-DESCRIPTION-VERSION-1 (above),
-SF-SETTINGS-UNUSED-1 (new: settings that no part uses), and SF-GUIDE-IMAGES-1
+SF-SETTINGS-UNUSED-1 (new: settings that no part uses),
+SF-TEST-ONE-FILE-PROMPT-1 (new: a run of one test file waited for the keyboard), and SF-GUIDE-IMAGES-1
 (11 pictures of the user guide show the old screens).
