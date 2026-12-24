@@ -56,13 +56,14 @@ measured". Check it at the same time against SF-MODEL-CHOICE-1.
   above, and no schema description says that the owner changes a file in the
   app.
 - The description of `ciResultRun` says a job named CI result of a
-  workflow run, and that its link is the page of the job. The version rule
-  that this item decides is followed.
+  workflow run, and that its link is the page of the job. Done 2026-12-24 by
+  SF-CONTROL-ISSUE-JOBS-1: `app-snapshot` version 2 changed its shape, and
+  that bump holds this description too.
 - The schemas-and-contracts skill (and hard rule 1, if needed) says in one
   sentence whether a change to a `description` alone keeps the version.
 - If it keeps the version: a test in `tests/unit/Schemas.Tests.ps1`, or a
   review rule, that tells a description edit from a change of shape.
-- If it bumps the version: `app-snapshot` moves to version 2 with an entry
-  in `docs/schema-changes.md`, and the app reads it.
+- If it bumps the version: `work-types` and `target-settings` each get a
+  bump, with an entry in `docs/schema-changes.md`, and their readers read it.
 - `tools/Update-SfCopilotInstructions.ps1` runs if the skill's description
   or hard rule 1 changes.

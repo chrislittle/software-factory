@@ -646,8 +646,9 @@ before any code:
 - Who says yes to a backlog item that feedback made. Scope is the owner's
   (section 1), and today the owner writes each item file. One case is
   decided (below).
-- How an issue that is feedback stays apart from a job ticket
-  (SF-CONTROL-ISSUE-JOBS-1 has the same question for the control issue).
+- How an issue that is feedback stays apart from a job ticket. The settings
+  file names the control issue, so its readers leave it out by its number
+  (section 4, The control issue).
 
 **A report of outside changes.** A target can keep one issue that a
 scheduled workflow writes. It lists changes outside the target: a newer
@@ -1152,9 +1153,23 @@ stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
 every issue event carries the field, null for the owner's own label writes.
 An event of the label with no such field is Not known. If the owner's app
 later needs to set these labels through a GitHub App, the owner decides
-again. The app and the
-coordinator do not leave the control issue out of the job tickets yet
-(SF-CONTROL-ISSUE-JOBS-1).
+again.
+
+The control issue and the lock issue are never job tickets, whatever labels
+they have. The coordinator and the app snapshot leave out the two numbers
+that the settings file names (SF-CONTROL-ISSUE-JOBS-1). When the settings
+file cannot be read, the coordinator does nothing. The app snapshot then
+leaves out no issue, because a real job must not disappear in silence.
+Problems says that the two issues are Not known, and that each can show as a
+job ticket.
+
+The settings file can name a real job by mistake. The coordinator and the app
+then leave that job out. A correct control issue has at most the two labels
+above, and a correct lock issue has no label. So an issue that is left out
+and has the label of a job state is in the snapshot as `leftOutIssues`.
+Problems and the export tool give its number, and name the field of the
+settings file to correct.
+
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
 it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an
@@ -5611,7 +5626,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
     field or event for a denied tool call (`copilot --help`, `copilot help
     permissions`, read 2026-12-08). So the call of Copilot CLI does not
-    change, and its status says nothing about denials.
+    change, and the factory reads no denial from its `worker.log`. When a
+    Copilot CLI builder ended, the reason of its status script says that the
+    permission denials are Not known, and why. Silence would read as "no
+    denials" (SF-PC-COPILOT-DENIALS-1, which stays open for the probe).
 - Measured on Windows 11 in `factory-sandbox` on 2026-12-05
   (SF-PC-WORKER-SANDBOX-1, job ticket 41). The command claimed a start
   record, cloned, and started the Claude Code builder. A second run read it
