@@ -141,4 +141,9 @@ what was done:
 - Note 5: `builder.md` names the failed `CI result` that arrives as a link.
 - Note 6: `docs/architecture.md` names the second command, and its counts of
   tests and exported cmdlets are corrected.
-- Mutation checks of this round: MUTATION-LINE
+- Mutation checks of this round: 20 applied, 20 caught. 11 are in the path
+  of the module (the import by name, each part of the quoting, the
+  conversion of a drive path and of a share path, the check and both its
+  ends, the throw, the parameter), 1 in the answer of the start script, 7 in
+  the text of a comment (each of the 4 signs, 3 for the hidden characters)
+  and 1 in `builder.md`.

@@ -355,8 +355,9 @@ function Get-SfPcModuleArgument {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter()][string]$Manifest = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'SoftwareFactory.psd1')))
-    # A drive path or a share path. On Linux a backslash is part of a name.
-    $path = if ($Manifest -match '^([A-Za-z]:|\\)\\') { $Manifest.Replace('\', '/') } else { $Manifest }
+    # A full path that starts with / is no Windows path: there a backslash is
+    # part of a name, and the check below refuses it.
+    $path = if (-not $Manifest.StartsWith('/', [System.StringComparison]::Ordinal)) { $Manifest.Replace('\', '/') } else { $Manifest }
     if ($path -cnotmatch '\A[\p{L}\p{M}\p{Nd} ._/:''(),+@=~-]+\z') { return $null }
     "'" + $path.Replace("'", "''") + "'"
 }
