@@ -40,7 +40,8 @@ its cloud worker tasks need the new prompt from the start.
 - One PC builder run with the new brief, on Windows: the worker runs the
   command with no permission denial, in Bash and in PowerShell. The command
   imports the module by its full path, with forward slashes. Unit tests ran
-  it in both shells on Linux only. Only while a PC work type is on.
+  it in both shells on Linux, and in PowerShell only on Windows (the Windows job
+  of CI, SF-CI-WINDOWS-1). Only while a PC work type is on.
 - Whether the output of the command reaches the worker whole when a record is
   long. The last line `End of the job text.` shows a cut at the end. A tool
   that cuts the middle of an output is not covered, and is not measured.
