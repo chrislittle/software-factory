@@ -41,12 +41,12 @@ function Read-SfWorkflowYaml {
         # YAML 1.1 readers end a line at U+0085, U+2028 and U+2029, and every
         # reader at a carriage return alone: a comment could end there.
         if ($body -match '[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u2028\u2029\uFEFF]' -or $body -match '\r(?!\n)') {
-            throw [System.FormatException]::new('it has a control character or an unusual line break')
+            throw 'workflow-yaml: it has a control character or an unusual line break'
         }
         $state = [pscustomobject]@{
             Lines   = [string[]]@($body -split '\r?\n')
             Row     = 0
-            Anchors = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+            Anchors = @{}
         }
         if ((Move-SfYamlToContent $state) -and $state.Lines[$state.Row] -cmatch '^--- *$') { $state.Row++ }
         for ($i = $state.Row; $i -lt $state.Lines.Count; $i++) {
@@ -57,15 +57,17 @@ function Read-SfWorkflowYaml {
         [pscustomobject]@{ Readable = $true; Reason = $null; Root = $root }
     }
     catch {
-        $why = if ($_.Exception -is [System.FormatException]) { $_.Exception.Message } else { 'its YAML has a shape that the factory does not read' }
+        # Only the reader's own errors have the mark. The text of another error
+        # is not for the owner.
+        $why = if ($_.Exception.Message -cmatch '^workflow-yaml: (.+)$') { $Matches[1] } else { 'its YAML has a shape that the factory does not read' }
         [pscustomobject]@{ Readable = $false; Reason = $why; Root = $null }
     }
 }
 
 function New-SfYamlError {
-    <# The error of a shape that this reader does not read. $Row counts from 0. #>
+    <# The text to throw for a shape that this reader does not read. $Row counts from 0. #>
     param([int]$Row, [string]$What)
-    [System.FormatException]::new("line $($Row + 1) $What")
+    "workflow-yaml: line $($Row + 1) $What"
 }
 
 function New-SfYamlScalar {
@@ -105,8 +107,8 @@ function Read-SfYamlQuoted {
         not the text that YAML gives). It must end on the same line.
     #>
     param([string]$Line, [int]$At, [int]$Row)
-    $pattern = if ($Line[$At] -eq '"') { '\G"((?:[^"\\]|\\.)*)"' } else { "\G'((?:[^']|'')*)'" }
-    $m = [regex]::new($pattern).Match($Line, $At)
+    $pattern = if ($Line[$At] -eq '"') { '^"((?:[^"\\]|\\.)*)"' } else { "^'((?:[^']|'')*)'" }
+    $m = [regex]::Match($Line.Substring($At), $pattern)
     if (-not $m.Success) { throw (New-SfYamlError $Row 'has a quoted text that does not end on the same line') }
     $raw = $m.Groups[1].Value
     $double = $Line[$At] -eq '"'
@@ -237,8 +239,11 @@ function Read-SfYamlValue {
         if ($after -cmatch '^[&*]') { throw (New-SfYamlError $row 'has an anchor that the factory does not read') }
         $node = Read-SfYamlValue $State $(if ($after) { " $after" } else { '' }) $Parent $OfKey ($Depth + 1)
         # Which of two anchors with one name an alias means depends on the
-        # reader's order, so a second one is not read.
-        if (-not $State.Anchors.TryAdd($m.Groups[1].Value, $node)) { throw (New-SfYamlError $row 'uses an anchor name a second time') }
+        # reader's order, so a second one is not read. A name that differs only
+        # in case is a second one here too: the table does not see case.
+        $name = $m.Groups[1].Value
+        if ($State.Anchors.ContainsKey($name)) { throw (New-SfYamlError $row 'uses an anchor name a second time') }
+        $State.Anchors[$name] = [pscustomobject]@{ Name = $name; Node = $node }
         return $node
     }
     if ($first -eq [char]'*') {
@@ -253,8 +258,9 @@ function Read-SfYamlValue {
 function Get-SfYamlAlias {
     <# The alias node of an anchor that the text defined before. #>
     param($State, [string]$Name, [int]$Row)
-    if (-not $State.Anchors.ContainsKey($Name)) { throw (New-SfYamlError $Row 'has an alias with no anchor before it') }
-    [pscustomobject]@{ Kind = 'alias'; Target = $State.Anchors[$Name] }
+    $anchor = $State.Anchors[$Name]
+    if ($null -eq $anchor -or $anchor.Name -cne $Name) { throw (New-SfYamlError $Row 'has an alias with no anchor before it') }
+    [pscustomobject]@{ Kind = 'alias'; Target = $anchor.Node }
 }
 
 function Read-SfYamlPlain {
@@ -329,7 +335,7 @@ function Move-SfYamlFlow {
         if ($Cursor.Column -lt $line.Length -and -not ($line[$Cursor.Column] -eq [char]'#' -and ($Cursor.Column -eq 0 -or $line[$Cursor.Column - 1] -eq [char]' '))) { return $line[$Cursor.Column] }
         $state.Row++
         $Cursor.Column = 0
-        if (-not (Move-SfYamlToContent $state)) { throw [System.FormatException]::new('a bracket in it does not end') }
+        if (-not (Move-SfYamlToContent $state)) { throw 'workflow-yaml: a bracket in it does not end' }
     }
 }
 
@@ -386,14 +392,14 @@ function Read-SfYamlFlow {
         return (New-SfYamlScalar $quoted.Value 'quoted')
     }
     if ($char -eq [char]'*') {
-        $m = [regex]::new('\G\*([A-Za-z0-9_-]+)(?=[ ,\]}]|$)').Match($line, $Cursor.Column)
+        $m = [regex]::Match($line.Substring($Cursor.Column), '^\*([A-Za-z0-9_-]+)(?=[ ,\]}]|$)')
         if (-not $m.Success) { throw (New-SfYamlError $state.Row 'has an alias that the factory does not read') }
         $Cursor.Column += $m.Length
         return (Get-SfYamlAlias $state $m.Groups[1].Value $state.Row)
     }
     # A plain value ends at a bracket, a comma, a comment, or a colon with a
     # space, a bracket, a comma or the end of the line after it.
-    $m = [regex]::new('\G(?![,\[\]{}#&*!|>''"%@`]|[-?:](?:[ ,\[\]{}]|$))(?:[^,\[\]{}: ]|:(?![ ,\[\]{}]|$)| (?!#))+').Match($line, $Cursor.Column)
+    $m = [regex]::Match($line.Substring($Cursor.Column), '^(?![,\[\]{}#&*!|>''"%@`]|[-?:](?:[ ,\[\]{}]|$))(?:[^,\[\]{}: ]|:(?![ ,\[\]{}]|$)| (?!#))+')
     if (-not $m.Success) { throw (New-SfYamlError $state.Row 'has a value in brackets that the factory cannot read') }
     $Cursor.Column += $m.Length
     New-SfYamlScalar $m.Value.Trim(' ') 'plain'

@@ -221,6 +221,8 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
         @{ Case = 'the same with single quotes'; Step = "      - name: 'x`n          run: |`n          '`n        continue-on-error: true"; Why = 'does not end on the same line' }
         @{ Case = 'a block text with an indent number'; Step = "      - run: |1`n          x`n        continue-on-error: true"; Why = 'starts a block text in a form' }
         @{ Case = 'a block text whose first empty line is longer than its text'; Step = "      - run: |`n                `n          x`n        continue-on-error: true"; Why = 'less indented than an empty line' }
+        @{ Case = 'an anchor name used two times, one in another case'; Step = "        shell: &a x`n      - &A`n        run: y"; Why = 'an anchor name a second time' }
+        @{ Case = 'an alias in another case than its anchor'; Step = "        shell: &a x`n      - run: *A"; Why = 'an alias with no anchor before it' }
         @{ Case = 'an anchor name used two times'; Step = "        shell: &a x`n      - &a`n        run: y`n        continue-on-error: true"; Why = 'an anchor name a second time' }
         @{ Case = 'a line end that only YAML 1.1 knows'; Step = "        # note$([char]0x2028)        continue-on-error: true"; Why = 'unusual line break' }
         @{ Case = 'the line end U+0085'; Step = "        # note$([char]0x85)        continue-on-error: true"; Why = 'unusual line break' }

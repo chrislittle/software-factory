@@ -64,16 +64,22 @@ conclusion `success`, and that the key on a job lets the workflow run pass.
 They do not say what `needs.<job_id>.result` is for a failed job with the key
 on the job. That is **not verified**. The refusal does not depend on it.
 
-**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 118 cases): the
+**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 120 cases): the
 values, the forms of the key, anchors and aliases, the same words in a place
 that does not count, the shapes that are Not known, and real workflows. New
 cases in `Guard`, `GuardAttacks`, `MergeProof`, `Bootstrap`, `FactoryReady`
-and `ActionsBootstrap`. By hand, not in the suite: 53000 random changes of
+and `ActionsBootstrap`. By hand, not in the suite: 77000 random changes of
 three workflows, each read by this reader, by PyYAML 6.0.3 and by the npm
 package `yaml`. For each text that this reader accepted and the other reader
-accepted too, the two named the same jobs.
+accepted too, the two named the same jobs. The last 12000 ran on the final
+reader. The first full suite run found five .NET calls in the reader that are
+not on the allow-list of the no-merge-call gate. The reader was changed to do
+without them; the allow-list was not changed.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 73 applied, 73 caught: each new refusal of the guard, each field of the proof,
+each shape that the reader refuses, and the time limit for aliases. The first
+run had survivors. Each got a test, or its check was removed because no text
+could reach it.
 
 **Left open.**
 
