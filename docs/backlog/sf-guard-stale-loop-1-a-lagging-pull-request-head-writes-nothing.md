@@ -74,7 +74,11 @@ again. This round changed words and items only.
 The pull request stays a draft. It is built on SF-READ-WAIT-TIME-1, which
 waits for the owner because of pull request 168.
 
-Full suite: @@FULL@@
+Full suite: 8487 passed, 0 failed, 3 skipped, and the 14 node test files passed, at
+7991fb34. The run before it had 1 failure, a time limit in
+`PcWorkerScript.Tests.ps1` (42 seconds, and the limit is 40) on a busy
+machine. That file passed alone, and this branch does not change it. Main
+moved after the full run: the touched test files ran again.
 
 Not verified: nobody has seen GitHub keep a late pull request head. The change
 was not run in the sandbox. The one gap that is left is
