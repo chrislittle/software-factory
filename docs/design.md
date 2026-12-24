@@ -4043,12 +4043,55 @@ usable type can take a job and one that can needs the owner's acceptance, the
 job waits for the owner. If each one only needs to be set on, the job waits
 until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
-The running jobs of a type that is off still count against its limit. Jobs
+The running jobs of a type that is off still count against its limit. A type
+that is taken out of the registry can leave the places of a shared limit Not
+known (A work type taken out of the registry, below). Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
 work type of one job with its `worker:<type>` label on GitHub. A change in
 the app is not built (SF-APP-ACTIONS-1).
+
+**A work type taken out of the registry while its jobs run** (decided
+2026-12-24 by the build session of SF-REGISTRY-REMOVE-1; the owner can
+reverse it). To stop a work type, set it to off: the registry then keeps its
+limit. If the owner takes the entry out, or takes the role builder out of
+it, the factory cannot know which limit its running jobs use. The factory
+stores no old limit. One function, `Get-SfWorkTypeRoom`, gives the answer
+for the limit of one builder:
+
+- A limit for each job, or a limit of the type alone: jobs on another type
+  use no place of it. So the removed type changes nothing.
+- A shared limit that the counted jobs already fill: no room. The job waits.
+- A shared limit with free places, while a job runs on a type that is not a
+  builder in the registry: Not known. No builder starts on that limit. The
+  job waits for the owner, and the reason says why.
+
+The owner has two ways out. Put the entry back and set it to off, or let the
+jobs finish. Then the owner removes `factory:needs-owner` from the job
+ticket: the job does not go on without that. The rule holds in each place
+that counts running builders:
+
+- routing (`Select-SfWorkType`);
+- the builder room of a job that has its work type label
+  (`Test-SfBuilderRoom`);
+- the PC command (`Invoke-SfPcWorkerRun`). It counts each running builder
+  with a claim, also when the type is not a PC work type in the registry;
+- the slots of a builder in the Live view of the app. The app shows Not
+  known in place of the slots.
+
+One fixture holds the module and the app to this rule
+(`tests/fixtures/shared-limit-room.json`). A reviewer has no limit, so a
+removed reviewer type holds no builder back. The PC command does not read or
+stop a worker whose type is not in the registry (SF-REGISTRY-REMOVE-2).
+
+The coordinator and the PC command count different records. The coordinator
+counts the job tickets with the label `factory:building`. The PC command
+counts the start records with a claim and no end record, also on a stopped
+job. So the coordinator can move a job to Building while the PC command
+answers Not known and starts nothing. The limit holds, but the job stays at
+Building, and nothing on the job says why. Only the report of the PC command
+says it (SF-REGISTRY-REMOVE-2).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -5219,8 +5262,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Any other value of `needs`, or an entry with no `needs`, names no tool on
     the PC: the command checks nothing for it.
 - At most 4 PC workers run at one time, from the shared group `pc` of the
-  registry (`Get-SfWorkTypeInUse`). The command counts the workers it
-  starts in the same run.
+  registry (`Get-SfWorkTypeRoom`). The command counts the workers it
+  starts in the same run. While a builder with a claim runs on a type that
+  is not in the registry, the free places are Not known, and the command
+  starts no builder on the shared limit (SF-REGISTRY-REMOVE-1).
 - The start: the command reads the script from the default branch through
   the GitHub REST interface. It makes a new clone of the default branch in
   a folder of its own for each worker, and runs the start script there
@@ -5391,9 +5436,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   a run with the default root is to measure. No builder has pushed a branch from the PC yet.
 - The fixed prompt imports the module by its name. That works only with
   the module in a folder of `PSModulePath`. The module is not on the
-  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A copy of the module folder
-  alone cannot read the registry, because the readers read `schemas/` next
-  to `src/` (SF-MODULE-PACKAGE-1; measured 2026-12-05).
+  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A plain copy of the module
+  folder cannot read the registry, because it holds no schemas (measured
+  2026-12-05). The folder that `tools/Build-SfModulePackage.ps1` makes holds
+  them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
   only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
@@ -6262,6 +6308,17 @@ Version 1 has two:
   (section 4, The control issue).
 - The answer (schema `app-action-answer`) says done only when that read gives
   what the owner asked for. Any other read is Not known.
+- The status bar shows the pause of that answer. It shows Not known before
+  the first action, while an action runs, and after the owner applies a
+  repository or source in the picker, also the same one. When the owner
+  closes the Pause part before the answer, the bar stays Not known. When two
+  actions ran at the same time, neither answer shows On or Off
+  (SF-APP-PAUSE-STATE-1).
+- An action with no answer counts as running for 250 seconds. Start-SfApp
+  takes at most 123 seconds for one request (3 for the body, 120 for the
+  work). So 250 seconds covers a write that waits behind one other request.
+- The message at the bottom closes when an action starts or a choice is
+  applied, so it does not keep the old pause.
 
 A write through `gh` uses the owner's own GitHub account, with no GitHub App.
 So it counts as the owner's (section 4, The control issue). Measured
@@ -7924,6 +7981,69 @@ and the local app server's branch each add their own subsection.
   SF-INSTALL-CLEAN-PC-1 records whether it shows. Whether that prompt meets
   limit 5 is the owner's decision (docs/owner-actions.md, action 10).
 
+**What the package holds** (SF-MODULE-PACKAGE-1). The module reads files that
+the repository keeps beside `src/`. An installed module is one folder, so
+the package holds those files too. `tools/Build-SfModulePackage.ps1` makes
+the folder of the package from a clone. It publishes nothing. The folder
+holds:
+
+- every file of `src/SoftwareFactory`;
+- the schemas, at `schemas/`;
+- the files that `Start-SfApp` serves, at `src/app/`;
+- the agent guide, at `docs/agent-guide.md` (section 16);
+- the licence, `LICENSE`: the MIT licence asks for its text in each copy;
+- the mark `factory-package.txt`.
+
+The release record is a file of the module folder (section 15), so the
+package holds it when SF-RELEASE-RECORD-1 is built. The rules:
+
+- The repository keeps one copy of each file. The package folder is made
+  outside the clone and is never committed.
+- The tool reads the files from the commit that the clone is at, never from
+  the files on the PC. It checks the bytes of each file against its blob id.
+  So a local file or a change that no commit holds is never in the package.
+  The tool says when the clone has such a change.
+- The tool refuses a commit with a link in these files. It also refuses a
+  commit that is not a commit of the factory (the last rule of this list).
+- The tool prints the commit. It does not check that the commit is on `main`:
+  the publish step refuses one that is not (SF-GALLERY-PUBLISH-1).
+- One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
+  other part of the module makes a path that leaves the module folder, and
+  a test holds that.
+- The function knows three places of the module, each from a sign. The name
+  `src/SoftwareFactory` alone is no sign: any repository can have it.
+
+  | Place | The sign | Where the files are |
+  |---|---|---|
+  | an installed package | the mark is in the module folder | in the module folder |
+  | the module copy of a target (section 14.5) | the module is at `.factory/module/src/SoftwareFactory` | in `.factory/module/` |
+  | a clone of the factory | the module is at `src/SoftwareFactory`, and `schemas/job-status.schema.json` beside `src/` has the id of the factory's schema | in the root of the clone |
+
+- In any other place, or when the file is not there, the function stops and
+  names the file. It never takes a file from another place on the PC.
+- The manifest has one fixed module id. It is a random value and names
+  nobody. The identifier test allows that one id in that one file.
+- The factory source gives files only from a commit of the factory. The
+  root of the clone must be the top folder of a git repository. The commit
+  must hold the module manifest with the id of the module that runs, and the
+  factory's own schema. Anything else is Not known, and no file is given. An
+  older commit that a target's copy names can be from before the id, so it is
+  read only to compare.
+- A known limit: a repository that holds a full copy of the factory's module
+  and schemas, such as a fork, passes these checks. The commit id is then one
+  of the fork.
+
+**An installed module cannot write the module copy of a target.** The module
+copy is the code of one commit on the factory's `main` (section 14.5), and
+the package names no commit. So the factory source is Not known, and the
+module runs no git. The plan of the bootstrap then stops when the GitHub
+Actions coordinator is on, and the reason says to run the bootstrap from a
+clone. The starter set has that coordinator on (section 7). So a first
+install needs a clone today (SF-PACKAGE-MODULE-COPY-1).
+
+Not verified: that the PowerShell Gallery keeps each file and folder of the
+package as it is. SF-GALLERY-PUBLISH-1 reads an installed module.
+
 **The PowerShell Gallery API key.** The threat: a person or a workflow that
 gets the key can publish a bad module, and every owner who installs or
 updates the factory then runs it. Any user with write access can read a
@@ -8653,7 +8773,7 @@ its item is built.
 |---|---|---|
 | One version in the manifest, the tag, the change log and the PowerShell Gallery | the manifest says 0.1.0; no tag, no change log | SF-FACTORY-RELEASES-1, SF-GALLERY-PUBLISH-1 |
 | The release record | not built | SF-RELEASE-RECORD-1 |
-| The published module holds each file that it reads | not built | SF-MODULE-PACKAGE-1 |
+| The published module holds each file that it reads | the folder of the package is built and tested; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The pin in the settings file | not built | SF-FACTORY-RELEASES-1, SF-FACTORY-PIN-1 |
 | The cloud scheduled task runs the pin | not built | SF-FACTORY-PIN-1 |
 | The GitHub Actions coordinator runs the pin | the module copy is a pin by commit; the settings file does not name it | SF-FACTORY-VERSION-CHECK-1, SF-ACTIONS-GALLERY-1 |
@@ -8748,7 +8868,7 @@ folder as the working folder.
 |---|---|---|
 | Today | A clone of the factory repository, in a folder that is not inside the target's folder. The agent uses a clone that the PC has, or makes one with `gh repo clone`. | The newest commit of `main`. The factory has no releases (SF-FACTORY-RELEASES-1). The agent tells the owner this fact. |
 | With releases | The same clone, at the tag `v<x.y.z>`. | For an install: the newest release. For a target with a pin: the bootstrap and the update command run a newer release on purpose, and each read uses the module that the agent started (section 15, A shared part). |
-| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
+| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package holds the guide at `docs/agent-guide.md` of the module folder, the path that the prompts name (SF-MODULE-PACKAGE-1). A first install needs a clone (section 14.6; SF-PACKAGE-MODULE-COPY-1). |
 
 The agent never changes a file in the factory folder. It updates a clone
 only with `git switch main` and a fast-forward pull of `main`. If one fails, it stops and
@@ -8892,5 +9012,5 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | Removal by an agent | no tool | SF-BOOTSTRAP-REMOVE-1 |
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
-| The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
+| The guide in the published module | the package holds it; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |

@@ -80,17 +80,19 @@ BeforeAll {
         param([string]$Kind = 'builder', [int]$Round = 1, $StartCommit = $null, [string]$State = 'finished')
         @{ kind = $Kind; round = $Round; startCommit = $StartCommit; state = $State }
     }
-    # The guard's answer, in the guard-decision v1 shape of SF-GUARD-1: the
-    # commit is headCommit, and each reason is an object with its text. The
-    # shape comes from schemas/ once the guard has merged, and until then from
-    # the copy in tests/fixtures/guard-decision (its README says where from).
+    # The guard's answer, built from the real schema and samples in schemas/:
+    # the commit is headCommit, and each reason is an object with its text.
+    # There is no copy to fall back to, so a missing file fails the tests that
+    # read it (SF-STEP-GUARD-JOIN-1).
     function Get-SfGuardFile {
         param([ValidateSet('schema', 'allow', 'refuse')][string]$Which)
         $real = @{ schema = 'schemas/guard-decision.schema.json'; allow = 'schemas/samples/guard-decision.json'; refuse = 'schemas/samples/guard-decision.refuse.json' }[$Which]
-        $copy = @{ schema = 'guard-decision.schema.json'; allow = 'guard-decision.json'; refuse = 'guard-decision.refuse.json' }[$Which]
-        $path = Join-Path $script:repoRoot $real
-        if (-not (Test-Path -LiteralPath (Join-Path $script:repoRoot 'schemas/guard-decision.schema.json'))) { $path = Join-Path $script:repoRoot "tests/fixtures/guard-decision/$copy" }
-        [System.IO.File]::ReadAllText($path)
+        [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $real))
+    }
+    function Test-SfGuardSchema {
+        <# True when the real guard-decision schema accepts the guard answer. #>
+        param($Guard)
+        Test-Json -Json (ConvertTo-Json -InputObject $Guard -Depth 5) -Schema (Get-SfGuardFile 'schema') -ErrorAction SilentlyContinue
     }
     function New-SfGuard {
         param([string]$Decision, [AllowNull()][object]$Commit, [object[]]$Reasons = @(), [string]$Outcome = 'refused', [string]$Check = 'mainGreen')
@@ -478,13 +480,31 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
-    It 'the guard answers this test builds are documents its schema accepts (<Decision>)' -ForEach @(
-        @{ Decision = 'allow'; Reasons = @() }, @{ Decision = 'refuse'; Reasons = @('Main is not green.') }
+    It 'the guard answers this test builds are documents its schema accepts (<What>)' -ForEach @(
+        @{ What = 'allow'; Guard = { New-SfGuard -Decision 'allow' -Commit $script:C } }
+        @{ What = 'refuse'; Guard = { New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.') } }
+        @{ What = 'refuse, a check that is Not known'; Guard = { New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('CI result on main: Not known.') -Outcome 'notKnown' } }
+        @{ What = 'refuse, no commit'; Guard = { New-SfGuard -Decision 'refuse' -Commit $null -Reasons @('Proof: Not known.') -Outcome 'notKnown' } }
     ) {
-        $json = New-SfGuard -Decision $Decision -Commit $script:C -Reasons $Reasons | ConvertTo-Json -Depth 5
         $tjErrors = $null
-        Test-Json -Json $json -Schema (Get-SfGuardFile 'schema') -ErrorVariable tjErrors -ErrorAction SilentlyContinue | Should -BeTrue
+        Test-Json -Json (ConvertTo-Json -InputObject (& $Guard) -Depth 5) -Schema (Get-SfGuardFile 'schema') -ErrorVariable tjErrors -ErrorAction SilentlyContinue | Should -BeTrue
         @($tjErrors).Count | Should -Be 0
+    }
+
+    # SF-STEP-GUARD-JOIN-1: a new word or a new version in the schema is one
+    # the step table was not written for. Change the step table, then this.
+    It 'the step table knows the version, each decision word and each outcome of the merged guard-decision schema' {
+        $fields = (ConvertFrom-Json -InputObject (Get-SfGuardFile 'schema') -AsHashtable).properties
+        @($fields.decision.enum) | Should -BeExactly @('allow', 'refuse')
+        @($fields.reasons.items.properties.outcome.enum) | Should -BeExactly @('refused', 'notKnown')
+        $fields.schemaVersion.const | Should -BeOfType [long]
+        $g = New-SfGuard -Decision 'allow' -Commit $script:C
+        $g.schemaVersion = $fields.schemaVersion.const
+        (Get-SfStep (New-SfCiJob @{ guardDecision = $g })).Step | Should -BeExactly 'merge'
+        $g.schemaVersion = $fields.schemaVersion.const + 1
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $g })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
     It 'the guard''s own refuse sample: waits for the owner (it holds a Not known check), and the reason is each reason''s text' {
@@ -519,29 +539,56 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'ask-guard').Count | Should -Be 0
     }
 
+    # SF-STEP-GUARD-JOIN-1: each case makes one change, and the real schema and
+    # the step table must both refuse it. The document before the change must
+    # pass the schema: a schema that refuses everything proves nothing.
     It 'a guard decision that does not match the guard-decision schema (<What>): Not known, no merge call' -ForEach @(
         # SF-FAIL-BEFORE-PASS-AFTER-1: the guard decision is version 2 now.
         # SF-GAMING-REVIEW-1: version 3 now.
-        @{ What = 'schema version 1'; Change = { param($g) $g.schemaVersion = 1 } }
-        @{ What = 'schema version 2'; Change = { param($g) $g.schemaVersion = 2 } }
-        @{ What = 'schema version 4'; Change = { param($g) $g.schemaVersion = 4 } }
-        @{ What = 'a reason as plain text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @('Main is not green.') } }
-        @{ What = 'a reason with no text'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'refused' }) } }
-        @{ What = 'a reason outcome outside the set'; Change = { param($g) $g.decision = 'refuse'; $g.reasons = @([ordered]@{ check = 'mainGreen'; outcome = 'maybe'; text = 'x' }) } }
-        @{ What = 'the commit as commit'; Change = { param($g) $g.Remove('headCommit'); $g['commit'] = $script:C } }
+        @{ What = 'schema version 1'; From = 'allow'; Change = { param($g) $g.schemaVersion = 1 } }
+        @{ What = 'schema version 2'; From = 'allow'; Change = { param($g) $g.schemaVersion = 2 } }
+        @{ What = 'schema version 4'; From = 'allow'; Change = { param($g) $g.schemaVersion = 4 } }
+        @{ What = 'the schema version as text'; From = 'allow'; Change = { param($g) $g.schemaVersion = [string]$g.schemaVersion } }
+        @{ What = 'no schema version'; From = 'allow'; Change = { param($g) $g.Remove('schemaVersion') } }
+        @{ What = 'no commit field'; From = 'allow'; Change = { param($g) $g.Remove('headCommit') } }
+        @{ What = 'the commit as commit'; From = 'allow'; Change = { param($g) $g.Remove('headCommit'); $g['commit'] = $script:C } }
+        @{ What = 'a short commit'; From = 'allow'; Change = { param($g) $g.headCommit = 'c' * 7 } }
+        @{ What = 'a commit id of 64 characters'; From = 'allow'; Change = { param($g) $g.headCommit = 'c' * 64 } }
+        # PowerShell compares a list item by item, so without the type check a
+        # list that holds the head commit would merge.
+        @{ What = 'the commit in a list'; From = 'allow'; Change = { param($g) $g.headCommit = @($script:C) } }
+        @{ What = 'no reasons field'; From = 'allow'; Change = { param($g) $g.Remove('reasons') } }
+        @{ What = 'the reasons as one text'; From = 'refuse'; Change = { param($g) $g.reasons = 'Main is not green.' } }
+        @{ What = 'a reason as plain text'; From = 'refuse'; Change = { param($g) $g.reasons = @('Main is not green.') } }
+        @{ What = 'a reason with no text'; From = 'refuse'; Change = { param($g) $g.reasons[0].Remove('text') } }
+        @{ What = 'a reason with an empty text'; From = 'refuse'; Change = { param($g) $g.reasons[0].text = '' } }
+        @{ What = 'a reason whose text is a whole number'; From = 'refuse'; Change = { param($g) $g.reasons[0].text = 7 } }
+        @{ What = 'a reason with no outcome'; From = 'refuse'; Change = { param($g) $g.reasons[0].Remove('outcome') } }
+        @{ What = 'a reason outcome outside the set'; From = 'refuse'; Change = { param($g) $g.reasons[0].outcome = 'maybe' } }
     ) {
-        $g = New-SfGuard -Decision 'allow' -Commit $script:C
+        $g = New-SfGuard -Decision $From -Commit $script:C -Reasons @(if ($From -ceq 'refuse') { 'Main is not green.' })
+        Test-SfGuardSchema $g | Should -BeTrue -Because 'the document has no fault before the change'
         & $Change $g
+        Test-SfGuardSchema $g | Should -BeFalse
         $out = Get-SfStep (New-SfCiJob @{ guardDecision = $g })
         $out.Step | Should -Be 'wait-for-owner'
         $out.Reason | Should -Be 'Not known: the guard decision does not match the guard-decision schema.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
-    It 'a guard answer that is not allow or refuse: Not known, waits for the owner' {
-        $out = Get-SfStep (New-SfCiJob @{ guardDecision = (New-SfGuard -Decision 'yes' -Commit $script:C -Reasons @()) })
+    It 'a guard answer that is not allow or refuse (<What>): Not known, waits for the owner' -ForEach @(
+        @{ What = 'another word'; From = 'refuse'; Change = { param($g) $g.decision = 'yes' } }
+        # From an allow: with no decision, the schema applies its rule for an
+        # allow, so a reason would be a second fault.
+        @{ What = 'no decision'; From = 'allow'; Change = { param($g) $g.Remove('decision') } }
+    ) {
+        $g = New-SfGuard -Decision $From -Commit $script:C -Reasons @(if ($From -ceq 'refuse') { 'Main is not green.' })
+        Test-SfGuardSchema $g | Should -BeTrue -Because 'the document has no fault before the change'
+        & $Change $g
+        Test-SfGuardSchema $g | Should -BeFalse
+        $out = Get-SfStep (New-SfCiJob @{ guardDecision = $g })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -BeLike 'Not known:*'
+        $out.Reason | Should -BeExactly 'Not known: the guard decision is not allow or refuse.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
@@ -866,7 +913,15 @@ Describe 'the step table: Ready' {
     It 'the free builders are not known: Not known' {
         $out = Get-SfStep (New-SfJob @{ builderRoom = $null })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -BeLike 'Not known:*'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not count the free builders.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    # SF-REGISTRY-REMOVE-1, review: the job reader knows the cause.
+    It 'the free builders are not known, and the reader gives the cause: the reason is the cause' {
+        $out = Get-SfStep (New-SfJob @{ builderRoom = $null; builderRoomWhy = 'Not known: an example cause.' })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: an example cause.'
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 

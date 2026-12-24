@@ -808,28 +808,40 @@ function Get-SfRunningBuilderCount {
 }
 
 function Test-SfBuilderRoom {
+    <# The Room of Get-SfBuilderRoom alone: $true, $false, or $null when not known. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][AllowEmptyString()][string]$WorkType, [Parameter()][AllowNull()][System.Collections.IDictionary]$Running)
+    (Get-SfBuilderRoom -Registry $Registry -WorkType $WorkType -Running $Running).Room
+}
+
+function Get-SfBuilderRoom {
     <#
-        Whether a builder of one work type has room for one more job: $true,
+        Room: whether a builder of one work type has room for one more job: $true,
         $false, or $null when not known (no registry the reader accepted, a
-        work type that is not a builder in it, or a running count that was
-        not read). A type that may get no new work (off, or not proven and
-        not accepted) has no room. The limit is the one Select-SfWorkType
-        uses (Get-SfWorkTypeInUse).
+        work type that is not a builder in it, a running count that was
+        not read, or a shared limit while jobs run on a type that is not a
+        builder in it). A type that may get no new work (off, or not proven
+        and not accepted) has no room. The limit is the one Select-SfWorkType
+        uses (Get-SfWorkTypeRoom).
+        Why: the reason for the owner when jobs on a type that is not a
+        builder in the registry make the room not known, else $null
+        (SF-REGISTRY-REMOVE-1).
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][AllowEmptyString()][string]$WorkType, [Parameter()][AllowNull()][System.Collections.IDictionary]$Running)
-    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) { return $null }
-    if (-not $WorkType -or $null -eq $Running) { return $null }
+    $answer = { param($room, $why) [pscustomobject]@{ Room = $room; Why = $why } }
+    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) { return (& $answer $null $null) }
+    if (-not $WorkType -or $null -eq $Running) { return (& $answer $null $null) }
     $entry = @($Registry['workTypes'] | Where-Object { $_['key'] -ceq $WorkType -and @($_['roles']) -contains 'builder' })
-    if ($entry.Count -ne 1) { return $null }
+    if ($entry.Count -ne 1) { return (& $answer $null $null) }
     foreach ($k in @($Running.Keys)) {
         $v = $Running[$k]
-        if (($v -isnot [int] -and $v -isnot [long]) -or $v -lt 0) { return $null }
+        if (($v -isnot [int] -and $v -isnot [long]) -or $v -lt 0) { return (& $answer $null $null) }
     }
-    if (-not (Test-SfWorkTypeUsable -Entry $entry[0])) { return $false }
-    $inUse = Get-SfWorkTypeInUse -Registry $Registry -Entry $entry[0] -Running $Running
-    if ($null -eq $inUse) { return $true }
-    $inUse -lt [long]$entry[0]['limit']['max']
+    if (-not (Test-SfWorkTypeUsable -Entry $entry[0])) { return (& $answer $false $null) }
+    $room = Get-SfWorkTypeRoom -Registry $Registry -Entry $entry[0] -Running $Running
+    if ($room.Result -ceq 'not-known') { return (& $answer $null (Get-SfRoomNotKnownText)) }
+    & $answer ($room.Result -ceq 'room') $null
 }
 
 function Get-SfStartWorkType {
@@ -1119,6 +1131,9 @@ function ConvertTo-SfCoordinatorJob {
     if ($Read.Contains('registry')) {
         $jobWorkType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null }
         $job['modelFamilies'] = Get-SfJobModelFamily -Registry $Read['registry'] -JobWorkType $jobWorkType
+        # Why the builder room is not known, when the reader knows the cause
+        # (SF-REGISTRY-REMOVE-1): the step table says it to the owner.
+        $job['builderRoomWhy'] = (Get-SfBuilderRoom -Registry $Read['registry'] -WorkType $jobWorkType -Running $Read['running']).Why
         # Where the builder of the job's work type runs: the step table
         # reads it at each builder start of a risky job (design section 7;
         # SF-ROUTE-RISK-LABEL-1). The entry that starts the builder
