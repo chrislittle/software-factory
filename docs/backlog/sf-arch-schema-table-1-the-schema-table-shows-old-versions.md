@@ -27,5 +27,12 @@ the same defect.
   document cannot show an old one. This replaces the first point above.
 - `tests/unit/DocumentState.Tests.ps1` fails when a schema has no row, when a
   row has no schema, and when the document states a schema version again.
-- Mutation checks: 3 applied, 3 caught (A03, A06 and the pattern of a schema
-  version, in the list of SF-README-STATE-1).
+- Mutation checks: 6 applied, 6 caught, with the names that the list in the
+  Done section of `sf-readme-state-1-readme-claims-follow-the-item-states.md`
+  gives them:
+  - A03: a schema left out of the table;
+  - A06: a schema version written again;
+  - P1: the pattern of a schema version switched off;
+  - R06: no message for a name that the document leaves out;
+  - R07: no message for a name that the code does not have;
+  - R08: no message for a name that is there two times.

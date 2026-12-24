@@ -48,8 +48,9 @@ linked item with the factory's own reader, `ConvertFrom-SfItemFileHead`.
   built", "Built, not proven yet" and the list under "Coming" are the same
   kind of sentence.
 - `docs/architecture.md` also links closed items as the source of a fact. So
-  only its three lists of open work are read: what blocks each move, what is
-  not in place, and what is not built.
+  only its lists of open work are read: what blocks each move, what is not in
+  place, and what is not built. The row of Public/ is read too, because it says
+  what no workflow runs yet.
 - A DONE or DECIDED item fails. A PARKED item passes only on a line that says
   "parked". A missing item file, or one with no state, fails as Not known.
 - The message names the document, the line, the item, and what to do.
@@ -86,12 +87,100 @@ linked item with the factory's own reader, `ConvertFrom-SfItemFileHead`.
   versions that the reader reads and the `mergeCall` value `merge-workflow`
   were not complete. They are corrected.
 
-**Tests.** 41 in the new file, with planted documents for each rule.
+**Tests.** 57 in the new file, with planted documents for each rule.
 
-**Mutation checks: 38 applied, 38 caught.** 16 on the link rules (T01 to T16),
-7 on links in the real documents (T17, D01 to D06), 9 on the facts (A01 to
-A09) and 6 on the patterns of a stale number. One mutation did not apply at
-first (its text was there two times). It was aimed again, and caught.
+**Mutation checks: 52 applied, 52 caught.** All 52 ran on the code after the
+review round. In the first round, one mutation (A01) did not apply, because its
+text was there two times. It was aimed again, and caught.
+
+The rule on links (the test code changed):
+
+- T01: a missing item file passes.
+- T02: an item with no readable state passes.
+- T03: each closed item passes.
+- T04: an open item fails.
+- T05: a PARKED item always passes.
+- T06: a PARKED item never passes.
+- T07: "parked" in the address of the link counts as the words of the line.
+- T08: a DECIDED item passes.
+- T09: only a link with the text "Coming" is read.
+- T10: the heading part of an address is kept.
+- T11: the text after a marker never ends.
+- T12: a marker that is missing or there two times passes.
+- T13: the folder of the document is ignored.
+- T14: the backlog README is read as an item.
+- T15: the line in the message is wrong.
+- T16: a link with a title is not read.
+
+A stale or unread link in a real document (the document changed):
+
+- T17: a README link as HTML.
+- D01: a README link to a DONE item.
+- D02: a user guide link to a DONE item.
+- D03: an agent guide link to a DONE item.
+- D04: the same in architecture section 7.
+- D05: the same in the list of what is not in place.
+- D06: the same in the table of what blocks each move.
+
+The facts of the documents:
+
+- A01: an exported cmdlet left out of the row.
+- A02: a cmdlet in the row that does not exist.
+- A03: a schema left out of the table.
+- A04: another permission in the coordinator workflow.
+- A05: a permission left out of the sentence.
+- A06: a schema version written again.
+- A07: a test count written again.
+- A08: a settings version written again in `README.md`.
+- A09: a settings version written again in the agent guide.
+
+The patterns of a stale number, each one switched off:
+
+- P1: a schema version.
+- P2: a test count.
+- P3: a count of exported cmdlets.
+- P4: a count of catalogue entries.
+- P5: a count of node test files.
+- P6: the settings version that the install writes.
+
+The review round:
+
+- R01: the row of Public/ links a DONE item.
+- R02: a comment in the permissions block is not taken away.
+- R03: a blank line ends the permissions block.
+- R04: permissions on the same line as the key are read as none.
+- R05: a permission line that is not read ends the block.
+- R06: no message for a name that the document leaves out.
+- R07: no message for a name that the code does not have.
+- R08: no message for a name that is there two times.
+- R09: one link covers two paths on its line.
+- R10: each link on a line covers each path on it.
+- R11: unread paths are read outside the markers.
+- R12: a path with no link in architecture section 7.
+- R13: the link reader reads nothing.
+- R14: a comment line and another permission in the coordinator workflow.
+
+**The review round (2026-12-24).** The independent review said FIX FIRST: 4 to
+fix, and 2 notes. All six are fixed.
+
+- The architecture document said that a workflow runs `Invoke-SfTestRecordRun`
+  and `Publish-SfTestRecord`. Nothing runs them. The row says that now, and so
+  does the line about the guard's test record check. The row is one of the
+  places where a link to a closed item fails (R01).
+- The reader of the workflow permissions stopped at a comment or a blank line,
+  and compared a part of the list. It reads the whole block now. A form that it
+  does not read stops the test as Not known (R02 to R05, R14).
+- "Reads every item file" gave only two counts. It names the document, the
+  line and the path, and says how to write the link. It reads the lists of the
+  architecture document too (R09 to R12, T17).
+- The mutations were named only as ranges. They are listed above.
+- Note: the check needed more than 5 links, so closed items could fail it one
+  day. That limit is removed. The check of unread paths proves that the reader
+  works (R13).
+- Note: a failed list of cmdlets or schemas showed only its first 10 names. It
+  shows only the difference now (R06 to R08).
+- The review-traps skill has the new kind: a gate that compares a partial list
+  as the whole.
 
 **Closed with this item:** SF-ARCH-SCHEMA-TABLE-1. It came to `main` while this
 branch was built, and it names the same table.
