@@ -65,3 +65,23 @@ New items: SF-APP-FILTER-NOT-KNOWN-1, SF-APP-ACTIVITY-NOT-KNOWN-1,
 SF-APP-ITEM-WORDS-1 and SF-APP-PULLS-HEADING-1.
 
 Full suite: 7457 passed, 0 failed, 3 skipped; the node tests: 11 files passed.
+
+## Review findings (2026-12-24)
+
+- MUST FIX: "No pull request has <text> in its number." could be false. The
+  snapshot leaves out a pull request whose text does not say
+  `Closes #<issue>`. Fixed: the sentence names only a pull request whose text
+  says that. The other sentences of the search name the job tickets, or a pull
+  request of a job ticket, and the read holds all of those that the factory
+  links with `Closes #<issue>`.
+- MUST FIX: the test of the search while the first read runs looked for the
+  old sentence, so it could not fail. Fixed: it uses `NO_MATCH`, and the test
+  of the reads that worked proves that `NO_MATCH` finds the present sentence.
+  No other negative assertion in `tests/` names words that this item changed.
+- The new kind is in the review-traps skill: a reworded sentence leaves a
+  negative assertion that cannot fail.
+
+Mutation checks of the review round: 4 applied, 4 caught. The reading branch
+prints the new sentence; the pull request sentence has no limit; that sentence
+shows after both reads failed; the job ticket sentence also names pull
+requests after their read failed.
