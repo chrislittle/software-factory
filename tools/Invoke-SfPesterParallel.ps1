@@ -246,9 +246,10 @@ function Get-SfGatesWeight {
     .DESCRIPTION
         In the CI run on main at 9ebfd27, PSScriptAnalyzer took 37 s while no
         group ran, and the tests took 549 s in 2 groups: so it cost 74 of
-        1098 file seconds, or 6.7%. Of the 947 s in tests/test-timings.json
-        (measured on 2026-12-24) that is about 60 s. A
-        wrong number makes the shares less even. It never loses a file.
+        1098 file seconds, or 6.7%. The same 70 files took 901 s when they
+        were measured for tests/test-timings.json on 2026-12-24, and 6.7% of
+        that is 60 s. A wrong number makes the shares less even. It never
+        loses a file.
     #>
     param([Parameter(Mandatory)][bool]$ByTime)
     if ($ByTime) { [long]60000 } else { [long]0 }

@@ -77,9 +77,9 @@ Why 3 shares:
   the job: 1 s for the checkout and 11 s for the modules. PSScriptAnalyzer
   took 37 s, and the tests took 549 s in 2 groups.
 - The new times give, in seconds of the timings file, the longest share for
-  each count: 503 for 1, 252 for 2, 168 for 3, 159 for 4 and for more.
+  each count: 528 for 1, 264 for 2, 176 for 3, 159 for 4 and for more.
 - `Coordinator.Tests.ps1` alone takes 159 s, and one file runs in one process.
-  So a fourth job saves about 9 s and costs a runner. GitHub runs at most 20
+  So a fourth job saves about 17 s and costs a runner. GitHub runs at most 20
   jobs at once on its Free plan, and several pull requests share them
   (https://docs.github.com/en/actions/reference/limits, read 2026-12-24 in its
   source).
@@ -100,7 +100,8 @@ Tests: 26 new cases in `tests/unit/PesterParallel.Tests.ps1` and 23 in
 factory's own reader (`CiWorkflow.ps1`) still finds that `CI result` needs
 every job.
 
-Mutation checks: 37 applied, 37 caught.
+Mutation checks: 46 applied, 46 caught. 37 are from the build, and 9 from
+review round 1 (below).
 
 - The split: the first weight not used; the gates weight given to a split by
   size; the gates weight not passed; each job runs share 1.
@@ -118,7 +119,8 @@ Mutation checks: 37 applied, 37 caught.
   of `-Shard` with `-ShardCount`: it is removed, and the tool alone refuses.
   The tests now also give each wrong option with one file.
 
-Measured on the build machine (Linux, 4 cores, shared with another test run):
+Measured on the build machine before review round 1 (Linux, 4 cores, shared
+with another test run):
 
 - The 3 shares of the merged branch, one after another: 24, 23 and 24 files,
   71 in all, the count of `*.Tests.ps1` files. The tests took 158 s, 251 s
@@ -143,3 +145,33 @@ New item:
 
 - SF-COORDINATOR-TEST-SPLIT-1: the slowest test file sets the lower limit of
   the CI time.
+
+Review round 1 (FIX FIRST, 2 must-fix; both are fixed in this pull request):
+
+1. The test ran the CI command on a stand-in for the runner. The stand-in had
+   a plain `param()`, and PowerShell drops an unknown argument to such a
+   script in silence. With `-TestsOnly` in the command, every test passed and
+   the analyzer ran in no job. Now the test holds the whole step line by line,
+   and the stand-in has `[CmdletBinding()]`. No other test of this item uses a
+   stand-in script. A new test refuses `continue-on-error` in `ci.yml`, and
+   every `if:` except the one of `CI result`. The writing-tests skill has the
+   new trap.
+2. This section gave a wrong count of the new cases in `CiResult.Tests.ps1`:
+   23, and 22 was right. With the new test it is 23.
+
+Mutation checks of round 1: 9 applied, 9 caught. In the command: `-TestsOnly`
+added, `-TestPath tests/unit` added, `-NoJs` removed, `-ShardReport` removed.
+`continue-on-error: true` on the job, on the test step and on the step "Every
+job passed". `if: false` on the step "Every job passed", and after the script
+of the step "Every share made the same split". The 7 mutations of `ci.yml`
+from the build ran again, and each was caught.
+
+The timings file has new times for `PcWorkerFolder.Tests.ps1` (45.4 s, and
+12.5 s before SF-TEST-PATH-LENGTH-1), `DeciderPrompt.Tests.ps1` (13.5 s, a new
+file) and `CiResult.Tests.ps1`. The count of 3 shares stays.
+
+During the build, one mutation run had failures that its mutation does not
+explain. The same mutation did not give them again. The cause is not known;
+SF-TEST-PWSH-PROFILE-1 records a failure of the same kind.
+
+@@FULL@@

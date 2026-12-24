@@ -2,15 +2,15 @@
 
 **OPEN.** Filed 2026-12-24 by SF-CI-SHARD-1. Kind: tests.
 
-> **Open board** | Open work | 20 | **SF-COORDINATOR-TEST-SPLIT-1** | **The slowest test file takes 159 of 947 seconds, and one file runs in one process: no more CI jobs can make CI faster than that file** |
+> **Open board** | Open work | 20 | **SF-COORDINATOR-TEST-SPLIT-1** | **The slowest test file takes 159 of 995 seconds, and one file runs in one process: no more CI jobs can make CI faster than that file** |
 
 ## What it is
 
 CI runs the Pester files as shares (SF-CI-SHARD-1). One test file always runs
-in one process. `tests/unit/Coordinator.Tests.ps1` takes 158.8 of the 946.7
+in one process. `tests/unit/Coordinator.Tests.ps1` takes 158.8 of the 995.0
 seconds in `tests/test-timings.json` (measured 2026-12-24). With 3 shares,
-each share takes about 168 of those seconds. A fourth share does not help: the
-coordinator tests alone take 159.
+each share takes about 176 of those seconds. A fourth share saves only 17: the coordinator
+tests alone take 159. More shares save nothing.
 
 The work:
 
