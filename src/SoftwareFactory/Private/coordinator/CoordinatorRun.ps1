@@ -504,10 +504,11 @@ function Read-SfCoordinatorJob {
         # The risk label counts in any case (SF-RISK-LABEL-CASE-1): GitHub can
         # give back the spelling that the repository already has (not
         # verified), and every reader reads that one. The work type label is
-        # read with its case, so it must be back with its case.
+        # read with its case, so it must be back with its case. -contains
+        # ignores case.
         $missingLabels = @(foreach ($name in $labeled) {
                 if ($labels -ccontains $name) { continue }
-                if ((Test-SfRiskLabel -Labels @($name)) -and @($labels | Where-Object { $name.Equals($_, [System.StringComparison]::OrdinalIgnoreCase) }).Count) { continue }
+                if ((Test-SfRiskLabel -Labels @($name)) -and $labels -contains $name) { continue }
                 $name
             })
         $labelMissing = [bool]$missingLabels.Count
