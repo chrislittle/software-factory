@@ -17,7 +17,7 @@ You watch each job in one control panel.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/factory-loops-dark.svg">
-  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="docs/images/readme/factory-loops-light.svg" width="880">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no workflow runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="docs/images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
@@ -35,8 +35,8 @@ The post describes one project. It is not a measurement of this factory.
 
 The seam with no person is not proven. It needs four checks. One is built and not proven yet. One is partly built. Two are not built yet:
 
-- [Partly built](docs/backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md): a proof that the new test fails on the old code and passes on the new code. The guard's check is built. It is off until a part writes the test record. [Coming](docs/backlog/sf-test-record-writer-1-no-part-runs-the-two-test-runs-and-writes-the-test-record.md): the part that runs the two test runs is not built yet.
-- [Built, not proven yet](docs/backlog/sf-gaming-review-1-one-reviewer-checks-that-the-fix-does-not-game-the-checks.md): one reviewer says if the fix games the checks. The check is off until you set `gamingCheck` to true in the settings file.
+- [Partly built](docs/backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md): a proof that the new test fails on the old code and passes on the new code. The guard's check and the code of the two test runs are built. The check is off, because the install does not write the workflow that does the test runs yet. [Coming](docs/backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md): the GitHub App that posts the test record.
+- [Built, not proven yet](docs/backlog/sf-gaming-sandbox-1-a-fix-that-games-its-test-is-refused-in-the-sandbox.md): one reviewer says if the fix games the checks. The check is off until you set `gamingCheck` to true in the settings file.
 - [Coming](docs/backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md): a check finds a test assertion that a change made weaker.
 - [Coming](docs/backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md): each check says where it failed.
 
@@ -202,6 +202,7 @@ The parts below are for a person who runs the commands. The agent runs the same 
 
 - A GitHub repository with at least one commit. Your account needs write access to it.
 - Claude Code, GitHub Copilot, or both.
+- The plans for your choices: [which plans you need](docs/plans.md) lists each one.
 - For Claude Code: the Claude GitHub App on the target. You can install it when you own or administer the target.
 - Three tools on your PC:
 
@@ -312,7 +313,7 @@ Then update the target:
 
 - The Claude Code cloud scheduled task reads the newest commit of the factory at each run. It needs no other step. Today it does not stay on an older commit.
 - The GitHub Actions coordinator runs the module copy in the target. To update that copy, run the install again from the updated clone.
-- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to version 4.
+- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to the newest version.
 - The factory does not check this pull request. Read the list of files in its description. Then merge it.
 - If the report asks you to delete the branch `factory/bootstrap`, delete it. Then run the install again.
 
@@ -365,6 +366,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 | Document | What it holds |
 |---|---|
 | [The user guide](docs/user-guide.md) | Each screen of the control panel, and each daily task of the owner |
+| [Which plans you need](docs/plans.md) | The GitHub, Claude and GitHub Copilot plan that each part needs |
 | [The agent guide](docs/agent-guide.md) | What an AI agent does when it installs, updates or checks the factory for you |
 | [The architecture](docs/architecture.md) | What is built today: each part, where it runs, and what it reads and writes, with pictures |
 | [The design](docs/design.md) | Every part and every rule of the factory. It is the authority. |
@@ -387,7 +389,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 - `main` has a ruleset. Each change needs a pull request and a passing `CI result`.
 - GitHub runs the workflows of a pull request from an outside fork only after the owner approves the run.
 
-[Coming](docs/backlog/sf-sharing-files-1-licence-security-and-contributing.md): a CONTRIBUTING.md and a SECURITY.md.
+[CONTRIBUTING.md](CONTRIBUTING.md) is the short guide for a contributor. [SECURITY.md](SECURITY.md) says how to report a security defect.
 
 ---
 
@@ -402,6 +404,5 @@ A target cannot name a factory version yet: each target runs the commit that its
 
 ## Licence
 
-This repository has no licence yet.
-You can read it, but you have no right to use it.
-[Coming](docs/backlog/sf-sharing-files-1-licence-security-and-contributing.md): a licence, which the owner chooses.
+This repository has the [MIT licence](LICENSE).
+You can use, copy, change and share the factory. Keep the copyright line and the licence text in each copy.

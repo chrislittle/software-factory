@@ -52,3 +52,11 @@ copied package.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
+
+## Added 2026-12-24 (SF-SHARING-FILES-1)
+
+The MIT licence says that each copy holds the copyright line and the licence
+text. The `LICENSE` file is at the root of the repository, outside the module
+folder. So a package built from `src/SoftwareFactory` alone does not hold it.
+The package must also hold `LICENSE`. The test that copies only the package's
+files checks that the file is there and is the same as the one at the root.

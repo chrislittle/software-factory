@@ -129,7 +129,7 @@ proven yet. A dashed ring is not built yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/readme/factory-loops-dark.svg">
-  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no workflow runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 ## 1. What it is
@@ -253,6 +253,11 @@ for a target (decided 2026-11-29, SF-ROLE-CHOICE-1). The bootstrap
 (section 13) sets each choice to off when the owner does not have its tool.
 Every choice is proven in the sandbox (section 10) before a real target uses
 it. "To prove" means that no probe has measured that choice yet.
+[Which plans you need](plans.md) says which GitHub, Claude and GitHub Copilot
+plan each choice needs, one row for each entry of the catalogue
+(SF-PLAN-TABLE-1). Each cell there names a documentation page with the date
+it was read, or starts with "Not verified". This design is never a source for
+a cell: a cell can link it only as a note after "Not verified".
 
 | Role | Choices | What version 1 proves |
 |---|---|---|
@@ -326,7 +331,7 @@ Claude has two groups of features with names that are almost the same:
 |---|---|---|---|---|---|
 | `/ship` and `/steward` (`ship-command`, `ship-command-troubleshooting`) | `/ship` commits, pushes and opens a pull request. It reviews the change with `/code-review`. Then it watches the pull request for up to seven days, and pushes fixes for failed checks, merge conflicts and review comments. `/steward` starts only the watch. | Only a line that a person types in a terminal session. "It doesn't start from `claude -p` or from a program." No watch starts on native Windows, in a background session or in `bypassPermissions` mode. | The plan is not stated. The work counts against the usage of the person's session. | The person's own Claude Code session, in a local clone. A watch ends when the session ends. | Commits, the pull request, one summary comment and replies to review comments, all with the person's own `gh` and `git` sign-ins. Claude Code blocks merge, approve, auto-merge and force-push commands while Claude acts without a message. |
 | `/code-review` (`code-review-local`, `commands`) | It reviews a diff, a branch, a pull request, a path or a commit range for bugs. Its effort levels are `low`, `medium`, `high`, `xhigh` and `max`. | A typed line. Claude can also start it. A non-interactive `claude -p` run waits for the review and gives the findings in its answer. | Any plan. It counts toward the plan's usage or API billing. | The Claude Code session that starts it. | Nothing, unless a flag asks. `--comment` posts the findings as inline comments on the pull request. The account that posts is not stated. `--fix` changes files in the working tree. |
-| `/code-review ultra`, also named ultrareview (`ultrareview`) | "A fleet of reviewer agents in a cloud sandbox" reviews a branch or a pull request. Each finding is reproduced before it is reported. A review takes 5 to 15 minutes. | A typed line: "Claude doesn't start an ultrareview on its own". The `claude ultrareview` subcommand starts one from a script or a CI job, waits, and prints the findings. `--json` prints them as data. | A claude.ai sign-in; an API key alone is not enough. Pro, Max and Ultra get three free runs, one time for each account. After that, usage credits pay: "typically $5 to $25" for each review. The page does not name Team or Enterprise. | A cloud session on Anthropic's infrastructure. | Nothing, unless `--post` asks. Then one plain comment from the person's own GitHub account, which "isn't a review or an approval". |
+| `/code-review ultra`, also named ultrareview (`ultrareview`) | "A fleet of reviewer agents in a cloud sandbox" reviews a branch or a pull request. Each finding is reproduced before it is reported. A review takes 5 to 15 minutes. | A typed line: "Claude doesn't start an ultrareview on its own". The `claude ultrareview` subcommand starts one from a script or a CI job, waits, and prints the findings. `--json` prints them as data. | A claude.ai sign-in; an API key alone is not enough. Pro, Max and Ultra get three free runs, one time for each account. After that, usage credits pay: "typically $5 to $25" for each review. Team and Enterprise get no free run, and usage credits must be on for the organization (read again 2026-12-24). | A cloud session on Anthropic's infrastructure. | Nothing, unless `--post` asks. Then one plain comment from the person's own GitHub account, which "isn't a review or an approval". |
 | Code Review of Claude Ship (`code-review`, `code-review-pull-requests`, `code-review-costs`) | Several agents review each pull request, and a second step checks each finding. The review levels are Quick, Standard and Deep. It reads `REVIEW.md` "from the base or default branch". | By the repository's setting: one time when a pull request opens, after every push, or manual. A person with write access can comment `@claude review`, and "comments from bots don't start reviews". An automatic review skips a draft and a fork. | A Team or Enterprise plan. Usage credits pay by tokens, and the organization pays. There is no fixed price. An Owner sets a spend limit for each month. | Anthropic's infrastructure. It does not build or run the code. | Inline comments, a summary, and a check run named `Claude Code Review` that ends neutral. The last line of the check run's text holds the count of findings for each severity, as data. "By itself, a review doesn't approve or block the pull request." |
 | PR Steward of Claude Ship (`pr-steward`, `pr-steward-setup`, `pr-steward-security`) | It pushes commits to a pull request to fix failed checks, merge conflicts and review feedback. | By the repository's setting: when a pull request opens, or when a person with write access comments `@claude steward` or adds the label `claude-pr-steward-watching`. It skips a pull request that a bot opened. | A Team or Enterprise plan. Usage credits pay by tokens. It has no spend limit until an Owner sets one. | A Claude Code cloud session. | Commits, replies and its label, as the Claude GitHub App. Anthropic's service refuses its approvals. A merge, auto-merge and a force-push are "left to GitHub's branch rules". |
 | Claude Approvals of Claude Ship (`approvals`, `approvals-setup`, `approvals-policy`, `approvals-classifiers`, `approvals-github-rules`) | A check reports who must still approve a pull request. It follows a policy file, `.claude/approvals.yml`, on the default branch. A rule can read facts of the pull request and the answer of a classifier. A classifier is a model that answers one question. Claude gives `claude/code_review` and `claude/diff`. A custom classifier is a folder `.claude/classifiers/<name>/` with a `def.yml` file. | By itself, after the policy file is on the default branch: when a pull request opens, at a push, or at the comment `@claude approvals rerun`. | A Team or Enterprise plan, on github.com. Usage credits pay by tokens for each classifier run and each Code Review that a policy starts. Observe mode is billed too. | Anthropic's infrastructure. A custom classifier runs as a Claude Code cloud session. | A check named `Claude Approvals` and a comment. Where a rule says `claude: approves`, also an approving review from `claude[bot]`. It makes no merge: "your branch rules decide what merges". |
@@ -1211,7 +1216,9 @@ owner decides only when the decider is not sure. This part is not built
 - If the decider is not sure, it writes no priority label. The job waits for
   the owner. The owner gets a judgement question in Your actions, with the
   four priorities as choices and a recommendation (SF-JUDGEMENT-QUESTIONS-1).
-- The owner can change the priority of any job at any time in the app.
+- The owner can change the priority of any job at any time in the app. This
+  is not built (SF-APP-ACTIONS-1). Until then, the owner changes the label on
+  GitHub.
 - The decider proposes only for a job ticket that has no priority label. It
   never replaces a priority label that is on the job ticket, whoever set it.
   So a priority that the owner set stays. A work type label has the same
@@ -3670,13 +3677,13 @@ CI runners in its settings file (section 9), not from the factory.
 |---|---|---|---|---|
 | Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
-| GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model chosen in Copilot CLI (to be measured) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
+| GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
 | GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
 | Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
-| Independent reviewer | the target's reviewer agent | Claude Opus | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
-| Security reviewer | the target's security reviewer agent | Claude Opus | as the Independent reviewer | One per item in review on a risky path |
+| Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
+| Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |
 | Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | One per pull request |
-| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model chosen in Copilot CLI (to be measured) | To be proven, in the review bake-off | One per item in review |
+| Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | To be proven, in the review bake-off | One per item in review |
 
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
@@ -3692,12 +3699,13 @@ that is set in the tool itself:
 - Claude Code on the PC: the `model` line of the agent file, or the default
   of Claude Code;
 - the Copilot cloud agent: Auto, when the assignment call names no model;
-- GitHub Copilot CLI: the model that the organization setting fixes
-  (measured, SF-COPILOT-CLI-1).
+- GitHub Copilot CLI: the model that is set in the tool. In the one run of
+  SF-COPILOT-CLI-1, an organization setting fixed the model.
 
 SF-MODEL-CHOICE-1 lists the documentation page of each tool, read 2026-11-30,
-and makes the field take effect. Until then, the app and the user guide must
-not show the model as the model that runs (SF-APP-HONEST-1). One rule reads
+and makes the field take effect. Until then, the app and the user guide say
+beside each model that the factory does not use it yet to start a worker
+(SF-APP-HONEST-1). One rule reads
 the field today: the model family of a work type (below). It gives the owner
 a fact, and it starts no worker.
 
@@ -3778,7 +3786,8 @@ The running jobs of a type that is off still count against its limit. Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
-work type of one job in the app.
+work type of one job with its `worker:<type>` label on GitHub. A change in
+the app is not built (SF-APP-ACTIONS-1).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -3912,8 +3921,8 @@ measured:
 The compare holds the case of each word. The `product` field never gives a
 family: GitHub Copilot is a product, never a family. Copilot code review at
 Max names Claude and GPT models together, so its family is Not known. The
-Copilot CLI entries say that their model is to be measured, so their family
-is Not known too.
+Copilot CLI entries say that the model is set in the tool or by an
+organization setting. That names no model, so their family is Not known too.
 
 - The builder is the job's own work type, from its `worker:<type>` label.
   The reviewer is the work type that the coordinator starts for the review:
@@ -4495,7 +4504,8 @@ section 5 rejects.
   the start record: the script name, the repository, the job ticket, the
   work type, the kind, the round, the start commit, the rules commit and the
   job's branch. The worker reads the item and the findings from the start
-  record itself.
+  record, with the command `Get-SfWorkerJobText` (below). A failed
+  `CI result` is a link in the start record, and the builder reads that run.
 - Each number has a lowest and a highest value in both schemas: the job
   ticket from 1 to 9999999999, the largest issue number that the
   coordinator takes (section 5), and the round from 1 to 3. The reader also
@@ -4525,6 +4535,57 @@ section 5 rejects.
   SF-MODEL-CHOICE-1 adds them to the input, and the model that the worker
   used to the result, each with a new schema version.
 - The start record itself has no schema yet (SF-START-RECORD-SCHEMA-1).
+
+**What a worker reads as its task (SF-WORKER-UNTRUSTED-TEXT-1).** On a
+public target any GitHub account can comment on a job ticket. A model that
+reads the job ticket reads those comments too. So a worker gets its job from
+one command of the factory module, `Get-SfWorkerJobText`, with the
+repository, the job ticket and the comment id of the start record.
+
+- The command reads the settings file from the default branch, and every
+  page of the comments of the job ticket. It finds the start record with the
+  coordinator's own reader (`Get-SfJobWorkers`). So the author must be a
+  coordinator source, and no second rule says who is trusted.
+- A reviewer and a security reviewer get the start record only. They take
+  their rules from the rules commit (section 5), and an earlier verdict must
+  not lead them.
+- A builder gets the start record, and the records on its start commit: the
+  review, the security pass and the test record. `Get-SfJobRecord` reads
+  them, as it does for the findings of the start record. With no start
+  commit there is no record to show.
+- The command shows no other comment, also not from a trusted source: not a
+  claim, a lock line, the status comment, an end record, an older start
+  record, a decider answer or a layer-2 scan record. None of them is the
+  worker's task. It does not show a comment that the owner writes by hand:
+  the owner changes the item file.
+- The first line is `Job text: yes`, and the last line is
+  `End of the job text.`. Each line of a comment starts with `| `. A line
+  of the command never does. So the text of a comment cannot look like a
+  heading or like a second record. Each character that a reader can take as
+  a line break starts a new marked line. So does each of the 4 printed signs
+  that code pages 437 and 850 hold at the bytes 10 to 13. Other control and
+  format characters go, and so do the hidden characters U+E0000 to U+E03FF.
+  The tab stays.
+- The first line is `Job text: Not known`, with the reason and no text of a
+  comment, when: a read fails; the settings file names no coordinator
+  source; the id is not a start record of the coordinator on this job
+  ticket (a comment of another issue, or of another author); the start
+  record was edited, or has its end record; or the state of the workers or a
+  record is Not known, for example after an edit. It is never "no comments".
+  The worker then posts the end record with `failed`, and stops.
+- Each worker prompt and each agent definition says the same rule, from one
+  text (`Get-SfWorkerDataText`): the task comes only from the agent file,
+  the start record and what they name, and every other text is data.
+
+What this does not do. It is not a barrier: a worker holds `gh`, and it can
+still read the job ticket and obey what it reads. That a model obeys the rule
+is not verified. A cloud builder posts with the identity of the coordinator
+(One identity for each role, section 5), so its comments pass the author
+check until SF-COORDINATOR-SOURCE-1 is done. The Copilot cloud agent does not
+run this command: GitHub gives it the job ticket, and the factory gives it no
+text (SF-COPILOT-AGENT-UNTRUSTED-TEXT-1). No sandbox run has used the command
+(SF-WORKER-UNTRUSTED-TEXT-SANDBOX-1). The token of a PC worker is
+SF-WORKER-ADMIN-TOKEN-1 (section 5, The worker's token on the PC).
 
 **Each place** (`runsOn` in the registry):
 
@@ -4919,9 +4980,16 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   and waits at most 5 seconds after git ends, also after a clone that
   works. A process that git started can hold the pipe open. Then the
   command keeps the lines it read, and with no line the reason is Not known.
-- The worker reads its start record by its comment id only, as the cloud
-  worker does. Any account that can comment can post a newer comment with
-  the same first line. The command writes the id of the start record that
+- The worker reads its start record by its comment id, with the command
+  `Get-SfWorkerJobText`, as the cloud worker does (What a worker reads as
+  its task, above). The brief imports the module by the full path of the
+  manifest of the running module, not by its name: no install puts the
+  module in a folder of `PSModulePath`, and an import by name failed on the
+  PC (SF-PC-WORKER-SANDBOX-1, measured 2026-12-05). The path is quoted for
+  Bash and for PowerShell. When it holds a character that cannot be quoted
+  safely in both, for example a dollar sign, the start script answers
+  `failed` and starts no worker. Any account that can comment can post a
+  newer comment with the same first line. The command writes the id of the start record that
   it checked into `start-record.json` in the worker folder, and the start
   script puts the id in the worker's brief. A file, not a field of the
   script input: only the module on the PC writes and reads it, and a new
@@ -5134,7 +5202,9 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   with a time limit of 120 seconds. With `started`, the session is the
   worker: the command prints the kind, the job ticket, the start record,
   the branch, the agent file and the two end record lines, and the prompt
-  tells the session to do that work. With `refused` or `failed`, the
+  tells the session to do that work. The session reads the start record with
+  a second command, `Get-SfWorkerJobText` (What a worker reads as its task,
+  above). With `refused` or `failed`, the
   command writes the end record with `failed`. With `already-running` it
   writes nothing. With an answer that is Not known it writes nothing, and
   the time limit of the work type ends the wait.
@@ -5213,7 +5283,8 @@ products: the Copilot cloud agent, and Copilot code review.
   `base_branch` and `custom_instructions`. That is the place for
   SF-MODEL-CHOICE-1.
 - The agent works on a branch `copilot/...`, not on `factory/job-<n>`, and
-  it writes no end record. GitHub records `copilot_work_started` and
+  it writes no end record. It cannot run `Get-SfWorkerJobText`, and what it
+  reads of a stranger's comment is SF-COPILOT-AGENT-UNTRUSTED-TEXT-1. GitHub records `copilot_work_started` and
   `copilot_work_finished` on the pull request's timeline (measured,
   SF-COPILOT-AGENT-1). How its branch becomes the job's branch, and what
   writes its end record, is to prove (SF-WORKER-START-GITHUB-1).
@@ -5671,17 +5742,21 @@ The Claude artifact stays a second home. Both show the same page from the
 same code.
 
 Window title: "Software Factory · <repository>". The app reads GitHub and the
-coordinator, writes the owner's actions to GitHub (approve, decide, pause,
-set a version, send back), and shows notifications.
+coordinator, and writes the owner's actions to GitHub. Today it writes two:
+pause, and remove the pause (Owner actions, below). The other actions
+(approve, decide, set a version, send back) are not built
+(SF-APP-ACTIONS-1). Until then, the owner does them on GitHub. The app shows
+no notification yet (SF-APP-NOTIFY-1).
 
 Your actions is the one place where the owner does the three things of
 section 3b: he says what "done" means when the decider is not sure, he says
 yes or no to a proposed rule, and he answers a judgement question. Each one
 is in plain words. A judgement question has plain choices and a
 recommendation. The app shows no code and no diff to approve. These three
-are not built (SF-DONE-MEANS-1, SF-MEMORY-LOOP-1, SF-JUDGEMENT-QUESTIONS-1).
+are not built (SF-DONE-MEANS-OWNER-1, SF-MEMORY-LOOP-1,
+SF-JUDGEMENT-QUESTIONS-1).
 
-Today the app is a Claude artifact, so it needs Claude. That an artifact
+The Claude artifact needs Claude. That an artifact
 installs as a desktop app is not verified (SF-ARCH-REVIEW-1). The factory
 runs the same without the app (design rule 1): the owner can act on GitHub
 directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
@@ -5765,6 +5840,24 @@ types, Routing rules, Version rules, Compute, Connections (health of each sign-i
 and token, the coordinator, the decider, the API credit, and the local tools),
 Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
 page so hundreds of rows stay readable.
+
+**Values that the app only shows (SF-APP-HONEST-1).** The app can change one
+thing: the pause. Every other value comes from `.factory/settings.json` or
+`.factory/work-types.json`, and the owner changes it with a pull request. So:
+
+- Each screen that shows such a value names the file and the field, and says
+  how to change it.
+- Each field of the two files is on a screen. A node test reads the schemas
+  and holds the screens to them.
+- A value that no code of the factory uses yet has "Not used by the factory
+  yet" beside it. One list in the app names these fields. A node test finds
+  the fields of both files that no code of the module reads, and holds the
+  list to them. So the words go away when a part starts to use a field.
+- The model of a work type says "Not used by the factory yet to start a
+  worker" (section 7, The model is a label for now).
+- An optional field that the file leaves out says "Not set". Words after it
+  say what the reader's default does. A required field
+  that is missing, and a value of a wrong form, says "Not known".
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
@@ -6011,7 +6104,12 @@ The steps:
    and the factory files if a run already put them there. A new project has
    none of these. A repository with no commit stops the bootstrap: a pull
    request needs a commit on the default branch, so the owner makes a first
-   commit and runs it again.
+   commit and runs it again. The bootstrap reads the head commit of the
+   default branch once, and reads the file list and every file at that
+   commit. A missing or malformed commit id is Not known, and the bootstrap
+   stops. An answer with no file list, or with no text for a file, is Not
+   known too. It is never an empty target or an empty file
+   (SF-BOOTSTRAP-BASE-RACE-1).
 2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
    (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
    target has the Copilot cloud agent, and whether a Claude cloud scheduled task can reach
@@ -6095,7 +6193,23 @@ The steps:
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
    commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one.
+   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit that step 1 read, and does not read the head again. So a push to
+   the default branch during the run is not in the plan, and it is not in the
+   bootstrap's commit. Two cases follow:
+   - The push and the plan change the same lines. Not verified: that GitHub
+     then shows a conflict on the pull request and refuses the merge
+     (SF-BOOTSTRAP-PIN-SANDBOX-1).
+   - A force push takes commits out of the default branch during the run. The
+     bootstrap's commit still has them as ancestors. A merge commit of the
+     pull request then brings the removed commits back into the default
+     branch.
+
+   In both cases, the owner closes the pull request, deletes the branch
+   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   pull request does not see either case. A second run stops in the second
+   case, because the commit does not start from a commit of the default
+   branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -6936,8 +7050,10 @@ Measured 2026-11-29 in `factory-sandbox-new` (pull request 5): GitHub took
 the whole copy, 87 files, in one tree request and one commit. Not measured:
 what a pull request's file list shows for a module file that moves with no
 change (the reader takes `renamed` as the old path removed and the new path
-added). The target's default branch can move between the bootstrap's read
-and its write (SF-BOOTSTRAP-BASE-RACE-1).
+added). When the target's default branch moves between the bootstrap's read
+and its write, the pull request stays on the commit that was read (section
+13, step 5; SF-BOOTSTRAP-BASE-RACE-1). No sandbox run has measured that yet
+(SF-BOOTSTRAP-PIN-SANDBOX-1).
 **The coordinator workflow** (SF-ACTIONS-HOST-1,
 `.github/workflows/factory-coordinator.yml` in the target):
 
@@ -8069,6 +8185,12 @@ parameter that the prompt shows. It holds the prompts of the user guide to
 the prompts of the README, word for word. It checks each command of the
 guide in the same way as each command of the README.
 
+`tests/unit/AgentGuide.Tests.ps1` holds the rules of the guide that a prompt
+depends on: the plan and the owner's yes before a change, what the agent asks
+first, the steps that only the owner does, and no secret value. A change to
+the guide or to a prompt also gets the independent review and the security
+pass (AGENTS.md section 5).
+
 ### How the agent ends
 
 The agent runs `Test-SfFactoryReady` for the target. It gives the owner each
@@ -8109,4 +8231,4 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
 | The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
-| The guide and the prompts as a risky path of the factory repository | not decided | SF-AGENT-GUIDE-RISKY-PATH-1 |
+| The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |
