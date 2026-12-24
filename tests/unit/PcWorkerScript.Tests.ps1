@@ -427,7 +427,7 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
 
         It 'a named pipe as worker.log is never opened' {
             $mkfifo = Get-Command mkfifo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($null -eq $mkfifo -or [System.IO.Path]::DirectorySeparatorChar -eq '\') { Set-ItResult -Skipped -Because 'Windows has no named pipe in a folder of a disk'; return }
+            if ($null -eq $mkfifo -or [System.IO.Path]::DirectorySeparatorChar -eq '\') { Set-ItResult -Skipped -Because 'the test makes its named pipe with mkfifo, and not on Windows'; return }
             $folder = New-SfTestFolder
             & $mkfifo.Source (Join-Path $folder 'worker.log')
             $LASTEXITCODE | Should -Be 0

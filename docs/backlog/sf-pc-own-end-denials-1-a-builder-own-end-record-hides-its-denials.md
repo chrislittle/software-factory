@@ -120,8 +120,8 @@ builder was denied a command in a run of this code
 2. **A start followed a link.** A job folder that was a link got its target
    moved, and the worker started through it. Now a link in the path of the
    worker folder posts no claim, and the path is checked again after the
-   claim. The function, the rule and the words are those of the two other
-   branches.
+   claim. `Get-SfPcFolderLinkProblem` and `Get-SfPcFolderLinkWords` are copies
+   of those of SF-PC-WORKER-FOLDER-MOVE-1, so the merge must leave one of each.
 3. **No limit of the lines.** 20,000 planted folders gave 20,000 lines. Now a
    report shows 20 folders at most and counts the rest. The list of the
    folders stops at the time limit. Its order is by chance, so each run
@@ -131,4 +131,17 @@ builder was denied a command in a run of this code
 5. **The marks came minutes after the check for a link.** Now each mark checks
    the path again.
 
-Mutation checks of this round: @@N@@
+**Tests of this round.** `PcWorkerScript.Tests.ps1`: a log of many lines, 100
+and more possible result lines, a result with 0 and 99 lines after it, a normal
+run, and a named pipe in a process with a limit of 60 seconds (not on
+Windows). `PcWorkerStart.Tests.ps1`: a link at three places of the path with
+and without a worker folder, a link that comes after the claim, a path that
+cannot be read, a linked root, the 20 lines, the two time limits of the list,
+the status words after the limit, the age of the wrapper, and a link just
+before the mark. On the code of the first round, 17 of the 150 tests of
+`PcWorkerStart.Tests.ps1` failed (3 only for changed words), and 5 of
+`PcWorkerScript.Tests.ps1`.
+
+**Mutation checks of this round.** 26 applied, 26 caught.
+
+**Not measured:** the named pipe and the time of a read on Windows.
