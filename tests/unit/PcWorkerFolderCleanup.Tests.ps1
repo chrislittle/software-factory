@@ -450,6 +450,15 @@ Describe 'no link is followed' {
         [System.IO.File]::Exists((Join-Path $moved ('claim-' + 't' * 24 + '00000300'))) | Should -Be ($Check -eq 2)
     }
 
+    It 'a start moves nothing when the folder must stay at the check just before the move' {
+        $folder = New-SfTestFolder
+        $script:checks = 0
+        Mock -ModuleName SoftwareFactory Get-SfPcFolderProblem { $script:checks++; if ($script:checks -eq 2) { 'The process of the worker still runs.' } }
+        { New-SfTestFolder -Id 300 } | Should -Throw 'The process of the worker still runs.'
+        [System.IO.File]::Exists((Join-Path $folder 'worker.json')) | Should -BeTrue
+        @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*')).Count | Should -Be 0
+    }
+
     It 'a start writes no names file outside when the folder became a link after the moves' {
         $folder = New-SfTestClaimFolder
         $script:folder = $folder
