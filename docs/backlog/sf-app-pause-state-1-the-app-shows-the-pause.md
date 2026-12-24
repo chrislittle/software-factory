@@ -71,7 +71,25 @@ page's own handlers and read the bar that the page paints. 7 of them failed
 on the old code. The eighth holds the demo, which was right before. Three
 older tests got the two fields that the page state now always has.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 13 applied, 13 caught:
+
+1. The old pause stays while a write runs.
+2. The click clears the demo pause too.
+3. The click does not paint the bar.
+4. A new write ignores one that still runs.
+5. A write that ended stays in the list of writes.
+6. The list is cleaned only after a write with no error.
+7. The rule for two writes is off.
+8. An answer goes on the bar for any source.
+9. The demo pause does not come from its answer.
+10. The message takes the pause of the bar, not of the answer.
+11. A new choice of repository keeps the pause.
+12. A new choice clears the demo pause.
+13. A late answer goes on the bar.
+
+A first round had one more rule, a mark on the older of two writes. Its
+mutation changed no result, because the answer of a closed part is always
+dropped. So the rule was removed.
 
 ## What waits, and why
 
