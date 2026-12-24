@@ -176,7 +176,7 @@ No model output can open it.
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
 - **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) (61) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1) (93). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
-- **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) (84) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): 69 bad merge proofs, one at least for each check of the guard decision schema. Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
+- **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) (99) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): 80 attacks, one at least for each check of the guard decision schema. 69 change fields of a passing proof, 10 are the whole text of a proof, and one makes a check of the guard throw (SF-GUARD-ATTACK-TESTS-RAW-1). Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
 
 ### 3.3 The coordinator and its lock
 
@@ -499,7 +499,7 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
 - The general REST call takes a POST to any path: [SF-REST-POST-PATHS-1](backlog/sf-rest-post-paths-1-limit-post-to-the-paths-the-factory-uses.md).
-- No licence and no security policy: [SF-SHARING-FILES-1](backlog/sf-sharing-files-1-licence-security-and-contributing.md).
+- Private vulnerability reporting was off on 2026-12-24. [SECURITY.md](../SECURITY.md) says how to report a defect while it is off. The owner switches it on ([owner action 18](owner-actions.md)).
 - The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 
 ## 6. The technology, and its trade-offs
