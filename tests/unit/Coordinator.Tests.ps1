@@ -4157,7 +4157,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         }
 
         It 'GitHub gives the written risk label back as <Name>: <What> (SF-RISK-LABEL-CASE-1)' -ForEach @(
-            @{ Name = 'Risk:Risky'; What = 'the run goes on, with one label write'; Listed = $true }
+            @{ Name = 'Risk:Risky'; What = 'the run goes on, with one risk label write'; Listed = $true }
             @{ Name = 'risk-risky'; What = 'another name is not the label, and the run stops'; Listed = $false }
         ) {
             # A repository can already have the label in capitals. Whether
@@ -4174,9 +4174,10 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     if ($labels.Remove('risk:risky')) { $labels.Add($script:givenBack) }
                 }
             }
+            $gh.labelAdded = [System.Collections.Generic.List[string]]::new()
             Use-SfFakeGitHub $gh
             $r = Invoke-SfRun
-            @(Get-SfRiskLabelPosts $gh).Count | Should -Be 1
+            @($gh.labelAdded | Where-Object { $_.StartsWith('risk:risky|') }).Count | Should -Be 1
             if ($Listed) {
                 $r.Summary | Should -Not -BeLike '*did not list*'
                 Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
