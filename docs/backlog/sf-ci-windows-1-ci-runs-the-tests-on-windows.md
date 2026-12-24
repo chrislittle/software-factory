@@ -80,6 +80,25 @@ What the read of the tests and the runner for faults on Windows found:
 - Not known until a run shows it: tests with a time limit on a slow runner,
   and the path of the temporary folder of the runner.
 
+Tests: 45 cases in `tests/unit/CiResult.Tests.ps1`, and 23 before. They hold
+the Windows job to the rules of the Linux job, and run the split check with
+wrong reports from each system in turn. They also hold the pinned module
+versions of both jobs to `tools/Invoke-SfTests.ps1`, and every action to a
+full commit SHA.
+
+Mutation checks: 31 applied, 31 caught.
+
+- The job: not in `needs`; on another system; a share or an output dropped;
+  an output that reads another share; `fail-fast: true`; `-NoJs` or
+  `-TestsOnly` added; no report; `continue-on-error`; another time limit;
+  another module version in one job and in both; an action with a tag; a
+  write permission.
+- The split check: the Windows reports read from the Linux job; one system
+  only (2); old reports used for reports that cannot be read; no report
+  accepted; the problems of a system lost; the two counts of test files not
+  compared; each of the 7 older rules removed; the sum of zero accepted; the
+  step passes with a problem.
+
 Not proven yet:
 
 - One pull request shows the Windows job passed on its head commit.

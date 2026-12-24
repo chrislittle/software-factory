@@ -86,13 +86,6 @@ and what waits for it.
      request 85 (50 changed files). It found 0 vulnerabilities.
    - What waits: nothing; a finding becomes its own work item.
 
-6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
-   - The repository is public since 2026-11-29 (your choice). It has no
-     licence, no `SECURITY.md` and no `CONTRIBUTING.md`. Without a licence,
-     people can read the factory but have no right to use it.
-   - Do this: name a licence. Answer in the build session.
-   - What waits: SF-SHARING-FILES-1, and use of the factory by any other team.
-
 7. **Decide which sandbox stays after version 1, and whether it is public**
    (SF-ACTIONS-HOST-1).
    - The three sandbox repositories are private, and their CI uses your
@@ -599,11 +592,37 @@ and what waits for it.
     - What waits: every start of the Copilot cloud agent with no PC, and the
       sandbox run of SF-COPILOT-AGENT-START-NO-PC-1.
 
+18. **Switch on private vulnerability reporting for software-factory** (SF-PRIVATE-REPORTING-1).
+    - Why: `SECURITY.md` tells a reporter to use GitHub's private report
+      form. The form is there only while this setting is on.
+    - What was measured: the setting was off on 2026-12-24 (GitHub's REST
+      interface answered `"enabled": false`).
+    - Do this (GitHub, Configuring private vulnerability reporting for a
+      repository; the documentation source was read 2026-12-24, and the live
+      page was not opened):
+      1. Open the software-factory repository on GitHub. Click **Settings**.
+      2. In the sidebar, click **Advanced Security**.
+      3. Next to **Private vulnerability reporting**, click **Enable**.
+    - This changes a repository setting, so the build session does not do it.
+    - What waits: the private report form. While the setting is off, a
+      reporter cannot start a private report. The reporter opens an issue
+      with no details.
+    - If such an issue comes before then, open a draft security advisory for
+      the details. GitHub says: "You can create a draft security advisory to
+      privately discuss and fix a security vulnerability". Then add the
+      reporter to the advisory as a collaborator. (GitHub's documentation
+      source of the pages Creating a repository security advisory, read
+      2026-12-24 by the independent review, and Adding a collaborator to a
+      repository security advisory, read 2026-12-24. The live pages were
+      not opened.)
+
 ## Done
 
 - 2026-12-10: the owner said yes to a Windows CI job (old action 9). It costs
   no money, because the repository is public (SF-OWNER-DECISIONS-1).
   SF-CI-WINDOWS-1 builds it.
+- 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
+  added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
 - 2026-11-29: the owner made software-factory public. Measured after: the
   coordinator cloud scheduled task could be made and cloned both
   repositories (before, claude.ai answered HTTP 403). This closes the old
