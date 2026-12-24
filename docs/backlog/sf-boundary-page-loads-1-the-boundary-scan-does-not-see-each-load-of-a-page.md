@@ -16,6 +16,9 @@ outside `src/app/external/`:
 - `import` from an address in a script (`import('https://...')`);
 - an address that a script sets (`tag.src = 'https://...'`,
   `location = '...'`), and a `src` that holds a run-time value;
+- an address with character codes in it (`&sol;&sol;example.com`,
+  `https&colon;//example.com`, `&#58` with no `;`) or with a control character
+  in front of it, and a `srcdoc` with character codes;
 - a page with another extension (`.htm`, `.xhtml`), and a script inside an
   `.svg` file.
 

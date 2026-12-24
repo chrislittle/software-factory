@@ -69,10 +69,10 @@
 #   - the words of git when they are run-time values (git $verb, git remote
 #     $verb, git ('push', $name), git @words), a git command that starts another
 #     one (an alias of git, submodule foreach, for-each-repo, rebase --exec,
-#     bisect run), and a git command that another tool adds.
+#     bisect run), a git command that another tool adds, and git --% push.
 # And in the app, with SF-BOUNDARY-PAGE-LOADS-1 as the item: a load in a style
-# (url(), @import), in srcset or in ping, an import from an address, and an address that a
-# script sets.
+# (url(), @import), in srcset or in ping, an import from an address, an address
+# that a script sets, and an address or a srcdoc written with character codes.
 #
 # While src/ is empty the repository check passes because there is nothing to
 # read, so the scanner is first proven on files planted in TestDrive: it must

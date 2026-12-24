@@ -152,3 +152,6 @@ empty word.
 **New items:** SF-COPILOT-FACTS-1, SF-BOUNDARY-PAGE-LOADS-1 and SF-GATES-3 (three
 more gates skip a file whose name has a letter outside ASCII).
 SF-BOUNDARY-INDIRECT-CALLS-1 now names the git forms that the scan cannot read.
+**Re-check of 401f01d: SHIP,** 0 to fix. Two gaps had no name: `git --% push`,
+and an address of a page with character codes in it. The header of the scan and
+the two items name them now. **Security pass** on 401f01d: clean, 0 to fix.

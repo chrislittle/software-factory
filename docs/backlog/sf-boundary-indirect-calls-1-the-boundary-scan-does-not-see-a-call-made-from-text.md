@@ -32,8 +32,12 @@ still pass:
   `git remote $verb`, `git ('push', $name)`, `git @words`), a git command that
   starts another one (an alias of git, `git submodule foreach`,
   `git for-each-repo`, `git rebase --exec`, `git bisect run`), and a git command
-  that another tool adds and the rule does not name (it names `git lfs`). `tests/unit/_ExternalGuard.ps1` holds the
-  one rule, `Get-SfGitRemoteCall`, for the scan and for the external-call guard.
+  that another tool adds and the rule does not name (it names `git lfs`).
+  `tests/unit/_ExternalGuard.ps1` holds the one rule, `Get-SfGitRemoteCall`, for
+  the scan and for the external-call guard;
+- `git --% push origin`: the scan and the external-call guard both pass it. A run
+  on 2026-12-24 showed that `git --% ls-remote` of a local folder passes the
+  guard.
 
 SF-GATE-LIMITS-1 is the same kind of list for another gate, the one that
 refuses a merge call in the coordinator.
