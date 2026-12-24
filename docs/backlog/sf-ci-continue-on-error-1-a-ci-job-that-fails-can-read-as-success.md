@@ -72,7 +72,7 @@ and `ActionsBootstrap`. By hand, not in the suite: 77000 random changes of
 three workflows, each read by this reader, by PyYAML 6.0.3 and by the npm
 package `yaml`. For each text that this reader accepted and the other reader
 accepted too, the two named the same jobs. The last 12000 ran on the final
-reader. The first full suite run found five .NET calls in the reader that are
+reader. The first full suite run found six .NET calls in the reader that are
 not on the allow-list of the no-merge-call gate. The reader was changed to do
 without them; the allow-list was not changed.
 

@@ -310,12 +310,13 @@ function Test-SfYamlContinueOnError {
     [OutputType([bool])]
     param(
         [Parameter(Mandatory)]$Node,
-        # The anchored nodes that were read already. A few lines of aliases
-        # can stand for millions of nodes; each is read one time.
-        [System.Collections.Generic.HashSet[object]]$Seen = [System.Collections.Generic.HashSet[object]]::new([System.Collections.Generic.ReferenceEqualityComparer]::Instance)
+        # The anchors that were read already, by name: the reader gives each
+        # name one node. A few lines of aliases can stand for millions of
+        # nodes; each is read one time.
+        [System.Collections.Generic.HashSet[string]]$Seen = [System.Collections.Generic.HashSet[string]]::new()
     )
     if ($Node.Kind -ceq 'alias') {
-        if (-not $Seen.Add($Node.Target)) { return $false }
+        if (-not $Seen.Add($Node.Name)) { return $false }
         return (Test-SfYamlContinueOnError -Node $Node.Target -Seen $Seen)
     }
     if ($Node.Kind -ceq 'list') {

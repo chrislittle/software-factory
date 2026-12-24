@@ -25,7 +25,7 @@
 # second document.
 #
 # A node is one object with Kind: map (Pairs: each a Key text and a Value
-# node, in order, a repeated key kept), list (Items), alias (Target), or
+# node, in order, a repeated key kept), list (Items), alias (Name, Target), or
 # scalar (Value and Style: plain, quoted, block or empty). Pure.
 
 function Read-SfWorkflowYaml {
@@ -260,7 +260,7 @@ function Get-SfYamlAlias {
     param($State, [string]$Name, [int]$Row)
     $anchor = $State.Anchors[$Name]
     if ($null -eq $anchor -or $anchor.Name -cne $Name) { throw (New-SfYamlError $Row 'has an alias with no anchor before it') }
-    [pscustomobject]@{ Kind = 'alias'; Target = $anchor.Node }
+    [pscustomobject]@{ Kind = 'alias'; Name = $anchor.Name; Target = $anchor.Node }
 }
 
 function Read-SfYamlPlain {
