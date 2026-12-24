@@ -156,3 +156,9 @@ reads of the open pull request. The command in the merge line uses the field
 paths differ only in case as one. SF-READY-PLAIN-TEXT-1: the readiness check prints names from
 GitHub with no filter. SF-ORDINAL-COMPARE-1: other compares of a text skip
 characters that do not show.
+
+**The re-check** of the review round said SHIP, with one Low note: half of a
+character pair (a lone surrogate) stays in a printed line. It only prints a
+character that does not show, and a Git path in UTF-8 cannot hold one. It is
+not changed. **The security pass** said CLEAN, with one Low note, filed as
+SF-BOOTSTRAP-MERGE-COMMAND-1. The full suite on that commit (33ca8b4) passed.
