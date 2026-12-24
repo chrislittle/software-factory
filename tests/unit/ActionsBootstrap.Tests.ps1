@@ -630,8 +630,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitHubRest {
                 $script:sent.Add(@{ Method = $Method; Path = $Path; Body = $Body })
                 switch -Regex ($Path) {
-                    'git/ref/heads/main$' { return @{ object = @{ sha = 'base1' } } }
-                    'git/commits/base1$' { return @{ tree = @{ sha = 'tree1' } } }
+                    'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees$' { return @{ sha = 'tree2' } }
                     'git/commits$' { return @{ sha = 'commit2' } }
                     'git/refs$' { return @{ ref = 'refs/heads/factory/bootstrap' } }
@@ -642,7 +641,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 [pscustomobject]@{ path = '.factory/module/a.ps1'; text = "a`n"; change = 'change' }
                 [pscustomobject]@{ path = '.factory/module/old.ps1'; text = $null; change = 'delete' }
             )
-            $null = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -Branch 'factory/bootstrap' -Files $files -Title 't' -Body 'b'
+            $null = New-SfBootstrapPullRequest -Repository 'contoso/app' -Base 'main' -BaseCommit ('b' * 40) -Branch 'factory/bootstrap' -Files $files -Title 't' -Body 'b'
             $tree = @($script:sent | Where-Object { $_.Path -match 'git/trees$' })[0].Body.tree
             $del = @($tree | Where-Object { $_.path -eq '.factory/module/old.ps1' })[0]
             $del.Contains('sha') | Should -BeTrue
@@ -662,7 +661,9 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
                     '^repos/contoso/app$' { return @{ default_branch = 'main' } }
-                    'git/trees/main$' { return @{ truncated = $false; tree = @(
+                    'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
+                    'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
+                    'git/trees/7{40}$' { return @{ truncated = $false; tree = @(
                                 @{ path = 'README.md'; type = 'blob'; sha = 'r1' }
                                 @{ path = '.factory/module/factory-commit.txt'; type = 'blob'; sha = 'f1' }
                                 @{ path = '.factory/module/src/SoftwareFactory/x.ps1'; type = 'blob'; sha = 'x1' }
@@ -853,7 +854,9 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
                     '^repos/contoso/app$' { return @{ default_branch = 'main' } }
-                    'git/trees/main$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
+                    'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
+                    'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
+                    'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
                     'labels$' { return @() }
                     'issues$' { return @() }
                     '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'h1' }; user = @{ login = 'contoso-owner' } }) }
