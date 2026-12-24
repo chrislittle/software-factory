@@ -104,6 +104,10 @@ Reads that are not of a stored document:
   they have `-NoEnumerate` already, and did not change.
 - The job results in the `CI result` job, which GitHub makes in the workflow,
   and the workflow check that the bootstrap writes, which only parses.
+- `tools/Invoke-SfPesterParallel.ps1`, the result file of a test group: the
+  same run writes the file, reads it one time and removes it.
+- `snapshotSource` in the app parses again the text that it made itself, to
+  give a copy.
 - The start, end, test and lock records are marker lines, not JSON. No reader
   of a pin or a release record exists yet in `src/`.
 - The other reads that still take a list of one are in SF-JSON-LIST-READ-2.
@@ -120,3 +124,18 @@ caught. The 2 others (`ConvertFrom-SfJobFactsAnswer`,
 refuses the list, with the same answer.
 
 **New item:** SF-JSON-LIST-READ-2, the reads that are left.
+
+**Review (2026-12-24, commit f6b3b91): 1 to fix, 2 notes.**
+
+- To fix: the list of JSON reads left out the result file of a test group in
+  `tools/Invoke-SfPesterParallel.ps1`, because another read of that file was on
+  the list. The search ran again, and each hit was matched by its line. The
+  list now has that read, and the copy that `snapshotSource` makes, which was
+  missing too. The review-traps skill has this kind of defect as a new entry.
+- Note: `Read-SfPcWorkerRecord` and `Read-SfPcWorkerExit` refuse a list
+  because the read of a field throws, where other readers check for one JSON
+  object. The code stays: with that check added, no test could tell it from
+  the code without it (two mutations survived). A comment at each reader says
+  how it refuses the list.
+- Note: SF-JSON-LIST-READ-2 now gives the answer of the merge call first, as
+  the most important gap.

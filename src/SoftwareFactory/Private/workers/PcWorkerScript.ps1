@@ -53,7 +53,8 @@ function Read-SfPcWorkerExit {
     $file = Join-Path $Folder 'exit.json'
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
-        # -NoEnumerate: as in Read-SfPcWorkerRecord.
+        # -NoEnumerate: as in Read-SfPcWorkerRecord. A list has no field
+        # exitCode, so the read of it throws, and the answer is not-known.
         $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
         $code = $doc['exitCode']
         if ($code -isnot [int] -and $code -isnot [long]) { return 'not-known' }

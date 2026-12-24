@@ -9,6 +9,8 @@
 SF-JSON-LIST-READ-1 fixed each reader of a stored document. These reads parse
 with no `-NoEnumerate` too, and a list with one object in it reads as that
 object. Each was run on 2026-12-24, except where it says read in the code.
+The first is the most important: the merge command then says that GitHub
+merged the pull request, and moves the job ticket to Merged.
 
 - `Invoke-SfGitHubMergeCall` (`Private/external/MergeCommandGitHub.ps1`): an
   HTTP 200 answer `[{"merged":true,"sha":"..."}]` gives the outcome merged.
