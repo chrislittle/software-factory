@@ -73,20 +73,21 @@ function Get-SfGitRemoteCall {
     for ($i = 0; $i -lt $Words.Count; $i++) {
         $word = $Words[$i]
         if ($skipNext) { $skipNext = $false; continue }
-        if ($null -eq $word) { return }
         if ($word -cin '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') { $skipNext = $true; continue }
         if ($word -like '-*') { continue }
+        # An unknown word becomes the empty text: no verb.
         $verb = [string]$word
-        # Select-Object -Skip does not count a $null, so the rest is read by
-        # its index.
-        $after = @(for ($j = $i + 1; $j -lt $Words.Count; $j++) { if ($null -ne $Words[$j]) { [string]$Words[$j] } })
+        # By index: Select-Object -Skip does not count a $null. An unknown word
+        # stays as an empty one: "git remote show $name" has a name.
+        $after = @(for ($j = $i + 1; $j -lt $Words.Count; $j++) { [string]$Words[$j] })
         break
     }
     if (-not $verb) { return }
     if ($verb -in (Get-SfGitRemoteVerb)) { return $verb }
 
     # Three commands reach a remote only with some second word or option.
-    $second, $third = @($after | Where-Object { $_ -notlike '-*' })[0, 1]
+    $plain = @($after | Where-Object { $_ -notlike '-*' })
+    $second = $plain[0]
     if ($verb -eq 'archive') {
         if (@($after -cmatch '^--remote(=|$)').Count) { return 'archive --remote' }
     }
@@ -99,7 +100,7 @@ function Get-SfGitRemoteCall {
             'update'   { $true }
             'prune'    { $true }
             # With no name it lists the names, and -n asks no remote.
-            'show'     { $third -and $after -cnotcontains '-n' }
+            'show'     { $plain.Count -gt 1 -and $after -cnotcontains '-n' }
             'add'      { @($after -cmatch '^(-[a-z]*f|--f)').Count -gt 0 }
             'set-head' { @($after -cmatch '^(-a|--a)').Count -gt 0 }
         }

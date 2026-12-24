@@ -468,6 +468,7 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'git remote -v update'; Code = "function Move-SfJob { git remote -v update }" }
         @{ What = 'git remote prune origin'; Code = "function Move-SfJob { git remote prune origin }" }
         @{ What = 'git remote show origin'; Code = "function Move-SfJob { git remote show origin }" }
+        @{ What = 'git remote show of a run-time name'; Code = "function Move-SfJob { git remote show `$name }" }
         @{ What = 'git remote add -f o ../o'; Code = "function Move-SfJob { git remote add -f o ../o }" }
         @{ What = 'git remote add --fetch o ../o'; Code = "function Move-SfJob { git remote add --fetch o ../o }" }
         @{ What = 'git remote set-head origin -a'; Code = "function Move-SfJob { git remote set-head origin -a }" }
@@ -492,6 +493,7 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'git -C $dir remote update'; Code = "function Move-SfJob { git -C `$dir remote update }" }
         @{ What = 'git archive --remote of a run-time value'; Code = "function Move-SfJob { git archive --remote=`$url HEAD }" }
         @{ What = 'git remote update in Invoke-Expression'; Code = "function Move-SfJob { Invoke-Expression 'git remote update' }" }
+        @{ What = 'git push in the text of another shell in Invoke-Expression'; Code = "function Move-SfJob { iex 'cmd /c git push origin' }" }
         @{ What = 'git fetch-pack in Invoke-Expression'; Code = "function Move-SfJob { iex 'git fetch-pack ../o main' }" }
         # SF-GATES-2: each start of another PowerShell, whatever it runs.
         @{ What = 'pwsh -c'; Code = "function Move-SfJob { pwsh -c 'gh pr merge 1' }" }
@@ -550,6 +552,7 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'a script';                  Tag = '<script src="https://example.com/x.js"></script>' }
         @{ What = 'a style sheet';             Tag = '<link rel="stylesheet" href="https://example.com/x.css">' }
         @{ What = 'a picture';                 Tag = '<img alt="" src="http://example.com/x.png">' }
+        @{ What = 'a tag that starts with an a'; Tag = '<audio src="https://example.com/x.mp3"></audio>' }
         @{ What = 'the base of each address';  Tag = '<base href="https://example.com/">' }
         @{ What = 'no scheme';                 Tag = '<script src="//example.com/x.js"></script>' }
         @{ What = 'no scheme, backslashes';    Tag = '<script src="\\example.com/x.js"></script>' }
@@ -607,6 +610,8 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         @{ What = '& of a literal script block'; Code = "function Step { & { 1 } }" }
         @{ What = 'a literal script block run in a module'; Code = "function Step { & (Get-Module SoftwareFactory) { param(`$r) `$r } 1 }" }
         @{ What = 'a type whose name only contains Process'; Code = "function Step { [System.Diagnostics.ProcessPriorityClass]::Normal; [Contoso.SubProcess]::Start('x'); [System.Diagnostics.Stopwatch]::StartNew() }" }
+        @{ What = 'start and saps of a local program after another parameter'; Code = "function Step { start -WindowStyle Hidden -FilePath notepad; saps -NoNewWindow notepad }" }
+        @{ What = 'git with a run-time verb, which this scan cannot read'; Code = "function Step { git `$verb origin; git remote `$verb }" }
         @{ What = 'New-Object of another type'; Code = "function Step { New-Object System.Text.StringBuilder }" }
         @{ What = 'the name of the type inside a sentence'; Code = "function Step { 'The call of System.Diagnostics.Process is refused.' }" }
         @{ What = 'Start-Process of a local program named in plain text'; Code = "function Step { Start-Process notepad }" }
