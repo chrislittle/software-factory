@@ -11,12 +11,17 @@
  * - an answer that comes after the part closed leaves the bar Not known;
  * - two writes that ran at the same time never leave On or Off, in any order,
  *   and the next write that runs alone shows its answer again;
+ * - a write that never answers counts for a fixed time only, and that time
+ *   is not shorter than Start-SfApp can take;
+ * - the message at the bottom does not keep an old pause either;
  * - another repository or another source starts at Not known, and an answer
  *   about the repository of Start-SfApp never goes on another source;
  * - the demo keeps its own pause.
  */
 'use strict';
-const { lift, liftConst, liftPage, test, eq, ok, run } = require('./_harness');
+const fs = require('fs');
+const path = require('path');
+const { lift, liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
 
 const PAGE = 'src/app/index.html';
 const DATA = 'src/app/external/data.js';
@@ -131,6 +136,71 @@ test('a write that stops with an error leaves Not known, and does not block the 
   await next;
   eq(bar(page), 'Off', 'the next write counts as alone');
 });
+
+test('a write that never answers stops counting at the limit, and not before', async () => {
+  const realNow = Date.now;
+  let now = Date.parse('2026-12-24T12:00:00Z');
+  Date.now = () => now;
+  try {
+    const page = openPage(false);
+    choose('pause'); // this one never answers
+    app.closePart('pause');
+    const next = async () => {
+      const at = page.writes.length;
+      const write = choose('resume');
+      page.writes[at].answer(OFF);
+      await write;
+      const shown = [bar(page), page.els.parts.innerHTML.includes('another pause action ran at the same time')];
+      app.closePart('pause');
+      return shown;
+    };
+    now += global.PAUSE_WRITE.ms - 1;
+    eq(await next(), ['Not known', true], 'just before the limit');
+    now += 1;
+    eq(await next(), ['Off', false], 'at the limit');
+    eq(await next(), ['Off', false], 'and after it');
+    eq(global.ui.writes.length, 0, 'the old write is out of the list');
+  } finally { Date.now = realNow; }
+});
+
+test('the limit covers a write that waits behind one other request of Start-SfApp, and the words cover the limit', () => {
+  // Read from the code of Start-SfApp: a change of either limit there must
+  // change the page too.
+  const only = (file, re) => { const all = [...fs.readFileSync(path.join(REPO, file), 'utf8').matchAll(re)]; eq(all.length, 1, file + ': one limit'); return Number(all[0][1]); };
+  const request = only('src/SoftwareFactory/Private/app/AppServer.ps1', /\[int\]\$Seconds = (\d+)\)/g) * 1000;
+  const body = only('src/SoftwareFactory/Private/external/AppServerListener.ps1', /\[int\]\$BodyMilliseconds = (\d+)/g);
+  ok(request > 0 && body > 0, 'the limits were read');
+  ok(global.PAUSE_WRITE.ms >= 2 * (request + body), 'the limit is long enough');
+  const minutes = global.PAUSE_WRITE.overlap.join(' ').match(/Wait (\d+) minutes\./);
+  ok(minutes && Number(minutes[1]) * 60 * 1000 >= global.PAUSE_WRITE.ms, 'the words do not send the owner back too early');
+});
+
+for (const [name, act] of [
+  ['another action', async () => { choose('resume'); }],
+  ['another repository or source', async () => { await app.showRepository(source('snapshot'), LIST, 'contoso/other'); }],
+]) {
+  test('the message with the old pause closes at ' + name + ', and takes no focus', async () => {
+    const page = openPage(false);
+    const write = choose('pause');
+    page.writes[0].answer(ON);
+    await write;
+    app.closePart('pause');
+    ok(page.els.toasthost.innerHTML.includes('The pause: On.'), 'the message shows');
+    // Focus: a stand-in opener for the message would show a wrong move.
+    const focused = [];
+    global.document.contains = () => true;
+    global.document.querySelector = sel => ({ focus() { focused.push(sel); } });
+    global.document.activeElement = { focus() { focused.push('the opener'); } };
+    await act();
+    eq(page.els.toasthost.innerHTML, '', 'the message is gone');
+    eq(global.ui.open.includes('toast'), false, 'the message is no open part');
+    eq(global.ui.open.length, global.ui.openers.length, 'each open part keeps its own opener');
+    eq(bar(page), 'Not known', 'the bar');
+    // Only the open Pause part takes the focus; with no part open, nothing does.
+    eq(focused.filter(f => !/data-part="pause"/.test(f)), [], 'the focus');
+    eq(focused.length > 0, global.ui.open.includes('pause'), 'the open part has the focus');
+  });
+}
 
 test('another repository or source starts at Not known', async () => {
   for (const [kind, name] of [['server', 'contoso/other'], ['snapshot', 'contoso/target'], ['live', null]]) {
