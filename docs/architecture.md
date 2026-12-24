@@ -393,6 +393,7 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
+| [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide and the prompts |
 
 ### 3.13 The cloud worker start
 

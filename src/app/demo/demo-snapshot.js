@@ -1242,7 +1242,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "builder"
               ],
               "product": "GitHub Copilot CLI",
-              "model": "The model chosen in Copilot CLI (to be measured)",
+              "model": "The model set in GitHub Copilot CLI, or fixed by an organization setting",
               "runsOn": "pc",
               "canDo": [
                 "pc-tools",
@@ -1360,8 +1360,8 @@ window.SF_DEMO_SNAPSHOT = {
               "ciRunners": [],
               "paidBy": "The owner's Claude plan",
               "on": true,
-              "proof": "proven",
-              "ownerAcceptsUnproven": false,
+              "proof": "to-prove",
+              "ownerAcceptsUnproven": true,
               "scripts": {
                 "start": ".factory/work-types/claude-reviewer/start.ps1",
                 "status": ".factory/work-types/claude-reviewer/status.ps1",
@@ -1386,8 +1386,8 @@ window.SF_DEMO_SNAPSHOT = {
               "ciRunners": [],
               "paidBy": "The owner's Claude plan",
               "on": true,
-              "proof": "proven",
-              "ownerAcceptsUnproven": false,
+              "proof": "to-prove",
+              "ownerAcceptsUnproven": true,
               "scripts": {
                 "start": ".factory/work-types/claude-security-reviewer/start.ps1",
                 "status": ".factory/work-types/claude-security-reviewer/status.ps1",
@@ -1428,7 +1428,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reviewer"
               ],
               "product": "GitHub Copilot CLI, with the target's reviewer agent",
-              "model": "The model chosen in Copilot CLI (to be measured)",
+              "model": "The model set in GitHub Copilot CLI, or fixed by an organization setting",
               "runsOn": "to-prove",
               "canDo": [],
               "ciRunners": [],
@@ -1454,7 +1454,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "security-reviewer"
               ],
               "product": "GitHub Copilot CLI, with the security-review skill",
-              "model": "The model chosen in Copilot CLI (to be measured)",
+              "model": "The model set in GitHub Copilot CLI, or fixed by an organization setting",
               "runsOn": "to-prove",
               "canDo": [],
               "ciRunners": [],
@@ -1596,7 +1596,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "decider"
               ],
               "product": "GitHub Copilot CLI",
-              "model": "The model chosen in Copilot CLI (to be measured)",
+              "model": "The model set in GitHub Copilot CLI, or fixed by an organization setting",
               "runsOn": "to-prove",
               "canDo": [],
               "ciRunners": [],
