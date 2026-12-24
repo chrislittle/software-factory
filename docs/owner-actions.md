@@ -86,13 +86,6 @@ and what waits for it.
      request 85 (50 changed files). It found 0 vulnerabilities.
    - What waits: nothing; a finding becomes its own work item.
 
-6. **Choose a licence** (SF-ARCH-REVIEW-1, SF-SHARING-FILES-1).
-   - The repository is public since 2026-11-29 (your choice). It has no
-     licence, no `SECURITY.md` and no `CONTRIBUTING.md`. Without a licence,
-     people can read the factory but have no right to use it.
-   - Do this: name a licence. Answer in the build session.
-   - What waits: SF-SHARING-FILES-1, and use of the factory by any other team.
-
 7. **Decide which sandbox stays after version 1, and whether it is public**
    (SF-ACTIONS-HOST-1).
    - The three sandbox repositories are private, and their CI uses your
@@ -232,15 +225,6 @@ and what waits for it.
     - Each item file says which sandbox repository each run needs.
     - What waits: the proof that an agent with only the prompt does the
       task, shows the plan first, and asks you what it must ask.
-
-13. **Decide if a change to the agent guide or to a prompt gets a security pass**
-    (SF-AGENT-GUIDE-RISKY-PATH-1).
-    - An agent with your GitHub sign-in follows that text. Today a change
-      to it is a change to documents, with no review.
-    - The choices: add the agent guide and the prompts to the risky paths
-      of AGENTS.md section 5, or leave the list as it is.
-    - The build session recommends the first choice.
-    - What waits: nothing. Until you decide, the list stays as it is.
 
 14. **Make the merge GitHub App, and let only that App change main, in a sandbox first**
     (SF-MERGE-IDENTITY-BYPASS-1, design section 5, The merge identity).
@@ -610,8 +594,49 @@ and what waits for it.
     - What waits: every start of the Copilot cloud agent with no PC, and the
       sandbox run of SF-COPILOT-AGENT-START-NO-PC-1.
 
+18. **Switch on private vulnerability reporting for software-factory** (SF-PRIVATE-REPORTING-1).
+    - Why: `SECURITY.md` tells a reporter to use GitHub's private report
+      form. The form is there only while this setting is on.
+    - What was measured: the setting was off on 2026-12-24 (GitHub's REST
+      interface answered `"enabled": false`).
+    - Do this (GitHub, Configuring private vulnerability reporting for a
+      repository; the documentation source was read 2026-12-24, and the live
+      page was not opened):
+      1. Open the software-factory repository on GitHub. Click **Settings**.
+      2. In the sidebar, click **Advanced Security**.
+      3. Next to **Private vulnerability reporting**, click **Enable**.
+    - This changes a repository setting, so the build session does not do it.
+    - What waits: the private report form. While the setting is off, a
+      reporter cannot start a private report. The reporter opens an issue
+      with no details.
+    - If such an issue comes before then, open a draft security advisory for
+      the details. GitHub says: "You can create a draft security advisory to
+      privately discuss and fix a security vulnerability". Then add the
+      reporter to the advisory as a collaborator. (GitHub's documentation
+      source of the pages Creating a repository security advisory, read
+      2026-12-24 by the independent review, and Adding a collaborator to a
+      repository security advisory, read 2026-12-24. The live pages were
+      not opened.)
+
+19. **Decide if a change to this repository's own rule files gets a security pass**
+    (SF-OWN-RULES-RISKY-PATH-1).
+    - `CLAUDE.md`, `AGENTS.md` and `.claude/` say what each builder and
+      reviewer of the factory does. Today a change to them is a change to
+      documents, with no review. In a target, the same files always get the
+      security pass.
+    - The choices: add the three to the risky paths of AGENTS.md section 5,
+      or leave the list as it is.
+    - The build session recommends the first choice. Its cost is one review
+      and one security pass for each such change.
+    - What waits: nothing. Until you decide, the list stays as it is.
+
 ## Done
 
+- 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
+  added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
+- 2026-12-10: the owner decided that a change to the agent guide or to a
+  prompt gets the review and the security pass (SF-AGENT-GUIDE-RISKY-PATH-1).
+  This closes open item 13. AGENTS.md section 5 names both since 2026-12-24.
 - 2026-11-29: the owner made software-factory public. Measured after: the
   coordinator cloud scheduled task could be made and cloned both
   repositories (before, claude.ai answered HTTP 403). This closes the old
