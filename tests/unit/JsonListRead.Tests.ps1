@@ -188,6 +188,7 @@ Describe 'a list of one: the merge proof, the test run result and the answer of 
         $list = & $read (Get-SfListOfOne $text)
         $list.Result | Should -BeExactly 'not-known'
         $list.Document | Should -BeNullOrEmpty
+        $list.Reason | Should -BeExactly 'Not known: the test run result is not one JSON object.'
     }
 
     It 'the reader of the job facts refuses a list with one answer in it' {
@@ -236,8 +237,8 @@ Describe 'a list of one: the documents of a worker' {
     }
 
     It 'the result reader refuses a list with one <What> in it' -ForEach @(
-        @{ What = 'result'; ListInput = $false }
-        @{ What = 'input'; ListInput = $true }
+        @{ What = 'result'; ListInput = $false; Want = '*the result of the start script is not one JSON object.' }
+        @{ What = 'input'; ListInput = $true; Want = '*the script input does not match the worker-script-input schema*' }
     ) {
         $read = { param($t, $i) InModuleScope SoftwareFactory -Parameters @{ t = $t; i = $i } { param($t, $i) ConvertFrom-SfWorkerScriptResult -Json $t -ExitCode 0 -InputJson $i } }
         $inputText = Get-SfSample 'worker-script-input.json'
@@ -250,6 +251,7 @@ Describe 'a list of one: the documents of a worker' {
         $list = if ($ListInput) { & $read $text (Get-SfListOfOne $inputText) } else { & $read (Get-SfListOfOne $text) $inputText }
         $list.Result | Should -BeExactly 'not-known'
         $list.Document | Should -BeNullOrEmpty
+        $list.Reason | Should -BeLike $Want
     }
 
     It 'worker.json: a list with one worker process in it is not-known' {

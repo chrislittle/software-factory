@@ -35,9 +35,9 @@ function Read-SfPcWorkerRecord {
     if (-not [System.IO.File]::Exists($file)) { return 'none' }
     try {
         # -NoEnumerate: a list with one object in it must stay a list, never
-        # read as that object (SF-JSON-LIST-READ-1).
+        # read as that object (SF-JSON-LIST-READ-1). A list has no field id, so
+        # the read of it throws, and the answer is not-known.
         $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
-        if ($doc -isnot [System.Collections.IDictionary]) { return 'not-known' }
         $id = $doc['id']
         $ticks = $doc['startTicks']
         if (($id -isnot [int] -and $id -isnot [long]) -or $id -lt 1 -or $id -gt [int]::MaxValue -or ($ticks -isnot [int] -and $ticks -isnot [long]) -or $ticks -le 0) { return 'not-known' }
@@ -55,7 +55,6 @@ function Read-SfPcWorkerExit {
     try {
         # -NoEnumerate: as in Read-SfPcWorkerRecord.
         $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
-        if ($doc -isnot [System.Collections.IDictionary]) { return 'not-known' }
         $code = $doc['exitCode']
         if ($code -isnot [int] -and $code -isnot [long]) { return 'not-known' }
         [long]$code
