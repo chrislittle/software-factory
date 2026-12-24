@@ -115,18 +115,24 @@ function New-SfAttackProofJson {
         The merge proof of one case, as JSON text: a fresh copy of baseProof,
         the edits of the allowed variant that the case names in "from" (if
         any), then the case's own edits.
+
+        A case with raw (SF-GUARD-ATTACK-TESTS-RAW-1) is its own text: its
+        lines, joined with a line feed, and nothing else. A proof with one
+        field name two times, or a proof that is not an object, cannot come
+        from edits on a hashtable.
     #>
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$List,
         [Parameter()][AllowNull()][System.Collections.IDictionary]$Case
     )
+    if ($null -ne $Case -and $null -ne $Case.raw) { return (@($Case.raw) -join "`n") }
     $proof = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $List.baseProof -Depth 64) -AsHashtable
     if ($null -ne $Case) {
         $variant = Get-SfAttackVariant -List $List -Case $Case
         if ($null -ne $variant) {
             foreach ($edit in @($variant.edits)) { Set-SfAttackEdit -Proof $proof -Edit $edit }
         }
-        foreach ($edit in @($Case.edits)) { Set-SfAttackEdit -Proof $proof -Edit $edit }
+        foreach ($edit in @($Case.edits | Where-Object { $null -ne $_ })) { Set-SfAttackEdit -Proof $proof -Edit $edit }
     }
     ConvertTo-Json -InputObject $proof -Depth 64
 }
@@ -137,14 +143,16 @@ function Invoke-SfAttackGuard {
         decisions as hashtables: Get-SfGuardDecision, the function in
         src/SoftwareFactory/Private/guard/, on the proof the entry point
         reads; and Test-SfMergeAllowed, the public entry point that the merge
-        command and the coordinator call.
+        command and the coordinator call. Text that is not JSON gives the
+        first one no proof, as the entry point does.
     #>
-    param([Parameter(Mandatory)][string]$ProofJson)
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$ProofJson)
     # The call operator on the module runs the block in the module scope, as
     # Pester InModuleScope does, and works without Pester (for a mutation run).
     $direct = & (Get-Module SoftwareFactory) {
         param($j)
-        $proofTable = ConvertFrom-Json -InputObject $j -AsHashtable -NoEnumerate
+        $proofTable = $null
+        try { $proofTable = ConvertFrom-Json -InputObject $j -AsHashtable -NoEnumerate -ErrorAction Stop } catch { $proofTable = $null }
         ConvertTo-Json -InputObject (Get-SfGuardDecision -Proof $proofTable) -Depth 10 -Compress
     } $ProofJson
     $public = Test-SfMergeAllowed -ProofJson $ProofJson
@@ -164,6 +172,14 @@ function Get-SfAttackProblem {
         its alsoChecks; a reason of each check in alsoChecks; one reason of
         the named check with the expected outcome; and the same decision from
         Get-SfGuardDecision and from Test-SfMergeAllowed.
+
+        A case with text: the one reason has that exact sentence too. Three
+        refusals of the check proof have the same check and outcome, so only
+        the sentence says which one refused.
+
+        A case with onlyEntryPoint: the refusal is in Test-SfMergeAllowed
+        alone, so its decision is the one that counts. Get-SfGuardDecision
+        must ALLOW the proof: that shows that nothing else stops it.
     #>
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Case,
@@ -173,13 +189,19 @@ function Get-SfAttackProblem {
     $problems = [System.Collections.Generic.List[string]]::new()
     # A case for any check but proof keeps the head commit, so the decision
     # must be for it: a decision for another commit is not this attack's.
+    $decision = $Result.direct
     if ($Case.check -cne 'proof' -and $Result.direct.headCommit -cne $BaseHead) {
         $problems.Add("The decision is for commit '$($Result.direct.headCommit)', not for the head commit $BaseHead.")
     }
-    if ($Result.directJson -cne $Result.publicJson) {
+    if ($Case.onlyEntryPoint -eq $true) {
+        $decision = $Result.public
+        if ($Result.direct.decision -cne 'allow') {
+            $problems.Add("Get-SfGuardDecision gave '$($Result.direct.decision)', not allow, so the entry point is not the only refusal.")
+        }
+    }
+    elseif ($Result.directJson -cne $Result.publicJson) {
         $problems.Add('Get-SfGuardDecision and Test-SfMergeAllowed give different decisions.')
     }
-    $decision = $Result.direct
     if ($decision.decision -cne 'refuse') {
         $problems.Add("The guard gave '$($decision.decision)', not refuse.")
     }
@@ -198,6 +220,9 @@ function Get-SfAttackProblem {
     $hits = @($reasons | Where-Object { $_.check -ceq $Case.check -and $_.outcome -ceq $Case.outcome })
     if (-not $hits.Count) {
         $problems.Add("No reason has the check $($Case.check) with the outcome $($Case.outcome).")
+    }
+    elseif ($null -ne $Case.text -and -not @($hits | Where-Object { $_.text -ceq $Case.text }).Count) {
+        $problems.Add("The reason is '$(@($hits | ForEach-Object { $_.text }) -join ' ')', not '$($Case.text)'.")
     }
     foreach ($alsoCheck in $also) {
         if (-not @($reasons | Where-Object { $_.check -ceq $alsoCheck }).Count) {
