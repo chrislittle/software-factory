@@ -7168,16 +7168,18 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
         @($gh.calls | Where-Object { $_ -ceq $script:proofRead }).Count | Should -Be 2
     }
 
-    It 'the read of the branch after a stale decision fails: Not known, nothing is written, and the next run counts' {
+    It 'the read of the branch after a stale decision fails (-Lock <Lock>): Not known, nothing is written, and the next run counts' -ForEach @(
+        @{ Lock = 'none'; Words = 'The run stopped after 0 steps\.' }, @{ Lock = 'comments'; Words = 'It posted no claim\.' }
+    ) {
         $gh = New-SfStaleJob
         Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { $script:proofAsked = $true; New-SfProofJson -Head $script:lagHead }
         $script:proofAsked = $false
         $gh.failOn = { param($m, $p) $script:proofAsked -and $p -like '*/git/matching-refs/heads/factory/job-7' }
-        $r = Invoke-SfStaleRun
+        $r = Invoke-SfStaleRun $Lock
         $gh.writes | Should -Be 0
-        $r.Summary | Should -Match 'Not known: .*could not read the branch again'
+        $r.Summary | Should -Match "Not known: .*could not read the branch again.*$Words"
         $gh.failOn = $null
-        $null = Invoke-SfStaleRun
+        $null = Invoke-SfStaleRun $Lock
         (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 1
     }
 

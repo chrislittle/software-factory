@@ -80,6 +80,7 @@ Describe 'job status comment: the writer' {
         @{ What = 'a stale head of 4 runs';          Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 4; since = '2026-12-24T10:00:00Z' } } }
         @{ What = 'a stale head with a short commit'; Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 7; guardCommit = '2' * 40; runs = 1; since = '2026-12-24T10:00:00Z' } } }
         @{ What = 'a stale head with no guard commit'; Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; runs = 1; since = '2026-12-24T10:00:00Z' } } }
+        @{ What = 'a stale head without the time field'; Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 1 } } }
         @{ What = 'no time field';        Change = { param($d) $d.Remove('failedReadSince') } }
         @{ What = 'no read wait mark field'; Change = { param($d) $d.Remove('readWaitAt') } }
         @{ What = 'a time with an offset'; Change = { param($d) $d.failedReadRuns = 1; $d.failedReadSince = '2026-12-24T10:00:00+01:00' } }
@@ -179,10 +180,10 @@ Describe 'job status comment: the reader' {
         $r.Reason | Should -BeLike 'Not known:*'
     }
 
-    It 'the not-known reason for an unknown version names the version this factory reads' {
+    It 'the not-known reason for an unknown version names the versions this factory reads (version <V>)' -ForEach @(@{ V = 0 }, @{ V = 6 }, @{ V = 7 }) {
         $good = $script:sampleText | ConvertFrom-Json -AsHashtable
-        $good.schemaVersion = 7
-        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike '*schema version 7*reads versions 1, 2, 3, 4 and 5*'
+        $good.schemaVersion = $V
+        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike "*schema version $V*reads versions 1, 2, 3, 4 and 5*"
     }
 }
 
