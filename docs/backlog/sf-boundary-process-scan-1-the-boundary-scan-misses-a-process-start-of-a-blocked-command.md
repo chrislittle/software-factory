@@ -139,8 +139,9 @@ lost calls that e8c48fc found (`Start-Process -WindowStyle:Hidden gh`,
 `New-Object -Verbose $t 'gh'`), and gave a false alarm for
 `Start-Process -Wait:$true notepad`. PowerShell's own binder
 (`StaticParameterBinder`) reads the parameters now. Each form of the re-check
-has a planted case: 13 more calls to find and 2 more forms to leave alone. 17
-cases failed before the code. Two rules stay beside the binder: a splatted
+has a planted case: 13 more calls to find and 2 more forms to leave alone. 13
+of the 15 failed before the code. The other two are the `-ComObject` cases: one
+was found already, and one came from a mutation check. Two rules stay beside the binder: a splatted
 table counts, because the binder reads nothing in it, and `-ComObject` counts,
 because the binder does not know it on Linux.
 
