@@ -161,7 +161,7 @@ The guard is tested code that decides every merge by rules ([design section 5, M
 No model output can open it.
 
 - **Code.** [`Public/Test-SfMergeAllowed.ps1`](../src/SoftwareFactory/Public/Test-SfMergeAllowed.ps1) is the entry point. [`Private/guard/`](../src/SoftwareFactory/Private/guard/) holds `Get-SfGuardDecision` and its helpers. [`Private/mergeproof/New-SfMergeProof.ps1`](../src/SoftwareFactory/Private/mergeproof/New-SfMergeProof.ps1) builds the proof.
-- **Reads.** One merge proof as JSON (schema `merge-proof` v5). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
+- **Reads.** One merge proof as JSON (schema `merge-proof` v6). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
 - **Writes.** One guard decision as JSON (schema `guard-decision` v3): allow or refuse, the head commit, and one reason for each check that refuses or is Not known. An allow has no reasons.
 - **The checks, each for the exact head commit:**
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
@@ -354,7 +354,7 @@ No live PowerShell object crosses a boundary.
 | `target-settings` | 4 | the install; the owner | the coordinator, the merge proof, the app |
 | `work-types` | 2 | the install; the owner | the coordinator, routing, the app |
 | `job-status` | 3 | the coordinator; the merge command | the coordinator, the app |
-| `merge-proof` | 4 | `New-SfMergeProof` | the guard |
+| `merge-proof` | 6 | `New-SfMergeProof` | the guard |
 | `guard-decision` | 3 | the guard | the step table, the merge command |
 | `app-snapshot` | 1 | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
 | `app-session` | 1 | `Start-SfApp` | the page |

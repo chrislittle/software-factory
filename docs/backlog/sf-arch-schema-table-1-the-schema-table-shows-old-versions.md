@@ -7,10 +7,10 @@
 ## What is wrong
 
 The table in `docs/architecture.md`, section 3.11 The schemas, gives
-version 4 for `target-settings`, 2 for `work-types` and 4 for
-`merge-proof`. The schemas say 9, 3 and 5. Other lines of the same
-document already say `work-types` v3 and `merge-proof` v5. The table has
-no row for `test-run-result`. No test holds the table to the schemas.
+version 4 for `target-settings` and 2 for `work-types`. The schemas say 9
+and 3. Another line of the same document already says `work-types` v3. The
+row of `merge-proof` said 4 until SF-OWNER-LABEL-RULE-1 changed it to 6,
+the version of its schema, on 2026-12-24. The table has no row for `test-run-result`. No test holds the table to the schemas.
 
 ## What it must prove
 

@@ -171,7 +171,8 @@ function Get-SfLabelEventList {
         - owner: the login is one of -Owners, with its case, and the event was
           not made through a GitHub App (performed_via_github_app is null). A
           Claude Code cloud scheduled task writes with the owner's login
-          through an App (SF-OWNER-LABEL-APP-1). Measured 2026-11-29 in
+          through an App (SF-OWNER-LABEL-APP-1; measured on comments, not on
+          label events: SF-OWNER-LABEL-SANDBOX-1). Measured 2026-11-29 in
           factory-sandbox (issues 8 and 17): every issue event carries the
           field, null for the owner's own label writes;
         - coordinator: the login and the GitHub App are those of one source

@@ -218,7 +218,9 @@ function Get-SfLabelRuleStop {
         for the owner, or $null when the step table goes on. -StatusReason:
         the reason in the status comment while it shows the wait, or $null.
         After a removal of the wait by another account, that reason stays
-        after the notice, one time, cut to what a status comment holds.
+        after the notice, one time, cut to what a status comment holds. The
+        sentence that the writer adds at its end is taken off first: the
+        writer adds it again.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -229,7 +231,8 @@ function Get-SfLabelRuleStop {
     if ($Rules['ownerWait'] -is [bool] -and $Rules['ownerWait']) {
         $notice = Get-SfOwnerWaitRemovedWords
         if (-not $StatusReason) { return $notice }
-        $text = if ($StatusReason.StartsWith($notice, [System.StringComparison]::Ordinal)) { $StatusReason } else { "$notice The reason was: $StatusReason" }
+        $old = Get-SfReasonWithoutModelFamily -Reason $StatusReason
+        $text = if ($old.StartsWith($notice, [System.StringComparison]::Ordinal)) { $old } else { "$notice The reason was: $old" }
         if ($text.Length -gt $limit) { $text = $text.Substring(0, $limit - 3) + '...' }
         return $text
     }

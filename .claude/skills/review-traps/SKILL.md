@@ -67,6 +67,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
+- A stored sentence that is read back and written again through a writer that
+  appends a suffix: the suffix is in the stored text already, so the text
+  grows on each pass. Spot: for each writer that adds words to a field, find
+  every reader that gives the field back to it. Test the written document,
+  not the returned value, over at least two passes.
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.

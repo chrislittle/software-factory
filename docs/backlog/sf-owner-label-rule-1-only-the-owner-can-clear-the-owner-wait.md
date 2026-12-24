@@ -75,7 +75,9 @@ the tests and the entry in `docs/schema-changes.md`.
 nothing that tells them apart (SF-WORKER-ADMIN-TOKEN-1). With a cloud
 scheduled task as the coordinator, a cloud worker has the same identity: it
 can raise the round by one, or set the work type before routing
-(SF-COORDINATOR-SOURCE-1). It cannot clear the owner wait. On the GitHub
+(SF-COORDINATOR-SOURCE-1). It cannot clear the owner wait, if its label
+events carry its GitHub App. That is not verified: with no App on them, it
+can (SF-OWNER-LABEL-SANDBOX-1). On the GitHub
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
@@ -100,6 +102,29 @@ coordinator (`CoordinatorNoMerge.Tests.ps1`) refused five code forms in the
 new and changed functions. The code was written again in the forms that the
 gate allows. The gate and its allow-list did not change. The 20 mutations of
 the rewritten functions were run again, and each was caught.
+
+**Review round 1** (commit b88909d, FIX FIRST). Every finding was correct.
+
+1. The design said as a fact that a label event of a cloud scheduled task
+   carries the App `claude`. Only comments are measured. The design now says
+   that this and the shape of an `unlabeled` event are not verified, and what
+   happens in each case. Both are in SF-OWNER-LABEL-SANDBOX-1, with the
+   proof. The reader's help and the user guide said the same: corrected.
+2. The kept reason grew by one sentence about the model family at each
+   removal at Review and at CI: the reason that was read back held the
+   sentence, and the writer added it again. `Get-SfReasonWithoutModelFamily`
+   now takes it off first, also when the family changed between two runs. The
+   writer adds no other words to a reason. The new tests read the written
+   status document over three removals, and over two at each state with no
+   family. Twelve of them failed before the fix.
+3. `docs/architecture.md` said `merge-proof` v5 in the text and 4 in its
+   table: both say 6 now. The design's sentence about version 5 names the
+   version that began it. SF-ARCH-SCHEMA-TABLE-1 names the corrected row.
+4. The design says that a job whose wait another account removed before this
+   rule waits again one time.
+5. The trap is in the review-traps skill.
+
+Mutations of the round: @@M@@
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),

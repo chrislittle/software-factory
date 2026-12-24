@@ -426,7 +426,7 @@ While a job waits for the owner, the step table does not move it.
 2. Read the reason of each job. The reason says what the factory needs from you.
 3. Click "Open job" to see the job panel, or open the job ticket on GitHub.
 4. Do the task on GitHub. For example: read the findings of the reviewer, or fix the item file. Some of these tasks still need a programmer ([an open work item](backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md)).
-5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner". Remove it yourself on the GitHub page. A removal by another account, or by Claude or another GitHub App for you, does not count.
+5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner". Remove it yourself on the GitHub page. Do not ask Claude or another account to remove it for you.
 6. The coordinator reads the job again on its next run.
 
 Some frequent reasons:

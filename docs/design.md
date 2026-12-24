@@ -1158,7 +1158,9 @@ Merged and Stopped are not checked: the step table moves nothing there.
 
 - **The owner wait.** If an account that is not an owner removes the label,
   the job still waits. The coordinator sets the label again and says so in
-  the status comment, before the reason that the comment had. No other step
+  the status comment, before the reason that the comment had. The notice, the
+  old reason and the sentence about the model family (section 7) are there
+  one time each, however often the label is removed. No other step
   runs. The guard refuses the merge in the same case (merge proof version 6,
   the field `ownerWait`). To go on, an owner removes the label on the GitHub
   page of the job ticket.
@@ -1183,18 +1185,34 @@ Merged and Stopped are not checked: the step table moves nothing there.
 
 The coordinator must keep its identity in `trustedSources`. For each host:
 
-- **A cloud scheduled task** writes with the login of the owner through the
-  GitHub App `claude`. The settings file has that pair as the coordinator
-  source. A worker in Anthropic's cloud writes with the same pair (SR-01),
-  so for the round and the work type it cannot be told from the coordinator.
-  It still cannot clear the owner wait, lower the round, or replace a work
-  type. It can raise the round, which costs the job a round, and it can set
-  a work type before routing (SF-COORDINATOR-SOURCE-1).
+- **A cloud scheduled task** writes comments with the login of the owner
+  through the GitHub App `claude` (measured, section 5). The settings file
+  has that pair as the coordinator source. A worker in Anthropic's cloud
+  writes comments with the same pair (SR-01). It is not verified that a label
+  event of either carries the App: a label write from a cloud scheduled task
+  is not measured (SF-OWNER-LABEL-SANDBOX-1). There are two cases:
+  - **GitHub gives the App.** The worker cannot be told from the coordinator
+    for the round and the work type. It cannot clear the owner wait, lower
+    the round, or replace a work type. It can raise the round, which costs
+    the job a round. It can also set a work type before routing
+    (SF-COORDINATOR-SOURCE-1).
+  - **GitHub gives null.** The label event looks the same as the owner's own.
+    Then a removal by a cloud worker clears the owner wait, and this rule
+    does not stop that worker. The same is true for the round, the work type,
+    the pause and the release stop.
 - **GitHub Actions** writes as `github-actions[bot]`. Each workflow of the
   target that has write access to issues has the same identity
   (SF-ACTIONS-HOST-IDENTITY-1), with the same limits as above.
 - **The Azure Functions app** (not built) needs its own GitHub App, and its
   own coordinator source in the settings file.
+
+The shape of an `unlabeled` event is not verified either: no measurement
+holds one (SF-OWNER-LABEL-SANDBOX-1). Each answer of the owner to a wait is
+such an event. If GitHub leaves out the field `performed_via_github_app`
+there, each removal by the owner is Not known. The job then waits again, the
+guard refuses it, and the owner cannot make it go on by the label. No merge
+opens by this, but each job that waited one time stays stuck. So the sandbox
+run comes before the factory works on a real target.
 
 Limits. A worker on the owner's PC writes with the login of the owner and no
 GitHub App. GitHub gives nothing that tells it from the owner, so this rule
@@ -1203,7 +1221,9 @@ does not stop it (SF-WORKER-ADMIN-TOKEN-1). The state labels
 (SF-STATE-LABEL-RULE-1).
 
 Old job tickets need no move. GitHub keeps the events, and the rule reads
-all of them. They are judged by the settings file as it is now. If the owner
+all of them. A removal from before this rule is judged in the same way: if
+another account removed the wait of a job, that job waits for the owner again
+one time. The events are judged by the settings file as it is now. If the owner
 changes the coordinator source while a job is open, the round and the work
 type that the old source set no longer count. That job waits for the owner
 one time.
@@ -2018,7 +2038,7 @@ The rules of the read (`ConvertTo-SfMergeProofCiRun`, `ConvertTo-SfJobCiRun`):
   The guard counts only the runs of the CI workflow (Merging, above).
 - Only GitHub Actions makes a workflow job, so a check run of another
   GitHub App is never in the list. The proof has no GitHub App field for a
-  run (merge proof version 5).
+  run (since merge proof version 5).
 
 Why (SF-WORKER-ADMIN-TOKEN-1, measured 2026-12-11 on the sandbox): GitHub
 refuses `commits/{sha}/check-runs` to a fine-grained personal access token

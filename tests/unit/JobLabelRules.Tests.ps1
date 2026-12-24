@@ -320,6 +320,53 @@ Describe 'the step table: the labels that gate a step' {
         $second.Reason | Should -BeExactly $first.Reason
     }
 
+    # Review round 1: the writer adds the sentence about the model family to
+    # the written reason at Review and at CI. The test reads the written
+    # document of each pass, and gives it to the next pass.
+    It 'at <State>, with families <First> then <Then>, three removals keep one notice, one old reason and one family sentence' -ForEach @(
+        foreach ($st in 'review', 'ci') {
+            @{ State = $st; First = 'Claude'; Then = 'Claude' }
+            @{ State = $st; First = 'GPT'; Then = 'GPT' }
+            @{ State = $st; First = $null; Then = $null }
+            @{ State = $st; First = 'Claude'; Then = $null }
+            @{ State = $st; First = $null; Then = 'Claude' }
+        }
+    ) {
+        $sentence = @{}
+        foreach ($f in $First, $Then) {
+            $sentence["$f"] = InModuleScope SoftwareFactory -Parameters @{ f = [ordered]@{ builder = $f; reviewer = $f } } { param($f) Get-SfModelFamilySentence -Families $f }
+        }
+        $rules = [ordered]@{ ownerWait = $true; round = $null; workType = $null }
+        $body = New-SfRuleStatus -State $State -Reason "The builder stopped with an error. $($sentence["$First"])"
+        foreach ($pass in 1..3) {
+            $now = if ($pass -eq 1) { $First } else { $Then }
+            $out = Get-SfStep (New-SfRuleJob -State $State -Rules $rules -StatusBody $body -Change @{ modelFamilies = [ordered]@{ builder = $now; reviewer = $now } })
+            $out.Status.reason | Should -BeExactly "$script:notice The reason was: The builder stopped with an error. $($sentence["$now"])" -Because "this is pass $pass"
+            $body = InModuleScope SoftwareFactory -Parameters @{ s = $out.Status } { param($s) ConvertTo-SfStatusComment -Status $s }
+        }
+    }
+
+    It 'at <State>, a wait with no old reason keeps one notice and one family sentence over three removals' -ForEach @(@{ State = 'review' }, @{ State = 'ci' }) {
+        $body = $null
+        foreach ($pass in 1..3) {
+            $out = Get-SfStep (New-SfRuleJob -State $State -Rules ([ordered]@{ ownerWait = $true; round = $null; workType = $null }) -StatusBody $body -Change @{ modelFamilies = [ordered]@{ builder = 'Claude'; reviewer = 'Claude' } })
+            $out.Status.reason | Should -BeExactly "$script:notice The builder and the reviewer are of one model family: Claude." -Because "this is pass $pass"
+            $body = InModuleScope SoftwareFactory -Parameters @{ s = $out.Status } { param($s) ConvertTo-SfStatusComment -Status $s }
+        }
+    }
+
+    It 'the writer adds nothing else to the written reason: at <State> with no families, two removals write the same document' -ForEach @(
+        @{ State = 'to-sort' }, @{ State = 'ready' }, @{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }
+    ) {
+        $rules = [ordered]@{ ownerWait = $true; round = $null; workType = $null }
+        $first = Get-SfStep (New-SfRuleJob -State $State -Rules $rules -StatusBody (New-SfRuleStatus -State $State -Reason 'The builder stopped with an error.'))
+        $first.Status.reason | Should -BeExactly $first.Reason
+        $body = InModuleScope SoftwareFactory -Parameters @{ s = $first.Status } { param($s) ConvertTo-SfStatusComment -Status $s }
+        $second = Get-SfStep (New-SfRuleJob -State $State -Rules $rules -StatusBody $body)
+        ($second.Status ?? $first.Status).reason | Should -BeExactly $first.Status.reason
+        @($second.Actions | ForEach-Object { $_.do }) | Should -Be @('labels') -Because 'the text of the status comment is the same'
+    }
+
     It 'a status comment that did not show the wait gives no old reason' {
         $out = Get-SfStep (New-SfRuleJob -Rules ([ordered]@{ ownerWait = $true; round = $null; workType = $null }) -StatusBody (New-SfRuleStatus -Reason 'The coordinator started the builder.' -NeedsOwner $false))
         $out.Reason | Should -BeExactly $script:notice
