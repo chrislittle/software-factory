@@ -189,3 +189,8 @@ tests. The security pass comes after it.
    message now says "Run this from a clone of the factory".
 3. **Note, written down.** A fork with a full copy of the module and the
    schemas passes as the factory. Design section 14.6 says so.
+
+**Checks of round 2.** `ModulePackage` passes 41 of 41 with no terminal and in
+a terminal of 120 and of 80 columns. Mutation checks: 6 applied, 6 caught
+(four refusals of the tool and two sentences). The re-check said SHIP, and the
+security pass of the whole change was CLEAN with 0 to fix.
