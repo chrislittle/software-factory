@@ -53,6 +53,10 @@ Each of these shapes has passed a broken change in an earlier project:
   `Get-SfCodeOnly` (`tests/unit/_CodeOnly.ps1`), never a line filter: a
   trailing comment on a line of code (`$x = $null # gh pr merge`) survives a
   line filter.
+- **A test helper that leaves out an empty parameter.** `if ($c) { F -Cause
+  $c } else { F }` hides what the real caller does: `$null` into a `[string]`
+  parameter becomes `''`. Pass the exact value that the producer gives on
+  the good path.
 - **Pester cases that never bind.** `-ForEach` inside a `Describe` that also
   has `-ForEach` ran zero times with correct test names. Count what was
   asserted and fail on zero.
