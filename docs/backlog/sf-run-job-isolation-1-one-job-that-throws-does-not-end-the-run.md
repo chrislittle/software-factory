@@ -52,8 +52,9 @@ jobs. So an error that came again in the stop ended the run, and with
   status comment, the app says that the reason is Not known. The run posts
   its release.
 - Each job has its own try (`Invoke-SfCoordinatorJob`). That catch keeps the
-  lines of the rounds before the error. It writes nothing on GitHub, because the run
-  does not know there whether it holds the lock. A claim that stays is stale after the time limit.
+  lines of the rounds before the error. It writes nothing on GitHub, because
+  the run does not know there whether it holds the lock. A claim that stays
+  is stale after the time limit.
 - Two more places could throw while the run held a claim. A lock read whose
   answer the code cannot take is now Not known. After an error in the report
   of the lock notes the job waits for the owner, by the rule of the lock
@@ -67,9 +68,11 @@ jobs. So an error that came again in the stop ended the run, and with
 with `-Lock comments` and `-Lock none`: in a step, in the stop too, with a
 label that fails, and in the whole job. The lock read, the lock notes and the
 step limit have tests too. Kill and resume: 14 cases, before each write of
-the failed job and before the first write of the job after it. The tests
-failed before the code, except the test for `Get-SfLockNotKnownCount`: that
-code was there, and mutation N7 shows that its test can fail.
+the failed job and before the first write of the job after it. Each new
+test of the first build that needs the fix failed before it, on the planted
+error. In round 1, 12 tests failed before the fix. The other new cases of
+round 1 passed on the old code, because they hold a rule that it kept by
+chance or already had. The mutations show that they can fail (N2 and N7).
 
 The first full run had one failure: the gate of `CoordinatorNoMerge.Tests.ps1`
 refused a static call that is not on its allow-list. The code now uses an
