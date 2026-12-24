@@ -289,8 +289,8 @@ Routing rules shows which builder gets a job.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
 - **The factory's own risky paths** always need the security pass. The settings file cannot remove one of them.
-- **Risky paths, from the settings file** shows the paths that the settings file lists. A job that changes one of them gets a security pass.
-- A second list names the paths that need the security pass and your layer-2 scan.
+- **Risky paths, from the settings file** shows two lists. A job that changes a path of one of them gets a security pass.
+- The second list names the paths that need the security pass and your layer-2 scan.
 - The builders come from `.factory/work-types.json`. The complexity and the other risky paths come from `.factory/settings.json`. The page cannot change them. To change a value, change the file with a pull request.
 
 ### Version rules

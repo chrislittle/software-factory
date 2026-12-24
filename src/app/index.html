@@ -598,12 +598,13 @@ const RISKY_PATH_FLOOR = [
 
 /* The words of the risky paths, the same on the Settings screen and the
  * Routing rules screen. A path that needs the layer-2 scan needs the security
- * pass too (the module's Test-SfRiskyPath). An empty list of the settings file
- * never says None: the floor still needs the security pass. */
+ * pass too (the module's Test-SfRiskyPath). So the first row names one list of
+ * the settings file, and its words for an empty list name what still needs the
+ * security pass. They are true whatever the layer-2 list holds. */
 const RISK_WORDS = {
-  security: 'Paths that need the security pass, from the settings file',
+  security: 'Security pass list of the settings file',
   layer2: 'Paths that need the security pass and your layer-2 scan',
-  noPath: 'No path in the settings file. The factory\'s own risky paths always need it.'
+  noPath: 'No path in this list. The factory\'s own risky paths and the layer-2 scan paths always need the security pass.'
 };
 
 /* The places a builder of a job of one complexity may run. Only the places

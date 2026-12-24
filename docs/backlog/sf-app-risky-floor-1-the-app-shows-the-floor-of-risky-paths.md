@@ -49,9 +49,10 @@ of its own. It named no path. The Settings screen still said "None".
   risky paths". It shows each path of the floor. It says that a change to one
   of them always needs the security pass, and that the settings file cannot
   remove one. It shows also when the app could not read the settings file.
-- The paths of the settings file have the words "from the settings file". An
-  empty list says "No path in the settings file. The factory's own risky
-  paths always need it.", and not "None".
+- The first row of the settings file's risky paths is now "Security pass list
+  of the settings file". When it is empty, it says "No path in this list. The
+  factory's own risky paths and the layer-2 scan paths always need the
+  security pass.", and not "None".
 - A path of the layer-2 list needs the security pass too
   (`Test-SfRiskyPath`). The Settings row now says so. The Routing rules
   screen said it already.
@@ -64,8 +65,10 @@ of its own. It named no path. The Settings screen still said "None".
 `Get-SfRiskyPathFloor` and the classifier did not change. The app got no
 control, no read and no write.
 
-**Tests.** `tests/js/app-risky-floor.test.js` (6 tests; all 6 failed before
-the change) and one Pester test in `Settings.Tests.ps1`. Three tests of
+**Tests.** `tests/js/app-risky-floor.test.js` (6 tests). The first
+version of its tests failed before the change, and the test of the four
+combinations failed before the new words. One Pester
+test in `Settings.Tests.ps1` holds the module. Three tests of
 `app-honest.test.js` have the new words of the rows.
 
 **Mutation checks.** 20 applied, 20 caught: one entry less and one more in the
@@ -79,5 +82,25 @@ as empty, the old layer-2 words, and a button in the floor.
 **Looked at** in Chromium with the demo, at 1280 and 600 pixels wide, with
 empty and with filled lists.
 
-**Left for other items.** The pictures `settings.png` and `routing-rules.png`
+**The independent review: FIX FIRST, one to fix and two notes. Each is
+closed:**
+
+1. With an empty security pass list and a filled layer-2 list, the app said
+   that no path in the settings file needs the security pass. The next row
+   showed one. The row now names its list, and its words are true for each
+   combination of the two lists. A test drives the four combinations on both
+   screens.
+2. No test covered the floor on Routing rules when the registry is not read.
+   A test does now. The code was right.
+3. The app shows the floor of its own factory version. A target whose module
+   copy is another version can have another floor. SF-FACTORY-VERSION-CHECK-1
+   now says so. Nothing is built for it here.
+
+**Mutation checks of this round.** @@ applied, @@ caught: the old row name,
+the old words of an empty list, "None" for an empty list (each screen), a
+filled list read as empty, a wrong list read as empty (each screen), the old
+layer-2 words, the risky paths removed from Routing rules when the registry
+is not read, and the floor shown only when the settings are read.
+
+**Left for other items.** SF-FACTORY-VERSION-CHECK-1 (above). The pictures `settings.png` and `routing-rules.png`
 of the user guide show the old screens: SF-GUIDE-IMAGES-1, open, names both.

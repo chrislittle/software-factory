@@ -70,35 +70,43 @@ test('both screens show each path of the floor, whatever the settings file says'
   eq(n, 6, 'every case ran');
 });
 
-test('empty lists never say None for the paths that need the security pass', () => {
-  const words = "No path in the settings file. The factory's own risky paths always need it.";
-  const label = 'Paths that need the security pass, from the settings file';
-  const rows = Object.fromEntries(app.settingsRows(repo(EMPTY)).rows.map(([k, v]) => [k, v]));
-  eq(rows[label], words, 'the Settings row');
-  ok(text(screen('settings', EMPTY)).includes(label + ' risk.securityPassPaths ' + words), 'the Settings screen');
-  ok(text(screen('routing', EMPTY)).includes(label + ' ' + words), 'the Routing rules screen');
-  for (const key of SCREENS) { ok(!/need the security pass(?:, from the settings file)?(?: risk\.\S+)? None/.test(text(screen(key, EMPTY))), key); }
-});
+/* The two rows of the settings file, for each combination of the two lists. A
+ * path of the layer-2 list needs the security pass too, so an empty security
+ * pass list never reads as "no path of the settings file needs it". */
+const LIST = 'Security pass list of the settings file';
+const LAYER2 = 'Paths that need the security pass and your layer-2 scan';
+const NO_PATH = "No path in this list. The factory's own risky paths and the layer-2 scan paths always need the security pass.";
+const ONLY_LAYER2 = { securityPassPaths: [], layer2ScanPaths: ['infra/b/**'] };
+const ONLY_SECURITY = { securityPassPaths: ['src/a/**'], layer2ScanPaths: [] };
 
-test('filled lists show the settings paths apart from the floor, and a layer-2 path as one that needs both', () => {
-  const rows = Object.fromEntries(app.settingsRows(repo(FILLED)).rows.map(([k, v]) => [k, v]));
-  eq(rows['Paths that need the security pass, from the settings file'], 'src/a/**', 'security pass');
-  eq(rows['Paths that need the security pass and your layer-2 scan'], 'infra/b/**', 'layer-2 scan');
-  const t = text(screen('routing', FILLED));
-  ok(t.includes('Paths that need the security pass, from the settings file src/a/**'), 'Routing rules, security pass');
-  ok(t.includes('Paths that need the security pass and your layer-2 scan infra/b/**'), 'Routing rules, layer-2 scan');
-  for (const key of SCREENS) { ok(!text(screen(key, FILLED)).includes('No path in the settings file.'), key + ': the words of an empty list'); }
+test('the rows of the settings file are true for each combination of the two lists, on both screens', () => {
+  let n = 0;
+  for (const [name, risk, list, layer2] of [['both empty', EMPTY, NO_PATH, 'None'], ['both filled', FILLED, 'src/a/**', 'infra/b/**'],
+    ['only the layer-2 list', ONLY_LAYER2, NO_PATH, 'infra/b/**'], ['only the security pass list', ONLY_SECURITY, 'src/a/**', 'None']]) {
+    ok(text(screen('settings', risk)).includes(LIST + ' risk.securityPassPaths ' + list + ' ' + LAYER2 + ' risk.layer2ScanPaths ' + layer2 + ' '), 'Settings, ' + name);
+    ok(text(screen('routing', risk)).includes(LIST + ' ' + list + ' ' + LAYER2 + ' ' + layer2 + ' '), 'Routing rules, ' + name);
+    n++;
+  }
+  eq(n, 4, 'every combination ran');
 });
 
 test('a list that is missing or wrong is Not known on both screens, never an empty list', () => {
   for (const bad of [undefined, null, 'src/**']) {
     const risk = { securityPassPaths: bad, layer2ScanPaths: [] };
-    for (const key of SCREENS) {
-      const t = text(screen(key, risk));
-      ok(/Paths that need the security pass, from the settings file (?:risk\.securityPassPaths )?Not known/.test(t), key + ', ' + String(bad));
-      ok(!t.includes('No path in the settings file.'), key + ', ' + String(bad) + ': not an empty list');
-    }
+    ok(text(screen('settings', risk)).includes(LIST + ' risk.securityPassPaths Not known '), 'Settings, ' + String(bad));
+    ok(text(screen('routing', risk)).includes(LIST + ' Not known '), 'Routing rules, ' + String(bad));
+    for (const key of SCREENS) { ok(!text(screen(key, risk)).includes(NO_PATH), key + ', ' + String(bad) + ': not an empty list'); }
   }
+});
+
+test('Routing rules shows the floor and the lists when the registry is not read', () => {
+  const e = repo(FILLED);
+  e.reads.registry = { result: 'not-known', readAt: '2026-12-24T12:00:06Z', reason: 'GitHub did not answer.' };
+  e.registry = { result: 'not-known', document: null, reason: 'GitHub did not answer.' };
+  ok(!app.routingRows(e).known, 'the registry is not read');
+  const html = app.sRouting({ entry: e });
+  eq(tagsIn(floorPart(html, 'routing')), FLOOR, 'the floor');
+  ok(text(html).includes(LIST + ' src/a/** ' + LAYER2 + ' infra/b/** '), 'the lists');
 });
 
 test('the floor adds no control to a screen', () => {

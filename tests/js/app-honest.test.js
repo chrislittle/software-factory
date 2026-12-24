@@ -330,12 +330,12 @@ test('Routing rules shows the paths that need your layer-2 scan, apart from the 
 
 test('a required setting that is missing is Not known, never None or a default', () => {
   const by = settingsBy({ schemaVersion: 9 });
-  for (const k of ['The factory merges by itself', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'CI runners', 'Paths that need the security pass, from the settings file',
+  for (const k of ['The factory merges by itself', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'CI runners', 'Security pass list of the settings file',
     'Paths that need the security pass and your layer-2 scan', 'Trusted sources', 'Paid tests', 'Spend limit: Azure, US dollars a month']) { eq(by[k], 'Not known', k); }
   for (const k of ['Public repository', 'Later release steps', 'Builder slots kept for later versions', 'Lock issue of the coordinator', 'Azure region of the coordinator',
     'Paths that need no test record', 'Test command of the test record', 'Test files of the test record']) { ok(/^Not set/.test(by[k]), k + ': ' + by[k]); }
   eq(app.versionFacts(repo({ schemaVersion: 9 })).inWork, 'Not known', 'version in work');
-  ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/security pass, from the settings file (?:Field[^.]*)?(?:None|No path)/), 'Routing does not say None');
+  ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/(?:Security pass list of the settings file|layer-2 scan) (?:Field[^.]*)?(?:None|No path)/), 'Routing does not say None');
 });
 
 test('each mergeCall of the schema has its own words, and another value has none', () => {
