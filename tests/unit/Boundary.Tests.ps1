@@ -29,8 +29,9 @@
 # in it. Some of these findings are false alarms. That is the safe direction: a
 # person reads the finding, and no call passes unseen.
 #
-# OTHER WAYS TO START A PROGRAM. Start-Process counts when its first argument
-# is not plain text. New-Object counts when its type is not plain text. Each
+# OTHER WAYS TO START A PROGRAM. Start-Process counts when its -FilePath is
+# not plain text, and New-Object when its type is not, by any name or place that
+# PowerShell reads as that parameter. A splatted table counts. Each
 # Invoke-Expression counts, because the scan does not read code inside text.
 # Each call of a program or a cmdlet that starts another program counts too
 # (env, sudo, xargs, cmd, sh, Invoke-Item and the rest of $starters).
@@ -49,8 +50,7 @@
 #     Set-Item variable:run, -OutVariable run);
 #   - a script block that a function gives back and that calls & $run: it runs
 #     later, where $run can be a variable of the caller;
-#   - the verb of git when it is a run-time value (git $verb);
-#   - a run-time -FilePath of Start-Process after another plain argument.
+#   - the verb of git when it is a run-time value (git $verb).
 #
 # While src/ is empty the repository check passes because there is nothing to
 # read, so the scanner is first proven on files planted in TestDrive: it must
@@ -146,42 +146,29 @@ BeforeAll {
             $Command.Extent.StartOffset -ge $holder.Extent.StartOffset -and $Command.Extent.EndOffset -le $holder.Extent.EndOffset
     }
 
-    function Get-SfCommandArgument {
+    function Get-SfStartedProgram {
         <#
-            The arguments of a command, in order, without the names of its
-            parameters. A value joined to its parameter with a colon
-            (-FilePath:gh) is inside the parameter, not an element of its own.
+            The program that a Start-Process command names, or nothing when
+            the code does not show it. PowerShell's own binder reads the
+            command: a short name (-File), an alias (-Path), -FilePath:gh, and
+            a program after other parameters. With -Cmdlet and -Parameter, the
+            same for another command: the type that New-Object makes.
         #>
-        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
-        foreach ($element in @($Command.CommandElements | Select-Object -Skip 1)) {
-            if ($element -isnot [System.Management.Automation.Language.CommandParameterAst]) { $element }
-            elseif ($element.Argument) { $element.Argument }
-        }
-    }
-
-    function Get-SfNewObjectType {
-        <#
-            The type name that New-Object gets as plain text, or $null: the
-            value of -TypeName (or a short form of it), else the first value
-            that follows no parameter.
-        #>
-        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
-        $byName = $null
-        $byPlace = $null
-        $parameter = $null
-        foreach ($element in @($Command.CommandElements | Select-Object -Skip 1)) {
-            $value = $element
-            if ($element -is [System.Management.Automation.Language.CommandParameterAst]) {
-                $parameter = $element.ParameterName
-                $value = $element.Argument
-                if (-not $value) { continue }
-            }
-            if ($parameter -and 'TypeName' -like "$parameter*") { $byName = $value }
-            elseif (-not $parameter -and -not $byPlace) { $byPlace = $value }
-            $parameter = $null
-        }
-        $type = if ($byName) { $byName } else { $byPlace }
-        if ($type -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $type.Value }
+        param(
+            [Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command,
+            [string]$Cmdlet = 'Start-Process',
+            [string]$Parameter = 'FilePath'
+        )
+        # A splatted table can hold -FilePath, and the plain word is then an
+        # argument.
+        if (@($Command.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.VariableExpressionAst] -and $_.Splatted }).Count) { return }
+        # By its full name: the alias "start" exists on Windows only.
+        $text = $Cmdlet + $Command.Extent.Text.Substring($Command.CommandElements[0].Extent.EndOffset - $Command.Extent.StartOffset)
+        $full = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null).Find({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)
+        $bound = [System.Management.Automation.Language.StaticParameterBinder]::BindCommand($full, $true).BoundParameters
+        if (-not $bound.ContainsKey($Parameter)) { return }
+        $value = $bound[$Parameter].Value
+        if ($value -is [System.Management.Automation.Language.StringConstantExpressionAst]) { $value.Value }
     }
 
     function Find-SfBoundaryViolation {
@@ -268,13 +255,10 @@ BeforeAll {
                     }
                     elseif ($bare -in 'start-process', 'saps', 'start') {
                         # Start-Process gh ... runs the same command another way.
-                        $given = @(Get-SfCommandArgument -Command $cmd)
-                        $target = @($given |
-                                Where-Object { $_ -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $_.Value -notlike '-*' } |
-                                ForEach-Object Value)[0]
+                        $target = Get-SfStartedProgram -Command $cmd
                         $tbare = if ($target) { ([System.IO.Path]::GetFileNameWithoutExtension($target)).ToLowerInvariant() }
-                        if ($tbare -in $commandNames -or $tbare -eq 'git' -or $tbare -in $starters) { "${rel}:$line starts $target" }
-                        elseif ($given[0] -isnot [System.Management.Automation.Language.StringConstantExpressionAst]) { "${rel}:$line starts a program that a run-time value names" }
+                        if (-not $target) { "${rel}:$line starts a program that the code does not name" }
+                        elseif ($tbare -in $commandNames -or $tbare -eq 'git' -or $tbare -in $starters) { "${rel}:$line starts $target" }
                     }
                     elseif ($bare -in 'invoke-expression', 'iex') {
                         # The scan does not read code inside text, so each
@@ -285,7 +269,9 @@ BeforeAll {
                         else { "${rel}:$line runs text as code through $name" }
                     }
                     elseif ($bare -eq 'new-object') {
-                        $made = Get-SfNewObjectType -Command $cmd
+                        $made = Get-SfStartedProgram -Command $cmd -Cmdlet 'New-Object' -Parameter 'TypeName'
+                        # The binder knows -ComObject on Windows only.
+                        if (@($cmd.CommandElements | Where-Object { $_ -is [System.Management.Automation.Language.CommandParameterAst] -and 'ComObject' -like "$($_.ParameterName)*" }).Count) { $made = $null }
                         if ($cmd.Extent.Text -match $netTypes) { "${rel}:$line makes a network object" }
                         # The name with its namespace is found as a string, below.
                         elseif ($made -match "^($processTypes)$") { "${rel}:$line makes an object that starts a process" }
@@ -434,14 +420,14 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = '& of a script block that a type turns into text'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { [string]`$tool = { tool.exe }; & `$tool }" }
         @{ What = '& of a module that runs a named command'; Says = 'runs a command that a run-time value names'; Code = "function Move-SfJob { & (Get-Module SoftwareFactory) gh pr merge 12 }" }
         @{ What = 'gh inside a script block that a variable holds'; Says = 'calls gh'; Code = "function Move-SfJob { `$run = { gh pr merge 12 }; & `$run }" }
-        @{ What = 'Start-Process of a variable'; Says = 'starts a program that a run-time value names'; Code = "function Move-SfJob { Start-Process `$tool -ArgumentList 'pr' }" }
-        @{ What = 'Start-Process -FilePath of a variable'; Says = 'starts a program that a run-time value names'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool }" }
-        @{ What = 'Start-Process with its parameters in a variable'; Says = 'starts a program that a run-time value names'; Code = "function Move-SfJob { Start-Process @with }" }
+        @{ What = 'Start-Process of a variable'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process `$tool -ArgumentList 'pr' }" }
+        @{ What = 'Start-Process -FilePath of a variable'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool }" }
+        @{ What = 'Start-Process with its parameters in a variable'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process @with }" }
         @{ What = 'Invoke-Expression of a variable'; Says = 'runs text as code through'; Code = "function Move-SfJob { Invoke-Expression `$line }" }
         @{ What = 'Invoke-Expression of a string with a variable in it'; Says = 'runs text as code through'; Code = "function Move-SfJob { iex `"`$tool pr merge 12`" }" }
         # The review of SF-BOUNDARY-PROCESS-SCAN-1: a value joined to its
         # parameter with a colon, and another plain argument after it.
-        @{ What = 'Start-Process -FilePath:variable, then an argument'; Says = 'starts a program that a run-time value names'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool -ArgumentList 'pr merge 1' }" }
+        @{ What = 'Start-Process -FilePath:variable, then an argument'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -FilePath:`$tool -ArgumentList 'pr merge 1' }" }
         @{ What = 'Start-Process -FilePath:gh, then an argument'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -FilePath:gh -ArgumentList 'pr merge 1' }" }
         @{ What = 'Start-Process sudo gh'; Says = 'starts sudo'; Code = "function Move-SfJob { Start-Process sudo -ArgumentList 'gh pr merge 1' }" }
         @{ What = 'New-Object -TypeName:variable, then an argument'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -TypeName:`$t 'gh' }" }
@@ -453,6 +439,19 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = 'Invoke-Expression -Command:variable, then an argument'; Says = 'runs text as code through'; Code = "function Move-SfJob { iex -Command:`$t -OutVariable x }" }
         @{ What = 'Invoke-Expression of text that names no blocked command'; Says = 'runs text as code through'; Code = "function Move-SfJob { Invoke-Expression 'Get-Date' }" }
         @{ What = 'git -C:dir push'; Says = 'calls git push'; Code = "function Move-SfJob { git -C:dir push }" }
+        # The re-check: PowerShell's own binder reads the parameters.
+        @{ What = 'Start-Process -FilePath gh after -WindowStyle:Hidden'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -WindowStyle:Hidden -FilePath gh -ArgumentList 'pr merge 1' }" }
+        @{ What = 'Start-Process gh after -WindowStyle:Hidden'; Says = 'starts gh'; Code = "function Move-SfJob { Start-Process -WindowStyle:Hidden gh }" }
+        @{ What = 'Start-Process of a variable after -WindowStyle:Hidden'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -WindowStyle:Hidden `$tool }" }
+        @{ What = 'Start-Process -FilePath git after -ErrorAction:Stop'; Says = 'starts git'; Code = "function Move-SfJob { Start-Process -ErrorAction:Stop -FilePath git -ArgumentList 'push' }" }
+        @{ What = 'Start-Process -FilePath of a variable after a plain value'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process -WindowStyle Hidden -FilePath `$tool }" }
+        @{ What = 'Start-Process -FilePath git after its arguments'; Says = 'starts git'; Code = "function Move-SfJob { Start-Process -ArgumentList push -FilePath git }" }
+        @{ What = 'Start-Process of a plain word with a splatted table'; Says = 'starts a program that the code does not name'; Code = "function Move-SfJob { Start-Process notepad @with }" }
+        @{ What = 'start gh, the alias of Windows'; Says = 'starts gh'; Code = "function Move-SfJob { start -WindowStyle Hidden -File gh }" }
+        @{ What = 'New-Object -Verbose of a run-time type'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Verbose `$t 'gh' }" }
+        @{ What = 'New-Object -Debug of a run-time type'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Debug `$t 'gh' }" }
+        @{ What = 'New-Object -Verbose ProcessStartInfo'; Says = 'makes an object that starts a process'; Code = "using namespace System.Diagnostics`nfunction Move-SfJob { New-Object -Verbose ProcessStartInfo 'gh' }" }
+        @{ What = 'New-Object -Com'; Says = 'makes an object whose type is not plain text'; Code = "function Move-SfJob { New-Object -Com:WScript.Shell }" }
         # The same review: a program or a cmdlet that starts another program.
         @{ What = 'env gh'; Says = 'starts another program'; Code = "function Move-SfJob { env gh pr merge 1 }" }
         @{ What = 'sudo gh'; Says = 'starts another program'; Code = "function Move-SfJob { sudo gh pr merge 1 }" }
@@ -537,6 +536,8 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         @{ What = '& of a literal script block'; Code = "function Step { & { 1 } }" }
         @{ What = 'a literal script block run in a module'; Code = "function Step { & (Get-Module SoftwareFactory) { param(`$r) `$r } 1 }" }
         @{ What = 'a type whose name only contains Process'; Code = "function Step { [System.Diagnostics.ProcessPriorityClass]::Normal; [Contoso.SubProcess]::Start('x'); [System.Diagnostics.Stopwatch]::StartNew() }" }
+        @{ What = 'Start-Process of a local program after a switch with a value'; Code = "function Step { Start-Process -Wait:`$true notepad }" }
+        @{ What = 'Start-Process of a local program with a run-time argument first'; Code = "function Step { Start-Process -ArgumentList `$list -FilePath notepad }" }
         @{ What = 'New-Object of another type'; Code = "function Step { New-Object System.Text.StringBuilder }" }
         @{ What = 'the name of the type inside a sentence'; Code = "function Step { 'The call of System.Diagnostics.Process is refused.' }" }
         @{ What = 'Start-Process of a local program named in plain text'; Code = "function Step { Start-Process notepad }" }

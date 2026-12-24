@@ -28,10 +28,7 @@ still pass:
 - a script block that a function gives back and that calls `& $run`
   (`$run = { 1 }; $b = { & $run }; $b`): it runs later, where `$run` can be a
   variable of the caller;
-- the verb of git when it is a run-time value (`git $verb`);
-- a run-time `-FilePath` of `Start-Process` after another plain argument
-  (`Start-Process -WindowStyle Hidden -FilePath $tool`). SF-GATES-2 reads
-  `-FilePath` by name, so check first if it closed this form.
+- the verb of git when it is a run-time value (`git $verb`).
 
 SF-GATE-LIMITS-1 is the same kind of list for another gate, the one that
 refuses a merge call in the coordinator.
