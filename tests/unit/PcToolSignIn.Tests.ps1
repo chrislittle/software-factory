@@ -295,6 +295,8 @@ Describe 'the program of a tool on this PC (Resolve-SfPcToolProgram, real files 
         }
     }
 
+    # Not on Windows: the planted program is a shell script with no extension,
+    # and Windows does not run such a file as a program.
     It 'a program file gives its full path, as a program' -Skip:$IsWindows {
         $dir = New-SfTestToolFolder -Program
         $got = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
@@ -304,6 +306,7 @@ Describe 'the program of a tool on this PC (Resolve-SfPcToolProgram, real files 
         Get-SfTestState -Read $read | Should -BeExactly 'signed-in'
     }
 
+    # On Windows only: only Windows runs a .cmd or a .bat file.
     It 'a <Ext> file gives its full path, as a batch file, and the read of one line runs it' -Skip:(-not $IsWindows) -ForEach @(@{ Ext = '.cmd' }, @{ Ext = '.bat' }) {
         $dir = New-SfTestToolFolder -Batch
         if ($Ext -ceq '.bat') { Move-Item -LiteralPath (Join-Path $dir 'claude.cmd') -Destination (Join-Path $dir 'claude.bat') }
