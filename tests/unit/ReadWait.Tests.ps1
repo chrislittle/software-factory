@@ -43,6 +43,18 @@ Describe 'the count of runs in a row, with a time' {
         (Get-SfCounted -Count 2 -Since '2026-12-24T09:00:01Z' -Now '2026-12-24T13:00:00+02:00').OverLimit | Should -BeFalse
     }
 
+    It 'a part of a second does not count: the time is read as its whole second, in UTC' {
+        InModuleScope SoftwareFactory {
+            ConvertTo-SfStatusTimeText ([DateTimeOffset]::Parse('2026-12-24T13:00:00.999+01:00', [cultureinfo]::InvariantCulture)) | Should -BeExactly '2026-12-24T12:00:00Z'
+            $t = ConvertTo-SfUtcSecond '2026-12-24T12:00:00.999Z'
+            $t | Should -Be (ConvertTo-SfUtcSecond '2026-12-24T12:00:00Z')
+            $t.Kind | Should -Be 'Utc'
+        }
+        # The status holds whole seconds, so a run in the same second as the
+        # first one is not before it.
+        (Get-SfCounted -Count 3 -Since '2026-12-24T12:00:00Z' -Now '2026-12-24T12:00:00.500Z').TimeKnown | Should -BeTrue
+    }
+
     It 'the limit is 2 hours and 3 runs' {
         $l = InModuleScope SoftwareFactory { Get-SfReadWaitLimit }
         $l.Minutes | Should -Be 120

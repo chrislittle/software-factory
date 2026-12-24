@@ -66,7 +66,7 @@ lock and one with no lock. The first draft of the code was written before its
 tests. The mutation checks show that each rule has a test that fails without
 it.
 
-**Mutation checks.** 45 applied, 45 caught. They include: count runs in place
+**Mutation checks.** 47 applied, 47 caught. They include: count runs in place
 of time, clear every wait (with no look at who set the label, and with no
 look at the mark), and each rule of the proof.
 
