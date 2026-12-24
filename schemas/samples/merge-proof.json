@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "pullRequest": 42,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
@@ -33,7 +33,7 @@
     ]
   },
   "ciWorkflowPath": ".github/workflows/ci.yml",
-  "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true },
+  "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true, "continueOnError": [] },
   "labels": [ "factory:ci", "worker:pc-claude", "scope:one-job", "complexity:simple" ],
   "ownerWait": false,
   "factoryPaused": false,

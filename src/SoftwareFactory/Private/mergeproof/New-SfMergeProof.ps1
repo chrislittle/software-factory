@@ -1,7 +1,7 @@
 # The merge proof writer (SF-MERGE-PROOF-1; design section 5, How the
 # coordinator builds the merge proof). Pure: it takes the answers the boundary
 # read (Read-SfMergeProofAnswer) and gives the document in the shape of
-# schemas/merge-proof.schema.json (version 6). No external call (CLAUDE.md
+# schemas/merge-proof.schema.json (version 7). No external call (CLAUDE.md
 # hard rule 2).
 #
 # It writes facts, never decisions: which CI result runs count, and whether a
@@ -171,7 +171,9 @@ function Get-SfMergeProofCiResultJob {
         The CI result job of the CI workflow as the head commit holds it
         (SF-CI-RESULT-NEEDS-1): @{ found = $false } when the file or the job
         is not there; otherwise found, missingNeeds (each other job it does
-        not need) and hasAlways, by the bootstrap's own rule
+        not need), hasAlways and continueOnError (each job of the workflow
+        that has continue-on-error, or $null when the factory cannot read
+        that; SF-CI-CONTINUE-ON-ERROR-1), by the bootstrap's own rule
         (Get-SfCiResultJobState). $null when it is not readable, or when the
         file has two jobs named CI result.
     #>
@@ -182,10 +184,15 @@ function Get-SfMergeProofCiResultJob {
     if ($File['text'] -isnot [string]) { return $null }
     $inFile = Get-SfMergeProofCiResultJobInFile -Text $File['text']
     if (-not $inFile.Readable) { return $null }
-    if ($inFile.Jobs.Count -eq 0) { return [ordered]@{ found = $false } }
+    if ($inFile.Jobs.Count -eq 0) {
+        # The line reader reads no job with that name. A text that is not YAML
+        # to the tree reader can hide the job, so then it is not known.
+        if (-not (Get-SfWorkflowContinueOnError -Path $Path -Read $inFile.Read).Known) { return $null }
+        return [ordered]@{ found = $false }
+    }
     if ($inFile.Jobs.Count -gt 1) { return $null }
     $state = Get-SfCiResultJobState -Path $Path -Read $inFile.Read -Job $inFile.Jobs[0]
-    [ordered]@{ found = $true; missingNeeds = @($state.Missing); hasAlways = [bool]$state.HasAlways }
+    [ordered]@{ found = $true; missingNeeds = @($state.Missing); hasAlways = [bool]$state.HasAlways; continueOnError = $state.ContinueOnError }
 }
 
 function ConvertTo-SfMergeProofChangedFile {
@@ -404,7 +411,7 @@ function Get-SfJobRecord {
 function New-SfMergeProof {
     <#
     .SYNOPSIS
-        The merge proof (schemas/merge-proof.schema.json, version 6) from the
+        The merge proof (schemas/merge-proof.schema.json, version 7) from the
         answers Read-SfMergeProofAnswer read, as an ordered hashtable.
     .DESCRIPTION
         Each field is a fact GitHub gave, or null when the read it needs

@@ -61,16 +61,15 @@ that gate a step. In short:
   The To sort branch itself did not change.
 - After a removal that does not count, the coordinator sets the label again.
   The status comment says so, and keeps the reason it had.
-- The guard reads the field `ownerWait` of merge proof version 6. The guard
+- The guard reads the field `ownerWait` of merge proof version 7. The guard
   does not read the round or the work type: neither is a proof of a merge.
 - The job read makes one more GitHub read at those five states, and the merge
   proof one more. A job that shows its wait makes none.
 
-**Merge order.** Another branch (SF-CI-CONTINUE-ON-ERROR-1) also moves the
-merge proof from version 5 to 6. The branch that merges second must take
-version 7: the schema, the writer, the guard, the samples, the attack list
-(its passing proof, and each whole proof held as text),
-the tests and the entry in `docs/schema-changes.md`.
+**Merge order.** SF-CI-CONTINUE-ON-ERROR-1 merges first. It moves the merge
+proof from version 5 to 6. This branch has that branch merged in, and moves
+the proof from version 6 to 7. A version 7 proof has both new fields,
+`continueOnError` and `ownerWait`. The tests take away each one in turn.
 
 **Meeting point with SF-READ-WAIT-TIME-1** (branch
 `fix/sf-read-wait-time-1-a-short-fault-clears-itself`). There the coordinator
@@ -129,7 +128,7 @@ the rewritten functions were run again, and each was caught.
    status document over three removals, and over two at each state with no
    family. Twelve of them failed before the fix.
 3. `docs/architecture.md` said `merge-proof` v5 in the text and 4 in its
-   table: both say 6 now. The design's sentence about version 5 names the
+   table: both said 6 then. The design's sentence about version 5 names the
    version that began it. SF-ARCH-SCHEMA-TABLE-1 names the corrected row.
 4. The design says that a job whose wait another account removed before this
    rule waits again one time.

@@ -1166,7 +1166,7 @@ Merged and Stopped are not checked: the step table moves nothing there.
   the status comment, before the reason that the comment had. The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
-  runs. The guard refuses the merge in the same case (merge proof version 6,
+  runs. The guard refuses the merge in the same case (merge proof version 7,
   the field `ownerWait`). To go on, an owner removes the label on the GitHub
   page of the job ticket. While the label is off, the newest event of the
   label gives the answer, whatever came before it:
@@ -1789,6 +1789,83 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   other job of the workflow, or has no `if: always()`. A job added to the CI
   after the bootstrap then cannot fail outside `CI result`
   (SF-CI-RESULT-NEEDS-1).
+- **No job of the CI workflow has `continue-on-error`**
+  (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
+  CI workflow at the head commit has the key on the job or on a step, and
+  names each job. The `CI result` job counts too. Only the plain word `false`
+  passes. `true`, an expression, a text in quotes, an alias and an empty
+  value each refuse, because only `false` is known to change nothing.
+  - **Why, on a step.** The key "Prevents a job from failing when a step
+    fails" (Workflow syntax, `jobs.<job_id>.steps[*].continue-on-error`).
+    When such a step fails, "the `outcome` is `failure`, but the final
+    `conclusion` is `success`" (Contexts, `steps` context). So a test step
+    can fail, its job passes, and `CI result` passes.
+  - **Why, on a job.** The key "Prevents a workflow run from failing when a
+    job fails" (Workflow syntax, `jobs.<job_id>.continue-on-error`). The
+    guard needs each run of the CI workflow to pass, and this key makes a run
+    pass with a failed job. The pages do not say what `needs.<job_id>.result`
+    is for such a job, so what the `CI result` job then reads is not verified
+    (SF-CI-CONTINUE-ON-ERROR-SANDBOX-1). The refusal does not depend on it.
+  - **What it costs.** A target that has the key on a step that is not a test,
+    for example an upload, gets no merge until the owner removes it. The
+    guard cannot tell which step is a test. The bootstrap names each such
+    job at the install (section 13).
+  - **What the guard does not see.** The CI workflow can call a reusable
+    workflow, or use an action of the repository. Each has its own steps in
+    another file, and the guard does not read that file
+    (SF-CI-CALLED-FILES-1). A command that cannot fail (`npm test || true`)
+    and a test script that runs no test are not a shape of the workflow at
+    all. The security reviewer's agent definition names these checks. It
+    reads the change when a changed path is risky; `.github/**` always is.
+  - **The sources.** The pages Workflow syntax for GitHub Actions
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
+    and Contexts reference
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
+    read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
+- **How the factory reads a workflow for the guard**
+  (SF-CI-CONTINUE-ON-ERROR-1, `Read-SfWorkflowYaml`). A builder's branch
+  writes the workflow, so the reader must not be fooled by its form. A search
+  for a word in the lines is not enough: YAML can write one key in quotes, in
+  braces on one line, or through an alias. The reader reads the whole file
+  into a tree, from its first line, and accepts only the YAML shapes that it
+  knows. It never skips a line.
+  - It reads mappings, lists, plain and quoted values, block texts (`|` and
+    `>`), brackets and braces, comments, and anchors and aliases. GitHub reads
+    anchors and aliases (Reusing workflow configurations, YAML anchors and
+    aliases,
+    https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations,
+    read 2026-12-24 from the same source).
+  - It does not read, on purpose: a quoted value over more than one line, a
+    key with an escape in it, an escape that YAML 1.2.2 does not have, a key
+    written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
+    name used two times, and a second document. The proof then says null, and
+    the guard refuses as Not known. The guard's reason says how to write the
+    workflow. The bootstrap names the line.
+  - **It ends in a short time.** The coordinator holds its lock while it
+    reads. A file with more than 200000 characters, or with a line of more
+    than 20000, is Not known. So is a tree that is more than 40 levels deep,
+    and a file whose aliases stand for more than 100000 nodes, for all its
+    jobs together. A chain of aliases is not a level of the tree, so the walk
+    does not call itself for each alias. These limits are the factory's
+    choice. A target with a larger workflow gets no merge.
+  - **The words are exact.** `-ceq` in PowerShell does not see some
+    characters, for example U+200B: it says that `false` with U+200B in it is
+    `false`. So the reader compares each word that lets a job pass with
+    `-cmatch` and `\z`. The other exact comparisons of the proof and the
+    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+  - The key counts at any depth in a job, so a step in a `parallel` group
+    counts. It does not count where GitHub lets the workflow's writer choose
+    the names (the page Workflow syntax, above): under `env`, `with`,
+    `secrets`, `outputs` and `strategy` of a job, under `env` and `with` of a
+    step, under `env` of a container or a service, and as the id of a service.
+    The rule is the place, not the word: `env` at another place leaves
+    nothing out. The value of each service is read.
+  - If the older line reader finds no job named `CI result`, the proof says
+    so only when the tree reader reads the file too. If not, it is Not known:
+    a broken name can hide the job.
+  - The tree and the older line reader (`Read-SfWorkflowJobs`) must give the
+    same jobs. If they do not, the answer is Not known.
 - **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on
   the old code proves nothing about the change. So the guard reads one more
   proof, the test record. The test record says what the new or changed tests
@@ -2118,7 +2195,7 @@ needs it, never an empty answer.
   run (How the factory reads CI result, below). Every workflow run of each
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
-  job.
+  job, and each job with `continue-on-error` (merge proof version 6).
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -6482,7 +6559,10 @@ The steps:
      `pull_request` trigger with a branch, path or type filter, or a working
      directory in the workflow's top-level defaults. It names each one, and
      the owner adds the job by hand or changes the workflow. A job added
-     later is the guard's to check (SF-CI-RESULT-NEEDS-1).
+     later is the guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
+     CI has `continue-on-error`, the bootstrap still adds the job, and Your
+     actions names each such job, because the guard refuses each merge until
+     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
      target's own: its workflow `.github/workflows/factory-coordinator.yml`
      and the module copy in `.factory/module/` (section 14.5, The bootstrap
@@ -6666,7 +6746,9 @@ and makes no second issue.
 
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
-bootstrap reads it and says whether it needs every other job.
+bootstrap reads it and says whether it needs every other job, and which jobs
+have `continue-on-error`. The readiness check says Not known when the factory
+cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory
 labels. The owner approves both. The target's own files stay as they are.
