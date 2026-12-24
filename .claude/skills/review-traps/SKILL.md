@@ -171,11 +171,20 @@ reviewer reports it under NEW TRAP KINDS).
 - A lock checked in one direction: one run asks the lock, another acts
   without it. Spot: for each change to a job, which lock it HOLDS, and whether
   every other writer asks that lock.
+- A claim that two runs exclude each other because both compute the same free
+  name, while something the product invites (a deletion) makes them compute two
+  names. Spot: for each name a run computes from what is there, list what can
+  change that set between the reads of two runs, and check that a later run
+  finds both results.
 - An exemption that works only while a process is alive ("a paused factory
   still finishes merges"), while the pause stops every such process.
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- **A list that a merge made incomplete.** A list in a Done section ("the tests
+  that a system skips") was right when it was measured, and a later merge of
+  `main` added one more. Spot: after the last merge of `main`, make each such
+  list again from the head, and compare the skip counts of the head's CI run.
 - A limit, or a "once", counted from comments that others can delete or edit:
   removing the record resets the limit. Spot: delete one record, run again,
   and count the starts.
