@@ -60,26 +60,41 @@ function Get-SfPcFolderLinkProblem {
 
 function Get-SfPcFolderProcessProblem {
     <#
-        The reason that a process of the worker can still run, or $null when
-        none does. A folder with no worker.json proves it only when it also
-        has no wrapper: the start script writes the wrapper before it starts
-        the process, and worker.json after.
+        The reason that the worker process of a folder can still run, or $null
+        when the files and the processes prove that it does not:
+        - no worker.json and no run-worker.ps1: no worker began. The start
+          script writes run-worker.ps1 before it begins the process;
+        - exit.json with an exit code, and no process that answers as the
+          worker: the wrapper writes it as its last step;
+        - worker.json, and no process has its id.
+        A process that has the id with another start time proves nothing
+        alone. On Linux, .NET gave another start time for one process to each
+        process that asked (measured on 2026-12-24, 4 reads, 4 answers), so
+        a worker that runs can look like another process there.
+        The worker process is the wrapper. A process that the tool left behind
+        is not seen (SF-PC-WORKER-CHILD-PROCESS-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Folder)
+    $ended = (Read-SfPcWorkerExit -Folder $Folder) -is [long]
     $record = Read-SfPcWorkerRecord -Folder $Folder
     if ($record -is [string]) {
         if ($record -ceq 'none') {
             try { $names = @(Get-SfPcFolderEntries -Path $Folder | ForEach-Object { $_.Name }) } catch { return 'Not known: the command could not read the worker folder.' }
-            if ($names -notcontains 'worker.json' -and $names -notcontains 'run-worker.ps1' -and $names -notcontains 'worker-command.json') { return $null }
+            if ($names -notcontains 'worker.json' -and ($ended -or $names -notcontains 'run-worker.ps1')) { return $null }
         }
-        return 'Not known: the command could not read which process the worker had.'
+        $short = '{0}/{1}' -f [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)), [System.IO.Path]::GetFileName($Folder)
+        return "Not known: the command could not read which process the worker had. If you know that the worker does not run, delete the folder $short in the worker root."
     }
-    try { $alive = Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks }
+    try {
+        $alive = Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks
+        $idRuns = Test-SfPcProcessId -Id $record.Id
+    }
     catch { return 'Not known: the command could not read the worker process.' }
-    if ($alive -isnot [bool]) { return 'Not known: the command could not read the worker process.' }
+    if ($alive -isnot [bool] -or $idRuns -isnot [bool]) { return 'Not known: the command could not read the worker process.' }
     if ($alive) { return 'The process of the worker still runs.' }
+    if ($idRuns -and -not $ended) { return 'Not known: a process with the id of the worker runs, and the folder has no exit code of the worker.' }
     $null
 }
 
@@ -181,16 +196,44 @@ function Remove-SfPcDiskEntry {
     if ($IsFolder) { [System.IO.Directory]::Delete($Path, $false) } else { [System.IO.File]::Delete($Path) }
 }
 
+function Set-SfPcDiskMarks {
+    <# Sets the attributes of one entry. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][System.IO.FileAttributes]$Marks)
+    [System.IO.File]::SetAttributes($Path, $Marks)
+}
+
+function Assert-SfPcNoLinkAbove {
+    <#
+        Throws an InvalidOperationException when a folder above -Path is a
+        link, up to the root of the drive. The system goes through such a link
+        for every call on -Path. -Path itself is not read here: a link that is
+        the last part of the path is deleted, not followed.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path)
+    $at = [System.IO.Path]::GetDirectoryName($Path)
+    while ($at) {
+        if ([System.IO.File]::GetAttributes($at) -band [System.IO.FileAttributes]::ReparsePoint) { throw [System.InvalidOperationException]::new('Not known: a folder became a link while the command deleted. The delete stopped.') }
+        $at = [System.IO.Path]::GetDirectoryName($at)
+    }
+}
+
 function Remove-SfPcEntry {
     <#
-        Deletes one entry (Remove-SfPcDiskEntry). git writes its objects
-        read-only, and Windows refuses to delete a read-only file. So after a
-        refusal the read-only mark goes, and the delete runs once more. Only
-        after a refusal, and never for a link: the mark could be that of
-        another file. An entry that is already gone is deleted.
+        Deletes one entry (Remove-SfPcDiskEntry), with a check for a link above
+        it before each call that changes something (Assert-SfPcNoLinkAbove).
+        git writes its objects read-only. Windows refuses the delete of a
+        read-only file (not measured here, SF-PC-WORKER-FOLDERS-WINDOWS-1). So
+        after a refusal the read-only mark goes, and the delete runs once more.
+        Never for a link, and never for a file with more than one name (a hard
+        link): the mark belongs to the file, and another name of it can be
+        outside the worker root. PowerShell gives the link type of a file.
+        An entry that is already gone is deleted.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][bool]$IsFolder)
+    Assert-SfPcNoLinkAbove -Path $Path
     try { Remove-SfPcDiskEntry -Path $Path -IsFolder $IsFolder }
     catch {
         $refused = $_
@@ -199,7 +242,10 @@ function Remove-SfPcEntry {
         catch [System.IO.DirectoryNotFoundException] { return }
         $readOnly = [System.IO.FileAttributes]::ReadOnly
         if (($marks -band [System.IO.FileAttributes]::ReparsePoint) -or -not ($marks -band $readOnly)) { throw $refused }
-        [System.IO.File]::SetAttributes($Path, ($marks -band (-bnot $readOnly)))
+        if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).LinkType) { throw $refused }
+        Assert-SfPcNoLinkAbove -Path $Path
+        Set-SfPcDiskMarks -Path $Path -Marks ($marks -band (-bnot $readOnly))
+        Assert-SfPcNoLinkAbove -Path $Path
         Remove-SfPcDiskEntry -Path $Path -IsFolder $IsFolder
     }
 }
@@ -208,12 +254,15 @@ function Remove-SfPcTree {
     <#
         Deletes -Path and what is in it, and follows no link: a link goes, its
         target stays. Returns $null when all of it is gone, else the reason. It
-        goes on after an entry that it cannot delete, and it stops at -Until
-        (Get-SfCoordinatorClock). The next run goes on from there.
+        goes on after an entry that it cannot delete. It stops at -Until
+        (Get-SfCoordinatorClock), and at the first folder of the path that
+        became a link. The next run goes on from there.
 
-        A process that still runs could put a link in the place of a folder
-        between the check and the read of it. The check is therefore the last
-        thing before the read. The two are not one step.
+        The limit: each call names its entry by the whole path. The check of
+        every folder of that path comes just before each list and each change,
+        but the check and the call are two steps. A process that puts a link in
+        the path between the two sends that one call through the link. The next
+        check stops the delete.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -230,16 +279,19 @@ function Remove-SfPcTree {
             $isFolder = ($marks -band [System.IO.FileAttributes]::Directory) -ne 0
             if ($isFolder -and -not $emptied -and -not ($marks -band [System.IO.FileAttributes]::ReparsePoint)) {
                 $stack.Push(@($at, $true))
+                Assert-SfPcNoLinkAbove -Path $at
                 foreach ($entry in @(Get-SfPcFolderEntries -Path $at)) {
                     if (Test-SfPcEntryPath -Directory $at -Name $entry.Name) { $stack.Push(@($entry.FullName, $false)) }
                 }
             }
             else { Remove-SfPcEntry -Path $at -IsFolder $isFolder }
         }
+        catch [System.InvalidOperationException] { return $_.Exception.Message }
         catch { $null = $_ }
     }
     # The answer "gone" comes from a read, never from calls that gave no error.
-    try { $null = [System.IO.File]::GetAttributes($Path) }
+    try { Assert-SfPcNoLinkAbove -Path $Path; $null = [System.IO.File]::GetAttributes($Path) }
+    catch [System.InvalidOperationException] { return $_.Exception.Message }
     catch [System.IO.FileNotFoundException] { return $null }
     catch [System.IO.DirectoryNotFoundException] { return $null }
     catch { $null = $_ }
@@ -259,7 +311,8 @@ function Remove-SfPcWorkerFolder {
     $failed = 'Not known: the command could not delete every file.'
     try {
         $last = 'worker.json', 'worker-folder.json'
-        $problem = $null
+        $problem = Get-SfPcFolderLinkProblem -Path $Path
+        if ($problem) { return $problem }
         foreach ($entry in @(Get-SfPcFolderEntries -Path $Path)) {
             if ($last -contains $entry.Name) { continue }
             $why = if (Test-SfPcEntryPath -Directory $Path -Name $entry.Name) { Remove-SfPcTree -Path $entry.FullName -Until $Until } else { $failed }
@@ -382,17 +435,18 @@ function Get-SfPcFolderDecision {
     # Each end line of such a worker counts here, from any account: one more
     # time can only keep the log longer.
     $times = @(
-        , $Issue['closed_at']
+        , @('the job ticket closed', $Issue['closed_at'])
         foreach ($c in @($Comments)) {
             $end = ConvertFrom-SfWorkerEndRecord -Body ([string]$c['body'])
-            if ($null -ne $end -and $end['kind'] -ceq $Names['kind'] -and $end['round'] -eq $Names['round'] -and [string]$end['startCommit'] -ceq [string]$Names['startCommit']) { , $c['created_at'] }
+            if ($null -ne $end -and $end['kind'] -ceq $Names['kind'] -and $end['round'] -eq $Names['round'] -and [string]$end['startCommit'] -ceq [string]$Names['startCommit']) { , @('the worker ended', $c['created_at']) }
         }
     )
     $due = $true
     foreach ($time in $times) {
-        $at = ConvertTo-SfLockTime -Value $time
-        if ($null -eq $at) { return (& $say 'clone' 'Not known: the command could not read when the job ticket closed.') }
-        if ($at -gt $Now) { return (& $say 'clone' 'Not known: the job ticket closed at a time after the clock of this PC.') }
+        $what, $value = $time
+        $at = ConvertTo-SfLockTime -Value $value
+        if ($null -eq $at) { return (& $say 'clone' "Not known: the command could not read when $what.") }
+        if ($at -gt $Now) { return (& $say 'clone' "Not known: $what at a time after the clock of this PC.") }
         if (($Now - $at).TotalDays -lt $KeepDays) { $due = $false }
     }
     & $say $(if ($due) { 'folder' } else { 'clone' }) $null
@@ -412,9 +466,10 @@ function Invoke-SfPcFolderCleanup {
         it has the end record of the worker, and no process of the worker runs.
         Then the clone goes at once. The other files, with worker.log, stay for
         FolderDays days. One folder costs one read of the issue and one of its
-        comments, and a run reads at most MaxFolders folders. The place
-        where a run begins in the list comes from the time, so a folder that
-        stays never blocks the others for good.
+        comments, and a run reads at most MaxFolders folders. Each run
+        takes them in a new random order. So folders that stay never block the
+        others for good, whatever the time between two runs, and also after a
+        run that stopped. No run has to remember where the last one ended.
 
         Nothing here ends the run: each failure is a line.
     #>
@@ -445,11 +500,10 @@ function Invoke-SfPcFolderCleanup {
             # A clone is gone and the folder is younger than the wait: nothing can be due.
             $young = -not $_.HasClone -and $_.MadeAt -le $now -and ($now - $_.MadeAt).TotalDays -lt $limits.FolderDays
             $_.Names['repository'] -eq $Repository -and $OpenJobs -notcontains $_.Names['job'] -and -not $young
-        } | Sort-Object { $_.Path })
+        })
     if (-not $wait.Count) { return }
-    $first = [int]([long]$now.ToUnixTimeSeconds() % $wait.Count)
     $done = 0
-    foreach ($one in @($wait[$first..($wait.Count - 1)]) + @($wait | Select-Object -First $first)) {
+    foreach ($one in @($wait | Get-Random -Count $wait.Count)) {
         if ($done -ge $limits.MaxFolders -or -not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $Began).TotalSeconds -Step folder)) {
             "The worker folders that wait for the next run: $($wait.Count - $done)."
             return
@@ -488,7 +542,7 @@ function Invoke-SfPcFolderCleanup {
                 $why = Remove-SfPcWorkerFolder -Path $state.Path -Until $until
                 if (-not $why) {
                     # The job folder goes with its last worker folder. A folder that is not empty refuses.
-                    try { Invoke-SfPcWithFolderLock -Root $Root -Action { Remove-SfPcDiskEntry -Path ([System.IO.Path]::GetDirectoryName($state.Path)) -IsFolder $true } } catch { $null = $_ }
+                    try { Invoke-SfPcWithFolderLock -Root $Root -Action { Remove-SfPcEntry -Path ([System.IO.Path]::GetDirectoryName($state.Path)) -IsFolder $true } } catch { $null = $_ }
                 }
                 $what = 'the worker folder'
             }

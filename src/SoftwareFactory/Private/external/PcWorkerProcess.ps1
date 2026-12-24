@@ -229,3 +229,17 @@ function Stop-SfPcWorkerProcess {
     }
     finally { $process.Dispose() }
 }
+
+function Test-SfPcProcessId {
+    <#
+        True when any process has the id -Id now, whatever its start time. The
+        clean-up of the worker folders asks it before a delete
+        (Get-SfPcFolderProcessProblem). Throws when it cannot tell.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][int]$Id)
+    try { $process = [System.Diagnostics.Process]::GetProcessById($Id) }
+    catch [System.ArgumentException] { return $false }
+    try { -not $process.HasExited } finally { $process.Dispose() }
+}
