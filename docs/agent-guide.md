@@ -290,7 +290,7 @@ The health check reads the target. It changes nothing.
 7. For each other line that is Not known, say what the check could not read. Do not say that it passed, and do not say that it failed.
 8. Change nothing. If the owner wants a repair, that is the install task: show the plan first.
 
-Six results that an owner sees after the merge of the bootstrap pull request:
+Seven results that an owner sees after the merge of the bootstrap pull request:
 
 - The line of the work-type scripts is Missing, and names the Claude cloud reviewer and the Claude cloud security reviewer when they are on. The install writes the scripts of each work type that has templates in the factory, and these two have none yet. Your actions says so ([the item](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md)).
 - The line of the Copilot start is Missing when the Copilot cloud agent is on and the environment `factory-copilot-start` is not ready. Then the install writes no workflow `factory-copilot-start.yml`. The owner makes the token and puts it in the environment secret. The factory's docs/owner-actions.md, action 17, gives the owner's steps. An agent never makes, reads or handles the token. Do not ask the owner to paste it.
@@ -298,6 +298,7 @@ Six results that an owner sees after the merge of the bootstrap pull request:
 - The line of the merge identity is Missing after every install, or Not known when GitHub refuses the read of the rules. The install makes no GitHub App and no ruleset. The factory's docs/owner-actions.md, action 14, gives the owner's steps. While a work type on the PC is on, of any role, that action waits for [the item about admin rights of workers](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md), and the owner starts it only when the line of the worker admin rights is Passed. A new install sets no work type on the PC. An older install set the Claude reviewer and the Claude security reviewer on the PC, and then this wait applies ([the item](backlog/sf-reviewers-off-pc-1-the-reviewers-move-off-the-owners-pc.md)). An agent never does action 14 on a real target.
 - The line of the decider identity is Missing after every install. The install writes no decider source, because the decider needs a GitHub App that only the owner can make. The factory's docs/owner-actions.md, action 16, gives the owner's steps. An agent never makes the App or handles its key.
 - The line of the worker admin rights is Missing while the account that `gh` uses can read the Actions settings of the target. Then that account can have admin rights, and a PC worker with the same sign-in can use them. The factory's docs/owner-actions.md, action 15, gives the owner's steps. Action 15 applies only while a work type on the PC is on, of any role. The aim since 2026-12-14 is that no worker runs on the PC by default, and that the PC runs only the control panel ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)). A new install sets no work type on the PC. An older install set the Claude reviewers on the PC, and then the line applies. Tell the owner that the line does not apply only when no work type on the PC is on. Today the check still reads it for every target ([the item](backlog/sf-worker-admin-pc-only-1-the-worker-admin-rights-line-applies-only-when-a-pc-builder-is-on.md)). Never change the sign-in of `gh` yourself: it changes every session on the PC.
+- The line of the comment limit is Missing for a public target after every install. The install does not set the limit. Your actions gives the owner's steps. GitHub keeps the limit for at most 6 months, so the line is Missing again when the limit ends. An agent never sets the limit: it is a setting of the repository.
 
 ## Before the owner merges the bootstrap pull request
 
@@ -319,7 +320,7 @@ The readiness check reads the default branch of the target. The settings file an
 The open pull request explains each of these lines. Tell the owner that fact with each line.
 The install is not wrong, and a second run of the install tool changes nothing. Do not offer one.
 If the target had a job named `CI result` before the install, that line does not depend on the merge.
-The lines of branch protection, of the merge identity and of the worker admin rights do not depend on the merge.
+The lines of branch protection, of the merge identity, of the comment limit and of the worker admin rights do not depend on the merge.
 The line Merge environment says Passed before the merge, because the merge workflow is only in the pull request.
 After the merge, that line says Missing until the owner does action 14 of docs/owner-actions.md.
 After the merge, the owner can copy the health check prompt again.

@@ -1548,7 +1548,9 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # SF-MERGE-WORKFLOW-1 added the line Merge environment. Before the
         # merge the merge workflow is only in the pull request, so the line
         # is Passed and the table leaves it out; the guide says so below it.
-        $lines.Count | Should -Be 14
+        # SF-STRANGER-RUNS-1 added the line Comment limit. It reads a setting
+        # of GitHub, so it does not depend on the merge either.
+        $lines.Count | Should -Be 15
         @($lines | Where-Object Check -ceq 'Merge environment')[0].Result | Should -BeExactly 'Passed'
         foreach ($row in $rows) {
             $line = @($lines | Where-Object { $_.Check -ceq $row.Line })
@@ -1556,7 +1558,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
             $line[0].Result | Should -BeExactly $row.Result -Because "the guide says $($row.Result) for $($row.Line)"
         }
         # Each line of the check that the open pull request explains is in the table.
-        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'Branch protection', 'Merge identity', 'Worker admin rights' } | ForEach-Object Check | Sort-Object)
+        $explained = @($lines | Where-Object { $_.Result -cne 'Passed' -and $_.Check -cnotin 'Branch protection', 'Merge identity', 'Comment limit', 'Worker admin rights' } | ForEach-Object Check | Sort-Object)
         @($rows | ForEach-Object Line | Sort-Object) | Should -Be $explained
     }
 
