@@ -33,6 +33,7 @@
 # gate"), and SF-BOUNDARY-INDIRECT-CALLS-1 is the item for them:
 #   - a script block made from text ([scriptblock]::Create, InvokeScript,
 #     AddScript), C# code in Add-Type, and a COM object;
+#   - another shell (cmd /c, sh -c, pwsh -c, SF-GATES-2 for the last);
 #   - an alias that the code makes for a blocked command, and a blocked command
 #     with a module name or a Windows folder in front of it;
 #   - a type found by reflection, by a name that the code builds, or by its
@@ -49,6 +50,32 @@ BeforeAll {
     . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
 
+    function Get-SfVariableWrite {
+        <#
+            The code that writes each variable of a function or a file, as a
+            table from the name to a list. A name is read without its scope:
+            $local:x is $x.
+        #>
+        param([Parameter(Mandatory)][System.Management.Automation.Language.Ast]$Owner)
+        $writes = @{}
+        foreach ($variable in $Owner.FindAll({ $args[0] -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
+            for ($child = $variable; $child.Parent; $child = $child.Parent) {
+                $parent = $child.Parent
+                if (($parent -is [System.Management.Automation.Language.AssignmentStatementAst] -and $parent.Left -eq $child) -or
+                    ($parent -is [System.Management.Automation.Language.ParameterAst] -and $parent.Name -eq $child) -or
+                    ($parent -is [System.Management.Automation.Language.ForEachStatementAst] -and $parent.Variable -eq $child) -or
+                    ($parent -is [System.Management.Automation.Language.ConvertExpressionAst] -and $parent.Type.TypeName.Name -eq 'ref')) {
+                    $key = $variable.VariablePath.UserPath -replace '^(local|private|script|global|variable):'
+                    if (-not $writes.ContainsKey($key)) { $writes[$key] = [System.Collections.Generic.List[object]]::new() }
+                    $writes[$key].Add($parent)
+                    break
+                }
+                if ($parent -is [System.Management.Automation.Language.StatementAst]) { break }
+            }
+        }
+        $writes
+    }
+
     function Test-SfScriptBlockCall {
         <#
             True when the code shows that a call with no plain command name
@@ -56,7 +83,12 @@ BeforeAll {
             it is written. What the code does not show is not a script block:
             the header says which forms these are.
         #>
-        param([Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command)
+        param(
+            [Parameter(Mandatory)][System.Management.Automation.Language.CommandAst]$Command,
+            # The writes already read, for each function: a step function has
+            # up to 70 of these calls.
+            [Parameter(Mandatory)][hashtable]$WritesByOwner
+        )
 
         $target = $Command.CommandElements[0]
         if ($target -is [System.Management.Automation.Language.ScriptBlockExpressionAst]) { return $true }
@@ -70,27 +102,16 @@ BeforeAll {
         }
         if ($target -isnot [System.Management.Automation.Language.VariableExpressionAst] -or -not $target.VariablePath.IsUnqualified) { return $false }
 
-        # Every write of the name in the outermost function around the call
-        # (or in the file, for a call outside a function). The name is read
-        # without its scope: $local:x is $x.
+        # The writes of the name in the outermost function around the call (or
+        # in the file, for a call outside a function).
         $owner = $null
         for ($node = $Command; $node; $node = $node.Parent) {
             $top = $node
             if ($node -is [System.Management.Automation.Language.FunctionDefinitionAst]) { $owner = $node }
         }
         if (-not $owner) { $owner = $top }
-        $wanted = $target.VariablePath.UserPath
-        $writes = @(foreach ($variable in $owner.FindAll({ $args[0] -is [System.Management.Automation.Language.VariableExpressionAst] }, $true)) {
-                if (($variable.VariablePath.UserPath -replace '^(local|private|script|global|variable):') -ne $wanted) { continue }
-                for ($child = $variable; $child.Parent -and $child -ne $owner; $child = $child.Parent) {
-                    $parent = $child.Parent
-                    if (($parent -is [System.Management.Automation.Language.AssignmentStatementAst] -and $parent.Left -eq $child) -or
-                        ($parent -is [System.Management.Automation.Language.ParameterAst] -and $parent.Name -eq $child) -or
-                        ($parent -is [System.Management.Automation.Language.ForEachStatementAst] -and $parent.Variable -eq $child) -or
-                        ($parent -is [System.Management.Automation.Language.ConvertExpressionAst] -and $parent.Type.TypeName.Name -eq 'ref')) { $parent; break }
-                    if ($parent -is [System.Management.Automation.Language.StatementAst]) { break }
-                }
-            })
+        if (-not $WritesByOwner.ContainsKey($owner)) { $WritesByOwner[$owner] = Get-SfVariableWrite -Owner $owner }
+        $writes = @($WritesByOwner[$owner][$target.VariablePath.UserPath])
         if ($writes.Count -ne 1) { return $false }
         $write = $writes[0]
         if ($write -is [System.Management.Automation.Language.ParameterAst]) {
@@ -167,12 +188,13 @@ BeforeAll {
 
             if ($file.Extension -in '.ps1', '.psm1') {
                 $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
+                $writesByOwner = @{}
                 foreach ($cmd in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true)) {
                     $name = $cmd.GetCommandName()
                     $line = $cmd.Extent.StartLineNumber
                     if (-not $name) {
                         if ($rel -ceq $loaderFile -and $cmd.Extent.Text -ceq $loaderLine) { continue }
-                        if (-not (Test-SfScriptBlockCall -Command $cmd)) { "${rel}:$line runs a command that a run-time value names: $($cmd.CommandElements[0].Extent.Text)" }
+                        if (-not (Test-SfScriptBlockCall -Command $cmd -WritesByOwner $writesByOwner)) { "${rel}:$line runs a command that a run-time value names: $($cmd.CommandElements[0].Extent.Text)" }
                         continue
                     }
                     $bare = ([System.IO.Path]::GetFileNameWithoutExtension($name)).ToLowerInvariant()
@@ -361,6 +383,8 @@ Describe 'the external call boundary: the scanner finds what it must' {
         @{ What = '& of a member'; Code = "function Move-SfJob { & `$settings.Tool pr merge 12 }" }
         @{ What = '& of a value built in brackets'; Code = "function Move-SfJob { & ('g' + 'h') pr merge 12 }" }
         @{ What = '& of Get-Command'; Code = "function Move-SfJob { & (Get-Command gh) pr merge 12 }" }
+        @{ What = '& of Get-Command with a script block as its argument'; Code = "function Move-SfJob { & (Get-Command gh) { 1 } }" }
+        @{ What = '& of a script block that a type turns into text'; Code = "function Move-SfJob { [string]`$tool = { tool.exe }; & `$tool }" }
         @{ What = '& of a module that runs a named command'; Code = "function Move-SfJob { & (Get-Module SoftwareFactory) gh pr merge 12 }" }
         @{ What = 'gh inside a script block that a variable holds'; Code = "function Move-SfJob { `$run = { gh pr merge 12 }; & `$run }" }
         @{ What = 'Start-Process of a variable'; Code = "function Move-SfJob { Start-Process `$tool -ArgumentList 'pr' }" }
@@ -419,6 +443,7 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         # SF-BOUNDARY-PROCESS-SCAN-1: the forms the factory uses, and names
         # that only look like the types that start a process.
         @{ What = '& of a variable that holds a literal script block'; Code = "function Step { `$no = { param(`$why) `$why }; if (`$x) { & `$no 'a' }; & `$no 'b' }" }
+        @{ What = '& of one name in two functions, each a script block'; Code = "function Step { `$no = { 1 }; & `$no }`nfunction Step2 { `$no = { 2 }; & `$no }" }
         @{ What = '& of a [scriptblock] parameter'; Code = "function Step { param([Parameter(Mandatory)][scriptblock]`$Entries) & `$Entries 'x' }" }
         @{ What = '& of a [scriptblock] parameter in brackets after the name'; Code = "function Step([scriptblock]`$Entries) { & `$Entries 'x' }" }
         @{ What = '& of a script block variable outside every function'; Code = "`$no = { 1 }; & `$no" }
