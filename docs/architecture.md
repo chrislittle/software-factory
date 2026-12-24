@@ -262,7 +262,7 @@ It is the one place that says which tool fills each role.
 - **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds each work type. The install copies it. Only the starter set is on: the work types of the first end-to-end run ([design section 7, The starter set](design.md); [SF-WORKTYPE-STARTER-SET-1](backlog/sf-worktype-starter-set-1-a-built-in-starter-set-of-work-types.md)). A work type whose tool the owner does not have is off. The owner adds another work type with `-AcceptUnproven <key>`.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1), [`RegistryRemovedType.Tests.ps1`](../tests/unit/RegistryRemovedType.Tests.ps1), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1).
 
 | Role | Catalogue entries (proof value); the entry of the starter set in bold |
 |---|---|
@@ -402,7 +402,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
 | [`DocumentState`](../tests/unit/DocumentState.Tests.ps1) | a link in README.md, the user guide, the agent guide or a list of open work in this document that calls a closed item not finished; an exported cmdlet, a schema or a permission of the coordinator workflow that this document does not name |
-| [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide and the prompts |
+| [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide, the prompts and the rule files of this repository |
 
 ### 3.13 The cloud worker start
 
@@ -534,7 +534,7 @@ The factory is two things: a PowerShell 7 module, and one HTML page with plain J
 - The owner must install PowerShell 7 and `gh` first.
 - The owner starts each command from a command line. There is no desktop app and no icon.
 - The module is not on the PowerShell Gallery yet. The owner runs it from a clone ([SF-GALLERY-PUBLISH-1](backlog/sf-gallery-publish-1-the-module-on-the-powershell-gallery.md)).
-- An installed module would not find the schemas it reads ([SF-MODULE-PACKAGE-1](backlog/sf-module-package-1-the-published-module-carries-what-it-reads.md)).
+- [`tools/Build-SfModulePackage.ps1`](../tools/Build-SfModulePackage.ps1) makes the folder of the module package, with the schemas, the page and the agent guide in it ([`ModulePackage.Tests.ps1`](../tests/unit/ModulePackage.Tests.ps1)). An installed module cannot write the module copy of a target, so a first install needs a clone ([SF-PACKAGE-MODULE-COPY-1](backlog/sf-package-module-copy-1-an-installed-module-writes-the-module-copy.md)).
 - There is no signed installer. Nobody has measured the install on a clean PC for a security warning ([SF-INSTALL-CLEAN-PC-1](backlog/sf-install-clean-pc-1-the-install-on-a-clean-pc.md)).
 - `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
 

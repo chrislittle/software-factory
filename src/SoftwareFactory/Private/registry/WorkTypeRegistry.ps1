@@ -12,11 +12,11 @@
 # one shared limit with two sizes is never read as a guess.
 
 function Get-SfWorkTypeSchemaText {
-    <# The work-types schema, read from schemas/ in the same clone as the module. #>
+    <# The work-types schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'work-types.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/work-types.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 
