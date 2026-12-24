@@ -1678,6 +1678,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
+  The app shows the floor on its Settings and Routing rules screens. One
+  fixture holds the module and the app to the same list
+  (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
   branch, not from the branch under review (Where a reviewer's rules come
   from, below). Not proven yet: no start script makes the reviewer start in
