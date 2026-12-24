@@ -68,7 +68,7 @@ on the job. That is **not verified**. The refusal does not depend on it.
 values, the forms of the key, anchors and aliases, the same words in a place
 that does not count, the shapes that are Not known, and real workflows. New
 cases in `Guard`, `GuardAttacks`, `MergeProof`, `Bootstrap`, `FactoryReady`
-and `ActionsBootstrap`. By hand, not in the suite: 77000 random changes of
+and `ActionsBootstrap`. By hand, not in the suite: 89000 random changes of
 three workflows, each read by this reader, by PyYAML 6.0.3 and by the npm
 package `yaml`. For each text that this reader accepted and the other reader
 accepted too, the two named the same jobs. The last 12000 ran on the final
