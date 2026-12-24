@@ -114,8 +114,9 @@ span.tchip { cursor: default; }
 .gsearch input::placeholder { color: var(--chrome-muted); }
 .gsearch > .ic { position: absolute; left: 8px; top: 8px; color: var(--chrome-muted); }
 .gres { position: absolute; right: 0; top: calc(100% + 4px); width: min(440px, calc(100vw - 32px)); background: var(--surface); color: var(--fg); border: 1px solid var(--line-2); border-radius: 5px; box-shadow: var(--shadow); z-index: 25; display: flex; flex-direction: column; }
-.gres button.r { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 7px 10px; }
+.gres .r { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 7px 10px; }
 .gres button.r:hover { background: var(--surface-2); }
+.gres .nkbox { margin: 8px 10px; }
 .gres .foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
 .frame { display: grid; grid-template-columns: 214px minmax(0, 1fr); min-height: 0; }
 .nav { background: var(--chrome); color: var(--chrome-muted); border-right: 1px solid var(--chrome-line); padding: 6px 8px 16px; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
@@ -1622,6 +1623,31 @@ function searchJobs(board, q) {
   return board.jobs.filter(v => matchJob(v, { workType: 'all', show: 'all', q })).slice(0, LIMITS.searchResults);
 }
 
+/* Why the pull requests are Not known, or null when they were read. */
+function pullsWhyOf(entry) {
+  if (entry && Array.isArray(entry.pullRequests)) { return null; }
+  const read = entry && entry.reads && entry.reads.pullRequests;
+  return (read && read.reason) || 'The pull requests could not be read.';
+}
+
+/* What the search knows beside its job rows (SF-APP-SEARCH-NOT-KNOWN-1, hard
+ * rule 13): why each read it needs is Not known (null when it was read), and
+ * the job tickets with no status that was read, so with no item to find. A
+ * job row shows its pull requests. When the job tickets were not read, the
+ * pull requests that match are the only answer, by number as in matchJob. */
+function searchFacts(board, entry, q) {
+  const text = typeof q === 'string' ? q.trim().toLowerCase() : '';
+  const pullsWhy = entry ? pullsWhyOf(entry) : board.why;
+  const alone = !board.known && pullsWhy === null && text;
+  return {
+    whole: !entry,
+    jobsWhy: board.known ? null : board.why,
+    pullsWhy,
+    pulls: alone ? entry.pullRequests.filter(p => p && ('#' + p.number).includes(text)).slice(0, LIMITS.searchResults) : [],
+    itemsNotKnown: board.jobs.filter(v => !v.statusKnown).length
+  };
+}
+
 /* The counts on the navigation rail: the open jobs, and the reads that are
  * Not known. null is Not known. */
 function navCounts(board, entry) {
@@ -1948,7 +1974,7 @@ function sRepository(m) {
   const s = docOf(m.entry, 'settings');
   const pub = s.known && s.doc.release && typeof s.doc.release.publicRepository === 'string' ? s.doc.release.publicRepository : null;
   const prs = pullRows(m.entry);
-  const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', (m.entry && m.entry.reads && m.entry.reads.pullRequests && m.entry.reads.pullRequests.reason) || 'The pull requests could not be read.') + '</td></tr>'
+  const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', pullsWhyOf(m.entry)) + '</td></tr>'
     : prs.map(p => '<tr' + (p.closes.length === 1 ? ' data-row="' + esc(p.closes[0]) + '"' : '') + '><td class="mono">' + (linkHTML(p.link, '#' + esc(p.number), m.demo === true) || '#' + esc(p.number)) +
       (p.draft ? ' <span class="tag">Draft</span>' : '') + '</td><td><div class="item"><b>' + esc(p.title) + '</b></div></td><td>' + p.closes.map(n => '#' + esc(n)).join(', ') + '</td><td>' +
       (p.runs === 'Not known' ? pill('unk', 'Not known') : esc(p.runs)) + '</td><td>' + pill('unk', 'Not known') + '</td></tr>').join('') || '<tr><td colspan="5"><span class="note">No pull request of a job ticket is open.</span></td></tr>';
@@ -1971,9 +1997,9 @@ function sHistory(m) {
   const cols = [['issue', 'Job ticket', true], ['title', 'Item', true], ['pr', 'Pull request', false], ['round', 'Rounds', true, 'r'], ['workType', 'Work type', true], ['result', 'Result', true], ['mergedAt', 'Merged at', true]];
   const body = !m.board.known ? '<tr><td colspan="7">' + nkYet('Not known', m.board.why) + '</td></tr>'
     : p.rows.map(v => '<tr data-row="' + esc(v.issue) + '"><td class="mono">#' + esc(v.issue) + '</td><td><div class="item"><b>' + esc(v.title) + '</b><span class="jid">' + esc(v.item || 'Item: Not known') + '</span></div></td>' +
-      '<td>' + (v.pulls.length ? v.pulls.map(x => '#' + esc(x.number)).join(', ') : '<span class="note">None</span>') + '</td><td class="r">' + (v.round || 'Not known') + '</td><td>' + esc(workTypeName(m.entry, v.workType)) + '</td>' +
+      '<td>' + (!v.pullsKnown ? pill('unk', 'Not known') : v.pulls.length ? v.pulls.map(x => '#' + esc(x.number)).join(', ') : '<span class="note">None</span>') + '</td><td class="r">' + (v.round || 'Not known') + '</td><td>' + esc(workTypeName(m.entry, v.workType)) + '</td>' +
       '<td>' + (v.result === 'Merged' ? pill('ok', 'Merged') : v.result === 'Stopped' ? pill('idle', 'Stopped') : pill('idle', 'Closed') + '<br><span class="note">' + esc(lastLabelsWords(v)) + '</span>') + '</td><td class="num">' +
-      (v.mergedAt ? esc(fmtTime(v.mergedAt)) : v.result === 'Merged' ? pill('unk', 'Not known') : '<span class="note">None</span>') + '</td></tr>').join('') ||
+      (v.mergedAt ? esc(fmtTime(v.mergedAt)) : v.result === 'Merged' || !v.pullsKnown ? pill('unk', 'Not known') : '<span class="note">None</span>') + '</td></tr>').join('') ||
       '<tr><td colspan="7"><span class="note">No job ended in this read.</span></td></tr>';
   return '<div class="screen"><div class="sh"><h1>History</h1><p>' + (m.board.known ? 'Each job that ended. ' + all.length + ' jobs: ' + merged + ' merged, ' + all.filter(v => v.result === 'Stopped').length + ' stopped, ' + all.filter(v => v.result === 'Closed').length + ' closed.' : 'Each job that ended. The jobs: Not known.') + '</p></div>' +
     nkYet('Not known yet', NOT_KNOWN_YET.history) +
@@ -2227,17 +2253,33 @@ function drawerHTML(id, title, kind, body, meta, demo) {
 
 /* The search results under the search field, with Close (hard rule 10).
  * reading true: the first read runs, so no answer is known yet, and the
- * search says that, never that nothing matches (SF-APP-FIRST-LOAD-1). */
-function searchHTML(results, q, demo, reading) {
+ * search says that, never that nothing matches (SF-APP-FIRST-LOAD-1).
+ * facts (searchFacts): a read that failed shows as Not known with why, and
+ * "matches" is said only of a read that worked (SF-APP-SEARCH-NOT-KNOWN-1).
+ * The snapshot leaves out a pull request whose text has no "Closes #", so
+ * the words name the pull requests that the read holds, never all of them. */
+function searchHTML(results, q, demo, reading, facts) {
+  const close = '<button type="button" class="btn sm" data-close="search">' + esc(PARTS.search.button) + '</button>';
+  const box = body => '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' + body + close + '</div></div>';
   if (reading === true) {
-    return '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' +
-      '<div class="foot"><span>' + esc(SEARCH_WORDS.reading) + '</span><button type="button" class="btn sm" data-close="search">' + esc(PARTS.search.button) + '</button></div></div>';
+    return box('<div class="foot"><span>' + esc(SEARCH_WORDS.reading) + '</span>');
   }
-  return '<div class="gres" role="dialog" aria-label="Search results" data-part="search">' +
+  const f = facts || { whole: false, jobsWhy: null, pullsWhy: null, pulls: [], itemsNotKnown: 0 };
+  const count = results.length + f.pulls.length;
+  const text = '"' + esc(q) + '"';
+  const none = f.jobsWhy !== null ? (f.pullsWhy !== null ? '' : 'No pull request whose text says "Closes #' + esc('<issue>') + '" has ' + text + ' in its number.')
+    : f.pullsWhy !== null ? 'No job ticket matches ' + text + '.' : 'No job ticket, and no pull request of a job ticket, matches ' + text + '.';
+  const words = [
+    count >= LIMITS.searchResults ? 'The first ' + LIMITS.searchResults + ' results.' : count ? count + (count === 1 ? ' result.' : ' results.') : none,
+    f.itemsNotKnown ? 'The item of ' + f.itemsNotKnown + (f.itemsNotKnown === 1 ? ' job ticket' : ' job tickets') + ' is Not known.' : ''
+  ].filter(Boolean).join(' ');
+  return box(
     results.map(v => '<button type="button" class="r" data-a="job" data-issue="' + esc(v.issue) + '"><span class="item"><b>' + esc(v.title) + '</b><span class="jid">#' + esc(v.issue) +
       (v.item ? ' ' + esc(v.item) : '') + '</span> <span class="note">' + esc(STATE_WORDS[v.stage]) + '</span></span></button>').join('') +
-    '<div class="foot"><span>' + (demo === true ? '<b>' + esc(DEMO.notice) + '</b> ' : '') + (results.length ? (results.length >= LIMITS.searchResults ? 'The first ' + LIMITS.searchResults + ' results.' : results.length + (results.length === 1 ? ' result.' : ' results.'))
-      : 'No job ticket or pull request matches "' + esc(q) + '".') + '</span><button type="button" class="btn sm" data-close="search">' + esc(PARTS.search.button) + '</button></div></div>';
+    f.pulls.map(p => { const name = 'Pull request #' + esc(p.number); return '<div class="r"><span class="item"><b>' + esc(p.title) + '</b><span>' + (linkHTML(p.link, name, demo) || name) + '</span></span></div>'; }).join('') +
+    (f.whole && f.jobsWhy !== null ? nkYet('Job tickets and pull requests: Not known', f.jobsWhy)
+      : (f.jobsWhy !== null ? nkYet('Job tickets: Not known', f.jobsWhy) : '') + (f.pullsWhy !== null ? nkYet('Pull requests: Not known', f.pullsWhy) : '')) +
+    '<div class="foot"><span>' + (demo === true ? '<b>' + esc(DEMO.notice) + '</b> ' : '') + words + '</span>');
 }
 
 /* One dialog that opens, with its title and its way back (hard rule 10). done
@@ -2487,7 +2529,7 @@ function paintParts() {
     }
     return '';
   }).join('');
-  document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(ui.reading ? [] : searchJobs(board, ui.search), ui.search, ui.demo, ui.reading) : '';
+  document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(ui.reading ? [] : searchJobs(board, ui.search), ui.search, ui.demo, ui.reading, searchFacts(board, ui.entry, ui.search)) : '';
   const top = ui.open[ui.open.length - 1];
   if (top && top !== 'search' && top !== 'toast') {
     const first = document.querySelector('[data-part="' + top + '"] input, [data-part="' + top + '"] button');
@@ -2752,7 +2794,14 @@ async function startPage() {
   } catch (e) {
     if (typeof console !== 'undefined' && console.error) { console.error(e); }
     const main = document.getElementById('main');
-    if (main && main.innerHTML.includes('class="readbox"')) { main.innerHTML = nkYet('Not known', FIRST_VIEW.stopped); }
+    if (main && main.innerHTML.includes('class="readbox"')) {
+      main.innerHTML = nkYet('Not known', FIRST_VIEW.stopped);
+      // No read runs now, so the search must not say that the app reads
+      // (SF-APP-SEARCH-NOT-KNOWN-1).
+      ui.reading = false;
+      ui.readWhy = FIRST_VIEW.stopped;
+      if (ui.open.includes('search')) { paintParts(); }
+    }
   }
 }
 
