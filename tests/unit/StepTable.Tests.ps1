@@ -537,7 +537,7 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'ask-guard').Count | Should -Be 0
     }
 
-    # SF-STEP-GUARD-JOIN-1: each case has one fault, and the real schema and
+    # SF-STEP-GUARD-JOIN-1: each case makes one change, and the real schema and
     # the step table must both refuse it. The document before the change must
     # pass the schema: a schema that refuses everything proves nothing.
     It 'a guard decision that does not match the guard-decision schema (<What>): Not known, no merge call' -ForEach @(
