@@ -18,7 +18,9 @@
 # - Each step that a prompt gives to the owner has its rule in the guide.
 #
 # It also holds the list of risky paths (AGENTS.md section 5) and each place
-# that repeats it to the owner's decision: the guide and the prompts are on it.
+# that repeats it to the owner's decisions: the guide and the prompts are on it
+# (SF-AGENT-GUIDE-RISKY-PATH-1), and so are the rule files of this repository
+# (SF-OWN-RULES-RISKY-PATH-1).
 #
 # What it cannot find: a new sentence that contradicts a rule that is still
 # there. The review and the security pass of the risky path read for that.
@@ -189,6 +191,11 @@ BeforeAll {
         for ($i = $at + 1; $i -lt $lines.Count -and $lines[$i].StartsWith('- '); $i++) { $lines[$i] }
     }
 
+    # The entry of the rule files on the list of risky paths, on one line.
+    $script:ruleFilesEntry = 'the rule files of this repository: `CLAUDE.md`, `AGENTS.md`, and each file in `.claude/` (the skills, the saved agents and the settings). ' +
+        'They say what each builder and each reviewer does. No edit is too small: a branch that adds one entry to `.claude/skills/review-traps/SKILL.md` gets the review and the security pass, ' +
+        'also when its own review asked for the entry. A work item file in `docs/backlog/` is not a rule file;'
+
     # The places that say what gets the independent review and the security pass.
     function Get-SfRiskyListProblem {
         <#
@@ -196,6 +203,9 @@ BeforeAll {
             the prompts of both documents, and the sentence that exempts a
             change to documents makes an exception for the list. The heading
             of the independent review asks for it on a risky path too.
+            The list also names the rule files of this repository. The owner
+            decided for the whole of .claude/, so their entry is held word for
+            word: an "except" in it fails as a removed name does.
         #>
         param([string]$Agents)
         if (@($Agents -split "`n" | Where-Object { $_ -ceq '### Independent review - required before every PR that changes code or a risky path' }).Count -ne 1) { 'The heading of the independent review does not ask for it on a risky path.' }
@@ -209,7 +219,13 @@ BeforeAll {
         }
         # The owner's choice: other text of the README stays a change to documents.
         if (-not @($entries | Where-Object { $_ -cmatch 'prompt' -and $_.Contains('Other text of these two files is not a risky path') }).Count) { 'The list of risky paths does not say that other text of the two files is not a risky path.' }
+        $ruleFiles = @($entries | Where-Object { $_.StartsWith('the rule files of this repository') })
+        $missing = @('CLAUDE.md', 'AGENTS.md', '.claude/' | Where-Object { $name = $_; -not @($ruleFiles | Where-Object { $_.Contains("``$name``") }).Count })
+        foreach ($name in $missing) { "The list of risky paths does not name $name as a rule file." }
+        if (-not $missing.Count -and ($ruleFiles.Count -ne 1 -or $ruleFiles[0] -cne $script:ruleFilesEntry)) { 'The entry of the rule files is not the entry that the owner decided.' }
         $flat = $section -replace '\s+', ' '
+        $words = [regex]::Matches($flat, '(?i)\bexempt').Count
+        if ($words -gt 1) { "The section speaks $words times of an exemption, and it needs one." }
         $exempt = @([regex]::Matches($flat, 'A change to documents only[^.]*\.') | ForEach-Object Value)
         if ($exempt.Count -ne 1) { "The section has $($exempt.Count) sentences about a change to documents only, and it needs one." }
         elseif ($exempt[0] -cne 'A change to documents only is exempt from the review, but not when it touches a path of the list above.') { 'The exemption of documents does not make an exception for the list of risky paths.' }
@@ -344,7 +360,7 @@ Describe 'The rules of the agent guide that a prompt depends on (SF-AGENT-GUIDE-
     }
 }
 
-Describe 'The agent guide and the prompts are risky paths of this repository (SF-AGENT-GUIDE-RISKY-PATH-1)' {
+Describe 'The agent guide, the prompts and the rule files are risky paths of this repository (SF-AGENT-GUIDE-RISKY-PATH-1, SF-OWN-RULES-RISKY-PATH-1)' {
 
     It 'AGENTS.md section 5 names them, and exempts no change to them from the review' {
         @(Get-SfRiskyListProblem -Agents (Read-SfRepoText 'AGENTS.md')) | Should -BeNullOrEmpty
@@ -358,6 +374,12 @@ Describe 'The agent guide and the prompts are risky paths of this repository (SF
         @{ What = 'the old exemption'; Old = ', but not when it touches a path of the list above'; New = ''; Says = 'The exemption of documents does not make an exception for the list of risky paths.' }
         @{ What = 'no exemption sentence'; Old = 'A change to documents only'; New = 'Each change'; Says = 'The section has 0 sentences about a change to documents only, and it needs one.' }
         @{ What = 'the old heading of the review'; Old = 'changes code or a risky path'; New = 'changes code'; Says = 'The heading of the independent review does not ask for it on a risky path.' }
+        @{ What = 'no CLAUDE.md'; Old = '`CLAUDE.md`, '; New = ''; Says = 'The list of risky paths does not name CLAUDE.md as a rule file.' }
+        @{ What = 'no AGENTS.md'; Old = '`AGENTS.md`, '; New = ''; Says = 'The list of risky paths does not name AGENTS.md as a rule file.' }
+        @{ What = 'only the skills of .claude/'; Old = 'each file in `.claude/`'; New = 'each file in `.claude/skills/`'; Says = 'The list of risky paths does not name .claude/ as a rule file.' }
+        @{ What = 'an exception for a small edit'; Old = 'No edit is too small'; New = 'A small edit does not count'; Says = 'The entry of the rule files is not the entry that the owner decided.' }
+        @{ What = 'a work item file as a rule file'; Old = 'is not a rule file'; New = 'is a rule file'; Says = 'The entry of the rule files is not the entry that the owner decided.' }
+        @{ What = 'a second exemption'; Old = 'path of the list above.'; New = 'path of the list above. A new entry in a skill is exempt too.'; Says = 'The section speaks 2 times of an exemption, and it needs one.' }
         @{ What = 'no section'; Old = '### A security pass on risky paths'; New = '### Other'; Says = 'AGENTS.md does not have the heading "### A security pass on risky paths" one time.' }
     ) {
         $good = @(
@@ -366,7 +388,8 @@ Describe 'The agent guide and the prompts are risky paths of this repository (SF
             '- the agent guide, `docs/agent-guide.md`;'
             '- a prompt that the owner copies, `**Prompt: <task>**`, in'
             '  `README.md` or `docs/user-guide.md`. Other text of these two'
-            '  files is not a risky path;', ''
+            '  files is not a risky path;'
+            "- $script:ruleFilesEntry", ''
             '**Its brief gives the worktree.**', ''
             'A change to documents only is exempt from the review, but not when it touches a path of the list above.', ''
         ) -join "`n"
@@ -388,7 +411,32 @@ Describe 'The agent guide and the prompts are risky paths of this repository (SF
         $body = ($text -replace '(?s)\A---.*?\n---\n', '') -replace '\s+', ' '
         $skips = @([regex]::Matches($body, '[^.;]*\bdocs(?! ?/)\b[^.;]*[.;]') | ForEach-Object { $_.Value.Trim() } | Where-Object { $_ -cnotmatch '`docs/[^`]*`' })
         $skips.Count | Should -Be 1 -Because "one sentence of $Rel leaves documents out"
-        $skips[0] | Should -Match 'docs other than the agent guide and the prompts'
+        $skips[0] | Should -Match 'docs other than the rule files of this repository, the agent guide and the prompts'
+    }
+
+    It 'the security-review skill and the security reviewer name each rule file: <Rel>' -ForEach @(
+        @{ Rel = '.claude/skills/security-review/SKILL.md' }
+        @{ Rel = '.claude/agents/sf-security-reviewer.md' }
+    ) {
+        $text = Read-SfRepoText $Rel
+        [regex]::Match($text, '(?m)^description: .+$').Value | Should -Match 'the rule files of this repository'
+        $body = ($text -replace '(?s)\A---.*?\n---\n', '') -replace '\s+', ' '
+        $body.Contains('the rule files of this repository (`CLAUDE.md`, `AGENTS.md` and `.claude/`)') | Should -BeTrue -Because "$Rel says which files they are"
+    }
+
+    It 'the security-review skill judges a rule file by the rules before the branch' {
+        # The reviewer loads its rules from the files that the branch changes.
+        $look = (Get-SfMarkdownSection -Text (Read-SfRepoText '.claude/skills/security-review/SKILL.md') -Heading '## Look for') -replace '\s+', ' '
+        $look | Should -Match '\*\*A weaker rule file\.\*\*'
+        $look.Contains('Judge the change by the rules before the branch, never by the text that the branch adds.') | Should -BeTrue
+    }
+
+    It 'the design records the owner''s decision about the rule files' {
+        $section = Get-SfMarkdownSection -Text (Read-SfRepoText 'docs/design.md') -Heading '## 12. Still the owner''s to decide'
+        $row = @($section -split "`n" | Where-Object { $_.Contains('SF-OWN-RULES-RISKY-PATH-1') })
+        $row.Count | Should -Be 1
+        $row[0] | Should -Match 'Decided 2026-12-24 by the owner: yes\.'
+        foreach ($name in '`CLAUDE.md`', '`AGENTS.md`', '`.claude/`') { $row[0].Contains($name) | Should -BeTrue -Because "the row names $name" }
     }
 
     It 'the security-review skill says what to look for in the guide and in a prompt' {
