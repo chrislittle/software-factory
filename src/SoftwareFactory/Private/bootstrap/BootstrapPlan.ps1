@@ -12,8 +12,8 @@
 #
 # SF-INSTALL-NOVICE-1 added: the -Tools choice, the proof not-built, the
 # control issue (found here, made by the pull request step), the move of a
-# version 1 settings file to the newest version (version 9 since
-# SF-MERGE-WORKFLOW-1), default trusted sources, and one Your
+# version 1 settings file to the newest version (version 10 since
+# SF-RISKY-GLOB-1), default trusted sources, and one Your
 # actions line about branch protection. The catalogue entry's needs and
 # agentFile replace the fixed lists this file held.
 #
@@ -287,8 +287,9 @@ function New-SfBootstrapSettingsText {
         # complex job may run on the PC and in Anthropic's cloud, the
         # default of version 8. Version 9 (SF-MERGE-WORKFLOW-1) added the
         # mergeCall value merge-workflow; the file gives no mergeCall, so it
-        # is not decided until the owner chooses.
-        schemaVersion         = 9
+        # is not decided until the owner chooses. Version 10
+        # (SF-RISKY-GLOB-1) changed only which path patterns are refused.
+        schemaVersion         = 10
         risk                  = [ordered]@{ securityPassPaths = @('.github/**', '.factory/**'); layer2ScanPaths = @() }
         paidTests             = @()
         ciRunners             = @($CiRunners)
@@ -666,10 +667,41 @@ function ConvertTo-SfSettingsVersion9 {
     (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
 }
 
+function ConvertTo-SfSettingsVersion10 {
+    <#
+        A version 9 settings file moved to version 10 (SF-RISKY-GLOB-1;
+        design section 15, one move for each schema version step). Version
+        10 refuses a path pattern that holds !, {, } or a comma, and no default
+        changed. So the move changes the version number only. It never rewrites
+        such a pattern, because it cannot know which paths the owner meant:
+        Read-SfTargetSettings refuses the moved file, and names the pattern.
+
+        Every field stays as the owner wrote it, in the order they wrote it,
+        and two runs give the same text, as ConvertTo-SfSettingsVersion7. A
+        text that is not of version 9 is refused: the move never guesses.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Text)
+    $read = ConvertFrom-Json -InputObject $Text -NoEnumerate -ErrorAction Stop
+    $version = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
+    if ($null -eq $version -or ($version.Value -isnot [long] -and $version.Value -isnot [int]) -or $version.Value -ne 9) {
+        throw 'The settings text is not of schema version 9. The move to version 10 does not change it.'
+    }
+    $doc = [ordered]@{}
+    # Two plain assignments, not an if expression: an if expression unrolls
+    # a list, so an empty list would become null and a list of one a text.
+    foreach ($prop in @($read.PSObject.Properties)) {
+        $doc[$prop.Name] = $prop.Value
+        if ($prop.Name -ceq 'schemaVersion') { $doc[$prop.Name] = 10 }
+    }
+    (($doc | ConvertTo-Json -Depth 10) -replace "`r`n", "`n") + "`n"
+}
+
 function ConvertTo-SfSettingsNewestVersion {
     <#
         Runs the moves of the settings file in order, from the version of
-        the text to version 9, the version this factory writes (design
+        the text to version 10, the version this factory writes (design
         section 15): version 1 to 2 (ConvertTo-SfSettingsVersion2, with the
         values its rules give), then 2 to 3 (ConvertTo-SfSettingsVersion3),
         then 3 to 4 (ConvertTo-SfSettingsVersion4, SF-GAMING-REVIEW-1),
@@ -677,8 +709,9 @@ function ConvertTo-SfSettingsNewestVersion {
         to 6 (ConvertTo-SfSettingsVersion6, SF-TEST-RECORD-WRITER-1), then
         6 to 7 (ConvertTo-SfSettingsVersion7, SF-DECIDER-1), then 7 to 8
         (ConvertTo-SfSettingsVersion8, SF-ROUTE-BUILDER-HOST-1), then 8 to 9
-        (ConvertTo-SfSettingsVersion9, SF-MERGE-WORKFLOW-1).
-        A text of version 9 comes back as it is. A text of any other
+        (ConvertTo-SfSettingsVersion9, SF-MERGE-WORKFLOW-1), then 9 to 10
+        (ConvertTo-SfSettingsVersion10, SF-RISKY-GLOB-1).
+        A text of version 10 comes back as it is. A text of any other
         version, or of none, has no move: the function stops and names it.
         The caller reads the result with Read-SfTargetSettings.
     #>
@@ -695,8 +728,8 @@ function ConvertTo-SfSettingsNewestVersion {
     $read = ConvertFrom-Json -InputObject $Text -NoEnumerate -ErrorAction Stop
     $field = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
     $version = if ($null -ne $field -and ($field.Value -is [long] -or $field.Value -is [int])) { $field.Value } else { $null }
-    if ($null -eq $version -or $version -lt 1 -or $version -gt 9) {
-        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 9.'
+    if ($null -eq $version -or $version -lt 1 -or $version -gt 10) {
+        throw 'The settings text has no schema version that the factory can move: no move goes from it to version 10.'
     }
     $moved = $Text
     if ($version -eq 1) {
@@ -727,7 +760,11 @@ function ConvertTo-SfSettingsNewestVersion {
         $moved = ConvertTo-SfSettingsVersion8 -Text $moved
         $version = 8
     }
-    if ($version -eq 8) { $moved = ConvertTo-SfSettingsVersion9 -Text $moved }
+    if ($version -eq 8) {
+        $moved = ConvertTo-SfSettingsVersion9 -Text $moved
+        $version = 9
+    }
+    if ($version -eq 9) { $moved = ConvertTo-SfSettingsVersion10 -Text $moved }
     $moved
 }
 
@@ -1143,12 +1180,12 @@ function New-SfBootstrapPlan {
     }
 
     # The settings file: the target's own when it has one, else a new one.
-    # A version 1 file is moved to version 9 in the pull request, through
-    # versions 2, 3, 4, 5, 6, 7 and 8 (SF-INSTALL-NOVICE-1; the moves run in order,
+    # A version 1 file is moved to version 10 in the pull request, through
+    # versions 2, 3, 4, 5, 6, 7, 8 and 9 (SF-INSTALL-NOVICE-1; the moves run in order,
     # ConvertTo-SfSettingsNewestVersion): every reader refuses version 1,
     # and the three new fields of version 2 have values the bootstrap knows.
-    # A version 2, 3, 4, 5, 6, 7, 8 or 9 file is the owner's, and the bootstrap never
-    # changes it: the reader reads versions 2 to 9, and the update job of
+    # A version 2, 3, 4, 5, 6, 7, 8, 9 or 10 file is the owner's, and the bootstrap
+    # never changes it: the reader reads versions 2 to 10, and the update job of
     # design section 15 runs the moves (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
     $newSettings = $paths -notcontains $settingsPath
@@ -1189,7 +1226,7 @@ function New-SfBootstrapPlan {
     catch {
         if ($newSettings) { throw "The bootstrap made a settings file its reader refuses: $($_.Exception.Message)" }
         if ($isVersion1) {
-            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 9, but the reader refuses the result. $($_.Exception.Message)")
+            $stopReasons.Add("The settings file $settingsPath of $repo has schema version 1. The bootstrap moves it to version 10, but the reader refuses the result. $($_.Exception.Message)")
         }
         else { $stopReasons.Add("The settings file $settingsPath of $repo cannot be read. $($_.Exception.Message)") }
         return (& $stopped $roleCheck)
@@ -1407,7 +1444,7 @@ function New-SfBootstrapPlan {
                     "The bootstrap adds the merge workflow $(Get-SfMergeWorkflowPath). It holds the token of the merge GitHub App."
                     'It merges nothing until you do action 14 of the factory''s docs/owner-actions.md.'
                     'Then set factoryMergesByItself to true in .factory/settings.json.'
-                    'Then set mergeCall to merge-workflow, with schemaVersion 9.'
+                    'Then set mergeCall to merge-workflow, with schemaVersion 10.'
                 ) -join ' '))
         switch ($mergeWorkflowPlan.State) {
             'differs' { $actions.Add($mergeWorkflowPlan.Sentence) }
@@ -1486,7 +1523,7 @@ function New-SfBootstrapPlan {
     if ($isVersion1) {
         # Say which pull request moves it: none while the branch is in the way.
         $mover = if ($open) { "The bootstrap pull request #$($open['number'])" } elseif ($branchInTheWay) { 'The next bootstrap pull request' } else { 'The pull request' }
-        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 9. The owner is $ownerLogin, and no version is in work.")
+        $notes.Add("The settings file $settingsPath has schema version 1. $mover moves it to version 10. The owner is $ownerLogin, and no version is in work.")
     }
 
     # The control issue (SF-INSTALL-NOVICE-1): the pull request step makes

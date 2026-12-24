@@ -2,13 +2,13 @@
 
 **OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 13). Kind: design and schema.
 
-> **Open board** | Open work | 24 | **SF-SETTINGS-FREEZE-1** | **The settings schema has nine versions and no real target, so each new field adds a move that nobody needs** |
+> **Open board** | Open work | 24 | **SF-SETTINGS-FREEZE-1** | **The settings schema has ten versions and no real target, so each new field adds a move that nobody needs** |
 
 ## What is wrong
 
 The architecture review of 2026-12-16 (SF-ARCH-REVIEW-1, finding 13) found
 that the settings schema went from version 2 to version 9 after the freeze
-commit f74f588 (`main` at c2fc9f2). No real target has a settings file.
+commit f74f588 (`main` at c2fc9f2). Version 10 followed on 2026-12-24 (SF-RISKY-GLOB-1). No real target has a settings file.
 Each version adds a move, its tests and an entry in
 `docs/schema-changes.md`. Only the sandbox repositories hold the older
 versions.
