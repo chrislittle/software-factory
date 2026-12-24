@@ -306,7 +306,7 @@ All are run by `./tools/Invoke-SfTests.ps1`:
 | Boundary | an external call outside the boundary folders |
 | Ledger | a malformed item file or Open board line, or an open item off the board |
 | Copilot instructions | a generated file that does not match its sources |
-| CI result | a `CI result` job that passes on any result but success, or does not need every job |
+| CI result | a `CI result` job that passes on any result but success, does not need every job, or passes on shares of the test files that do not agree |
 
 ---
 

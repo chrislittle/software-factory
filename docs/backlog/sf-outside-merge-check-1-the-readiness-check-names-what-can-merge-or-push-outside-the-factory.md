@@ -35,6 +35,9 @@ How the factory already does it: the readiness check, and the reads in the
 boundary folder that it uses. This item adds lines to that check. It adds
 no new mechanism.
 
+When the check is built, change the merge queue row of `docs/plans.md`: it
+says that nothing checks the merge queue, and `PlanTable.Tests.ps1` holds it.
+
 ## What it must prove
 
 - Before the code: which GitHub read gives each fact, from GitHub's

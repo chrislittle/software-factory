@@ -253,6 +253,11 @@ for a target (decided 2026-11-29, SF-ROLE-CHOICE-1). The bootstrap
 (section 13) sets each choice to off when the owner does not have its tool.
 Every choice is proven in the sandbox (section 10) before a real target uses
 it. "To prove" means that no probe has measured that choice yet.
+[Which plans you need](plans.md) says which GitHub, Claude and GitHub Copilot
+plan each choice needs, one row for each entry of the catalogue
+(SF-PLAN-TABLE-1). Each cell there names a documentation page with the date
+it was read, or starts with "Not verified". This design is never a source for
+a cell: a cell can link it only as a note after "Not verified".
 
 | Role | Choices | What version 1 proves |
 |---|---|---|
@@ -326,7 +331,7 @@ Claude has two groups of features with names that are almost the same:
 |---|---|---|---|---|---|
 | `/ship` and `/steward` (`ship-command`, `ship-command-troubleshooting`) | `/ship` commits, pushes and opens a pull request. It reviews the change with `/code-review`. Then it watches the pull request for up to seven days, and pushes fixes for failed checks, merge conflicts and review comments. `/steward` starts only the watch. | Only a line that a person types in a terminal session. "It doesn't start from `claude -p` or from a program." No watch starts on native Windows, in a background session or in `bypassPermissions` mode. | The plan is not stated. The work counts against the usage of the person's session. | The person's own Claude Code session, in a local clone. A watch ends when the session ends. | Commits, the pull request, one summary comment and replies to review comments, all with the person's own `gh` and `git` sign-ins. Claude Code blocks merge, approve, auto-merge and force-push commands while Claude acts without a message. |
 | `/code-review` (`code-review-local`, `commands`) | It reviews a diff, a branch, a pull request, a path or a commit range for bugs. Its effort levels are `low`, `medium`, `high`, `xhigh` and `max`. | A typed line. Claude can also start it. A non-interactive `claude -p` run waits for the review and gives the findings in its answer. | Any plan. It counts toward the plan's usage or API billing. | The Claude Code session that starts it. | Nothing, unless a flag asks. `--comment` posts the findings as inline comments on the pull request. The account that posts is not stated. `--fix` changes files in the working tree. |
-| `/code-review ultra`, also named ultrareview (`ultrareview`) | "A fleet of reviewer agents in a cloud sandbox" reviews a branch or a pull request. Each finding is reproduced before it is reported. A review takes 5 to 15 minutes. | A typed line: "Claude doesn't start an ultrareview on its own". The `claude ultrareview` subcommand starts one from a script or a CI job, waits, and prints the findings. `--json` prints them as data. | A claude.ai sign-in; an API key alone is not enough. Pro, Max and Ultra get three free runs, one time for each account. After that, usage credits pay: "typically $5 to $25" for each review. The page does not name Team or Enterprise. | A cloud session on Anthropic's infrastructure. | Nothing, unless `--post` asks. Then one plain comment from the person's own GitHub account, which "isn't a review or an approval". |
+| `/code-review ultra`, also named ultrareview (`ultrareview`) | "A fleet of reviewer agents in a cloud sandbox" reviews a branch or a pull request. Each finding is reproduced before it is reported. A review takes 5 to 15 minutes. | A typed line: "Claude doesn't start an ultrareview on its own". The `claude ultrareview` subcommand starts one from a script or a CI job, waits, and prints the findings. `--json` prints them as data. | A claude.ai sign-in; an API key alone is not enough. Pro, Max and Ultra get three free runs, one time for each account. After that, usage credits pay: "typically $5 to $25" for each review. Team and Enterprise get no free run, and usage credits must be on for the organization (read again 2026-12-24). | A cloud session on Anthropic's infrastructure. | Nothing, unless `--post` asks. Then one plain comment from the person's own GitHub account, which "isn't a review or an approval". |
 | Code Review of Claude Ship (`code-review`, `code-review-pull-requests`, `code-review-costs`) | Several agents review each pull request, and a second step checks each finding. The review levels are Quick, Standard and Deep. It reads `REVIEW.md` "from the base or default branch". | By the repository's setting: one time when a pull request opens, after every push, or manual. A person with write access can comment `@claude review`, and "comments from bots don't start reviews". An automatic review skips a draft and a fork. | A Team or Enterprise plan. Usage credits pay by tokens, and the organization pays. There is no fixed price. An Owner sets a spend limit for each month. | Anthropic's infrastructure. It does not build or run the code. | Inline comments, a summary, and a check run named `Claude Code Review` that ends neutral. The last line of the check run's text holds the count of findings for each severity, as data. "By itself, a review doesn't approve or block the pull request." |
 | PR Steward of Claude Ship (`pr-steward`, `pr-steward-setup`, `pr-steward-security`) | It pushes commits to a pull request to fix failed checks, merge conflicts and review feedback. | By the repository's setting: when a pull request opens, or when a person with write access comments `@claude steward` or adds the label `claude-pr-steward-watching`. It skips a pull request that a bot opened. | A Team or Enterprise plan. Usage credits pay by tokens. It has no spend limit until an Owner sets one. | A Claude Code cloud session. | Commits, replies and its label, as the Claude GitHub App. Anthropic's service refuses its approvals. A merge, auto-merge and a force-push are "left to GitHub's branch rules". |
 | Claude Approvals of Claude Ship (`approvals`, `approvals-setup`, `approvals-policy`, `approvals-classifiers`, `approvals-github-rules`) | A check reports who must still approve a pull request. It follows a policy file, `.claude/approvals.yml`, on the default branch. A rule can read facts of the pull request and the answer of a classifier. A classifier is a model that answers one question. Claude gives `claude/code_review` and `claude/diff`. A custom classifier is a folder `.claude/classifiers/<name>/` with a `def.yml` file. | By itself, after the policy file is on the default branch: when a pull request opens, at a push, or at the comment `@claude approvals rerun`. | A Team or Enterprise plan, on github.com. Usage credits pay by tokens for each classifier run and each Code Review that a policy starts. Observe mode is billed too. | Anthropic's infrastructure. A custom classifier runs as a Claude Code cloud session. | A check named `Claude Approvals` and a comment. Where a rule says `claude: approves`, also an approving review from `claude[bot]`. It makes no merge: "your branch rules decide what merges". |
@@ -5973,7 +5978,12 @@ The steps:
    and the factory files if a run already put them there. A new project has
    none of these. A repository with no commit stops the bootstrap: a pull
    request needs a commit on the default branch, so the owner makes a first
-   commit and runs it again.
+   commit and runs it again. The bootstrap reads the head commit of the
+   default branch once, and reads the file list and every file at that
+   commit. A missing or malformed commit id is Not known, and the bootstrap
+   stops. An answer with no file list, or with no text for a file, is Not
+   known too. It is never an empty target or an empty file
+   (SF-BOOTSTRAP-BASE-RACE-1).
 2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
    (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
    target has the Copilot cloud agent, and whether a Claude cloud scheduled task can reach
@@ -6057,7 +6067,23 @@ The steps:
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
    commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one.
+   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit that step 1 read, and does not read the head again. So a push to
+   the default branch during the run is not in the plan, and it is not in the
+   bootstrap's commit. Two cases follow:
+   - The push and the plan change the same lines. Not verified: that GitHub
+     then shows a conflict on the pull request and refuses the merge
+     (SF-BOOTSTRAP-PIN-SANDBOX-1).
+   - A force push takes commits out of the default branch during the run. The
+     bootstrap's commit still has them as ancestors. A merge commit of the
+     pull request then brings the removed commits back into the default
+     branch.
+
+   In both cases, the owner closes the pull request, deletes the branch
+   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   pull request does not see either case. A second run stops in the second
+   case, because the commit does not start from a commit of the default
+   branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -6898,8 +6924,10 @@ Measured 2026-11-29 in `factory-sandbox-new` (pull request 5): GitHub took
 the whole copy, 87 files, in one tree request and one commit. Not measured:
 what a pull request's file list shows for a module file that moves with no
 change (the reader takes `renamed` as the old path removed and the new path
-added). The target's default branch can move between the bootstrap's read
-and its write (SF-BOOTSTRAP-BASE-RACE-1).
+added). When the target's default branch moves between the bootstrap's read
+and its write, the pull request stays on the commit that was read (section
+13, step 5; SF-BOOTSTRAP-BASE-RACE-1). No sandbox run has measured that yet
+(SF-BOOTSTRAP-PIN-SANDBOX-1).
 **The coordinator workflow** (SF-ACTIONS-HOST-1,
 `.github/workflows/factory-coordinator.yml` in the target):
 
