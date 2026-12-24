@@ -9,9 +9,11 @@
 # - No link that is there is followed. A worker writes in its folder, so any
 #   entry there can be a symbolic link or a junction. Each delete call here
 #   deletes one entry and never recurses: Directory.Delete with recursive
-#   false, or File.Delete. Before each list and each change, every folder of
-#   the path is read for a link. A link that comes between that read and the
-#   call is the limit (Remove-SfPcTree).
+#   false, or File.Delete. Before each list and each change (a delete, a move
+#   aside, the read-only mark, the lock file, a new folder), every folder of
+#   the path is read for a link, and the entry itself where the call follows
+#   it. A link that comes between that read and the call is the limit
+#   (Remove-SfPcTree).
 # - One rule for the start and for the clean-up: a folder is first moved aside
 #   to a name that no start uses. A start into the same folder then never
 #   meets a delete that still runs.
@@ -81,14 +83,14 @@ function Get-SfPcFolderProcessProblem {
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Folder)
     $ended = (Read-SfPcWorkerExit -Folder $Folder) -is [long]
+    $byHand = 'If you know that the worker does not run, delete the folder {0}/{1} in the worker root.' -f [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)), [System.IO.Path]::GetFileName($Folder)
     $record = Read-SfPcWorkerRecord -Folder $Folder
     if ($record -is [string]) {
         if ($record -ceq 'none') {
             try { $names = @(Get-SfPcFolderEntries -Path $Folder | ForEach-Object { $_.Name }) } catch { return 'Not known: the command could not read the worker folder.' }
             if ($names -notcontains 'worker.json' -and ($ended -or $names -notcontains 'run-worker.ps1')) { return $null }
         }
-        $short = '{0}/{1}' -f [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)), [System.IO.Path]::GetFileName($Folder)
-        return "Not known: the command could not read which process the worker had. If you know that the worker does not run, delete the folder $short in the worker root."
+        return "Not known: the command could not read which process the worker had. $byHand"
     }
     try {
         $alive = Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks
@@ -97,7 +99,7 @@ function Get-SfPcFolderProcessProblem {
     catch { return 'Not known: the command could not read the worker process.' }
     if ($alive -isnot [bool] -or $idRuns -isnot [bool]) { return 'Not known: the command could not read the worker process.' }
     if ($alive) { return 'The process of the worker still runs.' }
-    if ($idRuns -and -not $ended) { return 'Not known: a process with the id of the worker runs, and the folder has no exit code of the worker.' }
+    if ($idRuns -and -not $ended) { return "Not known: a process with the id of the worker runs, and the folder has no exit code of the worker. $byHand" }
     $null
 }
 
@@ -123,9 +125,12 @@ function Invoke-SfPcWithFolderLock {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][scriptblock]$Action)
+    $sfFolderFile = Join-Path $Root '.folders.lock'
     $sfFolderLock = $null
+    # The open makes the file: behind a link it would make one in another place.
+    Assert-SfPcNoLinkAbove -Path $sfFolderFile -Itself
     for ($sfFolderTry = 0; $null -eq $sfFolderLock; $sfFolderTry++) {
-        try { $sfFolderLock = [System.IO.FileStream]::new((Join-Path $Root '.folders.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None) }
+        try { $sfFolderLock = [System.IO.FileStream]::new($sfFolderFile, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None) }
         catch {
             if ($sfFolderTry -ge 25) { throw 'Not known: another run of the command holds the worker folders.' }
             Start-Sleep -Milliseconds 200
@@ -140,11 +145,15 @@ function Move-SfPcFolderAside {
         Gives a folder a new name beside its old one, <name>-old-<8 hex
         characters>, and returns the new path. Nothing starts a worker in a
         folder of that name. A move that fails throws, and the folder stays.
+        The folder and each folder above it are read for a link just before the
+        move: with a link above, the move would rename a folder outside the
+        worker root.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Path)
     $aside = '{0}-old-{1}' -f $Path, [guid]::NewGuid().ToString('n').Substring(0, 8)
+    Assert-SfPcNoLinkAbove -Path $Path -Itself
     [System.IO.Directory]::Move($Path, $aside)
     $aside
 }
@@ -171,6 +180,7 @@ function New-SfPcWorkerFolder {
             if ($problem) { throw $problem }
             $null = Move-SfPcFolderAside -Path $Folder
         }
+        Assert-SfPcNoLinkAbove -Path $Folder -Itself
         $null = [System.IO.Directory]::CreateDirectory($Folder)
         Write-SfPcWorkerFolderFile -Folder $Folder -Repository $Repository -Job $Job -Worker $Worker
     }
@@ -200,7 +210,7 @@ function Remove-SfPcDiskEntry {
 }
 
 function Set-SfPcDiskMarks {
-    <# Sets the attributes of one entry. #>
+    <# Sets the attributes of one entry. The call follows a link: the caller checks the entry itself first. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][System.IO.FileAttributes]$Marks)
     [System.IO.File]::SetAttributes($Path, $Marks)
@@ -210,14 +220,21 @@ function Assert-SfPcNoLinkAbove {
     <#
         Throws an InvalidOperationException when a folder above -Path is a
         link, up to the root of the drive. The system goes through such a link
-        for every call on -Path. -Path itself is not read here: a link that is
-        the last part of the path is deleted, not followed.
+        for every call on -Path. A part that is not there is no link.
+        -Itself: -Path must be no link too. For a delete it is left out: the
+        delete of a link deletes the link and does not follow it. A call that
+        follows a link in the last part of the path (the read-only mark, the
+        open of a file) needs it, and so does the move of a folder.
+        This read and the next call are two steps (Remove-SfPcTree).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
-    $at = [System.IO.Path]::GetDirectoryName($Path)
+    param([Parameter(Mandatory)][string]$Path, [Parameter()][switch]$Itself)
+    $at = if ($Itself) { $Path } else { [System.IO.Path]::GetDirectoryName($Path) }
     while ($at) {
-        if ([System.IO.File]::GetAttributes($at) -band [System.IO.FileAttributes]::ReparsePoint) { throw [System.InvalidOperationException]::new('Not known: a folder became a link while the command deleted. The delete stopped.') }
+        try { $isLink = Test-SfPcLink -Path $at }
+        catch [System.IO.FileNotFoundException] { $isLink = $false }
+        catch [System.IO.DirectoryNotFoundException] { $isLink = $false }
+        if ($isLink) { throw [System.InvalidOperationException]::new('Not known: a file or a folder became a link while the command worked. The command stopped there.') }
         $at = [System.IO.Path]::GetDirectoryName($at)
     }
 }
@@ -246,7 +263,7 @@ function Remove-SfPcEntry {
         $readOnly = [System.IO.FileAttributes]::ReadOnly
         if (($marks -band [System.IO.FileAttributes]::ReparsePoint) -or -not ($marks -band $readOnly)) { throw $refused }
         if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).LinkType) { throw $refused }
-        Assert-SfPcNoLinkAbove -Path $Path
+        Assert-SfPcNoLinkAbove -Path $Path -Itself
         Set-SfPcDiskMarks -Path $Path -Marks ($marks -band (-bnot $readOnly))
         Assert-SfPcNoLinkAbove -Path $Path
         Remove-SfPcDiskEntry -Path $Path -IsFolder $IsFolder
@@ -321,7 +338,7 @@ function Remove-SfPcWorkerFolder {
             $why = if (Test-SfPcEntryPath -Directory $Path -Name $entry.Name) { Remove-SfPcTree -Path $entry.FullName -Until $Until } else { $failed }
             if ($why) { $problem = $why }
             # Something changes the folder while the command deletes: delete no more.
-            if ($why -clike 'Not known: a folder became a link*') { return $why }
+            if ($why -clike 'Not known: a file or a folder became a link*') { return $why }
         }
         if ($problem) { return $problem }
         foreach ($name in $last) { Remove-SfPcEntry -Path (Join-Path $Path $name) -IsFolder $false }
@@ -540,7 +557,12 @@ function Invoke-SfPcFolderCleanup {
                 if ($decision.Delete -ceq 'folder') {
                     if ($state.Path -cnotmatch '-old-[0-9a-f]{8}\z') { $state.Path = Move-SfPcFolderAside -Path $state.Path }
                 }
-                elseif (@(Get-SfPcCloneNames -Folder $state.Path) -ccontains 'clone') { $null = Move-SfPcFolderAside -Path (Join-Path $state.Path 'clone') }
+                elseif (@(Get-SfPcCloneNames -Folder $state.Path) -ccontains 'clone') {
+                    $clone = Join-Path $state.Path 'clone'
+                    # A clone that is a link: the link goes here, and no folder moves.
+                    if (Test-SfPcLink -Path $clone) { Remove-SfPcEntry -Path $clone -IsFolder ([bool]([System.IO.File]::GetAttributes($clone) -band [System.IO.FileAttributes]::Directory)) }
+                    else { $null = Move-SfPcFolderAside -Path $clone }
+                }
             }
             if ($state.Problem) { "${head}: $($state.Problem) The worker folder stays."; continue }
 
@@ -564,6 +586,7 @@ function Invoke-SfPcFolderCleanup {
             if ($why) { "${head}: The command did not delete all of $what. $why The next run tries again." }
             else { "${head}: The job ticket is closed. The command deleted $what." }
         }
+        catch [System.InvalidOperationException] { "${head}: $($_.Exception.Message) The next run tries again." }
         catch { "${head}: Not known: the command could not delete the worker folder. The next run tries again." }
     }
 }

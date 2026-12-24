@@ -5472,12 +5472,15 @@ the worst result, so doubt keeps the folder.
   folder or the worker folder is a link, nothing goes. A link inside the
   clone goes, and its target stays. Each delete call deletes one entry and
   never recurses, so a link that is read wrong ends in a refusal or in the
-  delete of the link. Just before each list, each delete and each change of
-  the read-only mark, the code reads every folder above the entry again. At
-  the first one that became a link, the delete stops with Not known.
+  delete of the link. The code reads every folder above the entry again just
+  before each call that lists or changes something: a delete, a move aside, a
+  change of the read-only mark, a new worker folder and the lock file. The
+  last four also read the entry itself, because the call would act on the
+  target of a link. At the first link, the command stops with Not known.
   - The limit: that read and the call are two steps. A process that puts a
-    link in the path between them sends that one call through the link. The
-    next read stops the delete.
+    link in the path between them sends that one call through the link. That
+    call can be a delete, a move aside, a change of the read-only mark or a
+    new file. The next read stops the command.
   - The move aside, below, makes that harder and does not close it. Measured
     on Linux on 2026-12-24: a process that wrote to the old full path no
     longer reached the folder. One with its working folder inside still did.
@@ -5495,8 +5498,10 @@ the worst result, so doubt keeps the folder.
   hold. When the old process runs or is Not known, or a link is in the path,
   the command posts no claim. The status script can answer `not-running` for
   the same folder: it stops no worker and deletes nothing, so it needs less
-  proof. The report line of the start says which folder to delete by hand
-  when the process is not known from the files.
+  proof. A start is refused too while any process has the id of the old
+  worker and the folder has no exit code: that process can be another program.
+  In both cases the report line names the folder. The owner can delete it by
+  hand when the worker does not run.
 - A file that cannot be deleted is Not known, and never ends the run. The
   rest goes, and the next run tries again. `worker.json` and
   `worker-folder.json` go last, so a half-deleted folder is still known.

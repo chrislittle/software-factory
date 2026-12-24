@@ -114,6 +114,22 @@ Full suite on Linux after main was merged in: 8257 passed, 0 failed, 4
 skipped, and the node tests passed. A run before it failed one test, a word
 in a new item.
 
+### Second fix round (2026-12-24)
+
+The re-check found one more way out of the worker root. Two calls changed
+something through a link that came after the check:
+
+- The change of the read-only mark follows a link in the last part of the
+  path, and only the folders above were read. The entry itself is read now.
+- The move aside ran after other reads, with no new check. The check is now
+  inside `Move-SfPcFolderAside`, for the start and for the clean-up.
+- The same check now comes before the lock file is opened and before a new
+  worker folder is made. The search for other such calls found these two.
+- The report line for a process that has the id of an old worker says what
+  the owner can do.
+
+Mutation checks of this round: @M2@.
+
 Known limits:
 
 - A process that the tool started and that outlives the wrapper is not known
@@ -123,7 +139,9 @@ Known limits:
 - A folder whose files give no names stays until a person deletes it
   (SF-PC-WORKER-FOLDER-NO-NAMES-1).
 - When another process keeps the id of an ended worker that wrote no exit
-  code, the folder stays while that process runs.
+  code, the folder stays while that process runs. A new start of the same
+  worker posts no claim in that time. The report line names the folder, and
+  the owner can delete it when the worker does not run.
 
 New items: SF-PC-WORKER-FOLDERS-WINDOWS-1, SF-PC-CLOSED-TICKET-END-1,
 SF-PC-WORKER-CHILD-PROCESS-1, SF-PC-WORKER-FOLDER-NO-NAMES-1,

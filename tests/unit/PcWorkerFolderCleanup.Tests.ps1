@@ -161,7 +161,7 @@ Describe 'the three conditions of a delete' {
         @{ Name = 'the process cannot be read'; Set = { New-SfTestTicket; $script:alive['1007'] = 'throw' }; Line = 'Not known: the command could not read the worker process' }
         @{ Name = 'worker.json cannot be read'; Set = { New-SfTestTicket; [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker.json'), 'no') }; Line = 'Not known: the command could not read which process' }
         @{ Name = 'worker.json is gone and the wrapper is there'; Set = { New-SfTestTicket; [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker.json')); [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-command.json')) }; Line = 'Not known: the command could not read which process' }
-        @{ Name = 'the id of the process runs with another start time, and there is no exit code'; Set = { New-SfTestTicket; $script:idRuns['1007'] = $true }; Line = 'Not known: a process with the id of the worker runs' }
+        @{ Name = 'the id of the process runs with another start time, and there is no exit code'; Set = { New-SfTestTicket; $script:idRuns['1007'] = $true }; Line = 'Not known: a process with the id of the worker runs, and the folder has no exit code of the worker. If you know that the worker does not run, delete the folder ' }
     ) {
         $folder = New-SfTestFolder
         & $Set
@@ -169,7 +169,7 @@ Describe 'the three conditions of a delete' {
         $lines = Invoke-SfTestCleanup
         Get-SfTestTree -Path $script:root | Should -BeExactly $before
         $script:deletes.Count | Should -Be 0
-        if ($Line) { $lines.Count | Should -Be 1; $lines[0] | Should -Match ([regex]::Escape($Line)); $lines[0] | Should -Match 'The worker folder stays\.$' }
+        if ($Line) { $lines.Count | Should -Be 1; $lines[0] | Should -Match ([regex]::Escape($Line)); if ($Line -match 'delete the folder $') { $lines[0] | Should -Match 'delete the folder [0-9a-f]{12}/\S+ in the worker root\.' }; $lines[0] | Should -Match 'The worker folder stays\.$' }
         else { $lines.Count | Should -Be 0 }
         $null = $folder
     }
@@ -361,10 +361,90 @@ Describe 'no link is followed' {
             $script:now0
         }
         $why = InModuleScope SoftwareFactory -Parameters @{ t = $tree; u = $script:now0.AddHours(1) } { param($t, $u) Remove-SfPcTree -Path $t -Until $u }
-        $why | Should -BeExactly 'Not known: a folder became a link while the command deleted. The delete stopped.'
+        $why | Should -BeExactly 'Not known: a file or a folder became a link while the command worked. The command stopped there.'
         $script:looks | Should -Be 3
         $script:deletes.Count | Should -Be 0
         @(Get-ChildItem -LiteralPath (Join-Path $script:base 'outside') -Recurse -File -Force | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('keep.txt', 'top.txt')
+    }
+
+    It 'a read-only file that becomes a link keeps the mark of the file outside' {
+        # The swap comes after the read of the kind of the file: the call for the marks follows a link.
+        $script:file = Join-Path $script:base 'file'
+        $script:target = Join-Path (New-SfTestOutside) 'keep.txt'
+        foreach ($one in $script:file, $script:target) { [System.IO.File]::WriteAllText($one, 'keep'); [System.IO.FileInfo]::new($one).IsReadOnly = $true }
+        Mock -ModuleName SoftwareFactory Get-Item {
+            [System.IO.File]::Move($script:file, "$($script:file)-moved")
+            $null = New-Item -ItemType SymbolicLink -Path $script:file -Target $script:target
+            [pscustomobject]@{ LinkType = $null }
+        }
+        { InModuleScope SoftwareFactory -Parameters @{ f = $script:file } { param($f) Remove-SfPcEntry -Path $f -IsFolder $false } } | Should -Throw '*became a link*'
+        [System.IO.FileInfo]::new($script:target).IsReadOnly | Should -BeTrue
+    }
+
+    It 'the move aside changes nothing outside when <Part> became a link after the checks: <From>' -ForEach @(
+        @{ From = 'the clone'; Part = 'the worker folder'; Days = 1; Up = 0 }
+        @{ From = 'the clone'; Part = 'the job folder'; Days = 1; Up = 1 }
+        @{ From = 'the whole folder'; Part = 'the job folder'; Days = 20; Up = 1 }
+        @{ From = 'the whole folder'; Part = 'the worker folder'; Days = 20; Up = 0 }
+    ) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo $Days -EndedDaysAgo $Days
+        $script:swapAt = if ($Up) { [System.IO.Path]::GetDirectoryName($folder) } else { $folder }
+        $script:out = Join-Path $script:base 'outside'
+        # The last read before the move: the wrapped call reads the names, and then the folder changes.
+        $script:realFile = InModuleScope SoftwareFactory { ${function:Read-SfPcWorkerFolderFile} }
+        $script:fileReads = 0
+        Mock -ModuleName SoftwareFactory Read-SfPcWorkerFolderFile {
+            $doc = & $script:realFile -Root $Root -Folder $Folder
+            $script:fileReads++
+            if ($script:fileReads -eq 2) { [System.IO.Directory]::Move($script:swapAt, $script:out); $null = New-Item -ItemType SymbolicLink -Path $script:swapAt -Target $script:out }
+            $doc
+        }
+        $lines = Invoke-SfTestCleanup
+        $script:fileReads | Should -Be 2
+        $lines[0] | Should -BeExactly 'Issue 7, builder, round 1: Not known: a file or a folder became a link while the command worked. The command stopped there. The next run tries again.'
+        @(Get-ChildItem -LiteralPath $script:out -Recurse -Force | Where-Object { $_.Name -match '-old-' }).Count | Should -Be 0
+        @(Get-ChildItem -LiteralPath $script:out -Recurse -File -Force | Where-Object { $_.Name -ceq 'readme.md' }).Count | Should -Be 1
+        [System.IO.FileInfo]::new($script:swapAt).Attributes -band [System.IO.FileAttributes]::ReparsePoint | Should -Not -Be 0
+    }
+
+    It 'a folder that is itself a link is never moved aside' {
+        $link = Join-Path $script:base 'link'
+        $null = New-Item -ItemType SymbolicLink -Path $link -Target (New-SfTestOutside)
+        { InModuleScope SoftwareFactory -Parameters @{ l = $link } { param($l) Move-SfPcFolderAside -Path $l } } | Should -Throw '*became a link*'
+        Test-Path -LiteralPath $link | Should -BeTrue
+        Assert-SfTestOutside
+    }
+
+    It 'a start moves nothing aside and makes nothing when the job folder became a link after the checks' {
+        $folder = New-SfTestFolder
+        $script:jobFolder = [System.IO.Path]::GetDirectoryName($folder)
+        $script:out = Join-Path $script:base 'outside'
+        Mock -ModuleName SoftwareFactory Get-SfPcFolderProblem { [System.IO.Directory]::Move($script:jobFolder, $script:out); $null = New-Item -ItemType SymbolicLink -Path $script:jobFolder -Target $script:out; $null }
+        { New-SfTestFolder } | Should -Throw '*became a link*'
+        @(Get-ChildItem -LiteralPath $script:out -Force).Name | Should -Be ([System.IO.Path]::GetFileName($folder))
+        [System.IO.File]::Exists((Join-Path $script:out "$([System.IO.Path]::GetFileName($folder))/clone/readme.md")) | Should -BeTrue
+    }
+
+    It 'a start makes no worker folder and no file behind a job folder that is a link' {
+        $folder = New-SfTestFolder
+        $jobFolder = [System.IO.Path]::GetDirectoryName($folder)
+        [System.IO.Directory]::Delete($jobFolder, $true)
+        $out = New-SfTestOutside
+        $null = New-Item -ItemType SymbolicLink -Path $jobFolder -Target $out
+        { New-SfTestFolder } | Should -Throw '*became a link*'
+        @(Get-ChildItem -LiteralPath $out -Force -Directory | Where-Object { $_.Name -ceq [System.IO.Path]::GetFileName($folder) }).Count | Should -Be 0
+        Assert-SfTestOutside
+    }
+
+    It 'the lock file is not made behind a link: <Case>' -ForEach @(@{ Case = 'the root' }, @{ Case = 'the lock file' }) {
+        $out = Join-Path $script:base 'outside'
+        $null = [System.IO.Directory]::CreateDirectory($out)
+        $made = Join-Path $script:base 'lockroot'
+        if ($Case -ceq 'the root') { $null = New-Item -ItemType SymbolicLink -Path $made -Target $out }
+        else { $null = [System.IO.Directory]::CreateDirectory($made); $null = New-Item -ItemType SymbolicLink -Path (Join-Path $made '.folders.lock') -Target (Join-Path $out 'new') }
+        { InModuleScope SoftwareFactory -Parameters @{ r = $made } { param($r) Invoke-SfPcWithFolderLock -Root $r -Action { 'ran' } } } | Should -Throw '*became a link*'
+        @(Get-ChildItem -LiteralPath $out -Force).Count | Should -Be 0
     }
 
     It 'a tree is never called gone from a read that went through a new link' {
@@ -382,7 +462,7 @@ Describe 'no link is followed' {
 
     It 'the delete of a worker folder ends at the first entry that met a new link' {
         $folder = New-SfTestFolder
-        Mock -ModuleName SoftwareFactory Remove-SfPcTree { 'Not known: a folder became a link while the command deleted. The delete stopped.' }
+        Mock -ModuleName SoftwareFactory Remove-SfPcTree { 'Not known: a file or a folder became a link while the command worked. The command stopped there.' }
         InModuleScope SoftwareFactory -Parameters @{ f = $folder; u = $script:now0.AddHours(1) } { param($f, $u) Remove-SfPcWorkerFolder -Path $f -Until $u } | Should -Match 'became a link'
         Should -Invoke -ModuleName SoftwareFactory Remove-SfPcTree -Times 1 -Exactly
         [System.IO.File]::Exists((Join-Path $folder 'worker-folder.json')) | Should -BeTrue
@@ -396,7 +476,7 @@ Describe 'no link is followed' {
             if (-not [System.IO.Directory]::Exists($out)) { [System.IO.Directory]::Move($script:folder, $out); $null = New-Item -ItemType SymbolicLink -Path $script:folder -Target $out }
             $null
         }
-        InModuleScope SoftwareFactory -Parameters @{ f = $folder; u = $script:now0.AddHours(1) } { param($f, $u) Remove-SfPcWorkerFolder -Path $f -Until $u } | Should -BeExactly 'Not known: a folder became a link while the command deleted. The delete stopped.'
+        InModuleScope SoftwareFactory -Parameters @{ f = $folder; u = $script:now0.AddHours(1) } { param($f, $u) Remove-SfPcWorkerFolder -Path $f -Until $u } | Should -BeExactly 'Not known: a file or a folder became a link while the command worked. The command stopped there.'
         [System.IO.File]::Exists((Join-Path $script:base 'outside/worker.json')) | Should -BeTrue
     }
 
