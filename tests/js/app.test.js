@@ -211,21 +211,33 @@ test('a job that waits for the owner and names no backlog item shows that reason
   eq(view('a demo item').ownerReason, words, 'the job panel');
   eq(text('a demo item'), words, 'Your actions');
   eq(view('SF-DEMO-1: a demo item').ownerReason, null, 'a title with an item ID');
-  eq(view('').ownerReason, null, 'a title that was not read is not "no item"');
-  eq(view(null).ownerReason, null, 'no title');
+  eq(view('').ownerReason, words, 'an empty title that GitHub gave');
+  eq(view(null).ownerReason, null, 'a title that was not read is not "no item"');
   job.labels = ['factory:ready'];
   eq(view('a demo item').ownerReason, null, 'a job that does not wait for the owner');
 });
 
-test('the reason in the status comment comes before the title (SF-STATUS-NO-ITEM-1)', () => {
+// Changed on purpose in review round 1: the stored reason came first. The
+// coordinator cannot write a new status while the title has no item ID, so the
+// app went on to show a reason that the owner had solved.
+test('the reason of a job that waits for the owner, one rule with the step table (SF-STATUS-NO-ITEM-1)', () => {
+  // tests/unit/StepTable.Tests.ps1 holds Get-SfNextStep to the same cases.
+  const doc = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-ticket-titles.json'), 'utf8'));
+  ok(doc.reasons.length > 4, 'the fixture has its cases');
+  for (const c of doc.reasons) {
+    const entry = repo();
+    const job = entry.jobs.find(j => j.status && j.status.document);
+    job.labels = ['factory:' + c.state, 'round:1', 'factory:needs-owner'];
+    job.title = c.title;
+    Object.assign(job.status.document, { state: c.state, needsOwner: true, reason: c.statusReason });
+    eq(app.jobView(job, entry.pullRequests).ownerReason, c.reason, c.name);
+  }
   const entry = repo();
   const job = entry.jobs.find(j => j.status && j.status.document);
   job.labels = ['factory:ci', 'round:2', 'factory:needs-owner'];
   job.title = 'a demo item';
-  job.status.document.needsOwner = true;
-  eq(app.jobView(job, entry.pullRequests).ownerReason, job.status.document.reason, 'the stored reason');
   job.status.document.needsOwner = false;
-  eq(app.jobView(job, entry.pullRequests).ownerReason, 'Not known: the job ticket names no backlog item.', 'a status that shows no wait');
+  eq(app.jobView(job, entry.pullRequests).ownerReason, doc.words, 'a status that shows no wait');
 });
 
 test('a status that names another state than the label is a problem', () => {

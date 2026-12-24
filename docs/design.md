@@ -1120,10 +1120,19 @@ no decider and moves no state label. The job waits for the owner.
   starts with an item ID, and that the status comment gives the state. If a
   later title has no item ID again, the same comment applies again, and only
   the label is written.
-- **A reason that is there already.** If the status comment shows a wait for
-  the owner, its reason stays, and no comment is written.
-- **Not read is not "no item"** (hard rule 13). A job ticket that GitHub did
-  not give, or a title that is empty, is a failed read (section 14.1).
+- **An older reason in the status comment** (review round 1). With no item ID
+  the coordinator cannot write the status comment, so it can still show an
+  older wait for the owner. The owner can have solved that wait. So the reason
+  of the title comes first, in the step table and in the app. The text of the
+  comment says that the status comment can show an older reason. When the title
+  has an item ID again and the label is still there, the reason of the status
+  comment shows again. When the label is gone, the next step writes the
+  current reason.
+- **Not read is not "no item"** (hard rule 13). A job ticket, or a title, that
+  GitHub did not give is a failed read (section 14.1). An empty title that
+  GitHub gave names no backlog item: as a failed read it would never reach the
+  owner, because no status document can hold its count.
+- **Spaces** before the item ID do not count, in the module and in the app.
 - **Another failed read does not hide it.** The title was read, so this comes
   before the count of failed reads. That count needs a status comment, which a
   job ticket with no item ID does not have.
@@ -1133,7 +1142,8 @@ no decider and moves no state label. The job waits for the owner.
 - **The app** gives the same reason in Your actions and in the job panel. It
   reads the title: the snapshot holds no plain comment. The rule for the title
   is in the module (`Get-SfJobItemId`) and in the app (`itemOfTitle`), and
-  `tests/fixtures/job-ticket-titles.json` holds both to the same cases.
+  `tests/fixtures/job-ticket-titles.json` holds both to the same cases. It
+  holds the order of the reasons too (`Get-SfNextStep` and `ownerReasonOf`).
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -1311,7 +1321,7 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
-| To sort, Ready, Building, Review, CI | the title of the job ticket has no item ID | writes one comment that gives the reason: Waits for the owner. This row comes before every other row (section 4, A title with no item ID; SF-STATUS-NO-ITEM-1) |
+| each state but Merged and Stopped, also when the state labels cannot be read | the title of the job ticket has no item ID | writes one comment that gives the reason: Waits for the owner. This row comes before every other row (section 4, A title with no item ID; SF-STATUS-NO-ITEM-1) |
 | To sort | a fact that the decider gives is missing, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
 | To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
 | To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |

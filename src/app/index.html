@@ -884,18 +884,21 @@ function runWords(run) {
  * coordinator (Get-SfJobItemId). tests/fixtures/job-ticket-titles.json holds
  * both to the same cases (SF-STATUS-NO-ITEM-1). */
 function itemOfTitle(title) {
-  const m = /^([A-Z][A-Z0-9-]*-[0-9]+):/.exec(typeof title === 'string' ? title : '');
+  const m = /^\s*([A-Z][A-Z0-9-]*-[0-9]+):/.exec(typeof title === 'string' ? title : '');
   return m ? m[1] : null;
 }
 
-/* Why a job waits for the owner, or null. The reason in the status comment
- * comes first. With no such reason, a title with no item ID is the reason: the
- * coordinator then has no item to write a status comment for, and it does no
- * step for the job. A title that was not read says nothing. */
-function ownerReasonOf(doc, needsOwner, title) {
-  if (doc && doc.needsOwner) { return doc.reason; }
-  if (needsOwner && typeof title === 'string' && title.trim() && !itemOfTitle(title)) { return 'Not known: the job ticket names no backlog item.'; }
-  return null;
+/* Why a job waits for the owner, or null: the rule of the step table
+ * (Get-SfNextStep), held to the same cases by the reasons in
+ * tests/fixtures/job-ticket-titles.json. A title with no item ID comes first.
+ * The coordinator then cannot write the status comment, so the status comment
+ * can hold a reason that the owner has solved. A merged or stopped job keeps
+ * the reason of its status comment. A title that was not read says nothing. */
+function ownerReasonOf(doc, needsOwner, title, stage) {
+  const stored = doc && doc.needsOwner ? doc.reason : null;
+  if (stored && (stage === 'merged' || stage === 'stopped')) { return stored; }
+  if (needsOwner && typeof title === 'string' && !itemOfTitle(title)) { return 'Not known: the job ticket names no backlog item.'; }
+  return stored;
 }
 
 /* What the app shows for one job ticket. */
@@ -930,7 +933,7 @@ function jobView(job, pulls) {
     statusAt: job.status && typeof job.status === 'object' ? job.status.updatedAt : null,
     doc,
     reason: doc ? doc.reason : null,
-    ownerReason: ownerReasonOf(doc, st.needsOwner, job.title),
+    ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage),
     ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
     review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
     security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),

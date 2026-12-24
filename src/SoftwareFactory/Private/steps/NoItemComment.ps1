@@ -36,7 +36,7 @@ function New-SfNoItemComment {
     @(
         (Get-SfNoItemWords)
         ''
-        'The coordinator writes this comment one time, when the title of the job ticket does not start with an item ID. While the title has no item ID, the coordinator starts no worker for this job.'
+        'The coordinator writes this comment one time, when the title of the job ticket does not start with an item ID. While the title has no item ID, the coordinator starts no worker for this job, and the status comment can show an older reason.'
         ''
         '1. Write the title in this form: `<ITEM-ID>: <sentence>`.'
         '2. Remove the label `factory:needs-owner` from the job ticket.'

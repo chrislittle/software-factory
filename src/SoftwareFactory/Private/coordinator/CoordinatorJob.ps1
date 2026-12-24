@@ -246,11 +246,16 @@ function Test-SfOpenedPullRequestsListed {
 }
 
 function Get-SfJobItemId {
-    <# The backlog item ID from a job ticket title "<ITEM-ID>: <words>", or $null. #>
+    <#
+        The backlog item ID from a job ticket title "<ITEM-ID>: <words>", or
+        $null. Spaces around the title do not count: the app snapshot removes
+        them (Get-SfAppShortText), and the app reads the same item ID
+        (itemOfTitle; tests/fixtures/job-ticket-titles.json).
+    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Title)
-    if ($Title -cmatch '^([A-Z][A-Z0-9-]*-[0-9]+):') { return $Matches[1] }
+    if (([string]$Title).Trim() -cmatch '^([A-Z][A-Z0-9-]*-[0-9]+):') { return $Matches[1] }
     $null
 }
 
@@ -964,11 +969,12 @@ function ConvertTo-SfCoordinatorJob {
     # A title with no item ID gives no item: the job-status schema then
     # refuses the status document, so the owner reads the reason in one plain
     # comment (Get-SfNoItemStep; SF-STATUS-NO-ITEM-1). A title that GitHub did
-    # not give is a failed read, never "no item" (hard rule 13).
+    # not give is a failed read, never "no item" (hard rule 13). An empty
+    # title that GitHub gave names no item.
     $item = Get-SfJobItemId -Title $title
     $noItemNote = $null
     if ($issue -is [System.Collections.IDictionary]) {
-        if ([string]::IsNullOrWhiteSpace($title)) { $failedReads.Add('the title of the job ticket') }
+        if ($issue['title'] -isnot [string]) { $failedReads.Add('the title of the job ticket') }
         elseif (-not $item -and $null -ne $Read['comments']) {
             $noItemNote = Get-SfNoItemNote -Issue $issue -Comments $Read['comments'] -Sources $Read['sources'] -Now $Read['now']
         }

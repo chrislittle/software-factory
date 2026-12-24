@@ -1,5 +1,5 @@
 {
-  "about": "One rule, two readers (AGENTS.md section 1, item 7): the item ID at the start of a job ticket's title (SF-STATUS-NO-ITEM-1). tests/unit/StepTable.Tests.ps1 drives Get-SfJobItemId with each case, and tests/js/app.test.js drives the app's itemOfTitle. item null means the title has no item ID. words is the sentence that both show.",
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the item ID at the start of a job ticket's title (SF-STATUS-NO-ITEM-1). tests/unit/StepTable.Tests.ps1 drives Get-SfJobItemId with each case, and tests/js/app.test.js drives the app's itemOfTitle. item null means the title has no item ID. reasons: the reason of a job that waits for the owner, when the status comment shows such a wait with statusReason; both suites drive the step table and jobView. words is the sentence that both show.",
   "words": "Not known: the job ticket names no backlog item.",
   "cases": [
     { "name": "an item ID and words", "title": "SF-DEMO-1: a demo item", "item": "SF-DEMO-1" },
@@ -9,8 +9,18 @@
     { "name": "no colon", "title": "SF-DEMO-1 a demo item", "item": null },
     { "name": "no number at the end", "title": "SF-DEMO: a demo item", "item": null },
     { "name": "lower case", "title": "sf-demo-1: a demo item", "item": null },
-    { "name": "a space before the ID", "title": " SF-DEMO-1: a demo item", "item": null },
+    { "name": "spaces before the ID", "title": "  SF-DEMO-1: a demo item", "item": "SF-DEMO-1" },
+    { "name": "an empty title", "title": "", "item": null },
+    { "name": "a title of spaces", "title": "   ", "item": null },
     { "name": "the ID after other words", "title": "Fix SF-DEMO-1: a demo item", "item": null },
     { "name": "the ID on a second line", "title": "words\nSF-DEMO-1: a demo item", "item": null }
+  ],
+  "reasons": [
+    { "name": "no item ID comes before an older reason", "state": "ready", "title": "a demo item", "statusReason": "An older reason.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "at CI too", "state": "ci", "title": "a demo item", "statusReason": "An older reason.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "an empty title", "state": "ready", "title": "", "statusReason": "An older reason.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "a good title shows the stored reason", "state": "ready", "title": "SF-DEMO-1: a demo item", "statusReason": "An older reason.", "reason": "An older reason." },
+    { "name": "a stopped job keeps the stored reason", "state": "stopped", "title": "a demo item", "statusReason": "An older reason.", "reason": "An older reason." },
+    { "name": "a merged job keeps the stored reason", "state": "merged", "title": "a demo item", "statusReason": "An older reason.", "reason": "An older reason." }
   ]
 }

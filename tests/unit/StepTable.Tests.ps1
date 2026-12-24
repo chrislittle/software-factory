@@ -1407,11 +1407,22 @@ Describe 'the step table: a job ticket that names no backlog item (SF-STATUS-NO-
         $out.NeedsOwner | Should -Be ($Labeled -or $Note -in 'posted', 'missing')
     }
 
-    It 'a wait that the status comment shows keeps its own reason' {
-        $old = (Get-SfStep (New-SfJob @{ readErrors = @('the labels') })).Status
-        $out = Get-SfStep (New-SfJob @{ item = $null; noItemNote = 'missing'; labels = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner'); statusComment = (Write-SfBody $old) })
+    # Changed on purpose in review round 1: the stored reason came first, so a
+    # job whose owner had solved it never gave the title as the reason.
+    It 'the reason of a job that waits for the owner, one rule with the app: <name>' -ForEach @(
+        ([System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'fixtures' 'job-ticket-titles.json'))) | ConvertFrom-Json -AsHashtable)['reasons']
+    ) {
+        $old = (Get-SfStep (New-SfJob @{ stopReason = $statusReason })).Status
+        $old.state = $state
+        if ($state -ceq 'merged') { $old.merge = @{ commit = ('3' * 40); reviewLink = 'https://github.com/contoso/target/issues/42#issuecomment-1003'; ciRunLink = 'https://github.com/contoso/target/actions/runs/9001' } }
+        $old.needsOwner | Should -BeTrue
+        $old.reason | Should -BeExactly $statusReason
+        $change = @{ labels = @("factory:$state", 'worker:pc-claude', 'round:1', 'factory:needs-owner'); statusComment = (Write-SfBody $old) }
+        $change['item'] = InModuleScope SoftwareFactory -Parameters @{ t = $title } { param($t) Get-SfJobItemId -Title $t }
+        if (-not $change['item']) { $change['noItemNote'] = 'posted' }
+        $out = Get-SfStep (New-SfJob $change)
         @($out.Actions).Count | Should -Be 0
-        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the labels.'
+        $out.Reason | Should -BeExactly $reason
     }
 
     It 'a stop reason writes only the label: a comment that failed is not sent again in the run' {
@@ -1436,6 +1447,9 @@ Describe 'the step table: a job ticket that names no backlog item (SF-STATUS-NO-
     ) {
         $got = InModuleScope SoftwareFactory -Parameters @{ t = $title } { param($t) Get-SfJobItemId -Title $t }
         if ($null -eq $item) { $got | Should -BeNullOrEmpty } else { $got | Should -BeExactly $item }
+        # The app reads the title as the snapshot gives it: the same answer.
+        $shown = InModuleScope SoftwareFactory -Parameters @{ t = $title } { param($t) Get-SfJobItemId -Title (Get-SfAppShortText -Text $t -Max 300) }
+        if ($null -eq $item) { $shown | Should -BeNullOrEmpty } else { $shown | Should -BeExactly $item }
     }
 }
 

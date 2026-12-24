@@ -643,11 +643,14 @@ function Get-SfNextStep {
     #   the status write, found by review), the status is written: with the
     #   reason of the owner wait the step table works out without the label,
     #   else "The job waits for the owner." (the owner set the label by hand).
+    # - A title with no item ID comes before both: the status cannot be
+    #   written then, so it could show a reason that the owner has solved
+    #   (SF-STATUS-NO-ITEM-1, review round 1).
     if ($hasOwnerLabel) {
+        if ($noItem) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $true) }
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
         }
-        if ($noItem) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $true) }
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })

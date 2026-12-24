@@ -6948,11 +6948,6 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
     }
 }
 
-# SF-TEST-RECORD-WRITER-1 (design section 5, The test record step): the
-# coordinator's part of the step. ask-test-run finds the run of the test
-# record workflow for the job ticket and the head commit by its name, or
-# sends one dispatch. The job reader gives the step table the trusted test
-# record of the job.
 Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-STATUS-NO-ITEM-1)' {
     # Design section 4, A title with no item ID. The status document needs an
     # item ID, so the owner reads the reason in one comment of the coordinator,
@@ -7073,6 +7068,45 @@ Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-S
             $r.Summary | Should -Match 'Not known: GitHub counts more comments on the job ticket than it lists'
             foreach ($n in 1..3) { $g.clock = $g.clock.AddMinutes(1); $null = Invoke-SfNoItemRun -Lock $Lock }
             Assert-SfNoItemEnd $g
+        }
+
+        It 'an older reason in the status comment does not hide the title, with the comment there already <There>' -ForEach @(@{ There = $false }, @{ There = $true }) {
+            # Review round 1. Run 1 waits for the owner with another reason.
+            $g = New-SfNoItemGitHub -Lock $Lock -Title 'SF-DEMO-1: a demo item'
+            Use-SfFakeGitHub $g
+            if ($There) { $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory { New-SfNoItemComment }) -Login $g.poster.login -App $g.poster.app }
+            $entry = @(($script:registryText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -ceq $script:pcBuilder })[0]
+            $file = [string]$entry.scripts.start
+            $text = $g.files[$file]
+            $g.files.Remove($file)
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            $old = (Get-SfStatusDoc $g)
+            $old.needsOwner | Should -BeTrue
+            $old.reason | Should -Match ([regex]::Escape($file))
+            # The owner solves it and removes the label; the title loses its item ID.
+            $g.files[$file] = $text
+            $g.issues['7'].title = 'a demo item'
+            [void]$g.issues['7'].labels.Remove('factory:needs-owner')
+            foreach ($n in 2, 3) {
+                $g.clock = $g.clock.AddMinutes(31)
+                $r = Invoke-SfNoItemRun -Lock $Lock
+                $r.Summary | Should -Match ([regex]::Escape("The job waits: $script:noItemWords")) -Because "run $n names the title"
+                $r.Summary | Should -Not -Match ([regex]::Escape($file))
+                @(Get-SfNoItemComments $g).Count | Should -Be 1
+                $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            }
+            @(Get-SfStarts $g).Count | Should -Be 0
+            # A good title with the label still there: the stored reason again.
+            $g.issues['7'].title = 'SF-DEMO-1: a demo item'
+            $g.clock = $g.clock.AddMinutes(31)
+            (Invoke-SfNoItemRun -Lock $Lock).Summary | Should -Match ([regex]::Escape($file))
+            # The label is gone: the job goes on, and the status says so.
+            [void]$g.issues['7'].labels.Remove('factory:needs-owner')
+            $g.clock = $g.clock.AddMinutes(31)
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            @(Get-SfStarts $g).Count | Should -Be 1
+            (Get-SfStatusDoc $g).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $g).reason | Should -Not -Match ([regex]::Escape($file))
         }
 
         It 'a POST that GitHub refuses still makes the job wait for the owner, and is sent once in the run' {
@@ -7207,13 +7241,23 @@ Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-S
         Assert-SfNoItemEnd $g
     }
 
+    It 'an empty title that GitHub gave names no backlog item, so the owner reads it: "<Title>"' -ForEach @(@{ Title = '' }, @{ Title = '   ' }) {
+        # Review round 1: no status document can hold a count of failed reads
+        # for it, so as a failed read it would never reach the owner.
+        $g = New-SfFakeGitHub
+        $g.issues['7'].title = $Title
+        Use-SfFakeGitHub $g
+        $null = Invoke-SfRun
+        Assert-SfNoItemEnd $g
+    }
+
     It 'a title that could not be read is a failed read, never "no backlog item": <What>' -ForEach @(
         @{ What = 'GitHub does not answer the read'; Fail = $true }
-        @{ What = 'GitHub gives an empty title'; Fail = $false }
+        @{ What = 'GitHub gives the job ticket with no title'; Fail = $false }
     ) {
         $g = New-SfFakeGitHub
         if ($Fail) { $g.onRead = { param($m, $p) if ($p -eq 'repos/contoso/target/issues/7') { $script:gh.failOn = { param($m2, $p2) $m2 -eq 'GET' -and $p2 -eq 'repos/contoso/target/issues/7' } } } }
-        else { $g.issues['7'].title = '' }
+        else { $g.issues['7'].title = $null }
         Use-SfFakeGitHub $g
         $r = Invoke-SfRun
         $g.issues['7'].comments.Count | Should -Be 0
@@ -7230,6 +7274,11 @@ Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-S
     }
 }
 
+# SF-TEST-RECORD-WRITER-1 (design section 5, The test record step): the
+# coordinator's part of the step. ask-test-run finds the run of the test
+# record workflow for the job ticket and the head commit by its name, or
+# sends one dispatch. The job reader gives the step table the trusted test
+# record of the job.
 Describe 'the coordinator: the test record run (SF-TEST-RECORD-WRITER-1)' {
 
     BeforeAll {

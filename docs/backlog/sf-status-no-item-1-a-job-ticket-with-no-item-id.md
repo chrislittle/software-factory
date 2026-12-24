@@ -39,7 +39,7 @@ document, and the job got only the label `factory:needs-owner`.
 - No worker starts, and the coordinator asks no decider.
 - After the owner corrects the title and removes the label, the job goes on.
   The comment stays, and its text says when it no longer applies.
-- An empty title, or a job ticket that was not read, is a failed read.
+- A job ticket or a title that GitHub did not give is a failed read.
 - The app gives the same sentence in Your actions and in the job panel, from
   the title.
 
@@ -60,3 +60,21 @@ skipped, and all 11 node test files passed.
 
 **Left out.** No sandbox run was made. SF-NO-ITEM-SANDBOX-1 holds the facts
 about GitHub that are not verified.
+
+### Review round 1 (2026-12-24)
+
+The independent review said FIX FIRST: 1 to fix and 4 notes. All are fixed.
+
+- **To fix.** After the owner solved an older reason X and the title lost its
+  item ID, the step table and the app went on to give X. The reason of the
+  title now comes first in both. A stopped or merged job keeps its stored
+  reason. The list `reasons` in the shared fixture holds both sides to one
+  order. The coordinator test runs the three runs with both lock choices, with
+  and without the comment there already, and then the corrected title.
+- **Note a.** The tests of this item moved above the comment block of
+  SF-TEST-RECORD-WRITER-1.
+- **Note b.** An empty title that GitHub gave names no backlog item, so the
+  owner is told. Only a title that GitHub did not give is a failed read.
+- **Note c.** Spaces before the item ID do not count in the module, as in the
+  app snapshot. The shared fixture holds both, and the title after the snapshot.
+- **Note d.** The row of the step table in the design names the states right.
