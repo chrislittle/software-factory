@@ -114,6 +114,8 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
         $run.Text | Should -Match 'This is not an error that the analyzer found in the code'
         $run.Text | Should -Match 'System\.NullReferenceException'
         $run.Text | Should -Match 'Object reference not set: made for this test'
+        $run.Text | Should -Match '  Stack: +at '
+        $run.Text | Should -Match '  Script: at Invoke-ScriptAnalyzer'
     }
 
     It 'prints the file and the error id of a <Kind> that does not end the analyzer, and says crash' -ForEach @(
