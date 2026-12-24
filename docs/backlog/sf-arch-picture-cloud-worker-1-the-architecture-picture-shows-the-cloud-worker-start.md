@@ -24,3 +24,11 @@ document, not the picture.
   run.
 - The alt text in `docs/architecture.md` is the desc text of both files,
   word for word: `tests/unit/ReadmeQuickStart.Tests.ps1` passes.
+
+## Note from SF-README-STATE-1 (2026-12-24)
+
+The same picture says in its text for arrow 7 that no factory code starts the
+GitHub Copilot cloud agent. SF-COPILOT-AGENT-START-NO-PC-1 built that start,
+and it is not proven. The picture also shows no start of a worker on the PC,
+which SF-WORKER-START-PC-1 built (`Invoke-SfPcWorkerRun`). The text of the
+document says both. The picture must say both too.
