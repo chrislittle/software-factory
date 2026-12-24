@@ -634,7 +634,9 @@ Describe 'the job parts the coordinator reads (pure)' {
             $one.Result | Should -BeExactly 'one'
             $one.Comment.id | Should -Be 1
             $mine2 = @{} + $mine; $mine2.id = 4
-            (Find-SfCoordinatorStatusComment -Comments @($mine, $mine2) -Sources $src).Result | Should -BeExactly 'not-known'
+            $two = Find-SfCoordinatorStatusComment -Comments @($mine, $other, $mine2) -Sources $src
+            $two.Result | Should -BeExactly 'not-known'
+            @($two.All | ForEach-Object { $_.id }) | Should -Be @(1, 4)
         }
     }
 
@@ -3235,6 +3237,17 @@ Describe 'Invoke-SfCoordinatorRun: the coordinator ends its own read wait, and n
         # read wait's own, and a later run would end the stop's wait.
         BeforeAll {
             $script:markSources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+            function Get-SfStatusComments { param($Gh) @($Gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }) }
+            function Get-SfUnmarkedText { param([string]$Body) $Body -replace '"readWaitAt": ("[^"]*"|null)', '"readWaitAt": null' }
+            function Add-SfSecondStatus {
+                <# A second status comment of the coordinator, with a reason of its own; -Marks of the two have a read wait mark. #>
+                param($Gh, [int]$Marks)
+                $one = @(Get-SfStatusComments $Gh)[0]
+                $text = ([string]$one.body).Replace('since 2026', 'from 2026')
+                $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body $(if ($Marks -eq 2) { $text } else { Get-SfUnmarkedText $text })
+                if ($Marks -eq 0) { $one.body = Get-SfUnmarkedText $one.body }
+                @(Get-SfStatusComments $Gh | Where-Object { $_.body -match '"readWaitAt": "' }).Count | Should -Be $Marks
+            }
             function New-SfMarkWithNoLabel {
                 <# The third run writes the mark, and GitHub refuses its label. The reads work again, 1 minute later. #>
                 param([string]$Lock = 'none')
@@ -3312,19 +3325,78 @@ Describe 'Invoke-SfCoordinatorRun: the coordinator ends its own read wait, and n
             Assert-SfStillWaits $gh
         }
 
-        It 'the mark is Not known (<What>): the label is not set' -ForEach @(
-            @{ What = 'GitHub does not answer the read of the comments'; Two = $false }
-            @{ What = 'two status comments'; Two = $true }
-        ) {
+        It 'GitHub does not answer the read of the comments: the mark is Not known, and the label is not set' {
             $script:tableThrows = $false
             $gh = New-SfMarkWithNoLabel
-            if ($Two) { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (Get-SfStatusBody $gh) }
-            else { $gh.failOn = { param($m, $p) $p -like '*/issues/7/comments' } }
+            $gh.failOn = { param($m, $p) $p -like '*/issues/7/comments' }
             Mock -ModuleName SoftwareFactory Stop-SfCoordinatorJob { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
             $stop = InModuleScope SoftwareFactory -Parameters @{ s = $script:markSources; r = $script:repo } { param($s, $r) Invoke-SfCoordinatorJobStop -Context @{ Repository = $r; Sources = $s } -Job 7 -Reason 'The step stopped.' }
             $stop.Written | Should -BeFalse
             $stop.Words | Should -Match 'could not make the job wait for the owner'
             @(Get-SfJobWrites $gh).Count | Should -Be 0
+        }
+
+        It 'two status comments, <Marks> with a mark, -Lock <Lock>, the stop throws = <Throws>: the first run takes each mark away and sets the label; the later runs write nothing, also when one comment is deleted (review round 2)' -ForEach @(
+            foreach ($l in 'none', 'comments') { foreach ($m in 0, 1, 2) { foreach ($t in $true, $false) { @{ Lock = $l; Marks = $m; Throws = $t } } } }
+        ) {
+            $script:tableThrows = $false
+            $gh = New-SfMarkWithNoLabel $Lock
+            Add-SfSecondStatus $gh $Marks
+            $before = @(Get-SfStatusComments $gh | ForEach-Object { Get-SfUnmarkedText $_.body })
+            $script:tableThrows = $Throws
+            $r = Invoke-SfHostRun $Lock
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $r.Summary | Should -Match 'The job waits'
+            $w = @(Get-SfJobWrites $gh | Where-Object { $_ -notlike '*/issues/1/*' })
+            $w.Count | Should -Be ($Marks + 1) -Because 'one edit for each mark, then the label'
+            $w[-1] | Should -BeLike 'POST */issues/7/labels'
+            @(Get-SfStatusComments $gh | Where-Object { $_.body -notmatch '"readWaitAt": null' }).Count | Should -Be 0
+            # An edit of the mark only.
+            @(Get-SfStatusComments $gh | ForEach-Object { Get-SfUnmarkedText $_.body }) | Should -Be $before
+            $gh.calls.Clear()
+            foreach ($n in 1..3) { $gh.clock = $gh.clock.AddMinutes(61); $null = Invoke-SfHostRun $Lock }
+            @(Get-SfJobWrites $gh).Count | Should -Be 0
+            # Somebody deletes one comment, and every read and step works.
+            $script:tableThrows = $false
+            [void]$gh.issues['7'].comments.Remove(@(Get-SfStatusComments $gh)[-1])
+            foreach ($n in 1..2) { $gh.clock = $gh.clock.AddMinutes(61); $null = Invoke-SfHostRun $Lock; $null = Invoke-SfHostRun $Lock '7' }
+            Assert-SfStillWaits $gh
+        }
+
+        It 'two status comments with a mark, the stop throws = <Throws>: the edit of a mark fails, so no label; the next run sets it' -ForEach @(@{ Throws = $true }, @{ Throws = $false }) {
+            $script:tableThrows = $false
+            $gh = New-SfMarkWithNoLabel
+            Add-SfSecondStatus $gh 2
+            $script:tableThrows = $Throws
+            $script:lastId = @(Get-SfStatusComments $gh)[-1].id
+            $gh.failOn = { param($m, $p) $m -eq 'PATCH' -and $p -like "*/$script:lastId" }
+            $r = Invoke-SfHostRun
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $r.Summary | Should -Match 'could not make the job wait for the owner'
+            $gh.failOn = $null
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Invoke-SfHostRun
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfStatusComments $gh | Where-Object { $_.body -notmatch '"readWaitAt": null' }).Count | Should -Be 0
+        }
+
+        It 'two status comments with a mark, the stop throws = <Throws>: the run stops before write <K> of 3, and the next run ends in the same state' -ForEach @(
+            foreach ($t in $true, $false) { foreach ($k in 1..3) { @{ Throws = $t; K = $k } } }
+        ) {
+            $script:tableThrows = $false
+            $gh = New-SfMarkWithNoLabel
+            Add-SfSecondStatus $gh 2
+            $script:tableThrows = $Throws
+            $gh.writes = 0; $gh.killAt = $K
+            $null = Invoke-SfHostRun
+            $gh.dead | Should -BeTrue
+            $gh.dead = $false; $gh.killAt = 0
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Invoke-SfHostRun
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            @(Get-SfStatusComments $gh).Count | Should -Be 2
+            @(Get-SfStatusComments $gh | Where-Object { $_.body -notmatch '"readWaitAt": null' }).Count | Should -Be 0
         }
 
         It 'a status block that the reader refuses holds no mark that a later run can use: the label is set, and the comment stays' {

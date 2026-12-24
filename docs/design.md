@@ -3038,8 +3038,9 @@ never ends the run for the jobs after it. The rules:
   so the same error can come again. Then the run writes one thing more for
   the job, the label `factory:needs-owner`. It writes no status comment,
   because the read that names the status comment did not work. There is one
-  exception: a status comment with a read wait mark, or a mark that is Not
-  known (section 14.1, A new wait beside an old mark). When the job
+  exception: a read wait mark goes from the status comment before the label,
+  and no label is set when that fails (section 14.1, A new wait beside an old
+  mark). When the job
   ticket has no status comment, the app says that the job waits for the
   owner and that the reason is Not known. The run's line has both errors.
   The hourly run then leaves the job alone, so the same error does not come
@@ -6675,7 +6676,8 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
 - If the labels could not be read and the job has no status comment, the run
   cannot write the count. It writes nothing for the job.
 - If the job ticket has two status comments from the coordinator, the run
-  writes no status comment. It adds `factory:needs-owner` only.
+  writes no new status. It adds `factory:needs-owner`. Before that, it takes
+  a read wait mark away in each of the two (below).
 - A run that does not hold the lock writes nothing to the job, so a failed
   lock read cannot use this count. It has its own count: lock notes on the
   lock issue (section 5, A lock read that fails; SF-LOCK-UNKNOWN-1).
@@ -6759,9 +6761,14 @@ not proven, the wait stays.
 - The same rule holds when the stop of a job itself throws (section 5, One
   job that throws). The run reads the comments of the job ticket again. If
   the status comment has the mark, the run writes the status comment with the
-  reason of the stop and no mark, and then sets the label. If that write
-  fails, or if the mark is Not known (the comments cannot be read, or there
-  are two status comments), it sets no label. The run's line says so, and the
+  reason of the stop and no mark, and then sets the label.
+- The same rule holds for a job ticket with two status comments or more from
+  the coordinator, in each step and in each stop. The run takes the mark away
+  in each comment that has one, and changes nothing else in them. Then it sets
+  the label. So when somebody deletes the other comments, no mark stands
+  beside the label.
+- In these cases the run sets no label only when GitHub does not answer the
+  read of the comments or an edit of a mark. The run's line says so, and the
   next run tries again. A status block that the reader refuses holds no mark
   that a run can use: only an edit makes it readable, and an edit moves
   `updated_at` past the label.
@@ -6769,7 +6776,7 @@ not proven, the wait stays.
   the comments of its job ticket. It steps only a job with the mark. For the
   others it makes no claim and no write.
 
-Three small gaps stay. In each one, the coordinator can remove a label that it
+Two small gaps stay. In each one, the coordinator can remove a label that it
 must keep. The owner then sets the label again.
 
 1. GitHub has no call that removes a label only if nobody changed it. If the
@@ -6781,11 +6788,6 @@ must keep. The owner then sets the label again.
    with a cloud scheduled task as the coordinator. If that event comes after
    the mark and before the coordinator's own label, it is the one event, and
    it looks like the coordinator's (SF-READ-WAIT-EVENT-PROBE-1).
-3. A job ticket gets a second status comment within 5 minutes of a mark whose
-   label was never set. The run then sets the label for the two status
-   comments. If somebody deletes the second comment, that label looks like the
-   read wait's own. The coordinator writes one status comment, so this needs a
-   second writer.
 
 **The join with SF-OWNER-LABEL-RULE-1.** That item says that only an owner's
 own event clears `factory:needs-owner`. Its rule would set the label again

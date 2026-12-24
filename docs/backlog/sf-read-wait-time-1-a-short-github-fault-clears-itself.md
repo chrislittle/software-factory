@@ -84,7 +84,7 @@ shows on a label event of a coordinator. If a fact differs, the wait stays.
 SF-READ-WAIT-END-MERGED-1: a stop between the two writes of the end, at Merged
 or Stopped, leaves the old wait in the status comment.
 SF-OWNER-LABEL-RULE-1 has a note: its rule must let this one removal count.
-Design section 14.1 says exactly which one, and names the three small gaps
+Design section 14.1 says exactly which one, and names the two small gaps
 that stay.
 
 **Review round 1** (commit 91cea16, FIX FIRST). In this round each test came
@@ -120,3 +120,16 @@ test files passed, on the merge of main at 959b762.
 Mutations of the round: 13 applied, 13 caught. One survived the first pass
 (the scripts read before the claim for every job) and showed a missing test,
 which was added.
+
+**Review round 2** (commit a8e2c15, FIX FIRST). One finding, correct.
+
+1. The fix of finding 4 set no label for a job with two status comments of
+   the coordinator whose stop throws, also with no mark in them. The job never
+   reached the owner, and each hourly run with the comment lock posted a claim
+   and a release. The run now looks at each status comment, takes a mark away
+   where there is one, and then sets the label. It sets no label only when
+   GitHub does not answer the read or an edit.
+2. The gap of a second status comment that is deleted later was also there in
+   a normal step: with two status comments, the step set the label beside the
+   mark. The same function runs there now, and the gap is closed. The tests
+   delete a comment and show that the wait stays.
