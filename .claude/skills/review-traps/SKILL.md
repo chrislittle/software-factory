@@ -195,6 +195,13 @@ reviewer reports it under NEW TRAP KINDS).
   boundary.
 - A lost update: two writers read, change and write back one shared document
   (the status comment) with no version check.
+- An in-flight list whose entries leave only when the call ends, while the
+  call has no time limit: one call that never answers blocks every later one.
+  Spot: find the limit that ends each call, and test with a call that never
+  answers.
+- A state cleared in its main display while a timed message still states the
+  old value. Spot: list every element that shows the value, and read each one
+  right after the clear.
 - A lock checked in one direction: one run asks the lock, another acts
   without it. Spot: for each change to a job, which lock it HOLDS, and whether
   every other writer asks that lock.
@@ -251,6 +258,15 @@ reviewer reports it under NEW TRAP KINDS).
 - A "complete list" of call sites that leaves one out, because another call
   in the same file is on the list. Spot: run the search again, and match each
   hit by its line, never by its file.
+- A "definite sign" that is only a folder name or a path: a check that says
+  "this is our repository" because a folder has the right name, so another
+  repository with that folder is read as ours. Spot: ask what the sign is in
+  a repository that is not ours. The sign must be content that only ours has,
+  in the same commit that is then read.
+- A tool that lists files with git but copies them from the working tree: a
+  tracked link takes in a file from outside, and a change that git is told to
+  ignore goes in too. Spot: follow each path from the list to the read. The
+  bytes must come from the commit (`cat-file`), with the mode checked.
 - A reserved value that only the app refuses, while a direct call at the
   boundary lets it through. A hidden button does not count.
 - A file held by a hash of only part of it, so the skipped lines are
@@ -276,3 +292,6 @@ The plain-language rules do not read a string the code builds at run time.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A guide names a button by its name in the code, not by its text on the
+  screen. Spot: search the page for the exact words of each button that a
+  guide names.
