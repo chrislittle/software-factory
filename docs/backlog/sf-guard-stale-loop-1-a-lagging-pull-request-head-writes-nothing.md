@@ -57,10 +57,14 @@ write, with both lock choices), `JobStatusComment.Tests.ps1`,
 `DoneMeans.Tests.ps1`, `MergeCommand.Tests.ps1` and the node tests of the app.
 The new tests failed before the code.
 
-Mutation checks: 46 applied, 46 caught. On the first pass 3 rules had no test
+Mutation checks: 47 applied, 47 caught (one breaks the app's list of versions). On the first pass 3 rules had no test
 that failed (the version 6 answer of the reader, the required time in the
 schema, the words of the read before the claim). Each has a test now, and each
 mutation was run again.
+
+Full suite with main merged in: 7892 passed, 0 failed, 3 skipped, and the 11
+node test files passed. Main moved after that run. The touched test files and
+the changed gates ran again after the last merge.
 
 Not verified: nobody has seen GitHub keep a late pull request head. The change
 was not run in the sandbox. No gap was left without an item.
