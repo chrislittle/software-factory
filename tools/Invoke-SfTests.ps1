@@ -43,6 +43,18 @@
 .PARAMETER ShowTimings
     For a folder: write the seconds of each test file, for
     tools/Update-SfTestTimings.ps1.
+
+.PARAMETER Shard
+    SF-CI-SHARD-1, for a CI matrix of jobs: run share 1 to -ShardCount of the
+    test files. Only share 1 runs the analyzer and the node tests. With no
+    -Shard, every check runs.
+
+.PARAMETER ShardCount
+    How many shares the test files are split into. Give it with -Shard.
+
+.PARAMETER ShardReport
+    The file that gets the share's report line when the share passed
+    (tools/Invoke-SfPesterParallel.ps1).
 #>
 [CmdletBinding()]
 param(
@@ -53,10 +65,15 @@ param(
     [Parameter()][switch]$TestsOnly,
     [Parameter()][switch]$NoJs,
     [Parameter()][ValidateRange(0, 32)][int]$Groups = 0,
-    [Parameter()][switch]$ShowTimings
+    [Parameter()][switch]$ShowTimings,
+    [Parameter()][ValidateRange(0, 32)][int]$Shard = 0,
+    [Parameter()][ValidateRange(0, 32)][int]$ShardCount = 0,
+    [Parameter()][string]$ShardReport
 )
 
 $ErrorActionPreference = 'Stop'
+# The gates run once: with no share, or in share 1.
+$runGates = -not $TestsOnly -and $Shard -le 1
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $repoRoot
 try {
@@ -94,7 +111,7 @@ try {
     }
     Import-Module Pester -RequiredVersion $PesterVersion -Force
 
-    if (-not $TestsOnly) {
+    if ($runGates) {
         # ---- 1. analyzer --------------------------------------------------
         Write-Host 'PSScriptAnalyzer...' -ForegroundColor Cyan
         if (-not (Get-Module PSScriptAnalyzer -ListAvailable | Where-Object { $_.Version -eq [version]$AnalyzerVersion })) {
@@ -116,12 +133,14 @@ try {
     # SF-TEST-PARALLEL-1: a folder runs as groups of files at once. The tool
     # gives the verdict: it fails on a failed group, a group with no result,
     # a file missing from the merged result, and a run where no test passed.
-    if (-not (Test-Path -LiteralPath $TestPath -PathType Leaf)) {
+    # Every share option goes to the tool, which refuses a wrong one.
+    if ($Shard -or $ShardCount -or $ShardReport -or -not (Test-Path -LiteralPath $TestPath -PathType Leaf)) {
         # Cleared first: the tool sets it to 1 on a failure, and a native
         # command that failed earlier in the caller's session must not
         # make a green run exit 1.
         $global:LASTEXITCODE = 0
-        & (Join-Path $PSScriptRoot 'Invoke-SfPesterParallel.ps1') -TestPath $TestPath -PesterVersion $PesterVersion -Groups $Groups -ShowTimings:$ShowTimings
+        & (Join-Path $PSScriptRoot 'Invoke-SfPesterParallel.ps1') -TestPath $TestPath -PesterVersion $PesterVersion -Groups $Groups -ShowTimings:$ShowTimings `
+            -Shard $Shard -ShardCount $ShardCount -ShardReport $ShardReport -GatesRan:$runGates
         if ($LASTEXITCODE) { exit 1 }
     }
     else {
@@ -147,7 +166,7 @@ try {
     }
 
     # ---- 3. the node tests ----------------------------------------------
-    if (-not $TestsOnly -and -not $NoJs) {
+    if ($runGates -and -not $NoJs) {
         & (Join-Path $PSScriptRoot 'Invoke-SfJsTests.ps1')
         if ($LASTEXITCODE) { exit 1 }
     }
