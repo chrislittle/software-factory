@@ -367,6 +367,19 @@ Describe 'no link is followed' {
         @(Get-ChildItem -LiteralPath (Join-Path $script:base 'outside') -Recurse -File -Force | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('keep.txt', 'top.txt')
     }
 
+    It 'a tree is never called gone from a read that went through a new link' {
+        $tree = Join-Path $script:base 'x/tree'
+        $null = [System.IO.Directory]::CreateDirectory($tree)
+        # The delete call meets a folder above the tree that became a link to an empty folder.
+        Mock -ModuleName SoftwareFactory Remove-SfPcDiskEntry {
+            [System.IO.Directory]::Move((Join-Path $script:base 'x'), (Join-Path $script:base 'moved'))
+            $null = [System.IO.Directory]::CreateDirectory((Join-Path $script:base 'empty'))
+            $null = New-Item -ItemType SymbolicLink -Path (Join-Path $script:base 'x') -Target (Join-Path $script:base 'empty')
+        }
+        InModuleScope SoftwareFactory -Parameters @{ t = $tree; u = $script:now0.AddHours(1) } { param($t, $u) Remove-SfPcTree -Path $t -Until $u } | Should -Match 'became a link'
+        [System.IO.Directory]::Exists((Join-Path $script:base 'moved/tree')) | Should -BeTrue
+    }
+
     It 'the delete of a worker folder ends at the first entry that met a new link' {
         $folder = New-SfTestFolder
         Mock -ModuleName SoftwareFactory Remove-SfPcTree { 'Not known: a folder became a link while the command deleted. The delete stopped.' }

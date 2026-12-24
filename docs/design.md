@@ -5390,11 +5390,21 @@ the worst result, so doubt keeps the folder.
   Not known, the folder stays, and the report says so.
   - The start record id in `worker-folder.json` names the worker. The end
     record is read as the start reads it (`Get-SfJobWorkers`).
-  - `worker.json` names the process. A folder with no `worker.json` counts as
-    "never started" only when it also has no `run-worker.ps1` and no
-    `worker-command.json`: the start script writes those before the process.
+  - `worker.json` names the process, with its id and its start time. The
+    worker does not run when no process has that id. While a process has that
+    id with another start time, the folder stays, unless `exit.json` holds an
+    exit code: the wrapper writes that file as its last step. Why: on Linux,
+    .NET gave a different start time for one process to each process that
+    asked (measured on 2026-12-24). So a worker that runs can look like
+    another process. Windows and macOS are not measured. The status and stop
+    scripts compare only the start time (SF-PC-WORKER-START-TIME-1).
+  - A folder with no `worker.json` has no worker that runs in two cases. It
+    has no `run-worker.ps1`, which the start script writes before it begins
+    the process. Or `exit.json` holds an exit code. In each other case the
+    process is Not known, and the folder stays
+    (SF-PC-WORKER-FOLDER-NO-PROCESS-1).
   - The process is the wrapper of the worker. A process that the tool started
-    and left is not known to the command.
+    and left is not known to the command (SF-PC-WORKER-CHILD-PROCESS-1).
 - What goes, and when. The clone goes in the first run that finds the three
   conditions. The other files of the folder, with `worker.log`, stay for 14
   days. This is the same for a worker that failed and one that finished.
@@ -5409,14 +5419,24 @@ the worst result, so doubt keeps the folder.
   give the name that the folder has (`Get-SfPcWorkerFolder`). A folder of
   another repository stays with no line: the task of that target reads it.
   Each other folder in the worker root is Not known, and stays. One line
-  gives their count.
-- No link is followed. When the worker root, a folder above it, the job
+  gives their count (SF-PC-WORKER-FOLDER-NO-NAMES-1).
+- No link that is there is followed. When the worker root, a folder above it, the job
   folder or the worker folder is a link, nothing goes. A link inside the
   clone goes, and its target stays. Each delete call deletes one entry and
   never recurses, so a link that is read wrong ends in a refusal or in the
-  delete of the link. The code reads each folder for a link again just before
-  it lists it. That check and the list are two steps: a process that still
-  runs and changes the folder between them is a limit.
+  delete of the link. Just before each list, each delete and each change of
+  the read-only mark, the code reads every folder above the entry again. At
+  the first one that became a link, the delete stops with Not known.
+  - The limit: that read and the call are two steps. A process that puts a
+    link in the path between them sends that one call through the link. The
+    next read stops the delete.
+  - The move aside, below, makes that harder and does not close it. Measured
+    on Linux on 2026-12-24: a process that wrote to the old full path no
+    longer reached the folder. One with its working folder inside still did.
+    A process that lists the job folder can also read the new name.
+  - The read-only mark goes only from a file with one name. The mark belongs
+    to the file, so it would also go from a hard link outside the root. A
+    read-only file with more names stays when the system refuses its delete.
 - First aside, then the delete. The command gives the clone, or the folder, a
   new name in the same place (`<name>-old-<8 characters>`), and then deletes
   that. So a start into the same folder never meets a delete that runs. The
@@ -5425,20 +5445,25 @@ the worst result, so doubt keeps the folder.
 - A start into the folder of an earlier start uses the same rule. The old
   folder moves aside, and the clean-up deletes it when the three conditions
   hold. When the old process runs or is Not known, or a link is in the path,
-  the command posts no claim.
+  the command posts no claim. The status script can answer `not-running` for
+  the same folder: it stops no worker and deletes nothing, so it needs less
+  proof. The report line of the start says which folder to delete by hand
+  when the process is not known from the files.
 - A file that cannot be deleted is Not known, and never ends the run. The
   rest goes, and the next run tries again. `worker.json` and
   `worker-folder.json` go last, so a half-deleted folder is still known.
 - The reads. The list of open issues, which the run has already, takes out
   each open job with no read. A folder with no clone that is younger than 14
   days costs no read. Each other folder costs one read of the issue, and one
-  of its comments when it is closed. One run reads at most 10 folders, and
-  the time of the run says at which folder it begins. The clean-up runs after the starts. It
-  begins a folder only in the first 510 seconds of a run, and it stops a
+  of its comments when it is closed. One run reads at most 10 folders, in a
+  new random order each time. So folders that stay never block the others for
+  good, whatever the time between the runs. The clean-up runs after the
+  starts. It begins a folder only in the first 510 seconds of a run, and it stops a
   delete after 570 seconds. It also runs while the factory is paused: it
   starts nothing and writes nothing on GitHub.
 - Measured on Linux only, with symbolic links. What Windows does with a
-  junction, a read-only Git object and a locked file is not measured
+  junction, a hard link, a read-only Git object, a locked file and the start
+  time of a process that runs is not measured
   (SF-PC-WORKER-FOLDERS-WINDOWS-1).
 
 **Anthropic's cloud.** From the cloud scheduled tasks page

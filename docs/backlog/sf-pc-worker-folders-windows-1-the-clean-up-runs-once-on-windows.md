@@ -18,7 +18,12 @@ The PC part runs on Windows. These facts are not measured there:
   the folder. The report then says Not known.
 - An entry name that ends with a dot or a space is refused, and is never read
   as another path.
-- The time that the delete of a large clone takes.
+- `(Get-Item).LinkType` gives `HardLink` for a file with two names, and no
+  value for a file with one.
+- The start time of a worker that runs, read from another process, is the one
+  in `worker.json`. On Linux it is not (SF-PC-WORKER-START-TIME-1).
+- The time that the delete of a large clone takes. On Linux, 20 000 small
+  files took about 50 seconds on a busy machine.
 
 ## What it must prove
 
@@ -29,5 +34,10 @@ The PC part runs on Windows. These facts are not measured there:
   junction in it goes while its target keeps every file.
 - In the same root: a file that is open in another program keeps its folder,
   the report says Not known, and the next run deletes the folder.
+- With a real worker that runs and a closed job ticket that has its end
+  record: the folder stays, and the report says that the process still runs.
+  After the worker ends, the next run deletes the clone.
+- A read-only file with a second name (a hard link) outside the clone: the
+  other name keeps its content and its read-only mark.
 - One run of the PC command in `factory-sandbox` with a closed job ticket. Its
   report lines are in the item.

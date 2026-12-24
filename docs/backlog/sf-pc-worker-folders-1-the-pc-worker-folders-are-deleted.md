@@ -39,8 +39,10 @@ What changed:
 - The start into the folder of an earlier start no longer deletes that folder
   with a recursive call. It uses the same checks, and moves the folder aside.
   When the old process still runs, or is Not known, it posts no claim.
-- No call recurses. The delete reads each entry for a link, and deletes a link
-  itself. .NET documents that a recursive `Directory.Delete` deletes a mount
+- No call recurses. The delete reads each entry, and every folder above it,
+  for a link just before each list and each change. It deletes a link itself,
+  and it stops at a folder that became a link. A link that comes between the
+  read and the call is the limit (design section 7). .NET documents that a recursive `Directory.Delete` deletes a mount
   point or a symbolic link inside the folder and does not go through it
   (https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.delete,
   read on 2026-12-24 only as the summary of a web search: the site is blocked
@@ -59,28 +61,66 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 82 tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, @T@ tests, one of
 them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` has 4 new tests.
 
-Mutation checks: 70 applied, 70 caught. A first round of 70 left 8 that no
-test caught. Two were a second check of the same thing in the delete walk,
-which is simpler now. The other six got a test: the lock file, the name of a
-job folder, a Not known read of the workers, a root that is a link, the place
-where a run begins, and a young folder with its clone. The
-second round left one (a refused name directly in the worker folder). It got
-a test, and then it was caught.
+First round, at d6f3ce12: 70 mutations applied, 70 caught in the end. Eight
+were not caught at first; two rules were a double check and went, and the
+others got a test. Full suite: 7921 passed, 0 failed, 4 skipped.
 
-Full suite on Linux after main was merged in: 7921 passed, 0 failed, 4
-skipped. The junction test is one of the 4. The node tests passed.
+### Fix round (2026-12-24)
+
+The independent review said FIX FIRST. Each finding and what changed:
+
+1. A folder that was replaced by a link after its list sent the delete of its
+   children outside the worker root. Now every folder of the path is read
+   again before each list, each delete and each change of the read-only mark,
+   and the delete stops at the first link. Nine test cases put a link
+   in the path while the delete runs. The window between the read and the call stays, and the
+   design says what the move aside gives against it.
+2. The first folder of a run came from the time, so runs one hour apart began
+   at the same folder. Each run now takes a new random order. Tests with
+   exactly 3600 seconds and 12, 20, 24 and 36 folders that all stay.
+3. Three gaps had no item. They are filed: SF-PC-WORKER-CHILD-PROCESS-1,
+   SF-PC-WORKER-FOLDER-NO-NAMES-1 and SF-PC-WORKER-FOLDER-NO-PROCESS-1. For
+   the third, `worker-command.json` no longer counts as a sign of a process.
+   After the merge of SF-PC-WORKER-FOLDER-MOVE-1 a start whose process did not
+   begin leaves no `run-worker.ps1`, so its clone goes. A start that stopped
+   between `run-worker.ps1` and `worker.json` still keeps its folder.
+4. The change of the read-only mark reached a hard link outside the root. The
+   mark now stays on a file with more than one name, and the file stays too
+   when the system refuses its delete.
+5. With no `worker.json`, the start and the status script now agree when no
+   worker began. With `run-worker.ps1` alone, the start says Not known and
+   posts no claim, and the status script says `not-running`. The design says
+   why, and the report line names the folder that the owner can delete.
+   SF-PC-WORKER-FOLDER-NO-PROCESS-1 holds the rest.
+6. The comment on read-only files says that Windows is not measured. The
+   report names the time that is wrong: the close, or the end of the worker.
+7. One test uses a real process: the folder stays while it runs, also with
+   another start time in `worker.json`, and the clone goes after it ends. The
+   Windows item has a real worker that runs.
+8. On Linux another process reads another start time for a worker that runs.
+   A process with the id of the worker now keeps the folder, unless
+   `exit.json` holds an exit code. SF-PC-WORKER-START-TIME-1 is filed for the
+   status and stop scripts.
+
+Mutation checks of the fix round, over all the rules: @M@.
+
+Full suite on Linux after main was merged in: @S@.
 
 Known limits:
 
 - A process that the tool started and that outlives the wrapper is not known
-  to the command. It could change a folder between the last check for a link
-  and the list of that folder.
-- A folder whose files give no names stays until a person deletes it.
+  to the command (SF-PC-WORKER-CHILD-PROCESS-1).
+- A process that puts a link in the path between the read and the call sends
+  that one call through the link.
+- A folder whose files give no names stays until a person deletes it
+  (SF-PC-WORKER-FOLDER-NO-NAMES-1).
+- When another process keeps the id of an ended worker that wrote no exit
+  code, the folder stays while that process runs.
 
-New items: SF-PC-WORKER-FOLDERS-WINDOWS-1 (the run on Windows) and
-SF-PC-CLOSED-TICKET-END-1 (a job ticket that closes before its worker has an
-end record).
+New items: SF-PC-WORKER-FOLDERS-WINDOWS-1, SF-PC-CLOSED-TICKET-END-1,
+SF-PC-WORKER-CHILD-PROCESS-1, SF-PC-WORKER-FOLDER-NO-NAMES-1,
+SF-PC-WORKER-FOLDER-NO-PROCESS-1 and SF-PC-WORKER-START-TIME-1.
