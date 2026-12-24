@@ -15,7 +15,9 @@
  *   stops the fetch; an answer in time is used, and the timer is cleared;
  * - the page waits longer than Start-SfApp's own limit of one request, so the
  *   server's own Not known answer comes first;
- * - the first view and the first read take the source from one function.
+ * - the first view and the first read take the source from one function;
+ * - the search says Not known, with why, for each read that failed, and what
+ *   it found in the reads that worked (SF-APP-SEARCH-NOT-KNOWN-1).
  */
 'use strict';
 const fs = require('fs');
@@ -260,6 +262,152 @@ test('a first read that works shows the jobs', async () => {
   ok(els.main.innerHTML.includes('data-stage-col="build"'), 'the Live view with its stages');
   ok(!els.main.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
   eq(global.ui.repository, 'contoso/target', 'the repository');
+});
+
+// ---- the search after the first read (SF-APP-SEARCH-NOT-KNOWN-1) ----------------------------
+
+/* Starts the page over one repository entry, types q in the search of the
+ * status bar and gives what the search shows: html, and text with no tags. */
+async function searchFor(entry, q) {
+  stillClock();
+  const els = setupPage(SERVED());
+  global.fetch = async () => (entry ? answer(200, JSON.stringify({ schemaVersion: 1, repositories: [entry] })) : answer(502, ''));
+  await app.start();
+  return typed(els, q);
+}
+function typed(els, q) {
+  fire(els.doc.input, { target: { value: q, getAttribute: k => (k === 'data-i' ? 'gq' : null) } });
+  const html = els.gres.innerHTML;
+  return { html, text: html.replace(/<[^>]*>/g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' '), rows: (html.match(/data-a="job"/g) || []).length };
+}
+const ISSUES_WHY = 'GitHub refused the read: HTTP 403.';
+const PULLS_WHY = 'GitHub refused the read: HTTP 502.';
+/* The sample's first repository, with the reads that the test names failed.
+ * Each job has a status comment that was read, unless the test says so. */
+function searched(failed) {
+  const e = JSON.parse(SAMPLE_TEXT).repositories[0];
+  const read = e.jobs.filter(j => j.status.result === 'ok');
+  ok(read.length > 1 && read.length < e.jobs.length, 'the sample has jobs with and without a status that was read');
+  if (!failed.includes('items')) { e.jobs = read; }
+  if (failed.includes('issues')) { e.jobs = null; e.reads.issues = { result: 'failed', readAt: e.readAt, reason: ISSUES_WHY }; }
+  if (failed.includes('pulls')) { e.pullRequests = null; e.reads.pullRequests = { result: 'failed', readAt: e.readAt, reason: PULLS_WHY }; }
+  return e;
+}
+const NO_MATCH = /\bmatch(es)?\b/;
+
+test('the search after a read that failed as a whole says Not known with why, never that nothing matches', async () => {
+  const got = await searchFor(null, 'build');
+  ok(got.text.includes('Job tickets and pull requests: Not known'), 'Not known: ' + got.text);
+  ok(got.text.includes('The answer was HTTP 502.'), 'with why');
+  ok(!NO_MATCH.test(got.text), 'it does not say that nothing matches');
+  ok(!/\b0 results/.test(got.text), 'no count');
+  ok(/data-close="search"[^>]*>Close</.test(got.html), 'the way back');
+});
+
+test('the search after the read of the job tickets failed shows the pull requests that match, and says Job tickets: Not known', async () => {
+  const got = await searchFor(searched(['issues']), '#52');
+  ok(got.text.includes('Job tickets: Not known'), 'Not known');
+  ok(got.text.includes(ISSUES_WHY), 'with why');
+  ok(!got.text.includes('ull requests: Not known'), 'the pull requests were read');
+  ok(got.text.includes('Pull request #52') && got.html.includes('href="https://github.com/contoso/target/pull/52"'), 'the pull request that was found, with its link');
+  ok(!got.text.includes('Pull request #50') && !got.text.includes('Pull request #51'), 'no other pull request');
+  ok(got.text.includes('1 result.'), 'the count of what was found');
+  eq(got.rows, 0, 'no job row');
+  const none = await searchFor(searched(['issues']), 'summary');
+  ok(none.text.includes('Job tickets: Not known') && none.text.includes(ISSUES_WHY), 'no pull request found: still Not known with why');
+  ok(!/No job ticket/.test(none.text), 'it says nothing about a job ticket');
+  ok(none.text.includes('No pull request has "summary" in its number.'), 'what the search looked at: ' + none.text);
+});
+
+test('the search after the read of the pull requests failed shows the job tickets, and says Pull requests: Not known', async () => {
+  const got = await searchFor(searched(['pulls']), 'summary');
+  eq(got.rows, 1, 'the job ticket that matches');
+  ok(got.text.includes('1 result.'), 'the count of what was found');
+  ok(got.text.includes('Pull requests: Not known') && got.text.includes(PULLS_WHY), 'and what is not known, with why');
+  const none = await searchFor(searched(['pulls']), '#52');
+  ok(none.text.includes('Pull requests: Not known') && none.text.includes(PULLS_WHY), 'no job found: Not known with why');
+  ok(none.text.includes('No job ticket matches "#52".'), 'the job tickets were read');
+  ok(!/no pull request/i.test(none.text), 'it says nothing about a pull request');
+});
+
+test('the search after both reads failed says Not known for both, each with its own why', async () => {
+  const got = await searchFor(searched(['issues', 'pulls']), '#52');
+  ok(got.text.includes('Job tickets: Not known') && got.text.includes(ISSUES_WHY), 'the job tickets');
+  ok(got.text.includes('Pull requests: Not known') && got.text.includes(PULLS_WHY), 'the pull requests');
+  ok(!NO_MATCH.test(got.text) && !/No pull request|result/.test(got.text), 'no answer from no data');
+});
+
+test('the search counts the job tickets whose item is Not known', async () => {
+  const entry = searched(['items']);
+  const unread = entry.jobs.filter(j => j.status.result !== 'ok').length;
+  const got = await searchFor(entry, 'SF-NO-SUCH-1');
+  ok(got.text.includes('The item of ' + unread + ' job tickets is Not known.'), 'the count: ' + got.text);
+  ok((await searchFor(entry, 'summary')).text.includes('The item of ' + unread + ' job tickets is Not known.'), 'with a result too');
+  entry.jobs = entry.jobs.filter(j => j.status.result === 'ok').concat(entry.jobs.filter(j => j.status.result === 'not-known').slice(0, 1));
+  ok((await searchFor(entry, 'SF-NO-SUCH-1')).text.includes('The item of 1 job ticket is Not known.'), 'one job ticket');
+});
+
+test('the search after reads that worked says that nothing matches, or what matches, and no Not known', async () => {
+  const none = await searchFor(searched([]), 'zzz');
+  ok(none.text.includes('No job ticket, and no pull request of a job ticket, matches "zzz".'), 'nothing matches: ' + none.text);
+  ok(!/Not known/.test(none.text), 'nothing is unknown');
+  const got = await searchFor(searched([]), '#52');
+  eq(got.rows, 1, 'the job of the pull request');
+  ok(got.text.includes('1 result.') && !/Not known|Pull request #52/.test(got.text), 'one row, the job');
+  const empty = searched([]);
+  empty.pullRequests = [];
+  ok(!/Not known/.test((await searchFor(empty, 'zzz')).text), 'an empty list that was read is an answer');
+});
+
+test('the search of pull requests shows 8 at most, as text, and no link in the demo', () => {
+  const entry = searched(['issues']);
+  entry.pullRequests = Array.from({ length: 9 }, (_, i) => Object.assign({}, entry.pullRequests[0], { number: 60 + i, title: '<img src=x>' }));
+  const facts = app.searchFacts(app.boardOf(entry), entry, '#6');
+  eq(facts.pulls.length, global.LIMITS.searchResults, 'eight at most');
+  const html = app.searchHTML([], '#6', false, false, facts);
+  ok(html.includes('The first 8 results.') && !html.includes('<img') && html.includes('&lt;img'), 'the title is text');
+  const demo = app.searchHTML([], '#6', true, false, facts);
+  ok(!demo.includes('<a ') && demo.includes(global.DEMO.exampleLink) && demo.includes(global.DEMO.notice), 'the demo shows no link');
+});
+
+test('the search after the page stopped with an error says Not known, not that the app reads', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  let fail = null;
+  global.openFirstSource = () => new Promise((resolve, reject) => { fail = reject; });
+  const keep = console.error;
+  console.error = () => { };
+  try {
+    const started = app.startPage();
+    await turns();
+    ok(typed(els, 'build').text.includes(global.SEARCH_WORDS.reading), 'the read runs');
+    fail(new Error('a defect'));
+    await started;
+  } finally {
+    console.error = keep;
+  }
+  const open = els.gres.innerHTML;
+  ok(open.includes(global.FIRST_VIEW.stopped) && !open.includes(global.SEARCH_WORDS.reading), 'the open search changes at once');
+  const got = typed(els, 'builder');
+  ok(got.text.includes('Not known') && got.text.includes(global.FIRST_VIEW.stopped), 'Not known with why');
+  ok(!NO_MATCH.test(got.text), 'it does not say that nothing matches');
+});
+
+test('History says Not known, not None, for the pull requests and the merge time when the read of the pull requests failed', async () => {
+  const cells = async (failed) => {
+    const entry = searched(failed);
+    entry.jobs.push(Object.assign({}, entry.jobs[0], { issue: 90, open: false, labels: ['factory:stopped'], status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } }));
+    stillClock();
+    const els = setupPage(at('http:', '127.0.0.1', '50123', '', '#history'));
+    global.fetch = async () => answer(200, JSON.stringify({ schemaVersion: 1, repositories: [entry] }));
+    await app.start();
+    const row = els.main.innerHTML.match(/<tr data-row="90">.*?<\/tr>/);
+    ok(row, 'the row of the job that ended');
+    const tds = row[0].split('<td').slice(1).map(c => ('<td' + c).replace(/<[^>]*>/g, '').trim());
+    return [tds[2], tds[6]];
+  };
+  eq(await cells(['pulls']), ['Not known', 'Not known'], 'the read failed');
+  eq(await cells([]), ['None', 'None'], 'the read worked, and no pull request closes the job');
 });
 
 // ---- the time limit of every read in data.js -------------------------------------------
