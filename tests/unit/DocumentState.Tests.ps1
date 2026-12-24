@@ -10,8 +10,9 @@
 #   checked, not only a link whose text is "Coming": "Partly built", and the
 #   lines of the list under "### Coming", are the same kind of sentence.
 # - docs/architecture.md also links closed items as the source of a fact. So
-#   only its three lists of open work are checked, and the row of Public/,
-#   which says what no workflow runs yet.
+#   only its three lists of open work are checked, each to the next heading,
+#   and the one row of Public/, which says what no workflow runs yet. The
+#   other rows of that table can link a closed item.
 # - A link to a DONE or a DECIDED item fails. A link to a PARKED item passes
 #   only on a line that says "parked": nobody builds that item now, so
 #   "Coming" alone is false. A missing item file, or one with no state, is
@@ -44,23 +45,27 @@ BeforeAll {
         <#
             The lines of $Text that this test reads: Line and LineText. With
             -Marker, only the lines from a line that starts with a marker to
-            the next heading are read, and a marker that is not there exactly
-            one time throws.
+            the next heading are read. A marker that starts with '|' is a row
+            of a table: only that one line is read, because the next rows can
+            link a closed item as the source of a fact. A marker that is not
+            there exactly one time throws.
         #>
         param([string]$Text, [string[]]$Marker = @())
         $lines = $Text -split "`r?`n"
         foreach ($one in $Marker) {
             $times = @($lines | Where-Object { $_.StartsWith($one, [System.StringComparison]::Ordinal) }).Count
-            if ($times -ne 1) { throw "The document has the line '$one' $times times. This test reads the open work after that line. Correct the line, or change the marker in tests/unit/DocumentState.Tests.ps1." }
+            if ($times -ne 1) { throw "The document has the line '$one' $times times. This test reads the open work from that line. Correct the line, or change the marker in tests/unit/DocumentState.Tests.ps1." }
         }
         $reading = $Marker.Count -eq 0
         for ($i = 0; $i -lt $lines.Count; $i++) {
+            $isRow = $false
             if ($Marker.Count) {
                 $starts = @($Marker | Where-Object { $lines[$i].StartsWith($_, [System.StringComparison]::Ordinal) }).Count -gt 0
-                if ($starts) { $reading = $true }
+                if ($starts -and $lines[$i].StartsWith('|')) { $isRow = $true }
+                elseif ($starts) { $reading = $true }
                 elseif ($lines[$i] -match '^#{1,6}\s') { $reading = $false }
             }
-            if ($reading) { [pscustomobject]@{ Line = $i + 1; LineText = $lines[$i] } }
+            if ($reading -or $isRow) { [pscustomobject]@{ Line = $i + 1; LineText = $lines[$i] } }
         }
     }
 
@@ -312,11 +317,35 @@ Describe 'The rule on planted documents (SF-README-STATE-1)' {
         @($links | ForEach-Object Line) | Should -Be @(4, 8)
     }
 
+    It 'with a marker of a table row, reads that row only' {
+        $text = @(
+            '| Folder | What it holds |'
+            '|---|---|'
+            '| `A/` | Before: [before](docs/backlog/sf-done-1-b.md) |'
+            '| `B/` | Not run yet: [row](docs/backlog/sf-done-1-b.md) |'
+            '| `C/` | A source: [next](docs/backlog/sf-done-1-b.md), docs/backlog/sf-done-1-b.md |'
+            ''
+            'A source after the table: [after](docs/backlog/sf-done-1-b.md).'
+        ) -join "`n"
+        $said = @(Get-SfPlantedProblem -Text $text -Marker '| `B/` |')
+        $said.Count | Should -Be 1
+        $said[0] | Should -BeLike 'README.md line 4,*SF-DONE-1 is DONE*'
+        @(Get-SfUnreadItemPath -Text $text -Root $script:plantRoot -Document 'x' -Marker '| `B/` |') | Should -BeNullOrEmpty
+
+        $open = $text.Replace('[row](docs/backlog/sf-done-1-b.md)', '[row](docs/backlog/sf-open-1-a.md)')
+        @(Get-SfPlantedProblem -Text $open -Marker '| `B/` |') | Should -BeNullOrEmpty
+    }
+
+    It 'a marker of a table row does not end the list that it is in' {
+        $text = "**Open:**`n| ``B/`` | x |`n| ``C/`` | [y](docs/backlog/sf-done-1-b.md) |`n## Next`n[z](docs/backlog/sf-done-1-b.md)"
+        @(Get-SfDocumentItemLink -Text $text -Root $script:plantRoot -Marker '**Open:**', '| `B/` |' | ForEach-Object Label) | Should -Be @('y')
+    }
+
     It 'stops when a marker is not there one time: <What>' -ForEach @(
         @{ What = 'no marker'; Text = '# T' }
         @{ What = 'two markers'; Text = "## Last`n## Last" }
     ) {
-        { Get-SfDocumentItemLink -Text $Text -Root $script:plantRoot -Marker '## Last' } | Should -Throw '*This test reads the open work after that line*'
+        { Get-SfDocumentItemLink -Text $Text -Root $script:plantRoot -Marker '## Last' } | Should -Throw '*This test reads the open work from that line*'
     }
 }
 
