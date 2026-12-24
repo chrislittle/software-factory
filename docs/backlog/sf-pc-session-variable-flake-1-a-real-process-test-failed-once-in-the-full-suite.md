@@ -91,7 +91,7 @@ after the process ended.
   seconds.
 - When the worker ended with no code, the wait fails at once. When the limit
   comes, it fails and says if the worker still runs, or Not known.
-- The error text gives the time, the process and what it started, the
+- The error text gives the time, the process and its direct child processes, the
   processors, the load, each file with its size and time, and the text of
   `exit.json` and `worker.log`. So a worker that still runs and a worker
   that ended with no code read differently.
@@ -158,6 +158,17 @@ text, the missing files, or the machine state.
 
 Two new kinds are in the review-traps skill: a report that is said to name the
 cause, and a wait that checks its limit after a slow check with no last read.
+
+## Review round 2 (2026-12-24, FIX FIRST: 1 to fix, 1 note; both are fixed)
+
+- The stand-in worker of the tests had the id 4242, which a real process can
+  have. The report reads the real process list, so the test failed when a live
+  process had that id and a child (the reviewer measured it). The id is now
+  the largest `int`, which no process has.
+- The list of what changed still said "what it started" for the process. It
+  now says direct child processes.
+
+The new kind is in the writing-tests skill.
 
 Risky path: yes, `.claude/` (the review-traps skill), so the branch gets the
 security pass (AGENTS.md section 5).

@@ -15,8 +15,9 @@ BeforeAll {
         if ($null -ne $ExitText) { [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), $ExitText) }
         $folder
     }
-    # A stand-in worker for the tests that give -IsAlive.
-    $script:standIn = [pscustomobject]@{ Id = 4242; StartTicks = [long]1 }
+    # A stand-in worker for the tests that give -IsAlive. The report asks the
+    # real process list about the id, so it is one that no process can have.
+    $script:standIn = [pscustomobject]@{ Id = [int]::MaxValue; StartTicks = [long]1 }
     # The error text of one failed wait, and the seconds it took.
     function Get-SfTestWaitError {
         param([hashtable]$Wait)
@@ -118,7 +119,7 @@ Describe 'the wait for the exit code of a worker (Wait-SfTestWorkerExit)' {
         $got = Get-SfTestWaitError @{ Folder = $folder; Process = $script:standIn; Seconds = 60; IsAlive = { $false } }
         $got.Seconds | Should -BeLessThan 30
         $got.Text | Should -Match '^The worker process ended\. There is no exit\.json\. [0-9.,]+ seconds after'
-        $got.Text | Should -Match 'Process id 4242\. Processors: [0-9]+\. Load: '
+        $got.Text | Should -Match 'Process id 2147483647\. Processors: [0-9]+\. Load: '
         $got.Text | Should -Match 'File worker\.log: 18 bytes, written '
         $got.Text | Should -Match 'No exit\.json\.'
         $got.Text | Should -Match 'Text of worker\.log: a planted log line'
