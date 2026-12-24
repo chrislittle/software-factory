@@ -25,8 +25,8 @@ function ConvertTo-SfUtcSecond {
     param([Parameter()][AllowNull()][object]$Value)
     $time = if ($Value -is [DateTimeOffset]) { $Value.UtcDateTime } else { ConvertTo-SfControlEventTime $Value }
     if ($null -eq $time) { return $null }
-    # 10000000 ticks are one second.
-    $time.AddTicks(-($time.Ticks % 10000000))
+    # 10000000 ticks are one second. The kind (UTC) stays.
+    $time - [timespan]($time.Ticks % 10000000)
 }
 
 function ConvertTo-SfStatusTimeText {
