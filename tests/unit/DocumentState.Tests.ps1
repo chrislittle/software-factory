@@ -337,7 +337,13 @@ Describe 'The rule on planted documents (SF-README-STATE-1)' {
     }
 
     It 'a marker of a table row does not end the list that it is in' {
-        $text = "**Open:**`n| ``B/`` | x |`n| ``C/`` | [y](docs/backlog/sf-done-1-b.md) |`n## Next`n[z](docs/backlog/sf-done-1-b.md)"
+        $text = @(
+            '**Open:**'
+            '| `B/` | x |'
+            '| `C/` | [y](docs/backlog/sf-done-1-b.md) |'
+            '## Next'
+            '[z](docs/backlog/sf-done-1-b.md)'
+        ) -join "`n"
         @(Get-SfDocumentItemLink -Text $text -Root $script:plantRoot -Marker '**Open:**', '| `B/` |' | ForEach-Object Label) | Should -Be @('y')
     }
 
