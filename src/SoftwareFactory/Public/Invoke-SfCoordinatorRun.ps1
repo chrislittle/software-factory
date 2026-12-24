@@ -44,6 +44,8 @@ function Invoke-SfCoordinatorRun {
         (Invoke-SfCoordinatorJob), claimed only when a read of the job before
         the claim gives an action. Jobs left
         when the run reaches its time limit are left for the next run.
+        One job that throws does not end the run for the jobs after it
+        (SF-RUN-JOB-ISOLATION-1): its line says Not known, with the error.
     .OUTPUTS
         An object with Summary (one plain line for the routine to report) and
         Jobs (one line for each job the run stepped).
@@ -182,7 +184,12 @@ function Invoke-SfCoordinatorRun {
             $lines.Add("Job ${job}: the run reached its time limit first. The next run steps it.")
             continue
         }
-        $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job))
+        # One job that throws never ends the run for the jobs after it
+        # (design section 5, One job that throws; SF-RUN-JOB-ISOLATION-1).
+        # Nothing is written here: the run does not know at this place
+        # whether it holds the lock of the job.
+        try { $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job)) }
+        catch { $lines.Add("Job ${job}: Not known: the coordinator stopped the job on an error. $(Get-SfCoordinatorErrorWords -ErrorRecord $_) The next run reads the job again.") }
     }
     & $done (($lines -join ' ') + $unreadWords + $intakeWords) $lines.ToArray()
 }
