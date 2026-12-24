@@ -329,7 +329,8 @@ Describe 'the factory source reads only a commit of the factory' {
         $root = New-SfTestRepository
         $link = Join-Path (New-SfTestFolder) 'link'
         $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $link -Target $root
-        $s = Read-SfSourceOf $link
+        # Pester on Windows cannot empty its folder with a junction in it.
+        try { $s = Read-SfSourceOf $link } finally { [System.IO.Directory]::Delete($link) }
         $s.State | Should -BeExactly 'ok' -Because $s.Reason
     }
 

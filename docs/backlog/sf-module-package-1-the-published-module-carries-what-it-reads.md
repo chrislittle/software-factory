@@ -194,3 +194,9 @@ tests. The security pass comes after it.
 a terminal of 120 and of 80 columns. Mutation checks: 6 applied, 6 caught
 (four refusals of the tool and two sentences). The re-check said SHIP, and the
 security pass of the whole change was CLEAN with 0 to fix.
+
+**The first CI run failed** (pull request 185, on Linux and on Windows). Both
+causes were in the tests. A child process needed `GH_TOKEN` from the PC that
+ran it, and CI has none: the test now sets a false value. On Windows, Pester
+followed the folder links that the tests left, and one of them was a loop: each
+test now removes its links. The writing-tests skill has both traps.

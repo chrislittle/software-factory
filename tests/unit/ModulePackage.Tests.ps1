@@ -46,6 +46,8 @@ BeforeAll {
         [System.IO.File]::Copy((Join-Path $script:repoRoot $rel), $to)
     }
     Invoke-SfSmallGit init -q
+    # The small clone has no .gitattributes, so git on Windows would warn for each file.
+    Invoke-SfSmallGit config core.autocrlf false
     Invoke-SfSmallGit add -A
     Invoke-SfSmallGit -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m 'x'
     $script:tool = Join-Path $script:small 'tools/Build-SfModulePackage.ps1'
@@ -195,7 +197,20 @@ Describe 'the package folder' {
 }
 
 Describe 'the package folder of a clone with local files' {
+    # Pester empties $TestDrive after each block. On Windows it follows a
+    # junction that is still there, and a junction to a folder above itself
+    # never ends. So each test removes its links. Delete with no recursion
+    # removes the link only.
+    BeforeEach { $script:links = [System.Collections.Generic.List[string]]::new() }
+    AfterEach { foreach ($link in $script:links) { [System.IO.Directory]::Delete($link) } }
+
     BeforeAll {
+        function New-SfTestLink {
+            param([string]$Path, [string]$Target)
+            $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $Path -Target $Target
+            # The newest first: a link can lead through an older one.
+            $script:links.Insert(0, $Path)
+        }
         function Invoke-SfSmallTool {
             param([string]$Name)
             $folder = Join-Path $TestDrive $Name
@@ -346,13 +361,12 @@ Describe 'the package folder of a clone with local files' {
         $kind = $_
         $place = Join-Path $TestDrive "linked-$($kind -replace ' ', '-')"
         $null = [System.IO.Directory]::CreateDirectory($place)
-        $type = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
         $target = if ($kind -eq 'to a folder of it') { Join-Path $script:small 'docs' } else { $script:small }
-        $null = New-Item -ItemType $type -Path (Join-Path $place 'link') -Target $target
+        New-SfTestLink (Join-Path $place 'link') $target
         # A link to a link, with a folder that is not there below it.
-        if ($kind -eq 'in the way') { $null = New-Item -ItemType $type -Path (Join-Path $place 'second') -Target $place }
+        if ($kind -eq 'in the way') { New-SfTestLink (Join-Path $place 'second') $place }
         # A link to a folder below a link.
-        if ($kind -eq 'below another link') { $null = New-Item -ItemType $type -Path (Join-Path $place 'third') -Target (Join-Path $place 'link/docs') }
+        if ($kind -eq 'below another link') { New-SfTestLink (Join-Path $place 'third') (Join-Path $place 'link/docs') }
         $name = switch ($kind) { 'below another link' { 'third' } 'in the way' { 'second/link/new/deep' } default { 'link' } }
         $run = Invoke-SfPackageTool (Join-Path $place $name)
         $left = @(Invoke-SfSmallGit status --porcelain)
@@ -364,7 +378,7 @@ Describe 'the package folder of a clone with local files' {
 
     It 'makes the package when the clone itself is started through a link' {
         $link = Join-Path $TestDrive 'clone-link'
-        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $link -Target $script:small
+        New-SfTestLink $link $script:small
         $tool = Join-Path $link 'tools/Build-SfModulePackage.ps1'
         $null = & pwsh -NoProfile -NonInteractive -File $tool -OutputFolder (Join-Path $TestDrive 'by-link') 2>&1
         $LASTEXITCODE | Should -Be 0
@@ -474,6 +488,8 @@ $answer.guidePath = & $mod { Get-SfFactoryFilePath -Path 'docs/agent-guide.md' }
 
 # The module path that a worker's script gets.
 & $mod { function script:Invoke-SfWorkerStartOnEvent { param($Repository, $Issue, $WorkType, $Place, $ScriptEnvironment) $script:scriptEnv = $ScriptEnvironment; throw 'stop here' } }
+# With no token the command stops before the start. The PC can have one, and CI has none.
+$env:GH_TOKEN = 'not-a-token'
 try { $null = Invoke-SfCopilotAgentStart -Repository contoso/app -Issue 7 -WorkType copilot-coding-agent } catch { $answer.startError = $_.Exception.Message }
 $answer.modulePath = & $mod { $script:scriptEnv['SF_MODULE_PATH'] }
 

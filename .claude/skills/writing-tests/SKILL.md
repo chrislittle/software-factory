@@ -109,3 +109,9 @@ Each of these shapes has passed a broken change in an earlier project:
   folder at the root of a drive, in a test or in a command.
 - A scratch copy for a mutation goes under the scratchpad, in a folder named
   after your item ID in lower case, and you remove it after.
+- A test removes each folder link that it makes, with no recursion. On Windows,
+  Pester empties `$TestDrive` through a junction, and a loop of links ends in
+  an error of memory.
+- A test sets each environment variable that its code reads. A cloud session
+  has `GH_TOKEN`, and a CI job has none: a test passed in one and failed in the
+  other. Run a new test file once with `env -u GH_TOKEN -u GITHUB_TOKEN`.
