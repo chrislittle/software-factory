@@ -1,8 +1,8 @@
 # SF-RISKY-GLOB-1: a risky-path pattern with `!` or `{a,b}` is read as plain text, so it protects nothing
 
-**OPEN.** Filed 2026-11-30 by SF-ROUTE-1 (second re-review). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-risky-glob-1-refuse-unread-patterns. Filed 2026-11-30 by SF-ROUTE-1 (second re-review). Kind: code.
 
-> **Open board** | Stage 1: pieces | 42 | **SF-RISKY-GLOB-1** | **A risky-path pattern with `!` or a brace list protects nothing, and the settings file accepts it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-RISKY-GLOB-1** | 2026-12-24. **The settings file refuses a path pattern with an exclamation mark, a brace or a comma, and says how to write it.** |
 
 ## What is wrong
 
@@ -25,3 +25,74 @@ file gets no protection for those paths, and nothing tells the owner.
   with an owner sentence that names the pattern.
 - A test: the sample settings still load.
 - A mutation of each refused character.
+
+## Done (2026-12-24)
+
+The owner decided to refuse these patterns, not to support lists in braces.
+Design section 7 (When a Paths entry is risky) holds the decision, and
+section 9 holds the rule.
+
+**What changed.** Settings schema version 10. The reader and the schema
+refuse a path pattern that holds `!`, `{`, `}` or a comma. The reader names
+each pattern: 'The path pattern "src/{a,b}/k.ps1" in the paths that need the
+security pass (risk.securityPassPaths[0]) holds a character that a path
+pattern cannot hold.' Then it says once for the list how to write it: one
+path pattern for each path, and `?` in the place of the character when a real
+path holds it. A pattern that also cannot match a path gets both sentences. A
+file of version 2 to 9 with such a pattern is refused too. The list of the
+characters is in one place, `$globRefused` in `Get-SfTargetSettingsField`:
+the rule and the sentence use it.
+
+**What each sibling place does now.**
+
+- The four lists (`risk.securityPassPaths`, `risk.layer2ScanPaths`,
+  `testRecord.notNeededPaths`, `testRecord.testPaths`) share one pattern in
+  the reader and one in the schema, so all four refuse. In `notNeededPaths`
+  the defect was worse than no effect: `docs/**` with `!docs/api/**` gave
+  `docs/api` no test record, and the owner had asked for one.
+- The floor (`Get-SfRiskyPathFloor`): no pattern holds one of the characters.
+  A test holds each floor pattern to the rule.
+- Routing (`JobRouting.ps1`): it reads the patterns from settings that the
+  reader accepted, so no change. A Paths entry of an item file with one of
+  the characters was Not known already.
+- The guard, the merge proof and the branch risk step read the settings
+  through the reader. Such a file is Not known, and the guard refuses the
+  merge. A new guard case proves it.
+- `MergeCommandPlan.ps1` and the test record code (`TestRecord.ps1`,
+  `Test-SfTestRecordNeeded.ps1`) take settings from the reader only. No
+  change.
+- The bootstrap: it writes two patterns, and neither holds one of the
+  characters. It writes version 10. The move of version 9 to version 10
+  changes the version only, and never rewrites a pattern. The bootstrap stops
+  with the reader's sentence when the target's file holds such a pattern.
+- The app: it writes no settings. It shows Not known with the reader's
+  sentence for such a file. `complexPlaceDefault` knows version 10. The demo
+  data is version 10.
+- The samples: none held such a pattern. The settings inside the two merge
+  proof samples still read.
+- The documents: design sections 7 and 9 and `docs/architecture.md` say the
+  rule. `docs/architecture.md` still said version 7, and versions 2 to 8:
+  corrected. `docs/owner-actions.md` and the bootstrap's sentence about
+  `merge-workflow` name version 10. `docs/agent-guide.md`,
+  `docs/user-guide.md` and `README.md` do not say how to write a pattern.
+
+**Tests.** New `tests/unit/SettingsVersion10.Tests.ps1` (50): six patterns in
+each of the four lists, through the reader and the schema; the same answer of
+both for each printable character; versions 2 to 9; both sentences; the hint
+with `?`; the floor; the samples; the move; the app's reason. One new case in
+`tests/unit/Guard.Tests.ps1`. The tests of the newest version number moved to
+10 on purpose. The floor test in `tests/unit/Settings.Tests.ps1` with
+`!CLAUDE.md` changed on purpose: the reader took that pattern before, and
+refuses it now.
+
+**Mutation checks: 23 applied, 23 caught.** Each of `!`, `{`, `}` and the
+comma left out of the field table (4) and of the schema (4). In the reader:
+no sentence for a character; the characters not taken out before the second
+check; no second check; no hint for a character; the other hint for each
+refusal; older versions not refused; the result says 9; version 10 not known.
+`testRecord.testPaths` with a pattern that takes any text. The move writes 9;
+the move takes any version; the last move left out. The bootstrap writes 9.
+No default places for version 10 in the module, and in the app.
+
+**Filed.** SF-RISKY-GLOB-2: square brackets, round brackets and `|` have the
+same defect, and a real path can hold them, so the owner decides.
