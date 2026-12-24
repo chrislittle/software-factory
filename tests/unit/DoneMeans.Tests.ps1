@@ -741,7 +741,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
     It 'the write of the count 0 at a state that does not move keeps the stored sentences' {
         $doc = New-SfJobStatus -DoneMeans $script:stored
         $doc.state = 'to-sort'; $doc.failedReadRuns = 2
-        $out = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); statusComment = (Write-SfStatus $doc); facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' } })
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); statusComment = (Write-SfStatus $doc); facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The decider runs. The job waits for its answer.' } })
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 0
         $w.schemaVersion | Should -Be 3

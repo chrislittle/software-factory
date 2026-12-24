@@ -104,7 +104,8 @@ means that the owner chooses before the item is built.
    and starts the decider workflow with `workflow_dispatch`. It asks nothing
    until the decider workflow of rank 6 is there and on.
 9. SF-INTAKE-READY-1: no step moves a job from To sort to Ready
-   (`Get-SfNextStep`, the To sort branch), so every job stops there.
+   (`Get-SfNextStep`, the To sort branch), so every job stops there. Built
+   on 2026-12-24: the decider's answer eligible moves the job.
 10. SF-DECIDER-SOURCE-1: its sandbox run proves that an answer from the
     decider GitHub App counts and the owner's own answer does not. Owner's
     hands: part 2 of action 16 of `docs/owner-actions.md` in the sandbox.

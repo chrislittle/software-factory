@@ -130,7 +130,7 @@ function Get-SfJobFactsAnswer {
         result waits here takes the newest question: the decider workflow
         answers any question that waits (Get-SfDeciderRun).
         - answer: Text is the newest trusted answer, as JSON text. Every
-          trusted answer gives the same job ticket, item and three answers.
+          trusted answer gives the same job ticket, item and four answers.
         - waits: no answer, and the coordinator's newest question for the
           job is less than 30 minutes old. The decider runs.
         - none: no answer, and no question or an older one.
@@ -199,7 +199,7 @@ function Get-SfJobFactsAnswer {
         catch { return (& $out 'not-known' $badForm) }
         if ($doc -isnot [System.Collections.IDictionary]) { return (& $out 'not-known' $badForm) }
         $part = { param($name) if ($doc[$name] -is [System.Collections.IDictionary]) { $doc[$name]['answer'] } else { $null } }
-        $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'))
+        $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'intake'), (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'))
         $answers.Add([pscustomobject]@{ Id = [long]$id; Json = $json; Key = $key })
     }
     if ($answers.Count) {
@@ -217,7 +217,9 @@ function Get-SfJobFactsAnswer {
     $askLine = '^<!-- software-factory:decider-ask job=(?<job>[1-9][0-9]{0,18}) item=(?<item>[A-Z][A-Z0-9-]*-[0-9]+) -->$'
     $asks = @(foreach ($c in $all) {
             if ($c['body'] -isnot [string]) { continue }
-            $mine = @(@($c['body'] -split '\r?\n') | Where-Object { $_ -cmatch $askLine -and [long]$Matches['job'] -eq $Job -and $Matches['item'] -ceq $Item })
+            # The job number compares as text: any account can write a comment,
+            # and a number too big for a 64-bit integer must not throw here.
+            $mine = @(@($c['body'] -split '\r?\n') | Where-Object { $_ -cmatch $askLine -and $Matches['job'] -ceq [string]$Job -and $Matches['item'] -ceq $Item })
             if (-not $mine.Count) { continue }
             $made = $c['created_at']
             $changed = $c['updated_at']

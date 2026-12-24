@@ -738,9 +738,13 @@ function Get-SfLabelRepair {
         state label beside the new one, and the step table reads two state
         labels as Not known. The status comment is written after the labels,
         so it still shows the state the step started from. When the job has
-        exactly two state labels, one of them is that state (Ready when the
-        job has no status comment yet: no step ran), and the other is a state
-        the step table moves it to, the old one goes. A round label the same
+        exactly two state labels, one of them is that state, and the other is
+        a state the step table moves it to, the old one goes. With no status
+        comment yet, no step wrote one: the state is To sort when that label
+        is there, else Ready. A status comment can still show To sort for a
+        job at Ready (the owner set the state, or a run stopped before the
+        status write), so with no To sort label it counts as Ready
+        (SF-INTAKE-READY-1). A round label the same
         step replaced (round n beside round n + 1) goes with it.
         A move to Merged is never repaired: the merge is never taken from a
         label. Any other mix repairs nothing, and the job waits for the owner.
@@ -751,7 +755,7 @@ function Get-SfLabelRepair {
     $all = @($Labels | ForEach-Object { [string]$_ })
     $states = @($all | Where-Object { $_ -clike 'factory:*' -and $_ -cne 'factory:needs-owner' })
     if ($states.Count -ne 2) { return , @() }
-    $from = 'ready'
+    $from = 'to-sort'
     $fromRound = 1
     if ($null -ne $StatusBody -and $StatusBody -ne '') {
         $read = ConvertFrom-SfStatusComment -Body $StatusBody
@@ -759,7 +763,8 @@ function Get-SfLabelRepair {
         $from = [string]$read.Status['state']
         $fromRound = [int]$read.Status['round']
     }
-    $moves = @{ 'ready' = @('building'); 'building' = @('review'); 'review' = @('building', 'ci'); 'ci' = @('building') }
+    if ($from -ceq 'to-sort' -and $states -cnotcontains 'factory:to-sort') { $from = 'ready' }
+    $moves = @{ 'to-sort' = @('ready'); 'ready' = @('building'); 'building' = @('review'); 'review' = @('building', 'ci'); 'ci' = @('building') }
     $names = @($states | ForEach-Object { $_.Substring('factory:'.Length) })
     if ($names -cnotcontains $from -or -not $moves.ContainsKey($from)) { return , @() }
     $to = @($names | Where-Object { $_ -cne $from })
@@ -1048,13 +1053,14 @@ function ConvertTo-SfCoordinatorJob {
         if ($Read['itemError']) { $failedReads.Add('the item file') }
         if ($Read['factsAnswerError']) { $failedReads.Add('the answer of the decider') }
         if ($Read['deciderAskError']) { $failedReads.Add([string]$Read['deciderAskError']) }
-        if (-not $Read['itemError'] -and -not $Read['factsAnswerError'] -and -not $Read['deciderAskError']) {
+        if ($Read['riskAcceptedError']) { $failedReads.Add('the issue events of the job ticket') }
+        if (-not $Read['itemError'] -and -not $Read['factsAnswerError'] -and -not $Read['deciderAskError'] -and -not $Read['riskAcceptedError']) {
             $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
             # The read of the decider (Get-SfJobFactsAnswer; SF-DECIDER-1). A
             # read that -Read does not hold is not sure for each fact that
             # the decider gives, never "no answer".
             $deciderRead = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
-            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true)
         }
     }
 

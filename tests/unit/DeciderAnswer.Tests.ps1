@@ -35,12 +35,13 @@ BeforeAll {
     $script:owners = @('contoso-owner')
 
     function New-SfAnswerDoc {
-        param([long]$Issue = 7, [string]$Item = 'SF-DEMO-1', [string]$Scope = 'one-job', [string]$Complexity = 'simple', [string]$Risk = 'normal', [string]$Reason = 'The item says exactly what to change.')
+        param([long]$Issue = 7, [string]$Item = 'SF-DEMO-1', [string]$Scope = 'one-job', [string]$Complexity = 'simple', [string]$Risk = 'normal', [string]$Intake = 'eligible', [string]$Reason = 'The item says exactly what to change.')
         $doc = $script:answerSample | ConvertFrom-Json -AsHashtable
         $doc.issue = $Issue; $doc.item = $Item
         $doc.scope = [ordered]@{ answer = $Scope; reason = $Reason }
         $doc.complexity = [ordered]@{ answer = $Complexity; reason = $Reason }
         $doc.risk = [ordered]@{ answer = $Risk; reason = $Reason }
+        $doc.intake = [ordered]@{ answer = $Intake; reason = $Reason }
         $doc
     }
     function New-SfAnswerBody {
@@ -268,6 +269,7 @@ Describe 'Get-SfJobFactsAnswer: only a trusted decider answer counts' {
         @{ What = 'the scope'; Doc = @{ Scope = 'feature' } }
         @{ What = 'the complexity'; Doc = @{ Complexity = 'complex' } }
         @{ What = 'the risk'; Doc = @{ Risk = 'risky' } }
+        @{ What = 'the intake answer (SF-INTAKE-READY-1)'; Doc = @{ Intake = 'not-sure' } }
         @{ What = 'the job ticket'; Doc = @{ Issue = 8 } }
         @{ What = 'the item'; Doc = @{ Item = 'SF-DEMO-2' } }
     ) {
@@ -320,6 +322,23 @@ Describe 'Get-SfJobFactsAnswer: the decider runs and has not answered yet' {
     It 'a question for another job does not count' {
         $ask = New-SfComment -Id 5 -Body (New-SfAskBody -Issue 8) -Source $script:coordinator
         (Read-SfFactsAnswer -Comments @($ask)).Result | Should -BeExactly 'none'
+    }
+
+    # Found by the security pass of SF-DECIDER-FIRE-1: the reader made a number
+    # of the job number before it checked who wrote the comment. A number above
+    # the largest 64-bit integer threw, so one comment of a stranger made
+    # every read of the job a failed read (SF-INTAKE-READY-1).
+    It 'a question of <Who> with a job number too big for a 64-bit integer counts for nothing, and the read does not fail' -ForEach @(
+        @{ Who = 'a stranger'; Login = 'contoso-stranger'; App = $null }
+        @{ Who = 'the coordinator source'; Login = 'contoso-owner'; App = 'claude' }
+    ) {
+        $big = (New-SfAskBody) -replace 'job=7 ', 'job=9999999999999999999 '
+        $big | Should -Match 'job=9999999999999999999 '
+        $bad = New-SfComment -Id 5 -Body $big -Source $null -Login $Login -App $App
+        (Read-SfFactsAnswer -Comments @($bad)).Result | Should -BeExactly 'none'
+        $ask = New-SfComment -Id 6 -Body (New-SfAskBody) -Source $script:coordinator -Made $script:now.AddMinutes(-2)
+        (Read-SfFactsAnswer -Comments @($bad, $ask)).Result | Should -BeExactly 'waits'
+        (Read-SfFactsAnswer -Comments @($bad, (New-SfComment -Id 9 -Body (New-SfAnswerBody)))).Result | Should -BeExactly 'answer'
     }
 
     # SF-DECIDER-1 review: a question record counts only for the item of the
@@ -412,9 +431,13 @@ Describe 'Get-SfJobFactsWrite with the read of the decider' {
         $w.reason | Should -BeExactly 'The decider runs. The job waits for its answer.'
     }
 
-    It 'the decider runs, and every fact is on the job ticket: the decider is not read' {
+    # Changed on purpose by SF-INTAKE-READY-1: the decider also gives the
+    # intake answer, so a job with every fact waits for it too.
+    It 'the decider runs, and every fact is on the job ticket: the job waits for its intake answer, and it is not ready' {
         $w = Get-SfWriteOf ([pscustomobject]@{ Result = 'waits'; Text = $null; Cause = 'The decider runs. The job waits for its answer.' }) -Labels @('factory:to-sort', 'scope:one-job', 'complexity:simple')
-        $w.reason | Should -BeExactly 'The job facts are on the job ticket. The job waits for the intake answer of the decider.'
+        $w.reason | Should -BeExactly 'The decider runs. The job waits for its answer.'
+        $w.needsOwner | Should -BeFalse
+        $w.Contains('ready') | Should -BeFalse
     }
 
     It '<Result>: each fact the decider gives is Not known with the cause, and the job waits for the owner' -ForEach @(
@@ -426,13 +449,13 @@ Describe 'Get-SfJobFactsWrite with the read of the decider' {
         $w.needsOwner | Should -BeTrue
         # The item's Paths line is on no risky path, so the risk needs the
         # decider too.
-        $w.reason | Should -BeExactly "Scope: Not known. $Cause Complexity: Not known. $Cause Risk: Not known. $Cause"
+        $w.reason | Should -BeLike "Scope: Not known. $Cause Complexity: Not known. $Cause Risk: Not known. $Cause Intake: Not known. $Cause To build the job, *"
     }
 
     It 'a read of a shape the writer does not know: Not known' {
         $w = Get-SfWriteOf ([pscustomobject]@{ Result = 'maybe'; Text = $null; Cause = $null })
         $w.needsOwner | Should -BeTrue
         $cause = 'The coordinator could not read the answer of the decider.'
-        $w.reason | Should -BeExactly "Scope: Not known. $cause Complexity: Not known. $cause Risk: Not known. $cause"
+        $w.reason | Should -BeLike "Scope: Not known. $cause Complexity: Not known. $cause Risk: Not known. $cause Intake: Not known. $cause To build the job, *"
     }
 }

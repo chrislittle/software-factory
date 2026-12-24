@@ -402,7 +402,7 @@ The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
 It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
 The job ticket gets the label `factory:to-sort`, and its text names the item file.
 When GitHub already lists the new job ticket, the coordinator writes the job facts that the risk rules give in the same run. If not, the next run writes them.
-The decider gives the other job facts. Until it is built, the job waits for you.
+The decider gives the other job facts, and it says if the job is for the factory. When it says yes, the coordinator moves the job to Ready. Until the decider workflow is built, the job waits for you.
 If an issue already names the item file, and it has a `factory:` label, the coordinator makes no second job ticket.
 If two item files have one item ID, the coordinator makes no job ticket for them. Give each item its own ID.
 [Coming](backlog/sf-decider-1-the-decider.md): the decider sorts the job.
@@ -415,6 +415,7 @@ Until then, sort the job yourself.
 5. Add the label `scope:one-job`.
 6. Add one complexity label: `complexity:simple` or `complexity:complex`. The Routing rules screen shows the definition of each.
 7. If the job is risky, add the label `risk:risky`. The coordinator also adds it when the branch changes a risky path. A risky job goes only to a builder on your PC or in Anthropic's cloud. If no such builder is on, the job waits. If the job becomes risky after its builder started elsewhere, the job waits for you. Replace its `worker:` label with one of a builder on your PC or in Anthropic's cloud. If the coordinator cannot read the changed files of the branch, the job waits for you. Add the label `risk:risky`, and the security reviewer reads the branch. [Coming](backlog/sf-route-runner-host-1-a-builder-on-a-runner-takes-risky-and-complex-jobs-after-its-probe.md): a builder on a runner for a risky job.
+8. If the job ticket has the label `factory:needs-owner`, remove that label last.
 
 You can do the same with `gh`:
 
