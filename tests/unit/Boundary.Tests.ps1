@@ -527,6 +527,7 @@ Describe 'the external call boundary: the scanner leaves alone what it must' {
         @{ What = 'New-Object of another type'; Code = "function Step { New-Object System.Text.StringBuilder }" }
         @{ What = 'the name of the type inside a sentence'; Code = "function Step { 'The call of System.Diagnostics.Process is refused.' }" }
         @{ What = 'Start-Process of a local program named in plain text'; Code = "function Step { Start-Process notepad }" }
+        @{ What = 'New-Object of another type, with a short parameter name'; Code = "function Step { New-Object -ArgumentList `$size -Type System.Text.StringBuilder }" }
         @{ What = 'New-Object of another type, with a run-time argument'; Code = "function Step { New-Object -ArgumentList `$size -TypeName:System.Text.StringBuilder }" }
     ) {
         $root = New-SfPlantedRepo @{ 'src/SoftwareFactory/Private/steps/Step.ps1' = $Code }

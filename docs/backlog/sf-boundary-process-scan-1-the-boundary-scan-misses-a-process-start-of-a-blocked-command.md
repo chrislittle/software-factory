@@ -69,9 +69,11 @@ line of the module loader, in that file and as it is written. It runs the
 files that the scan reads. A test fails when the loader does not have the
 line once.
 
-By the same decision, `Start-Process`, `New-Object` and `Invoke-Expression`
-count when their first argument is a run-time value. SF-GATES-2 reads
-`-FilePath` by its name.
+By the same decision, `Start-Process` counts when its first argument is a
+run-time value, and `New-Object` when its type is not plain text. Each
+`Invoke-Expression` counts, and each call of a program that starts another
+program (`env`, `sudo`, `cmd`, `sh`, `Invoke-Item` and others). SF-GATES-2
+reads `-FilePath` by its name.
 
 **The repository check found no violation** in `src/` with the new rules.
 
@@ -102,5 +104,33 @@ the module loader. 47 of the 52 planted calls were written before the code.
 In the first run M19 and M37 survived, and M30 did not parse as meant. M19 and
 M37 each have a planted case now, and all 37 ran again.
 
+**Independent review of e8c48fc: FIX FIRST, 2 to fix, 5 notes.** The numbers
+above are of that commit.
+
+1. MUST FIX: a value joined to its parameter with a colon (`-FilePath:$tool`)
+   was not read when a plain argument followed. Fixed: `Start-Process` and
+   `New-Object` read it, and each `Invoke-Expression` counts. The verb of
+   `git -C:dir push` was found already, and has a planted case now.
+2. MUST FIX: more forms passed, and no list named them. Found now: `env`,
+   `sudo`, `xargs`, another shell, `Invoke-Item`, `Invoke-CimMethod`, a COM
+   object, `New-Object` with its type after another argument, `[psreference]`
+   and a `data` section. Named in both lists: a variable that a command writes
+   by its name, and a program that is not in the list of the scan.
+3. Note: the finding did not say which form is accepted. It does now.
+4. Note: a script block that is given back, not called, passes. Both lists
+   name it now.
+5. Note: the planted cases checked a count only. Each new case now checks
+   which rule found it.
+6. Note: other false alarms are in the safe direction. The header says so.
+7. Note: an old sentence in SF-GATES-2. That branch changes it.
+
+The fix round has 22 more tests. 20 of its 21 new planted calls failed before
+the code; `git -C:dir push` was found already. The new trap kind is in the
+review-traps skill. Mutation checks of the fix round: 24 applied, 24 caught.
+17 break a new rule each, and 7 remove one program that has a planted case
+from the list of programs that start another one. In the first run, the short
+form of `-TypeName` survived; it has a case now. The other names of that list
+have no planted case of their own.
+
 **Left out:** SF-BOUNDARY-INDIRECT-CALLS-1 holds the forms that the scan still
-does not see. A run on 2026-12-24 planted 16 of them, and the scan found none.
+does not see. A run on 2026-12-24 planted them, and the scan found none.
