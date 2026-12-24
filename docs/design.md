@@ -1886,7 +1886,10 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   request: one bad merge proof at least for each check of the guard decision
   schema, and the guard must refuse each one with that check
   (SF-GUARD-ATTACK-TESTS-1, `tests/fixtures/guard-attacks/attacks.json`). The
-  test fails when a check of the schema has no case.
+  test fails when a check of the schema has no case. The list also holds
+  whole proofs as text, for example a proof with one field name two times or
+  a proof that is not an object, and one case where a check of the guard
+  stops on an error (SF-GUARD-ATTACK-TESTS-RAW-1).
 - If main fails after a merge, the factory stops merging, files the failure as
   the first job and tells the owner. A bad change is undone by a revert pull
   request, never by rewriting main.
