@@ -86,7 +86,7 @@ function ConvertTo-SfStatusComment {
     }
     $reasonText = [string]$Status['reason']
     if ($reasonText.Contains('<!--') -or $reasonText.Contains('-->')) {
-        throw 'The status reason holds a comment marker. The status comment is not written.'
+        throw 'The status reason holds a comment marker. The factory writes no status comment.'
     }
     $doneLines = Get-SfDoneMeansStatusLine -Status $Status
 

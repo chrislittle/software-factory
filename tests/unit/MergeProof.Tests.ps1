@@ -1084,9 +1084,9 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
 
     It 'the guard refuses with "<Text>" when <Field> is <Value>' -ForEach @(
         @{ Field = 'factoryPaused'; Label = 'factory:paused'; Value = 'set by an owner'; Login = 'contoso-owner'; Want = 'factoryPaused:refused'; Text = 'The factory is paused.' }
-        @{ Field = 'mergingStoppedForRelease'; Label = 'factory:release-stop'; Value = 'set by an owner'; Login = 'contoso-owner'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.' }
+        @{ Field = 'mergingStoppedForRelease'; Label = 'factory:release-stop'; Value = 'set by an owner'; Login = 'contoso-owner'; Want = 'releaseStop:refused'; Text = 'Merges stopped for a release. They start again after the Release press.' }
         @{ Field = 'factoryPaused'; Label = 'factory:paused'; Value = 'set by another account'; Login = 'contoso-stranger'; Want = 'factoryPaused:notKnown'; Text = 'Factory pause: Not known. The guard could not read if the factory is paused.' }
-        @{ Field = 'mergingStoppedForRelease'; Label = 'factory:release-stop'; Value = 'set by another account'; Login = 'contoso-stranger'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if merging stopped for a release.' }
+        @{ Field = 'mergingStoppedForRelease'; Label = 'factory:release-stop'; Value = 'set by another account'; Login = 'contoso-stranger'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if the merges stopped for a release.' }
     ) {
         $answers = New-SfTestPassingAnswers
         Set-SfTestControl -Answers $answers -Labels @($Label) -Events @(New-SfTestEvent -Kind labeled -Label $Label -Id 50000000001 -Login $Login)

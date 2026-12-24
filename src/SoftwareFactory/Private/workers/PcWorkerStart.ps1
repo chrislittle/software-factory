@@ -323,7 +323,7 @@ function Get-SfPcWorkerJobPlan {
                 if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = 'status' }
                 else {
                     $action = 'starting'
-                    $why = "The worker is starting. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
+                    $why = "The worker starts now. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
                 }
             }
         }
@@ -560,7 +560,7 @@ function Get-SfPcWorkerReport {
         [Parameter()][int]$Stopped = 0,
         [Parameter()][AllowEmptyCollection()][string[]]$Lines = @()
     )
-    $first = "PC run for ${Repository}: $Started started, $Running running, $Ended ended, $Stopped stopped."
+    $first = "PC run for ${Repository}: $Started started, $Running still run, $Ended ended, $Stopped stopped."
     $rest = if (@($Lines).Count) { @($Lines) } else { @('No job ticket has a start record for a PC work type.') }
     [string[]](@($first) + $rest)
 }

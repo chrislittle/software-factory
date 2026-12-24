@@ -683,7 +683,7 @@ Describe 'work-type registry: a type turned off' {
         $changes[0].WorkType | Should -Be $script:cloud
         $changes[0].Running | Should -Be 2
         $changes[0].Stop | Should -BeFalse
-        $changes[0].Reason | Should -BeLike 'The Claude cloud builder is off. It gets no new job. Its 2 running jobs finish.'
+        $changes[0].Reason | Should -BeLike 'The Claude cloud builder is off. It gets no new job. The 2 jobs that run on it finish.'
     }
 
     It 'a type taken out of the registry: its running jobs finish too' {
@@ -694,7 +694,7 @@ Describe 'work-type registry: a type turned off' {
         $c = @(Compare-SfRegistries $before $after @{ $script:cloud = 1 })
         $c.Count | Should -Be 1
         $c[0].Stop | Should -BeFalse
-        $c[0].Reason | Should -BeLike 'The Claude cloud builder is no longer in the registry. It gets no new job. Its 1 running job finishes.'
+        $c[0].Reason | Should -BeLike 'The Claude cloud builder is no longer in the registry. It gets no new job. The 1 job that runs on it finishes.'
     }
 
     It 'a running count that could not be read is said as not known, never as none' {
@@ -716,7 +716,7 @@ Describe 'work-type registry: a type turned off' {
         $after = New-SfRegistry @{ $script:agent = @{ on = $false } }
         $c = @(Compare-SfRegistries $before $after @{})
         $c[0].Running | Should -Be 0
-        $c[0].Reason | Should -BeLike '*It has no running job.'
+        $c[0].Reason | Should -BeLike '*No job runs on it.'
     }
 
     It 'after the change, routing gives the turned-off type no new job while its jobs still run' {

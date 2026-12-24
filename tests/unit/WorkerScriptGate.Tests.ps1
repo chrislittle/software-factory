@@ -97,13 +97,13 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
         $gone = ".factory/work-types/$script:builderKey/$Script.ps1"
         $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $gone)
         $a.result | Should -BeExactly 'missing'
-        $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:builderName has no $Script script ($gone) on the default branch. Add each missing script to the default branch."
+        $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:builderName has no $Script script ($gone) on the default branch. Add each script that is not there to the default branch."
     }
 
     It 'names each missing script in one sentence' {
         $entry = Get-SfGateEntry (New-SfGateRegistry) $script:builderKey
         $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $script:startPath, $script:statusPath, $script:stopPath)
-        $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:builderName has no start script ($script:startPath), no status script ($script:statusPath) and no stop script ($script:stopPath) on the default branch. Add each missing script to the default branch."
+        $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:builderName has no start script ($script:startPath), no status script ($script:statusPath) and no stop script ($script:stopPath) on the default branch. Add each script that is not there to the default branch."
     }
 
     It 'names the kind of a <Kind>' -ForEach @(
@@ -114,7 +114,7 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
         $gone = ".factory/work-types/$Key/start.ps1"
         $a = Get-SfGateAnswer -Entry $entry -Kind $Kind -Found (New-SfGateFound $entry -Missing $gone)
         $a.result | Should -BeExactly 'missing'
-        $a.reason | Should -BeExactly "The coordinator starts no $Word. The work type $Name has no start script ($gone) on the default branch. Add each missing script to the default branch."
+        $a.reason | Should -BeExactly "The coordinator starts no $Word. The work type $Name has no start script ($gone) on the default branch. Add each script that is not there to the default branch."
     }
 
     It 'refuses a path that is not a .ps1 file under .factory/, with no read of it' {
@@ -130,7 +130,7 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
         $entry = Get-SfGateEntry $registry $script:builderKey
         $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $script:startPath)
         $a.result | Should -BeExactly 'missing'
-        $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:builderName has no start script ($script:startPath) on the default branch. The stop script of the work type $script:builderName (.factory/../stop.ps1) is not a .ps1 file under .factory/. Add each missing script to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
+        $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:builderName has no start script ($script:startPath) on the default branch. The stop script of the work type $script:builderName (.factory/../stop.ps1) is not a .ps1 file under .factory/. Add each script that is not there to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
     }
 
     It 'is Not known, never present or missing, when a path was not read' {
@@ -181,7 +181,7 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
             $entry = New-SfLongEntry
             $gone = [string]$entry['scripts']['start']
             $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $gone)
-            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($gone.Substring(0, 77))...) on the default branch. Add each missing script to the default branch."
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($gone.Substring(0, 77))...) on the default branch. Add each script that is not there to the default branch."
         }
 
         It 'cuts the name in a Not known reason too' {
@@ -195,7 +195,7 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
             $cut = @($paths | ForEach-Object { $_.Substring(0, 77) + '...' })
             $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $paths)
             $a.result | Should -BeExactly 'missing'
-            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($cut[0])), no status script ($($cut[1])) and no stop script ($($cut[2])) on the default branch. Add each missing script to the default branch."
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($cut[0])), no status script ($($cut[1])) and no stop script ($($cut[2])) on the default branch. Add each script that is not there to the default branch."
         }
 
         It 'names only the first script and counts the rest when the whole reason is longer than 495 characters' {
@@ -210,14 +210,14 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
             $entry = New-SfLongEntry -Shape 'in', 'out', 'out'
             $start = [string]$entry['scripts']['start']
             $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing $start)
-            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($start.Substring(0, 77))...) on the default branch. The work type has 2 more script paths that are not a .ps1 file under .factory/. Add each missing script to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The work type $script:cutName has no start script ($($start.Substring(0, 77))...) on the default branch. The work type has 2 more script paths that are not a .ps1 file under .factory/. Add each script that is not there to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
         }
 
         It 'counts the missing scripts after a first path outside .factory/' {
             $entry = New-SfLongEntry -Shape 'out', 'in', 'in'
             $start = [string]$entry['scripts']['start']
             $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing @(Get-SfGatePaths $entry))
-            $a.reason | Should -BeExactly "The coordinator starts no builder. The start script of the work type $script:cutName ($($start.Substring(0, 77))...) is not a .ps1 file under .factory/. The work type has 2 more missing scripts. Add each missing script to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The start script of the work type $script:cutName ($($start.Substring(0, 77))...) is not a .ps1 file under .factory/. The default branch does not have 2 more scripts of the work type. Add each script that is not there to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
         }
 
         It 'keeps each mix of missing scripts and paths outside .factory/ within 495 characters, and two kinds within 1000' {

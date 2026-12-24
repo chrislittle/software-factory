@@ -4,19 +4,31 @@
  * The text is the page's own text nodes and the words a person reads in an
  * attribute (aria-label, title, placeholder), from the static page AND from
  * every screen the app paints, painted with the app-snapshot sample, a failed
- * read and the live source. The checks:
+ * read and the live source. A second pass reads EVERY string literal of the
+ * page's script and of src/app/external/data.js (tests/js/_literals.js), so a
+ * sentence that no painted screen shows is read too. The checks:
  * - no rejected word and no target product word, from the one list in
  *   tests/fixtures/factory-words.json that tests/unit/FactoryWords.Tests.ps1
  *   reads too (one rule, one fixture);
- * - no sentence longer than 25 words (a description; ASD-STE100 rule 5).
+ * - the sentence rules of tests/fixtures/sentence-rules.json, which
+ *   tests/unit/ModuleWords.Tests.ps1 reads too: at most 25 words in a
+ *   description and 20 in an instruction, no passive voice, no -ing word.
+ *   A sentence is an instruction when it starts with a verb of the fixture's
+ *   list. Each sentence of a button or a link is an instruction too.
  *
- * WHAT THIS CANNOT CATCH: the 20-word limit of an instruction (the gate cannot
- * tell an instruction from a description), passive voice, -ing nouns and an
- * invented word that is not in the list. SF-APP-WORDS-1 holds those.
+ * WHAT THIS CANNOT CATCH: an instruction whose verb is not in the list and is
+ * not on a button or a link; a passive with no form of be ("the file changed by
+ * the builder"); a sentence that the page joins from parts that are not one sum
+ * of strings and that no painted screen shows; and an invented word that is
+ * not in the list. The title of an issue or a pull request is the target's
+ * text, so only the refused words are checked in it. The reasons that the module writes have their own gate,
+ * tests/unit/ModuleWords.Tests.ps1. No gate reads the words of GitHub's own
+ * answers, or of a model.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { literalTexts, VALUE } = require('./_literals');
 const { liftPage, liftConst, source, test, eq, ok, run, REPO } = Object.assign({}, require('./_harness'), {
   source: file => fs.readFileSync(path.join(REPO, file), 'utf8').replace(/\r\n/g, '\n'),
 });
@@ -24,7 +36,7 @@ const { liftPage, liftConst, source, test, eq, ok, run, REPO } = Object.assign({
 const PAGE = 'src/app/index.html';
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8'));
 const WORDS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/factory-words.json'), 'utf8'));
-const MAX_WORDS = 25;
+const RULES = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/sentence-rules.json'), 'utf8'));
 
 // SF-APP-MOCKUP-1: every function and table of the page, in one scope.
 const app = liftPage(PAGE).app;
@@ -54,19 +66,70 @@ function segments(html) {
 }
 
 function sentences(text) { return text.split(/(?<=[.!?])\s+/).filter(Boolean); }
-function wordCount(sentence) { return sentence.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w)).length; }
+function wordCount(sentence) { return sentence.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w) || w.includes(VALUE)).length; }
+
+const INSTRUCTION = new RegExp(RULES.instruction.leadIn + '(?:' + RULES.instruction.verbs.join('|') + ')(?![\\w-])', 'i');
+const PASSIVE = new RegExp('\\b(' + RULES.passive.be + ')((?:\\s+(?:' + RULES.passive.adverb + ')){0,3})\\s+(' + RULES.passive.participle + ')\\b(\\s+by\\b)?', 'gi');
+const ING = new RegExp(RULES.ing.pattern, 'gi');
+
+/* Every sentence rule that one text breaks: { kind, text }. control true: the
+ * text is on a button or a link, so each sentence is an instruction. */
+function sentenceProblems(text, control) {
+  const found = [];
+  for (const s of sentences(text)) {
+    const n = wordCount(s);
+    const kind = control || INSTRUCTION.test(s) ? 'instruction' : 'description';
+    if (n > RULES.maxWords[kind]) { found.push({ kind, text: `${n} words in "${s}"` }); }
+  }
+  for (const m of text.matchAll(PASSIVE)) {
+    const state = RULES.passive.states.some(e => e.word === m[3].toLowerCase());
+    if (state && /^(?:is|are)$/i.test(m[1]) && !m[4]) { continue; }
+    found.push({ kind: 'passive', text: `passive "${m[0]}" in "${text}"` });
+  }
+  for (const m of text.matchAll(ING)) {
+    const word = m[0].toLowerCase();
+    if (RULES.ing.exceptions.some(e => e.word === word && (!e.whole || text.trim().toLowerCase() === word))) { continue; }
+    found.push({ kind: 'ing', text: `-ing word "${m[0]}" in "${text}"` });
+  }
+  return found;
+}
 
 /* Every problem with the words of these segments, one string each. */
-function wordProblems(segs) {
+function wordProblems(segs, control) {
   const found = [];
   for (const seg of segs) {
     for (const b of banned) { if (b.re.test(seg)) { found.push(`${b.kind} in "${seg}"`); } }
-    for (const s of sentences(seg)) {
-      const n = wordCount(s);
-      if (n > MAX_WORDS) { found.push(`${n} words in "${s}"`); }
-    }
+    for (const p of sentenceProblems(seg, control)) { found.push(p.text); }
   }
   return found;
+}
+
+/* The segments of each button and each link in a piece of HTML. */
+function controlSegments(html) {
+  return [...html.replace(/<!--[\s\S]*?-->/g, '\n').matchAll(/<(button|a)\b[^>]*>[\s\S]*?<\/\1>/gi)].flatMap(m => segments(m[0]));
+}
+
+/* The segments of every string literal of one script. A literal is often a
+ * piece of HTML that starts or ends inside a tag: that part of the tag is no
+ * text, and the words of its attributes are read before it goes. A literal
+ * with no space that starts with a lower-case letter or a sign is a key, a
+ * class or a path, and a text with no word of three letters is the drawing of
+ * an icon: neither is a word a person reads. */
+function literalSegments(js) {
+  const texts = literalTexts(js);
+  const segs = [];
+  for (const { text } of texts) {
+    segs.push(...segments(text.replace(/<[^>]*>|^[^<>]*"[^<>]*>|<[^<>]*$/g, tag => {
+      const words = [...tag.matchAll(/\b(?:aria-label|title|placeholder)="([^"]*)/g)].map(m => m[1]);
+      return '\n' + words.join('\n') + '\n';
+    })).filter(s => /[A-Za-z]{3}|^[A-Z][a-z]\b/.test(s) && (/\s/.test(s) || /^[A-Z]/.test(s))));
+  }
+  return { segs, literals: texts.reduce((n, t) => n + t.literals, 0) };
+}
+
+/* The script of the page: everything in its <script> elements. */
+function pageScript() {
+  return [...source(PAGE).matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(m => m[1]).join('\n');
 }
 
 /* The sample entries, plus the first one with the registry and settings
@@ -86,7 +149,7 @@ function entries() {
 /* Every screen of the app, painted (SF-APP-MOCKUP-1: each screen of the rail,
  * both arrangements of the Live view, the narrow tabs, the job and work type
  * panels and the search). */
-function paintedText() {
+function paintedHTML() {
   const html = [source(PAGE)];
   const now = Date.parse('2026-11-28T12:30:00Z');
   for (const entry of entries()) {
@@ -140,7 +203,7 @@ function paintedText() {
   for (const why of [global.READ_LIMIT.server, global.READ_LIMIT.file]) {
     html.push(app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: why, repositories: [] }, null, Date.now())));
   }
-  return html.flatMap(segments);
+  return html;
 }
 
 test('the matcher catches each planted word', () => {
@@ -162,9 +225,10 @@ test('the matcher leaves ordinary words alone', () => {
 });
 
 test('the matcher catches a long sentence, and counts words, not marks', () => {
-  const long = Array.from({ length: MAX_WORDS + 1 }, (_, i) => 'word' + i).join(' ') + '.';
+  const max = RULES.maxWords.description;
+  const long = Array.from({ length: max + 1 }, (_, i) => 'word' + i).join(' ') + '.';
   eq(wordProblems([long]).length, 1, 'a sentence of 26 words');
-  const limit = Array.from({ length: MAX_WORDS }, (_, i) => 'word' + i).join(' ') + '. · · ·';
+  const limit = Array.from({ length: max }, (_, i) => 'word' + i).join(' ') + '. · · ·';
   eq(wordProblems([limit]), [], 'a sentence of 25 words, and marks that are not words');
 });
 
@@ -172,8 +236,83 @@ test('the segments come from text nodes and the attributes a person reads', () =
   eq(segments('<p title="A tip.">One. <b>Two</b></p><script>const x = "belt";</script><!-- note -->'), ['A tip.', 'One.', 'Two'], 'segments');
 });
 
-test('the app\'s visible text has no rejected word, no product word and no long sentence', () => {
-  const segs = paintedText();
+test('each case of the sentence rules gives its own problems', () => {
+  ok(RULES.cases.length >= 20, 'the fixture has its cases');
+  for (const c of RULES.cases) { eq(sentenceProblems(c.text).map(p => p.kind).sort(), c.kinds.slice().sort(), `${c.why}: "${c.text}"`); }
+  eq([...new Set(RULES.cases.flatMap(c => c.kinds))].sort(), ['description', 'ing', 'instruction', 'passive'], 'a case for each kind');
+});
+
+test('a planted instruction of 21 words, a planted passive and a planted -ing noun are each one problem', () => {
+  const words = n => Array.from({ length: n }, (_, i) => 'word' + i).join(' ');
+  eq(wordProblems(['Open ' + words(20) + '.']).length, 1, 'an instruction of 21 words');
+  eq(wordProblems(['Open ' + words(19) + '.']), [], 'an instruction of 20 words');
+  eq(wordProblems(['The coordinator closed the issue, and the label was removed.']).length, 1, 'a passive');
+  eq(wordProblems(['The testing of the branch starts.']).length, 1, 'an -ing noun');
+});
+
+test('each sentence of a button and of a link is an instruction', () => {
+  const text = Array.from({ length: 21 }, (_, i) => 'word' + i).join(' ');
+  for (const html of [`<p>${text}</p><button type="button" data-a="x"><b>${text}</b></button>`, `<p>${text}</p><a href="#">${text}</a>`]) {
+    eq(wordProblems(segments(html)), [], 'a description of 21 words');
+    eq(wordProblems(controlSegments(html), true).length, 1, 'the same words on a control');
+  }
+});
+
+test('the scan of the literals finds a planted sentence that no screen paints', () => {
+  const bad = 'The label was removed.';
+  const planted = [
+    [`const x = '${bad}';`, 'single quotes'],
+    [`const x = "${bad}";`, 'double quotes'],
+    [`const x = \`${bad}\`;`, 'a template literal'],
+    ["const x = 'The label ' + name + ' was removed.';", 'a value in the sentence'],
+    ["const x = 'The label was ' + 'removed.';", 'two literals'],
+    ["const x = a + f(b, [1, 2]) + 'The label was removed.';", 'a literal after values'],
+    ["const x = 'Now: ' + (y ? 'The label was removed.' : '') + '.';", 'a literal inside a value'],
+    ['const x = `Now: ${y ? "The label was removed." : ""}.`;', 'a literal inside a template literal'],
+    ['const x = `The label ${name} was removed.`;', 'a value in a template literal'],
+    [`const re = /["'\`]/g; const x = '${bad}';`, 'after a regular expression with quote marks'],
+    [`/* it's */ const y = 4 / 2; // don't\nconst x = '${bad}';`, 'after comments and a division'],
+    [`const x = '<p class="note">${bad}</p>';`, 'HTML'],
+    [`const x = '" class="note">${bad}<b class="';`, 'HTML that starts and ends inside a tag'],
+    [`const x = '<p title="${bad}">';`, 'an attribute'],
+  ];
+  for (const [js, what] of planted) { eq(wordProblems(literalSegments(js).segs).length, 1, what); }
+  eq(literalSegments("// 'The label was removed.'\n/* 'It was removed.' */ const x = /a 'was removed' b/;").segs, [], 'a comment and a regular expression are not text');
+  eq(literalSegments("f('loading', 'data-b', 'Waiting'); const s = 'It\\'s \\u0041.';").segs, ['Waiting', "It's A."], 'a key is no text, and an escape is its character');
+});
+
+test('the scan of the literals stops when it loses its place', () => {
+  for (const js of ["const x = 'no end;\nf();", 'const x = `no end;', '/* no end', 'const x = `${ no end`;']) {
+    let message = '';
+    try { literalTexts(js); } catch (e) { message = e.message; }
+    ok(/with no end at line 1/.test(message), `${JSON.stringify(js)} stops the scan`);
+  }
+});
+
+test('every string literal of the page\'s script and of the data interface follows the word rules', () => {
+  // Today 2789 and 114 literals. Far fewer means that the scan lost its place.
+  for (const [name, js, least, known] of [
+    ['the page', pageScript(), 2300, ['To sort', 'Choose a repository', 'The page stopped with an error before it showed what it read. Reload the page.']],
+    ['data.js', source('src/app/external/data.js'), 90, [global.LIVE.reason, global.SERVER.noAnswer]],
+  ]) {
+    const { segs, literals } = literalSegments(js);
+    ok(literals >= least, `${name}: the scan read ${literals} literals, and the least is ${least}`);
+    for (const k of known) { ok(segs.includes(k), `${name}: the scan read "${k}"`); }
+    eq(wordProblems(segs), [], name);
+  }
+});
+
+test('the app\'s visible text follows the word rules', () => {
+  const html = paintedHTML();
+  const all = html.flatMap(segments);
+  // The title of an issue or of a pull request is text of the target: a person
+  // there writes it, and the page shows it as it is. The sentence rules do not
+  // hold for it; the refused words do.
+  const titles = new Set(SAMPLE.repositories.flatMap(r => (r.jobs || []).concat(r.pullRequests || [])).map(x => x.title));
+  ok(titles.size > 5 && all.some(s => titles.has(s)), 'the painted screens show titles');
+  eq([...titles].flatMap(t => banned.filter(b => b.re.test(t))), [], 'no refused word in a title');
+  const segs = all.filter(s => !titles.has(s));
+  const controls = html.flatMap(controlSegments).filter(s => !titles.has(s));
   ok(segs.length > 100, `the gate read the page (${segs.length} segments)`);
   ok(segs.includes('Waits for the owner'), 'the painted screens are in the text');
   ok(segs.includes('Claude Code builder on the PC'), 'the Set up screens painted the registry');
@@ -181,7 +320,9 @@ test('the app\'s visible text has no rejected word, no product word and no long 
   ok(segs.includes('Start-SfApp reads GitHub'), 'the first view is in the text');
   ok(segs.includes(global.SEARCH_WORDS.reading), 'the search while the first read runs is in the text');
   ok(segs.some(s => s.includes(global.READ_LIMIT.file)), 'the reasons of a read past its time limit are in the text');
-  eq(wordProblems(segs), [], 'problems');
+  ok(controls.length > 100 && controls.includes('Open Version rules'), `the gate read the buttons and the links (${controls.length} segments)`);
+  eq([...new Set(wordProblems(segs))], [], 'problems');
+  eq([...new Set(wordProblems(controls, true))], [], 'problems on a button or a link');
 });
 
 run('app words');

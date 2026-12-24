@@ -273,7 +273,7 @@ function Get-SfJobRouting {
     if ($null -ne $facts.Why) { return [ordered]@{ result = 'not-known'; workType = $null; needsOwner = $true; reason = $facts.Why } }
     if ($Registry -isnot [System.Collections.IDictionary]) { $Registry = @{} }
     # No counts given is Not known, never "none run" (hard rule 13).
-    if ($null -eq $Running) { return [ordered]@{ result = 'not-known'; workType = $null; needsOwner = $true; reason = 'Not known: the coordinator could not count the running jobs of each work type.' } }
+    if ($null -eq $Running) { return [ordered]@{ result = 'not-known'; workType = $null; needsOwner = $true; reason = 'Not known: the coordinator could not count the jobs that run on each work type.' } }
     $answer = Select-SfWorkType -Registry $Registry -Job $facts.Job -Settings $Settings -Running $Running
     [ordered]@{ result = $answer.Result; workType = $answer.WorkType; needsOwner = [bool]$answer.NeedsOwner; reason = [string]$answer.Reason }
 }

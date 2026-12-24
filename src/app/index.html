@@ -483,7 +483,7 @@ const DEMO = {
   sending: 'The demo changes the pause on this page.',
   yourAction: 'This is an example. In the real app, you act on this job on GitHub.',
   search: 'Demo: example data.',
-  source: 'The app read nothing from GitHub. The example data is dated '
+  source: 'The app read nothing from GitHub. The example data is from '
 };
 
 /* The screens of the navigation rail, in the order of the mock-up. An entry
@@ -803,7 +803,7 @@ function screenOf(hash) {
  * section 5). */
 function stageOf(labels) {
   if (!Array.isArray(labels)) {
-    return { stage: 'not-known', round: null, needsOwner: false, why: 'The labels of the job ticket could not be read.' };
+    return { stage: 'not-known', round: null, needsOwner: false, why: 'The app could not read the labels of the job ticket.' };
   }
   const all = labels.map(l => String(l));
   const needsOwner = all.includes('factory:needs-owner');
@@ -857,11 +857,11 @@ function plainReason(reason) {
  * written. The app does not show doneMeans (SF-DONE-MEANS-OWNER-1). */
 function statusOf(status) {
   if (!status || typeof status !== 'object') {
-    return { known: false, doc: null, why: 'The status comment could not be read.' };
+    return { known: false, doc: null, why: 'The app could not read the status comment.' };
   }
   if (status.result === 'none') { return { known: false, doc: null, why: 'The job ticket has no status comment.' }; }
   if (status.result !== 'ok') {
-    return { known: false, doc: null, why: plainReason(status.reason) || 'The status comment could not be read.' };
+    return { known: false, doc: null, why: plainReason(status.reason) || 'The app could not read the status comment.' };
   }
   const d = status.document;
   if (!d || typeof d !== 'object' || ![1, 2, 3].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
@@ -931,10 +931,10 @@ function jobView(job, pulls) {
 /* Every job at its stage. A failed issues read is Not known, never an empty
  * board. The Not known column is there only when a job is Not known. */
 function boardOf(entry, why) {
-  if (!entry) { return { known: false, readFailed: !!why, why: why || 'No repository is chosen.', columns: [], jobs: [] }; }
+  if (!entry) { return { known: false, readFailed: !!why, why: why || 'You did not choose a repository.', columns: [], jobs: [] }; }
   if (!Array.isArray(entry.jobs)) {
     const read = entry.reads && entry.reads.issues;
-    return { known: false, readFailed: true, why: (read && read.reason) || 'The issues could not be read.', columns: [], jobs: [] };
+    return { known: false, readFailed: true, why: (read && read.reason) || 'The app could not read the issues.', columns: [], jobs: [] };
   }
   const jobs = entry.jobs.map(j => jobView(j, entry.pullRequests));
   const keys = STAGE_ORDER.concat(jobs.some(j => j.stage === 'not-known') ? ['not-known'] : []);
@@ -977,7 +977,7 @@ function problemsOf(board, entry) {
   for (const [key, name] of reads) {
     const read = entry.reads && entry.reads[key];
     if (!read || read.result !== 'ok') {
-      out.push({ text: name + ': Not known. ' + ((read && read.reason) || 'The snapshot does not say if GitHub was read.'), link: null });
+      out.push({ text: name + ': Not known. ' + ((read && read.reason) || 'The snapshot does not say if the read of GitHub worked.'), link: null });
     } else if ((key === 'settings' || key === 'registry') && entry[key] && entry[key].result === 'not-known') {
       out.push({ text: name + ': Not known. ' + (plainReason(entry[key].reason) || 'The reader refused it.'), link: null });
     }
@@ -1037,10 +1037,10 @@ function connectionsOf(kind, list, entry, now) {
   const rows = [];
   const sourceName = kind === 'live' ? 'GitHub' : kind === 'server' ? SOURCE_WORDS.server : kind === 'demo' ? SOURCE_WORDS.demo : SOURCE_WORDS.snapshot;
   if (!entry) {
-    const why = (list && list.reason) || 'No repository is chosen.';
+    const why = (list && list.reason) || 'You did not choose a repository.';
     rows.push({ name: sourceName, state: 'Not known', detail: why });
     for (const [, name] of reads) { rows.push({ name, state: 'Not known', detail: 'The app has no read of it.' }); }
-    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'No status comment was read.' });
+    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'The app read no status comment.' });
     return rows;
   }
   // The demo read nothing from GitHub: its rows say example data, never Read.
@@ -1048,13 +1048,13 @@ function connectionsOf(kind, list, entry, now) {
   const age = ageWords(entry.readAt, now);
   rows.push(demo ? { name: sourceName, state: 'Example data', detail: DEMO.source + fmtTime(entry.readAt) + '.' } : {
     name: sourceName, state: 'Read',
-    detail: 'GitHub was read at ' + fmtTime(entry.readAt) + (age ? ', ' + age + ' ago.' : '.')
+    detail: 'The newest read of GitHub was at ' + fmtTime(entry.readAt) + (age ? ', ' + age + ' ago.' : '.')
   });
   for (const [key, name] of reads) {
     const read = entry.reads && entry.reads[key];
     if (demo) { rows.push({ name, state: 'Example data', detail: DEMO.reads }); continue; }
     if (!read || read.result !== 'ok') {
-      rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The snapshot does not say if GitHub was read.' });
+      rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The snapshot does not say if the read of GitHub worked.' });
       continue;
     }
     const doc = (key === 'settings' || key === 'registry') ? entry[key] : null;
@@ -1068,14 +1068,14 @@ function connectionsOf(kind, list, entry, now) {
   }
   const newest = newestStatusWrite(entry.jobs);
   if (!newest) {
-    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'No status comment was read.' });
+    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'The app read no status comment.' });
   } else {
     const gap = (Date.parse(entry.readAt) - Date.parse(newest)) / 1000;
     const since = ageWords(newest, Date.parse(entry.readAt));
     rows.push({
       name: 'Coordinator',
       state: gap <= LIMITS.quietSeconds ? 'Wrote in the last hour' : 'No write in the last hour',
-      detail: 'The newest status comment was written at ' + fmtTime(newest) + (since ? ', ' + since + ' before the read.' : '.')
+      detail: 'The newest status comment is from ' + fmtTime(newest) + (since ? ', ' + since + ' before the read.' : '.')
     });
   }
   return rows;
@@ -1085,17 +1085,18 @@ function connectionsOf(kind, list, entry, now) {
  * left it: known with the document, or Not known with why. A failed read, a
  * document the reader refused and a file that is not there each say so. */
 function docOf(entry, key) {
-  const name = key === 'settings' ? 'The settings file' : 'The work-type registry';
-  if (!entry) { return { known: false, doc: null, why: 'No repository is chosen.' }; }
+  const inSentence = key === 'settings' ? 'the settings file' : 'the work-type registry';
+  const name = 'T' + inSentence.slice(1);
+  if (!entry) { return { known: false, doc: null, why: 'You did not choose a repository.' }; }
   const read = entry.reads && entry.reads[key];
   if (!read || read.result !== 'ok') {
-    return { known: false, doc: null, why: (read && read.reason) || 'The snapshot does not say if GitHub was read.' };
+    return { known: false, doc: null, why: (read && read.reason) || 'The snapshot does not say if the read of GitHub worked.' };
   }
   const d = entry[key];
-  if (!d || typeof d !== 'object') { return { known: false, doc: null, why: name + ' could not be read.' }; }
+  if (!d || typeof d !== 'object') { return { known: false, doc: null, why: 'The app could not read ' + inSentence + '.' }; }
   if (d.result === 'none') { return { known: false, doc: null, why: name + ' is not in the repository.' }; }
   if (d.result !== 'ok' || !d.document || typeof d.document !== 'object') {
-    return { known: false, doc: null, why: plainReason(d.reason) || name + ' could not be read.' };
+    return { known: false, doc: null, why: plainReason(d.reason) || 'The app could not read ' + inSentence + '.' };
   }
   return { known: true, doc: d.document, why: null };
 }
@@ -1163,13 +1164,13 @@ function stationOfJobs(key, name, sub, jobs, filter, extra) {
 }
 
 /* The limit line and the slots of one builder station (the mock-up's
- * "Running now" and its pips). running: the open jobs at Build of this work
+ * "Running now", here "Building now", and its pips). running: the open jobs at Build of this work
  * type. A shared limit counts every work type of its group. With no registry
  * the limit is Not known, and no slot is drawn. */
 function builderLimit(reg, key, board) {
   const building = k => board.jobs.filter(v => isLive(v) && v.stage === 'building' && (v.workType || '') === k).length;
   const running = building(key);
-  if (!reg.known) { return { running, limit: 'Limit: Not known. The work-type registry was not read.', pips: null }; }
+  if (!reg.known) { return { running, limit: 'Limit: Not known. The app did not read the work-type registry.', pips: null }; }
   const t = reg.types.find(x => x.key === key);
   if (!t) { return { running, limit: key ? 'Limit: Not known. The registry does not name this work type.' : 'Limit: Not known.', pips: null }; }
   const l = t.limit && typeof t.limit === 'object' ? t.limit : null;
@@ -1662,7 +1663,7 @@ function jobHTML(v) {
 
 /* One station of the Live view. */
 function stationHTML(st) {
-  const count = st.running !== null && st.running !== undefined ? 'Running now: ' + st.running
+  const count = st.running !== null && st.running !== undefined ? 'Building now: ' + st.running
     : st.closed && st.more ? st.jobs.length + ' of ' + (st.jobs.length + st.more) : String(st.total);
   let pips = '';
   if (st.pips) {
@@ -1796,7 +1797,7 @@ function barHTML(model) {
   const paused = model.paused === true ? 'On' : model.paused === false ? 'Off' : 'Not known';
   const acts = model.actions;
   return '<button type="button" class="tbtn" data-open="picker" aria-haspopup="dialog" title="Choose a repository">' + ic('lock') + '<span class="mono">' + esc(model.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>' +
-    '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Released Not known yet · Working on ' + esc(model.inWork || 'Not known') + '</button>' +
+    '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Released Not known yet · In work ' + esc(model.inWork || 'Not known') + '</button>' +
     '<span class="tgrp">Factory <span class="tchip' + (paused === 'Not known' ? ' unk' : paused === 'On' ? ' bad' : ' ok') + '">' + ic(paused === 'On' ? 'pause' : paused === 'Off' ? 'ok' : 'unk') + 'Pause: ' + paused + '</span>' +
     (model.sourceKind === 'server' || model.sourceKind === 'demo' ? '<button type="button" class="tbtn" data-open="pause">Pause</button>' : '') + '</span>' +
     '<button type="button" class="tchip' + (model.coordinator === 'Not known' ? ' unk' : model.coordinator === 'Wrote in the last hour' ? ' ok' : '') + '" data-a="nav" data-s="connections" title="The newest status comment the coordinator wrote">' +
@@ -1808,8 +1809,8 @@ function barHTML(model) {
     ic(model.notKnownReads ? 'bad' : model.notKnownReads === 0 ? 'ok' : 'unk') + 'Connections: ' +
     (typeof model.notKnownReads !== 'number' ? 'Not known' : model.notKnownReads === 0 ? 'every read passed' : model.notKnownReads + ' Not known') + '</button>' +
     '<span class="tchip" title="Where the app reads">Source: ' + esc(source) + '</span>' +
-    '<span class="tgrp">' + (model.sourceKind === 'demo' ? (model.readAt ? 'The example data is dated ' + esc(fmtTime(model.readAt)) + '.' : 'The example data has no date.')
-      : model.readAt ? 'GitHub was read at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
+    '<span class="tgrp">' + (model.sourceKind === 'demo' ? (model.readAt ? 'The example data is from ' + esc(fmtTime(model.readAt)) + '.' : 'The example data has no date.')
+      : model.readAt ? 'The newest read of GitHub was at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
 }
 
 /* The navigation rail, with a count where the mock-up has one. */
@@ -1901,9 +1902,9 @@ function sBacklog(m) {
 
 function sVersions(m) {
   const v = versionFacts(m.entry);
-  return '<div class="sh"><h1>Versions</h1><p>Which version is released, which version the factory works on, and which items are in each planned version.</p></div>' +
-    '<div style="margin:12px 0">' + facts([['Not known yet', 'Released', true], [v.inWork, 'Being worked on, from the settings file', v.inWork === 'Not known'], ['Not known yet', 'Planned versions', true]]) + '</div>' +
-    (v.why ? '<p class="note">' + esc(v.why) + '</p>' : holdsHTML('settings', [['Being worked on', 'versionInWork']])) +
+  return '<div class="sh"><h1>Versions</h1><p>This screen shows the released version, the version that the factory works on, and the items of each planned version.</p></div>' +
+    '<div style="margin:12px 0">' + facts([['Not known yet', 'Released', true], [v.inWork, 'In work, from the settings file', v.inWork === 'Not known'], ['Not known yet', 'Planned versions', true]]) + '</div>' +
+    (v.why ? '<p class="note">' + esc(v.why) + '</p>' : holdsHTML('settings', [['The version in work', 'versionInWork']])) +
     nkYet('Not known yet', NOT_KNOWN_YET.versions) +
     '<p class="note">The limits of each version are on the Version rules screen. <button type="button" class="link" data-a="nav" data-s="version-rules">Open Version rules</button></p>';
 }
@@ -1937,7 +1938,7 @@ function sRepository(m) {
   const s = docOf(m.entry, 'settings');
   const pub = s.known && s.doc.release && typeof s.doc.release.publicRepository === 'string' ? s.doc.release.publicRepository : null;
   const prs = pullRows(m.entry);
-  const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', (m.entry && m.entry.reads && m.entry.reads.pullRequests && m.entry.reads.pullRequests.reason) || 'The pull requests could not be read.') + '</td></tr>'
+  const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', (m.entry && m.entry.reads && m.entry.reads.pullRequests && m.entry.reads.pullRequests.reason) || 'The app could not read the pull requests.') + '</td></tr>'
     : prs.map(p => '<tr' + (p.closes.length === 1 ? ' data-row="' + esc(p.closes[0]) + '"' : '') + '><td class="mono">' + (linkHTML(p.link, '#' + esc(p.number), m.demo === true) || '#' + esc(p.number)) +
       (p.draft ? ' <span class="tag">Draft</span>' : '') + '</td><td><div class="item"><b>' + esc(p.title) + '</b></div></td><td>' + p.closes.map(n => '#' + esc(n)).join(', ') + '</td><td>' +
       (p.runs === 'Not known' ? pill('unk', 'Not known') : esc(p.runs)) + '</td><td>' + pill('unk', 'Not known') + '</td></tr>').join('') || '<tr><td colspan="5"><span class="note">No pull request of a job ticket is open.</span></td></tr>';
@@ -2289,7 +2290,7 @@ function pauseBody(p, demo) {
     return '<p><strong>The pause: ' + words + '.</strong></p>' +
       a.lines.map(line => '<p>' + esc(line) + '</p>').join('');
   }
-  return '<p>The pause label on the control issue stops the factory from merging.</p>' +
+  return '<p>The pause label on the control issue stops every merge of the factory.</p>' +
     '<p>Pause: Start-SfApp adds the pause label to the control issue. The guard then refuses every merge.</p>' +
     '<p>Remove the pause: Start-SfApp removes the pause label from the control issue.</p>' +
     '<p>Start-SfApp writes with the GitHub account that gh uses. That account must be in owners in the settings file.</p>' +

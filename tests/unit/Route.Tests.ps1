@@ -453,7 +453,7 @@ Describe 'routing a ready job: the three job facts (SF-JOB-FACTS-1)' {
         $r = Get-SfRoute -Settings $null -Issue (New-SfIssue -Labels ($script:labelsOf['simple'] + 'risk:risky'))
         $r.result | Should -Be 'not-known'
         $r.needsOwner | Should -BeTrue
-        $r.reason | Should -BeExactly 'Not known: the settings file could not be read, so the places of each complexity are not known. The job waits for the owner.'
+        $r.reason | Should -BeExactly 'Not known: the factory could not read the settings file, so the places of each complexity are not known. The job waits for the owner.'
     }
 }
 
@@ -481,7 +481,7 @@ Describe 'the job facts given to Select-SfWorkType (SF-JOB-FACTS-1)' {
     ) {
         $r = Select-SfType $script:registry @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsPcTool = $false; needsLocalSuite = $false } -Settings $Settings
         $r.Result | Should -Be 'not-known'
-        $r.Reason | Should -BeExactly 'Not known: the settings file could not be read, so the places of each complexity are not known. The job waits for the owner.'
+        $r.Reason | Should -BeExactly 'Not known: the factory could not read the settings file, so the places of each complexity are not known. The job waits for the owner.'
     }
 
     It 'gives not-known when the settings hold no places for the job''s complexity' {
@@ -664,7 +664,7 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
     It 'no running counts given: Not known, never "none run"' {
         $r = Get-SfRoute -Running $null
         $r.result | Should -Be 'not-known'
-        $r.reason | Should -BeExactly 'Not known: the coordinator could not count the running jobs of each work type.'
+        $r.reason | Should -BeExactly 'Not known: the coordinator could not count the jobs that run on each work type.'
     }
 
     It 'a running count that was not read: Not known, never 0' {

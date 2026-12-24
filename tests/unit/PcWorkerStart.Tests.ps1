@@ -511,7 +511,7 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $r = Invoke-SfTestRun
         $script:h.scriptRuns.Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
-        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: the command could not clone the default branch. $Words It wrote no end record. The next run reads the worker as not running."
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: the command could not clone the default branch. $Words It wrote no end record. The next run reads that the worker does not run."
     }
 
     It 'a worker folder path over the limit posts no claim, clones nothing and runs no script' {

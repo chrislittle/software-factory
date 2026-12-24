@@ -381,7 +381,7 @@ Describe 'the work of the scripts of the Copilot cloud agent (Invoke-SfCopilotAg
         $s.Read.Document['reason'] | Should -BeExactly 'The factory does not read the events of the Copilot cloud agent yet.'
         $t = Invoke-SfTestScript -Script stop -InputJson (New-SfTestInputJson -Script stop)
         $t.Read.Document['result'] | Should -BeExactly 'failed'
-        $t.Read.Document['reason'] | Should -BeExactly 'No call that stops the Copilot cloud agent is verified. The script stopped nothing.'
+        $t.Read.Document['reason'] | Should -BeExactly 'No probe verified a call that stops the Copilot cloud agent. The script stopped nothing.'
         $script:assignCalls | Should -Be 0
     }
 
@@ -515,7 +515,7 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         $run = Invoke-SfTestRun
         $run.Start | Should -BeFalse
         $run.ExitCode | Should -Be 1
-        $run.Report[-1] | Should -BeExactly 'GitHub answered HTTP 401. The token in the secret FACTORY_COPILOT_START_TOKEN can be expired or missing. Make a new token and save it in that secret.'
+        $run.Report[-1] | Should -BeExactly 'GitHub answered HTTP 401. The secret FACTORY_COPILOT_START_TOKEN can hold a token that expired, or no token. Make a new token and save it in that secret.'
         @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
         ($run.Report -join "`n").Contains($script:tokenValue) | Should -BeFalse
     }
@@ -541,7 +541,7 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         finally { $env:GH_TOKEN = $script:tokenValue }
         $run.Start | Should -BeFalse
         $run.ExitCode | Should -Be 1
-        $run.Report | Should -Be @('Start: no', 'Not known: the secret FACTORY_COPILOT_START_TOKEN is missing or empty in this run. The run starts no worker.')
+        $run.Report | Should -Be @('Start: no', 'Not known: this run has no value in the secret FACTORY_COPILOT_START_TOKEN. The run starts no worker.')
         $script:h.calls | Should -Be 0
         $script:h.steps | Should -Be 0
     }
@@ -610,7 +610,7 @@ Describe 'who added the label: only an owner or the coordinator gets the token (
         $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Login $Login
         $check.Allowed | Should -BeTrue
         $check.ExitCode | Should -Be 0
-        $check.Report | Should -Be @("The label was added by $Login. The run starts the next step.")
+        $check.Report | Should -Be @("$Login added the label. The run starts the next step.")
     }
 
     It 'refuses <Login>, and the run stays green: <Name>' -ForEach @(
@@ -621,7 +621,7 @@ Describe 'who added the label: only an owner or the coordinator gets the token (
         $check = Test-SfCopilotStartSender -SettingsPath $script:senderSettings -Login $Login
         $check.Allowed | Should -BeFalse
         $check.ExitCode | Should -Be 0
-        $check.Report | Should -Be @('Start: no', "The label was added by $Login. That account is not an owner or the coordinator. The run does not use the token and starts no worker.")
+        $check.Report | Should -Be @('Start: no', "$Login added the label. That account is not an owner or the coordinator. The run does not use the token and starts no worker.")
     }
 
     It 'Not known, and a red run: <Name>' -ForEach @(

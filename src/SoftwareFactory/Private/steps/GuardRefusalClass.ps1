@@ -48,7 +48,7 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'mainGreen'; textEnd = ' did not finish.'; clears = 'always'; why = 'The run on main ends, and the next run asks the guard again.' }
         [ordered]@{ check = 'mainGreen'; textEnd = $null; clears = 'never'; why = 'Nothing in the factory makes main green while the guard refuses every merge.' }
         [ordered]@{ check = 'version'; textEnd = $null; clears = 'while-item-version-is-later'; why = 'An item for a later version waits until the version in work moves up to it. An item for an earlier version never clears: nothing moves the version in work back.' }
-        [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merging starts again after the Release press.' }
+        [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merges start again after the Release press.' }
         # The test record step (SF-TEST-RECORD-WRITER-1): the step table asks
         # for the test record run on the head commit, or sends the job back
         # to the builder (Get-SfNextStep). The texts are the guard's
@@ -60,7 +60,7 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'testRecord'; textPattern = '^Test record: each new or changed test passed on the base commit [0-9a-f]{7,40}\. At least one must fail on that commit\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
         [ordered]@{ check = 'testRecord'; textPattern = '^Test record: a new or changed test failed on commit [0-9a-f]{7,40}\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
         [ordered]@{ check = 'testRecord'; textPattern = '^Test record: commit [0-9a-f]{7,40} adds or changes no test, and the branch changes a path that needs a test record\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
-        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'A source that is not trusted, an account that another role can also use, another base commit, or a verdict outside the four: no step of the factory clears it.' }
+        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'No step of the factory clears a source that is not trusted, or an account that another role can also use. No step clears another base commit, or a verdict outside the four.' }
         [ordered]@{ check = 'gaming'; textEnd = $null; clears = 'never'; why = 'No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1).' }
         [ordered]@{ check = 'proof'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
         [ordered]@{ check = 'pullRequest'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }

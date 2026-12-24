@@ -351,7 +351,7 @@ function Get-SfMergeCommandPlan {
             -NotKnownText 'not known' -NoneText 'none' -NotPassText 'not SHIP' -NotTrustedText 'not trusted' `
             -OtherRoleLogins $otherRoles -SharedText 'shared'
         if ($ciProblem -or $reviewProblem) {
-            return (& $notKnown "Not known: pull request #$PullRequest is merged, and the review or the CI result for its head commit is missing.")
+            return (& $notKnown "Not known: pull request #$PullRequest is merged, and its head commit lacks the review or the CI result.")
         }
         $add = @(if ($labelNames -cnotcontains 'factory:merged') { 'factory:merged' })
         $remove = @(if ($labelNames -ccontains 'factory:ci') { 'factory:ci' })
@@ -389,7 +389,7 @@ function Get-SfMergeCommandPlan {
     # part that asked allowed that commit. A push after the ask is refused.
     if ($Mode -ceq 'merge-job' -and $AskedCommit -cne $head) {
         $askedShort = if (Test-SfMergeProofCommit $AskedCommit) { Get-SfShortCommit $AskedCommit } else { "'$AskedCommit'" }
-        return (& $refused "The head of pull request #$PullRequest is commit $short. The merge workflow was asked for commit $askedShort.")
+        return (& $refused "The head of pull request #$PullRequest is commit $short. The request to the merge workflow names commit $askedShort.")
     }
 
     # ---- the guard: allow for this exact head, or no merge ----
@@ -491,7 +491,7 @@ function Get-SfMergeCommandProofLines {
         if ($kind -ceq 'testRecord') {
             $changed = Get-SfChangedPath -ChangedFiles $Proof['changedFiles']
             if ($null -ne $changed -and -not (Test-SfTestRecordNeeded -Settings $Settings -Path $changed)) {
-                "${name}: no record is needed. Each changed path is on testRecord.notNeededPaths of the settings file on main."
+                "${name}: the pull request needs no record. Each changed path is on testRecord.notNeededPaths of the settings file on main."
                 continue
             }
         }

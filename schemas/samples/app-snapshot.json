@@ -96,7 +96,7 @@
               "security": { "needed": false, "verdict": "none", "commit": null, "link": null },
               "ciResult": { "result": "not-known", "commit": "4444444444444444444444444444444444444444", "link": "https://github.com/contoso/target/actions/runs/9002" },
               "needsOwner": true,
-              "reason": "The CI result run on the head commit was cancelled. The job waits for the owner.",
+              "reason": "The CI result run on the head commit ended as cancelled. The job waits for the owner.",
               "merge": null
             },
             "reason": null,

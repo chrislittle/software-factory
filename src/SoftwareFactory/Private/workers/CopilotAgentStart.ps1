@@ -129,7 +129,7 @@ function Get-SfCopilotAgentScriptAnswer {
     $res = { param($r, $why) [pscustomobject]@{ Result = $r; Reason = $why } }
     switch -CaseSensitive ($Script) {
         'status' { return (& $res 'not-known' 'The factory does not read the events of the Copilot cloud agent yet.') }
-        'stop' { return (& $res 'failed' 'No call that stops the Copilot cloud agent is verified. The script stopped nothing.') }
+        'stop' { return (& $res 'failed' 'No probe verified a call that stops the Copilot cloud agent. The script stopped nothing.') }
     }
     if ([string]$InputDocument['workType'] -cne $WorkType) { return (& $res 'refused' "This script starts only the work type $WorkType.") }
     if ([string]$InputDocument['kind'] -cne 'builder') { return (& $res 'refused' 'This script starts only a builder.') }
@@ -183,9 +183,9 @@ function Get-SfCopilotStartSenderDecision {
     $coordinatorLogins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'coordinator' } | ForEach-Object { [string]$_['login'] })
     $owners = @(@($Settings.owners) | ForEach-Object { [string]$_ })
     if (($coordinatorLogins -ccontains $Login) -or ($owners -ccontains $Login)) {
-        return [pscustomobject]@{ Allowed = $true; ExitCode = 0; Report = [string[]]@("The label was added by $Login. The run starts the next step.") }
+        return [pscustomobject]@{ Allowed = $true; ExitCode = 0; Report = [string[]]@("$Login added the label. The run starts the next step.") }
     }
-    & $deny "The label was added by $Login. That account is not an owner or the coordinator." 0
+    & $deny "$Login added the label. That account is not an owner or the coordinator." 0
 }
 
 function Get-SfCopilotAgentStartReport {
@@ -208,7 +208,7 @@ function Get-SfCopilotAgentStartReport {
         $lines = [System.Collections.Generic.List[string]]::new()
         $lines.Add('Start: no')
         $lines.Add("$Reason The run starts no worker.")
-        if ($Http401) { $lines.Add('GitHub answered HTTP 401. The token in the secret FACTORY_COPILOT_START_TOKEN can be expired or missing. Make a new token and save it in that secret.') }
+        if ($Http401) { $lines.Add('GitHub answered HTTP 401. The secret FACTORY_COPILOT_START_TOKEN can hold a token that expired, or no token. Make a new token and save it in that secret.') }
         return [string[]]$lines.ToArray()
     }
     [string[]]@(

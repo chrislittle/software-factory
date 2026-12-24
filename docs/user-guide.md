@@ -131,7 +131,7 @@ The top bar has these parts, from the left:
 | Part | What it shows |
 |---|---|
 | The repository | The target that the page shows. Click it to choose a repository or a source. |
-| Released · Working on | The version that the factory works on, from the settings file. The released version is Not known yet. |
+| Released · In work | The version that the factory works on, from the settings file. The released version is Not known yet. |
 | Pause | On, Off or Not known. Click the Pause button beside it to pause the factory or remove the pause. |
 | Coordinator | When the coordinator last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old. |
 | Problems | The count of problems that the page found in what it read. Click it to see each problem. |
@@ -206,11 +206,11 @@ The Backlog shows each job ticket that the factory made, by its state.
 
 ### Versions
 
-Versions shows which version is released, which version the factory works on, and the planned versions.
+Versions shows the released version, the version that the factory works on, and the planned versions.
 
-![The Versions screen of the demo. Released is Not known yet. Being worked on is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
+![The Versions screen of the demo. Released is Not known yet. In work is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
 
-- **Being worked on** comes from the settings file, field `versionInWork`.
+- **In work** comes from the settings file, field `versionInWork`.
 - **Not known yet:** the released versions and the plan of versions. The page reads no tags and no plan. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
 - The limits of each version are on the Version rules screen.
 
@@ -488,7 +488,7 @@ The guard can refuse for these reasons:
 | `CI result on main:` | `main` itself is not green. Fix `main` first. |
 | `The job waits for the owner.` | Do the task in Your actions first. |
 | `The factory is paused.` | Remove the pause, or wait. |
-| `Merging stopped for a release.` | Wait for the release. |
+| `Merges stopped for a release.` | Wait for the release. |
 | `Version:` | The item is for another version than the version in work. Wait for that version, or change the version of the item. |
 | A check name, then `Not known.` | The guard could not read a proof. Read the line. Fix the read, then run the command again. |
 | `A commit came after the guard checked.` | Nothing merged. Wait for the CI result on the new head. Then run the command again. |

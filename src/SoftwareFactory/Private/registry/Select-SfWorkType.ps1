@@ -170,7 +170,7 @@ function Select-SfWorkType {
 
     # ---- where a builder of this complexity may run: the settings ----
     if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
-        return (& $notKnown 'the settings file could not be read, so the places of each complexity are not known.')
+        return (& $notKnown 'the factory could not read the settings file, so the places of each complexity are not known.')
     }
     $places = Get-SfComplexityPlace -Settings $Settings -Complexity $complexity
     if ($null -eq $places) { return (& $notKnown "the settings file does not say where a builder of a $complexity job may run.") }
@@ -183,7 +183,7 @@ function Select-SfWorkType {
     foreach ($runKey in @($Running.Keys)) {
         $count = $Running[$runKey]
         if (($count -isnot [int] -and $count -isnot [long]) -or $count -lt 0) {
-            return (& $notKnown 'the number of running jobs of a work type could not be read.')
+            return (& $notKnown 'the factory could not read how many jobs run on a work type.')
         }
         if (-not $byKey.ContainsKey($runKey)) {
             return (& $notKnown 'jobs run on a work type that is not in the registry, so the free places are not known.')

@@ -364,7 +364,7 @@ function Get-SfPcWorkerScriptAnswer {
             try { $done = Stop-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks }
             catch { return (& $say 'failed' 'The worker process did not end.') }
             if ($done -ceq 'stopped') { return (& $say 'stopped' $null) }
-            return (& $say 'not-running' 'The worker process was not running.')
+            return (& $say 'not-running' 'The script found no worker process that runs.')
         }
     }
 }

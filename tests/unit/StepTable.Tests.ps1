@@ -564,7 +564,7 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     It 'SHIP only on an older commit: Not known, no merge, even with an allow for the head' {
         $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:B)); guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -Be 'Not known: the review verdict for the head commit is missing.'
+        $out.Reason | Should -Be 'Not known: the head commit has no review verdict.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
@@ -1855,7 +1855,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         Get-SfCount $out | Should -Be 1
         $out.Status.needsOwner | Should -BeFalse
         $out.Status.state | Should -Be 'ready'
-        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch. This is run 1 of 3 in a row with a failed read. The job waits for the next run.'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch. Run 1 of 3 in a row has a failed read. The job waits for the next run.'
     }
 
     It 'a second failed read in a row: count 2, still no owner flag' {
@@ -3204,7 +3204,7 @@ Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRI
     # the owner, with no worker start and no state label move.
 
     BeforeAll {
-        $script:gateMissing = [ordered]@{ result = 'missing'; reason = 'The coordinator starts no builder. The work type X has no start script (.factory/x/start.ps1) on the default branch. Add each missing script to the default branch.' }
+        $script:gateMissing = [ordered]@{ result = 'missing'; reason = 'The coordinator starts no builder. The work type X has no start script (.factory/x/start.ps1) on the default branch. Add each script that is not there to the default branch.' }
         $script:gateUnknown = [ordered]@{ result = 'not-known'; reason = 'Not known: the coordinator could not read the scripts of the work type X. The coordinator starts no builder.' }
         function Get-SfGateCase {
             <# One job for each worker start of the step table, with -Scripts as its answers ('<missing>': no key). #>

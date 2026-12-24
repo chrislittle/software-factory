@@ -1129,7 +1129,7 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         # to version 2; this one stays refused after the move, so it stops.
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = '{"schemaVersion": 1}' })
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
+        ($plan.StopReasons -join ' ') | Should -Match 'refuses the settings file'
         ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 10, but the reader refuses the result'
     }
 

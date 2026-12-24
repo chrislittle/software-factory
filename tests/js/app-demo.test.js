@@ -231,7 +231,7 @@ test('the status bar names the demo as the source, says no GitHub read, and offe
   const bar = app.barHTML({ repository: 'contoso/example-app', actions: 3, problems: 2, readAt: '2026-11-28T12:00:00Z', sourceKind: 'demo', inWork: '1.1.2',
     coordinator: 'Wrote in the last hour', notKnownReads: 0, paused: false });
   ok(bar.includes('Source: Demo, example data'), 'the source');
-  ok(!/GitHub was read/.test(bar), 'no GitHub read is claimed');
+  ok(!/read of GitHub was/.test(bar), 'no GitHub read is claimed');
   ok(bar.includes('data-open="pause"'), 'the Pause button');
   const real = app.barHTML({ repository: 'contoso/example-app', actions: 3, problems: 2, readAt: '2026-11-28T12:00:00Z', sourceKind: 'snapshot', inWork: '1.1.2',
     coordinator: 'Wrote in the last hour', notKnownReads: 0, paused: null });
@@ -241,25 +241,25 @@ test('the status bar names the demo as the source, says no GitHub read, and offe
 test('Connections in the demo says that the app read nothing from GitHub', () => {
   const rows = app.connectionsOf('demo', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
   eq(rows[0].name, 'Demo, example data', 'the source row');
-  ok(!rows.some(r => /GitHub was read|^Read at/.test(r.detail)), 'no row says GitHub was read');
+  ok(!rows.some(r => /read of GitHub was|^Read at/.test(r.detail)), 'no row says that the app read GitHub');
   ok(rows.slice(1, 6).every(r => r.state === 'Example data'), 'each read is example data');
   const screen = app.screenHTML('connections', modelOf(demoEntry()));
   ok(!/Read or written/.test(screen), 'the Connections screen counts no read');
   eq(CLAIMS_GITHUB.filter(re => re.test(screen)).map(String), [], 'the Connections screen claims no GitHub read');
   ok(screen.includes(global.DEMO.connectionsNote), 'the demo note of Connections');
   const real = app.connectionsOf('snapshot', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
-  ok(/^GitHub was read/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
+  ok(/^The newest read of GitHub was at/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
   ok(app.screenHTML('connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read again'), 'outside the demo, the old note');
 });
 
 /* Each sentence shape that says the app read GitHub, or that something
  * writes to it or acts there. SF-APP-DEMO-1 review: none may show in the
  * demo, on a screen or in any part that opens. Each is planted below. */
-const CLAIMS_GITHUB = [/GitHub was read/i, /what GitHub said/i, /read again/i, /\bRead at \d/, /Start-SfApp writes/i, /Act on GitHub/i,
+const CLAIMS_GITHUB = [/read of GitHub was/i, /what GitHub said/i, /read again/i, /\bRead at \d/, /Start-SfApp writes/i, /Act on GitHub/i,
   /href="https:/i, /Open (?:it|the [a-z ]+) on GitHub<\/a>/i];
 
 test('every claim shape finds its planted sentence', () => {
-  const planted = ['GitHub was read at noon.', 'The app shows what GitHub said at the read time.', 'Reload the page to read again.', 'Read at 2026-11-28 12:00 UTC.',
+  const planted = ['The newest read of GitHub was at noon.', 'The app shows what GitHub said at the read time.', 'Reload the page to read again.', 'Read at 2026-11-28 12:00 UTC.',
     'Start-SfApp writes to GitHub.', 'Act on GitHub.', '<a href="https://github.com/contoso/x">', 'Open the job ticket on GitHub</a>'];
   eq(CLAIMS_GITHUB.map((re, i) => re.test(planted[i])), CLAIMS_GITHUB.map(() => true), 'each shape matches its plant');
 });

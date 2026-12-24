@@ -256,13 +256,13 @@ Describe 'Get-SfWorkerJobText: Not known, and the worker stops' {
     }
 
     It 'the start record was edited after it was made' {
-        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @((New-SfTestComment 5001 (New-SfTestStart) -Edited))) 'The start record was edited after the coordinator wrote it.'
+        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @((New-SfTestComment 5001 (New-SfTestStart) -Edited))) 'The start record changed after the coordinator wrote it.'
     }
 
     It 'the start record does not say when it was made or changed: <Field>' -ForEach @(@{ Field = 'created_at' }, @{ Field = 'updated_at' }) {
         $c = New-SfTestComment 5001 (New-SfTestStart)
         $c[$Field] = $null
-        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @($c)) 'The start record was edited after the coordinator wrote it.'
+        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @($c)) 'The start record changed after the coordinator wrote it.'
     }
 
     It 'the start record has its end record' {

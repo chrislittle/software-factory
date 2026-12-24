@@ -1,0 +1,66 @@
+{
+  "about": "SF-APP-WORDS-1. The sentence rules of ASD-STE100 that a machine can check, once for two gates (AGENTS.md section 1, item 7): tests/js/app-words.test.js reads the app's page, and tests/unit/ModuleWords.Tests.ps1 reads the module's strings. Each pattern is a regular expression that .NET and JavaScript read the same way, with no difference between upper and lower case. Both gates run every entry of cases. An exception names one word and its reason: fix the sentence before you add one.",
+  "maxWords": { "description": 25, "instruction": 20 },
+  "instruction": {
+    "about": "A sentence is an instruction when it starts with one of these verbs, after a condition or a label that ends in a colon. A verb that is not in the list makes the sentence a description.",
+    "leadIn": "^(?:[A-Z][^:.,]{0,40}: )?(?:(?:if|when|before|after|while|until|for|to|on|in|first)\\b[^,]*, )?(?:(?:then|and|also|first),? )?(?:do not |never )?",
+    "verbs": ["accept", "act", "add", "answer", "approve", "ask", "change", "check", "choose", "clear", "close", "compare", "confirm", "copy", "correct", "create", "decide", "delete", "edit", "fill", "find", "fix", "follow", "give", "go", "install", "keep", "look", "make", "merge", "move", "open", "paste", "pause", "press", "push", "put", "read", "release", "reload", "remove", "rename", "replace", "restart", "run", "save", "search", "select", "send", "set", "show", "sign", "split", "start", "stop", "take", "try", "turn", "type", "update", "upgrade", "use", "wait", "write"]
+  },
+  "passive": {
+    "about": "A form of be, up to three adverbs, and a past participle. A state exception holds only after is or are, and not before by: 'the pull request is merged' says a state, 'was merged' and 'is merged by' say an action.",
+    "be": "is|are|was|were|be|been|being",
+    "adverb": "not|also|never|only|already|still|then|now|always|again|yet|no longer|[a-z]+ly",
+    "participle": "(?!(?:red|need|speed|indeed)\\b)[a-z]+ed|begun|bound|broken|built|chosen|cut|done|found|given|held|hidden|kept|known|left|lost|made|met|put|read|run|seen|sent|set|shown|spent|split|taken|told|written",
+    "states": [
+      { "word": "known", "reason": "Not known is the factory's own answer (CLAUDE.md hard rule 13)." },
+      { "word": "merged", "reason": "GitHub's name for a state of a pull request, and a state of a job." },
+      { "word": "closed", "reason": "GitHub's name for a state of an issue and of a pull request." },
+      { "word": "stopped", "reason": "A state of a job in the step table." },
+      { "word": "paused", "reason": "The state of the factory that the pause label sets." },
+      { "word": "set", "reason": "The owner-words skill uses 'the label is not set' as the correct words." },
+      { "word": "built", "reason": "Not built is a proof word of the work-type registry." },
+      { "word": "trusted", "reason": "A trusted source is a term of the settings file." },
+      { "word": "signed", "reason": "Signed in is the state that a tool's own sign-in check gives." }
+    ]
+  },
+  "ing": {
+    "about": "Every word that ends in -ing, also in a compound with a dash. A word in a path, a file name, a member call or a cmdlet name of the module is code and passes. A whole exception holds only when the word is the whole text.",
+    "pattern": "(?<![\\w./$-])(?![a-z]+-sf[a-z])(?:[a-z]+-)*[a-z]+ing(?![\\w/(-]|\\.[a-z])",
+    "exceptions": [
+      { "word": "nothing", "whole": false, "reason": "A pronoun, not a form of a verb." },
+      { "word": "during", "whole": false, "reason": "A preposition, not a form of a verb." },
+      { "word": "string", "whole": false, "reason": "The name of a JSON type." },
+      { "word": "setting", "whole": false, "reason": "One value of the settings file, a term of the design." },
+      { "word": "building", "whole": false, "reason": "A state name of the step table (design section 4)." },
+      { "word": "routing", "whole": false, "reason": "Routing rules is a screen, and routing order is a field of the registry." },
+      { "word": "gaming", "whole": false, "reason": "The gaming check is a term of the design and of the settings file." },
+      { "word": "coding", "whole": false, "reason": "A part of a product name, GitHub Copilot coding agent." },
+      { "word": "scanning", "whole": false, "reason": "A part of a product name, GitHub code scanning." },
+      { "word": "waiting", "whole": true, "reason": "GitHub's name for a status of a workflow run." },
+      { "word": "running", "whole": true, "reason": "The status word of one check of a job, beside Passed and Failed." }
+    ]
+  },
+  "cases": [
+    { "text": "If CI fails, open the run on GitHub and read the log of each job that failed, then fix it today.", "kinds": ["instruction"], "why": "an instruction of 21 words after a condition" },
+    { "text": "If CI fails, open the run on GitHub and read the log of each job that failed, then fix it.", "kinds": [], "why": "the same instruction with 20 words" },
+    { "text": "Not known: do not merge the pull request before you read the log of each job of the newest run on the GitHub page.", "kinds": ["instruction"], "why": "an instruction after a label and do not" },
+    { "text": "The coordinator reads each job ticket and its labels, then the pull request, the review and the CI result of the head commit.", "kinds": [], "why": "a description of 22 words" },
+    { "text": "The coordinator reads each job ticket and its labels, then the pull request, the review and the CI result of the head commit of each branch.", "kinds": ["description"], "why": "a description of 26 words" },
+    { "text": "The coordinator reads each job ticket and its labels, then the pull request, the review and the CI result of the head commit of the branch today. It waits.", "kinds": ["description"], "why": "the limit is for one sentence, not for the text" },
+    { "text": "The merge is refused.", "kinds": ["passive"], "why": "is and a regular participle" },
+    { "text": "The settings file could not be read.", "kinds": ["passive"], "why": "be and an irregular participle" },
+    { "text": "The record was not yet fully written by the reviewer.", "kinds": ["passive"], "why": "three adverbs" },
+    { "text": "The labels have been changed.", "kinds": ["passive"], "why": "been" },
+    { "text": "The pull request is merged. The issue is not closed. The state is not known.", "kinds": [], "why": "states" },
+    { "text": "The pull request was merged.", "kinds": ["passive"], "why": "was with a state word is an action" },
+    { "text": "The job is stopped by the coordinator.", "kinds": ["passive"], "why": "a state word before by is an action" },
+    { "text": "CI is red, and there is need for a new commit.", "kinds": [], "why": "words that end in -ed and are not participles" },
+    { "text": "The merging of the branch starts.", "kinds": ["ing"], "why": "a noun" },
+    { "text": "A long-running job waits.", "kinds": ["ing"], "why": "an adjective in a compound" },
+    { "text": "Read the failing.", "kinds": ["ing"], "why": "the word before a full stop" },
+    { "text": "Nothing waits during the pause. Each setting has a name.", "kinds": [], "why": "exceptions" },
+    { "text": "Running", "kinds": [], "why": "a status word that is the whole text" },
+    { "text": "Running jobs: 3", "kinds": ["ing"], "why": "the same word inside a text" },
+    { "text": "Get-SfRecordFinding read git/matching-refs/heads and docs/testing.md.", "kinds": [], "why": "a cmdlet name, a path and a file name" }
+  ]
+}

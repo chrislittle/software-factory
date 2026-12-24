@@ -560,13 +560,13 @@ Describe 'The readiness check: Work-type scripts (Test-SfFactoryReady)' {
         $t.files['.factory/work-types.json'] = '{'
         $line = Get-SfScriptsLine $t
         $line[0].Result | Should -Be 'Not known'
-        $line[0].Detail | Should -Be 'The registry was not read.'
+        $line[0].Detail | Should -Be 'The check did not read the registry.'
     }
 
     It 'says Not known, never Missing, when the file list of the target was not read' {
         $line = InModuleScope SoftwareFactory -Parameters @{ r = $script:bootRegistry } { param($r) Get-SfWorkTypeScriptLine -Registry $r -Paths $null }
         $line.Result | Should -Be 'Not known'
-        $line.Detail | Should -Be 'The file list of the target was not read.'
+        $line.Detail | Should -Be 'The check did not read the file list of the target.'
         # Through the readiness check, a target with no list has no registry
         # that was read either: the line is still Not known, never Missing.
         foreach ($case in 'gone', 'null') {
