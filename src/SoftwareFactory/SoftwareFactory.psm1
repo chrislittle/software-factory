@@ -122,5 +122,8 @@ finally {
     else { Remove-Variable -Name ErrorActionPreference -Scope Script -ErrorAction Ignore }
 }
 
-Export-ModuleMember -Function $sfLoadPublicNames
+# No parameter name here. PSScriptAnalyzer asks PowerShell to resolve one from
+# two rules at the same time, and that call fails now and then
+# (SF-RUNNER-STOP-1). The first position is -Function.
+Export-ModuleMember $sfLoadPublicNames
 Get-Variable -Name 'sfLoad*' -Scope Script | Remove-Variable -Scope Script

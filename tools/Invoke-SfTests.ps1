@@ -19,6 +19,11 @@
     throws while Pester reads it runs only the tests found before the throw and
     reports "0 failed". A container error, or a run that found no test, fails.
 
+    It fails on an analyzer that did not finish (SF-RUNNER-STOP-1), and says
+    which it was: the analyzer stopped with its own error, it gave no result
+    for a file, or it ended the run in silence. Only an error that the
+    analyzer found in the code is called one.
+
     SF-TEST-PARALLEL-1: a FOLDER runs as groups of files at once, each group
     in its own pwsh process (tools/Invoke-SfPesterParallel.ps1), balanced on
     the measured seconds in tests/test-timings.json. The run fails when any
@@ -100,13 +105,68 @@ try {
         if (-not (Get-Module PSScriptAnalyzer -ListAvailable | Where-Object { $_.Version -eq [version]$AnalyzerVersion })) {
             throw "PSScriptAnalyzer $AnalyzerVersion is not installed. Install it with: Install-Module PSScriptAnalyzer -RequiredVersion $AnalyzerVersion -Force -Scope CurrentUser"
         }
-        Import-Module PSScriptAnalyzer -RequiredVersion $AnalyzerVersion -Force
-        $found = @(@('src', 'tools') | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object {
-                Invoke-ScriptAnalyzer -Path $_ -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
-            })
+        # SF-RUNNER-STOP-1: the analyzer can fail by itself, with no error in
+        # the code. Its own error is printed and called a crash, and a stage
+        # that did not measure every file never passes.
+        $analyzerEnded = $false
+        try {
+            $found = @()
+            $analyzerStop = $null
+            $slash = [System.IO.Path]::DirectorySeparatorChar
+            # The files are listed before the analyzer starts, so a folder that
+            # it never gets to is missed too.
+            $folders = @('src', 'tools' | Where-Object { Test-Path -LiteralPath $_ })
+            $notRead = @(foreach ($folder in $folders) {
+                    $start = (Get-Item -LiteralPath $folder).FullName.Length
+                    Get-ChildItem -LiteralPath $folder -Recurse -File -Force | Where-Object Extension -In '.ps1', '.psm1', '.psd1' |
+                        ForEach-Object { $folder + $_.FullName.Substring($start) }
+                })
+            $fileCount = $notRead.Count
+            try {
+                Import-Module PSScriptAnalyzer -RequiredVersion $AnalyzerVersion -Force
+                foreach ($folder in $folders) {
+                    # The verbose stream names each file the analyzer starts:
+                    # the only sign that tells "no finding" from "not done".
+                    # A warning stops too: it is all the analyzer writes for a
+                    # file that it cannot read.
+                    $answer = @(Invoke-ScriptAnalyzer -Path $folder -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -Verbose -ErrorAction Stop -WarningAction Stop 4>&1)
+                    $found += @($answer | Where-Object { $_ -isnot [System.Management.Automation.VerboseRecord] })
+                    $named = @($answer | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] -and $_.Message.Contains("$slash$folder$slash") } | ForEach-Object Message)
+                    $notRead = @(foreach ($rel in $notRead) {
+                            if (-not ($named | Where-Object { $_.EndsWith("$slash$rel", [System.StringComparison]::Ordinal) })) { $rel }
+                        })
+                }
+            }
+            catch { $analyzerStop = $_ }
+            $analyzerEnded = $true
+        }
+        finally {
+            # An exit inside the analyzer unwinds this script with no error,
+            # and the run would end with the exit code it gave.
+            if (-not $analyzerEnded) {
+                Write-Host '  PSScriptAnalyzer ended the run before it gave a result. The code is not checked.' -ForegroundColor Red
+                exit 1
+            }
+        }
+        if ($analyzerStop) {
+            Write-Host '  PSScriptAnalyzer stopped with its own error. The code is not checked.' -ForegroundColor Red
+            Write-Host '  This is not an error that the analyzer found in the code.' -ForegroundColor Red
+            Write-Host ('  Error: {0}: {1}' -f $analyzerStop.Exception.GetType().FullName, $analyzerStop.Exception.Message) -ForegroundColor Red
+            Write-Host "  Error id: $($analyzerStop.FullyQualifiedErrorId)" -ForegroundColor Red
+            if ($analyzerStop.TargetObject) { Write-Host "  Target: $($analyzerStop.TargetObject)" -ForegroundColor Red }
+            Write-Host "  Stack: $($analyzerStop.Exception.StackTrace)" -ForegroundColor Red
+            Write-Host "  Script: $($analyzerStop.ScriptStackTrace)" -ForegroundColor Red
+            exit 1
+        }
+        if ($notRead.Count) {
+            Write-Host "  PSScriptAnalyzer gave no result for $($notRead.Count) of $fileCount file(s). The code is not checked." -ForegroundColor Red
+            foreach ($rel in $notRead | Select-Object -First 10) { Write-Host "    $($rel.Replace('\', '/'))" -ForegroundColor Red }
+            exit 1
+        }
         $analyzerErrors = @($found | Where-Object Severity -eq 'Error')
         if ($analyzerErrors.Count) {
-            $found | Format-Table -AutoSize | Out-String | Write-Host
+            # With no terminal the width is -1, and the table comes out empty.
+            $found | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
             throw "$($analyzerErrors.Count) PSScriptAnalyzer error(s)."
         }
         Write-Host ('  clean ({0} warning(s))' -f $found.Count) -ForegroundColor Green

@@ -381,7 +381,7 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 
 | Gate | What it refuses |
 |---|---|
-| PSScriptAnalyzer | an analyzer error in `src/` or `tools/` |
+| PSScriptAnalyzer | an analyzer error in `src/` or `tools/`, or an analyzer that did not finish |
 | [`SourceHygiene`](../tests/unit/SourceHygiene.Tests.ps1) | a control character in a file |
 | [`NoLiveIdentifiers`](../tests/unit/NoLiveIdentifiers.Tests.ps1) | a real email, an id that looks real, a GitHub URL that names a real account |
 | [`Boundary`](../tests/unit/Boundary.Tests.ps1) | an external call outside the boundary folders |
