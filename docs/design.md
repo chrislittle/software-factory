@@ -6515,6 +6515,14 @@ The steps:
    pull request does not see either case. A second run stops in the second
    case, because the commit does not start from a commit of the default
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
+
+   When its pull request is open from an earlier run, the bootstrap vouches
+   for it only when it is unchanged. The author, the branch it merges into
+   (the default branch), the one commit, its parent and its files must be what
+   the plan makes. The parent, the file lists and
+   the texts are read by the id of the head commit, never by the number of the
+   pull request. If the commit list does not give that id, the commit is Not
+   known, and the bootstrap vouches for nothing (SF-BOOTSTRAP-VOUCH-2).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -6587,6 +6595,15 @@ The steps:
      again before it ends (The comment limit, below; SF-STRANGER-RUNS-1).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
+     The line names the full id of the commit that the bootstrap checked, or
+     that this run made. It says to merge only when GitHub shows that commit
+     as the head. A run with `-PlanOnly` made no commit, so its line names
+     none (SF-BOOTSTRAP-VOUCH-2).
+
+   Every line of the report, and the text of the pull request, goes through
+   one filter. A line break in a name becomes a space, and other control and
+   format characters go out. So a name from GitHub, such as a path, cannot
+   change the terminal or add a line (SF-BOOTSTRAP-VOUCH-2).
 
 **An existing backlog in another format.** The bootstrap lists its entries:
 the issues or the files it found in step 1. The owner approves the import in
