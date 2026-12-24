@@ -181,6 +181,13 @@ reviewer reports it under NEW TRAP KINDS).
 - A hand-kept list of steps or labels that leaves out one with the same risk.
   Spot: for each list, ask of every item not in it whether it needs the same
   follow-up.
+- A test holds a hand-picked list of lines from a section, while the write-up
+  says that the test holds the section. Nothing compares the list with the
+  section, so a line that nobody picked can go with every test green. Spot:
+  remove each line of the section that is not in the list, and run the test.
+- A "complete list" of call sites that leaves one out, because another call
+  in the same file is on the list. Spot: run the search again, and match each
+  hit by its line, never by its file.
 - A reserved value that only the app refuses, while a direct call at the
   boundary lets it through. A hidden button does not count.
 - A file held by a hash of only part of it, so the skipped lines are
