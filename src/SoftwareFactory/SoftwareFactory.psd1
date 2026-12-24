@@ -18,6 +18,7 @@
     # Public/: a new cmdlet adds its name here.
     FunctionsToExport = @(
         'Get-SfCoordinatorSettingsProblem'
+        'Get-SfWorkerJobText'
         'Invoke-SfBootstrap'
         'Invoke-SfCloudWorkerStart'
         'Invoke-SfCoordinatorRun'

@@ -53,7 +53,9 @@ function ConvertFrom-SfWorkTypeRegistry {
 
     $notKnown = { param($why) [pscustomobject]@{ Result = 'not-known'; Registry = $null; Reason = "Not known: $why" } }
 
-    try { $doc = $Json | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+    # -NoEnumerate: a list with one object in it must stay a list, never
+    # read as that object (SF-JSON-LIST-READ-1).
+    try { $doc = $Json | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop }
     catch { return (& $notKnown 'the work-type registry is not valid JSON.') }
     if ($doc -isnot [System.Collections.IDictionary]) { return (& $notKnown 'the work-type registry is not one JSON object.') }
 

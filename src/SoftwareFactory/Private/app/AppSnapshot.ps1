@@ -440,7 +440,9 @@ function Merge-SfAppSnapshot {
     $repositories = [System.Collections.Generic.List[object]]::new()
     $placed = $false
     if ($ExistingJson) {
-        try { $existing = $ExistingJson | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+        # -NoEnumerate: a list with one object in it must stay a list, never
+        # read as that object (SF-JSON-LIST-READ-1).
+        try { $existing = $ExistingJson | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop }
         catch { throw 'The snapshot file is not valid JSON. The tool does not write over it.' }
         if ($existing -isnot [System.Collections.IDictionary]) { throw 'The snapshot file is not one JSON object. The tool does not write over it.' }
         $version = $existing['schemaVersion']
