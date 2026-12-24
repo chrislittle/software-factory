@@ -915,6 +915,8 @@ Describe 'the bootstrap plan: a second run plans nothing' {
         @{ Case = 'its facts belong to no known commit'; Change = { param($pr) $pr.headCommit = $null }; Says = 'The commit to check is Not known' }
         @{ Case = 'its head is a short id'; Change = { param($pr) $pr.headCommit = 'a1a1a1a' }; Says = 'The commit to check is Not known' }
         @{ Case = 'it has a second file whose path differs only in case'; Change = { param($pr) $pr.files = @(@{ path = '.factory/Settings.json'; status = 'added'; text = 'x' }) + @($pr.files) }; Says = 'changes files the bootstrap did not plan: .factory/Settings.json' }
+        @{ Case = 'a second file with a planned text has a path that differs only in case'; Change = { param($pr) $pr.files = @($pr.files) + @{ path = '.factory/Settings.json'; status = 'added'; text = ($pr.files | Where-Object { $_.path -ceq '.factory/settings.json' }).text } }; Says = 'changes files the bootstrap did not plan: .factory/Settings.json' }
+        @{ Case = 'a text has one more character that does not show'; Change = { param($pr) $s = $pr.files | Where-Object { $_.path -ceq '.factory/settings.json' }; $s.text = $s.text.Insert(5, [string][char]0x200D) }; Says = 'The text of \.factory/settings\.json in it is not the text the bootstrap plans' }
         @{ Case = 'its files could not be read'; Change = { param($pr) $pr.files = $null }; Says = 'Its files could not be read' }
     ) {
         $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
@@ -928,6 +930,14 @@ Describe 'the bootstrap plan: a second run plans nothing' {
         $plan.Labels | Should -BeNullOrEmpty
         $plan.Files | Should -BeNullOrEmpty
         ($plan.YourActions -join "`n") | Should -Not -Match 'Merge the bootstrap pull request'
+    }
+
+    It 'reads a planned file and a planned removal whose paths differ only in case as two files' {
+        $open = @{ author = 'contoso-owner'; headCommit = 'a1' * 20; commitCount = 1; parentInDefault = $true
+            files = @(@{ path = 'New.ps1'; status = 'added'; text = 'x' }, @{ path = 'new.ps1'; status = 'removed'; text = $null }) }
+        $files = @([pscustomobject]@{ path = 'New.ps1'; text = 'x'; change = 'add' }, [pscustomobject]@{ path = 'new.ps1'; text = $null; change = 'delete' })
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
     }
 
     It 'vouches for no open bootstrap pull request when the gh account and the author are both not known' {
@@ -1138,6 +1148,8 @@ Describe 'the bootstrap plan: an existing backlog of issues' {
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ 'docs/backlog/t.md' = "Do ${rlo}this`n" } -Issues $issues)
         ($plan.Import | Where-Object source -eq '#3').title | Should -Be 'Fix it[2J now'
         ($plan.Import | Where-Object source -eq 'docs/backlog/t.md').title | Should -Be 'Do this'
+        # Should -Be skips a control character, so the characters are checked.
+        @($plan.Import | Where-Object { $_.title -match '[\p{Cc}\p{Cf}]' }).Count | Should -Be 0
         $lines = InModuleScope SoftwareFactory -Parameters @{ p = $plan } { param($p) ConvertTo-SfBootstrapReport -Plan $p -Applied $false }
         ($lines -join "`n") | Should -Not -Match '[\p{Cc}\p{Cf}-[\n]]'
     }
@@ -1178,7 +1190,7 @@ Describe 'every name from GitHub is printed as plain text (SF-BOOTSTRAP-VOUCH-2)
         @{ Case = 'an escape, a bell and a direction mark nothing'; In = "a$([char]27)$([char]7)$([char]0x202E)b"; Out = 'ab' }
         @{ Case = 'no change to the spaces at the start'; In = '  schedule:'; Out = '  schedule:' }
     ) {
-        InModuleScope SoftwareFactory -Parameters @{ i = $In } { param($i) ConvertTo-SfPlainText $i } | Should -BeExactly $Out
+        InModuleScope SoftwareFactory -Parameters @{ i = $In; o = $Out } { param($i, $o) [string]::Equals((ConvertTo-SfPlainText $i), $o, [System.StringComparison]::Ordinal) } | Should -BeTrue
     }
 
     It 'a path in an import source: the report is plain, and the source keeps the path as it is' {

@@ -96,7 +96,7 @@ function Get-SfBootstrapTreeId {
 function Read-SfBootstrapCommitTree {
     <#
         Every entry of the file tree of one commit, but the folders: path ->
-        mode, type and blob id. $null when GitHub did not give the whole
+        mode and object id. $null when GitHub did not give the whole
         list. The table keeps the case of a path: Git holds README.md and
         readme.md as two files.
     #>
@@ -107,7 +107,7 @@ function Read-SfBootstrapCommitTree {
     if ($answer -isnot [System.Collections.IDictionary] -or $answer['truncated'] -ne $false) { return $null }
     $entries = [hashtable]::new([System.StringComparer]::Ordinal)
     foreach ($entry in @($answer['tree'] | Where-Object { $_['type'] -cne 'tree' })) {
-        $entries[[string]$entry['path']] = @{ mode = [string]$entry['mode']; type = [string]$entry['type']; sha = [string]$entry['sha'] }
+        $entries[[string]$entry['path']] = @{ mode = [string]$entry['mode']; sha = [string]$entry['sha'] }
     }
     $entries
 }
@@ -138,7 +138,7 @@ function Read-SfBootstrapCommitChange {
             $status = 'modified'
         }
         $text = $null
-        if ($now.type -ceq 'blob' -and $now.mode -ceq '100644') {
+        if ($now.mode -ceq '100644') {
             $content = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $path)" -Query @{ ref = $Commit }
             $text = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String((([string]$content['content']) -replace '\s', '')))
         }

@@ -1666,7 +1666,9 @@ function Test-SfBootstrapPullRequestOwn {
                 if ($pf['status'] -cne 'removed') { $reasons.Add("It keeps $path, which the bootstrap plans to remove.") }
                 continue
             }
-            if ($pf['status'] -notin 'added', 'modified' -or $null -eq $pf['text'] -or [string]$pf['text'] -cne $planned[$path]) {
+            # Not -cne: PowerShell's text compare skips characters such as a
+            # zero-width joiner or an escape, so a changed text would pass.
+            if ($pf['status'] -notin 'added', 'modified' -or $null -eq $pf['text'] -or -not [string]::Equals([string]$pf['text'], $planned[$path], [System.StringComparison]::Ordinal)) {
                 $reasons.Add("The text of $path in it is not the text the bootstrap plans.")
             }
         }

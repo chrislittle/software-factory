@@ -165,6 +165,7 @@ Describe 'Read-SfBootstrapTarget' {
     It 'reads the parent of the one commit as outside the default branch when <Case>' -ForEach @(
         @{ Case = 'the compare says diverged'; Commits = @(@{ sha = 'a' * 40; parents = @(@{ sha = 'p1' }) }); Status = 'diverged' }
         @{ Case = 'there are two commits'; Commits = @(@{ sha = 'd' * 40; parents = @(@{ sha = 'p1' }) }, @{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }); Status = 'ahead' }
+        @{ Case = 'there are two commits, the head first'; Commits = @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }, @{ sha = 'd' * 40; parents = @(@{ sha = 'p1' }) }); Status = 'ahead' }
     ) {
         InModuleScope SoftwareFactory -Parameters @{ c = $Commits; s = $Status } {
             param($c, $s)
@@ -186,6 +187,7 @@ Describe 'Read-SfBootstrapTarget' {
             $t = Read-SfBootstrapTarget -Repository 'contoso/app'
             $t.openBootstrapPullRequest.parentInDefault | Should -BeFalse
             $t.openBootstrapPullRequest.commitCount | Should -Be @($c).Count
+            if (@($c).Count -ne 1) { $t.openBootstrapPullRequest.headCommit | Should -BeNullOrEmpty }
         }
     }
     # SF-BOOTSTRAP-1 measured HTTP 409 for the tree of a repository with no
