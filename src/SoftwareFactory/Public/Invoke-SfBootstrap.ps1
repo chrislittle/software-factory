@@ -33,10 +33,16 @@ function Invoke-SfBootstrap {
         It also reads the branch protection of the default branch (one line
         in Your actions), and the pull request step makes the control issue
         when the settings file it proposes names none.
+
+        The line that asks for the merge names the full id of the one commit
+        that the run checked or made (SF-BOOTSTRAP-VOUCH-2).
     .OUTPUTS
         Plan, Applied, PullRequestUrl, Error, Made (the labels made, the step that
         failed and whether it was a read, a write or a check, BranchMade, PullRequestMade,
         ControlIssueNumber) and Report (the lines the owner reads).
+        Only Report is safe to print. Error, PullRequestUrl, Made and Plan are
+        for code: they can hold a text from GitHub as it came, with control
+        characters (SF-BOOTSTRAP-VOUCH-2).
     .EXAMPLE
         Invoke-SfBootstrap -Repository contoso/app -Tools claude -AcceptUnproven claude-cloud-reviewer, claude-cloud-security-reviewer -PlanOnly
     .EXAMPLE
@@ -118,6 +124,11 @@ function Invoke-SfBootstrap {
                 try {
                     $pr = New-SfBootstrapPullRequest @prArgs
                     $url = $pr.url
+                    # The merge line of the plan names no commit: only now is
+                    # there one (SF-BOOTSTRAP-VOUCH-2).
+                    $planned = Get-SfBootstrapMergeAction -Repository $Repository
+                    $mergeLine = Get-SfBootstrapMergeAction -Repository $Repository -Number $pr.number -Commit ([string]$pr.commit) -Made
+                    $plan.YourActions = @($plan.YourActions | ForEach-Object { if ($_ -ceq $planned) { $mergeLine } else { $_ } })
                 }
                 finally {
                     if ($progress['Step']) { $made.Step = $progress['Step']; $made.Kind = $progress['Kind'] }
