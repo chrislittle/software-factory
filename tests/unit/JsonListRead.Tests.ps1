@@ -9,7 +9,7 @@
 # tests/js/app-server.test.js.
 BeforeDiscovery {
     $script:registryVersions = @(1, 2, 3 | ForEach-Object { @{ Version = $_ } })
-    $script:statusVersions = @(1, 2, 3, 4 | ForEach-Object { @{ Version = $_ } })
+    $script:statusVersions = @(1, 2, 3, 4, 5 | ForEach-Object { @{ Version = $_ } })
     $script:settingsVersions = @(2..9 | ForEach-Object { @{ Version = $_ } })
     $script:moveVersions = @(1..9 | ForEach-Object { @{ Version = $_ } })
 }
