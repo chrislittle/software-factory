@@ -145,7 +145,12 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
     It 'checks out only the module copy, keeps no credential, and never checks out a pull request''s code' {
         $with = Get-SfYamlBlock -Lines $script:lines -Key 'with' -Indent 8
         @($with | ForEach-Object Trim) | Should -Be @('persist-credentials: false', 'sparse-checkout: .factory/module')
-        $script:text | Should -Not -Match 'head_ref|pull_request\.head|ref:'
+        # Changed on purpose by SF-STRANGER-RUNS-1: the condition of the job
+        # compares the repository of the head branch with this one. Nothing
+        # else names the head of a pull request.
+        $steps = $script:text.Substring($script:text.IndexOf("`n    steps:`n"))
+        $steps | Should -Not -Match 'head_ref|pull_request\.head|ref:'
+        @($script:lines | Where-Object { $_ -match 'head_ref|pull_request\.head' }).Count | Should -Be 1
     }
 
     It 'the job runs only on the default branch: a dispatch on a job branch skips it (review finding 2)' {
@@ -154,8 +159,11 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
         # through by name: GitHub runs a schedule only on the default branch.
         $jobs = Get-SfYamlBlock -Lines $script:lines -Key 'jobs'
         $job = Get-SfYamlBlock -Lines $script:lines -Key (@(Get-SfChildKey $jobs)[0]) -Indent 2
-        $conditions = @($job | Where-Object { $_ -match '^    if:' })
-        $conditions | Should -Be @("    if: github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
+        # Changed on purpose by SF-STRANGER-RUNS-1: the condition also says
+        # who can start a run. StrangerRuns.Tests.ps1 runs it for each event.
+        @($job | Where-Object { $_ -match '^    if:' }) | Should -Be @('    if: >-')
+        $condition = @($job | Where-Object { $_ -match '^      (github\.|\(|contains)' } | Select-Object -First 2 | ForEach-Object Trim)
+        $condition | Should -Be @("github.event_name == 'schedule' ||", "(github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&")
         @($script:lines | Where-Object { $_.Trim() -like 'if:*' }).Count | Should -Be 1 -Because 'no step has its own condition'
     }
 
@@ -177,6 +185,8 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
             'GH_TOKEN: ${{ github.token }}'
             'SF_REPOSITORY: ${{ github.repository }}'
             "SF_EVENT_ISSUE: `${{ github.event.issue.number || github.event.pull_request.number || inputs.issue || 'none' }}"
+            # SF-STRANGER-RUNS-1: the login of a bot that comments.
+            "SF_COMMENT_BOT: `${{ github.event.comment.user.type == 'Bot' && (github.event.comment.user.login || 'not known') || '' }}"
         )
     }
 }
@@ -192,8 +202,8 @@ Describe 'the coordinator workflow template: the script it runs' {
         $script:argsFile = Join-Path $TestDrive 'args.json'
         [System.IO.File]::WriteAllText((Join-Path $moduleDir 'SoftwareFactory.psm1'), @'
 function Invoke-SfCoordinatorRun {
-    param([string]$Repository, [string]$Issue, [string]$Lock)
-    [System.IO.File]::WriteAllText($env:SF_TEST_ARGS, (@{ Repository = $Repository; Issue = $Issue; Lock = $Lock } | ConvertTo-Json -Compress))
+    param([string]$Repository, [string]$Issue, [string]$Lock, [string]$CommentBot)
+    [System.IO.File]::WriteAllText($env:SF_TEST_ARGS, (@{ Repository = $Repository; Issue = $Issue; Lock = $Lock; CommentBot = $CommentBot } | ConvertTo-Json -Compress))
     [pscustomobject]@{ Summary = 'stand-in summary'; Jobs = @() }
 }
 '@)
@@ -202,18 +212,19 @@ function Invoke-SfCoordinatorRun {
         [System.IO.File]::WriteAllText($script:runFile, ((Get-SfRunBlock -Lines $script:lines) -join "`n"))
 
         function Invoke-SfTemplateScript {
-            param([string]$EventIssue)
+            param([string]$EventIssue, [string]$CommentBot = '')
             if (Test-Path -LiteralPath $script:argsFile) { Remove-Item -LiteralPath $script:argsFile -Force }
-            $saved = @{ r = $env:SF_REPOSITORY; i = $env:SF_EVENT_ISSUE; a = $env:SF_TEST_ARGS }
+            $saved = @{ r = $env:SF_REPOSITORY; i = $env:SF_EVENT_ISSUE; a = $env:SF_TEST_ARGS; b = $env:SF_COMMENT_BOT }
             try {
                 $env:SF_REPOSITORY = 'contoso/target'
                 $env:SF_EVENT_ISSUE = $EventIssue
+                $env:SF_COMMENT_BOT = $CommentBot
                 $env:SF_TEST_ARGS = $script:argsFile
                 Push-Location -LiteralPath $script:work
                 try { $out = @(& pwsh -NoProfile -NonInteractive -File $script:runFile 2>&1) } finally { Pop-Location }
                 [pscustomobject]@{ Exit = $LASTEXITCODE; Out = ($out -join "`n"); Args = $(if (Test-Path -LiteralPath $script:argsFile) { [System.IO.File]::ReadAllText($script:argsFile) | ConvertFrom-Json } else { $null }) }
             }
-            finally { $env:SF_REPOSITORY = $saved.r; $env:SF_EVENT_ISSUE = $saved.i; $env:SF_TEST_ARGS = $saved.a }
+            finally { $env:SF_REPOSITORY = $saved.r; $env:SF_EVENT_ISSUE = $saved.i; $env:SF_TEST_ARGS = $saved.a; $env:SF_COMMENT_BOT = $saved.b }
         }
     }
 
@@ -224,6 +235,13 @@ function Invoke-SfCoordinatorRun {
         $r.Args.Issue | Should -BeExactly '38'
         $r.Args.Lock | Should -BeExactly 'none'
         $r.Out | Should -Match 'stand-in summary'
+    }
+
+    It 'gives the coordinator the login of a bot that comments, and an empty text for every other event' {
+        (Invoke-SfTemplateScript -EventIssue '38' -CommentBot 'contoso-decider[bot]').Args.CommentBot | Should -BeExactly 'contoso-decider[bot]'
+        $r = Invoke-SfTemplateScript -EventIssue '38'
+        $r.Exit | Should -Be 0
+        $r.Args.CommentBot | Should -BeExactly ''
     }
 
     It 'gives none for an event with no issue' {
