@@ -65,6 +65,10 @@ reviewer reports it under NEW TRAP KINDS).
 
 - Two open branches take the same next schema version. Spot: search the
   `schemaVersion` const in every open branch.
+- Two branches raise the same schema version, and the second one takes the
+  next number, but a document still gives the old number beside its field.
+  Spot: search the design and every document for each "version N" beside the
+  second branch's own field.
 - A schema narrowed to one writer: check every writer.
 - A field dropped as "legacy" has no entry in `docs/schema-changes.md`.
 - A generator that hard-codes a value passes tests that re-read the same
@@ -81,6 +85,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
+- A stored sentence that is read back and written again through a writer that
+  appends a suffix: the suffix is in the stored text already, so the text
+  grows on each pass. Spot: for each writer that adds words to a field, find
+  every reader that gives the field back to it. Test the written document,
+  not the returned value, over at least two passes.
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.
@@ -186,6 +195,13 @@ reviewer reports it under NEW TRAP KINDS).
   boundary.
 - A lost update: two writers read, change and write back one shared document
   (the status comment) with no version check.
+- An in-flight list whose entries leave only when the call ends, while the
+  call has no time limit: one call that never answers blocks every later one.
+  Spot: find the limit that ends each call, and test with a call that never
+  answers.
+- A state cleared in its main display while a timed message still states the
+  old value. Spot: list every element that shows the value, and read each one
+  right after the clear.
 - A lock checked in one direction: one run asks the lock, another acts
   without it. Spot: for each change to a job, which lock it HOLDS, and whether
   every other writer asks that lock.
@@ -212,6 +228,11 @@ reviewer reports it under NEW TRAP KINDS).
 
 ## A guard reaches less, or more, than its rule
 
+- A "way out" test gives the person an action that the real page does not
+  offer, such as the removal of a label that is not on the job ticket. The
+  test passes, and the person who follows the words stays stopped. Spot:
+  build each repair step only from what is on the screen in that state, and
+  run the steps of the words one by one, also with one event missing.
 - A guard reads the main object only, while later steps act on siblings: it
   checks the pull request but not that main is green, or the branch but not
   the version.
@@ -237,6 +258,15 @@ reviewer reports it under NEW TRAP KINDS).
 - A "complete list" of call sites that leaves one out, because another call
   in the same file is on the list. Spot: run the search again, and match each
   hit by its line, never by its file.
+- A "definite sign" that is only a folder name or a path: a check that says
+  "this is our repository" because a folder has the right name, so another
+  repository with that folder is read as ours. Spot: ask what the sign is in
+  a repository that is not ours. The sign must be content that only ours has,
+  in the same commit that is then read.
+- A tool that lists files with git but copies them from the working tree: a
+  tracked link takes in a file from outside, and a change that git is told to
+  ignore goes in too. Spot: follow each path from the list to the read. The
+  bytes must come from the commit (`cat-file`), with the mode checked.
 - A reserved value that only the app refuses, while a direct call at the
   boundary lets it through. A hidden button does not count.
 - A file held by a hash of only part of it, so the skipped lines are
@@ -257,6 +287,11 @@ reviewer reports it under NEW TRAP KINDS).
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
 
+- A repair that proves a stopped step from label names alone, while a newer
+  rule trusts the same labels by who set them. Spot: for each rule about who
+  may set a label, list each other place that removes or keeps that label by
+  its name.
+
 ## Words built at run time
 
 The plain-language rules do not read a string the code builds at run time.
@@ -272,3 +307,6 @@ The plain-language rules do not read a string the code builds at run time.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A guide names a button by its name in the code, not by its text on the
+  screen. Spot: search the page for the exact words of each button that a
+  guide names.

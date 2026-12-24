@@ -41,6 +41,8 @@ BeforeAll {
             mergeCall     = 'allowed'
             paused        = $false
             failedReads   = @()
+            # SF-OWNER-LABEL-RULE-1: the owner or the coordinator set each label.
+            labelRules    = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             # SF-ROUTE-RISK-LABEL-1: the branch risk step reads the changed
             # files of the branch; by default they are on no risky path.
             branchRisk    = [ordered]@{ result = 'normal'; reason = $null }
@@ -864,7 +866,15 @@ Describe 'the step table: Ready' {
     It 'the free builders are not known: Not known' {
         $out = Get-SfStep (New-SfJob @{ builderRoom = $null })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -BeLike 'Not known:*'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not count the free builders.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    # SF-REGISTRY-REMOVE-1, review: the job reader knows the cause.
+    It 'the free builders are not known, and the reader gives the cause: the reason is the cause' {
+        $out = Get-SfStep (New-SfJob @{ builderRoom = $null; builderRoomWhy = 'Not known: an example cause.' })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: an example cause.'
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 

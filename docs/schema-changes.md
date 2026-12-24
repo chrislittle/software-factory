@@ -9,9 +9,9 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
-## merge-proof v6 -> v7 (2026-12-24, SF-CI-RESULT-STEP-1)
+## merge-proof v7 -> v8 (2026-12-24, SF-CI-RESULT-STEP-1)
 
-**Change.** `schemaVersion` is 7. `ciResultJob`, when `found` is true, has one
+**Change.** `schemaVersion` is 8. `ciResultJob`, when `found` is true, has one
 more necessary field, `differences`: what differs between the `CI result` job
 at the head commit, with the workflow around it, and the factory's own job.
 Its values are a fixed list: `workflowEnv`, `workflowDefaults`, `workflowKey`,
@@ -24,20 +24,42 @@ come from the tree of the file, and `hasAlways` is true only for exactly
 `always()`. The writer is `New-SfMergeProof` (`Get-SfCiResultJobState`).
 
 **Why.** A branch can change the job's script to `exit 0`, and `CI result`
-then passes when a job it needs fails (design section 5, Merging). A version 6
+then passes when a job it needs fails (design section 5, Merging). A version 7
 proof did not show it. A line inside a value could also fake `needs` and `if`
 (SF-CI-RESULT-READ-TREE-1). The guard refuses the merge for each difference,
 and refuses as Not known when `found` is null. A file on main that the
 factory cannot read can hold the job, so the guard refuses as Not known when
 `ciWorkflowsNotRead` has a file, and names it.
 
+**Old documents.** The guard refuses a version 7 proof as Not known ("The
+guard knows only merge proof version 8."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/CiResultJob.Tests.ps1`, `tests/unit/Guard.Tests.ps1` (versions 1
+to 7 and 9 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
+`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
+## merge-proof v6 -> v7 (2026-12-24, SF-OWNER-LABEL-RULE-1)
+
+**Change.** `schemaVersion` is 7. The required field `ownerWait` is new: true,
+false or null. It is true while the job waits for the owner: the label
+`factory:needs-owner` is on the job ticket, or an account that is not an
+owner removed it. It is false when an owner removed the label, or nobody set
+it. It is null when nobody can say. The writer is `New-SfMergeProof`
+(`Get-SfOwnerWaitState`), from one new read, the issue events of the job
+ticket. No other field changed. The two samples are version 7.
+
+**Why.** The guard read the label only. Any account with write access could
+remove it, and the job then did not wait for the owner (finding SR-13 of the
+independent review). A new required field changes what a proof must hold, so
+the version goes up (hard rule 1).
+
 **Old documents.** The guard refuses a version 6 proof as Not known ("The
 guard knows only merge proof version 7."). A merge proof is built fresh for
 each guard call and never stored, so no stored document moves. The tests:
-`tests/unit/CiResultJob.Tests.ps1`, `tests/unit/Guard.Tests.ps1` (versions 1
-to 6 and 8 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
-`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
-samples).
+`tests/unit/Guard.Tests.ps1` (versions 1 to 6 and 8 are Not known),
+`tests/unit/GuardAttacks.Tests.ps1`, `tests/unit/MergeProof.Tests.ps1` and
+`tests/unit/Schemas.Tests.ps1` (the samples).
 
 ## merge-proof v5 -> v6 (2026-12-24, SF-CI-CONTINUE-ON-ERROR-1)
 
@@ -57,7 +79,7 @@ when the list names a job, and refuses as Not known when it is null.
 **Old documents.** The guard refuses a version 5 proof as Not known ("The
 guard knows only merge proof version 6."). A merge proof is built fresh for
 each guard call and never stored, so no stored document moves. The tests:
-`tests/unit/Guard.Tests.ps1` (versions 1 to 5 and 7 are Not known),
+`tests/unit/Guard.Tests.ps1` (versions 1 to 5 are Not known),
 `tests/unit/MergeProof.Tests.ps1`, `tests/unit/CiContinueOnError.Tests.ps1`
 and `tests/unit/Schemas.Tests.ps1` (the samples).
 

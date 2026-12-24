@@ -487,6 +487,18 @@ const DEMO = {
   source: 'The app read nothing from GitHub. The example data is dated '
 };
 
+/* How long a pause write counts as one that still runs (SF-APP-PAUSE-STATE-1).
+ * The write itself has no limit of the page (SF-APP-ACTION-LIMIT-1), so one
+ * that never answers must stop counting. Start-SfApp answers one request at a
+ * time: at most 3 seconds for the body and 120 seconds for the work. A write
+ * that waits behind one other request ends in 2 times 123 seconds; 250 gives
+ * a little more. The minutes in the words are not less than ms. A node test
+ * holds both to the limits in the code of Start-SfApp. */
+const PAUSE_WRITE = {
+  ms: 250 * 1000,
+  overlap: ['Not known: another pause action ran at the same time.', 'Wait 5 minutes. Then choose the action again.']
+};
+
 /* The screens of the navigation rail, in the order of the mock-up. An entry
  * with no key is a heading. */
 const SCREENS = [
@@ -585,6 +597,28 @@ const COMPLEXITY_DEFAULTS = {
 const RISKY_JOB_PLACES = [
   'pc', 'anthropic-cloud'
 ];
+
+/* The floor of risky paths (design section 5, Merging; SF-APP-RISKY-FLOOR-1):
+ * a change to one of them always needs the security pass, and no setting takes
+ * one away. The module's Get-SfRiskyPathFloor holds the same list, in the same
+ * order. tests/fixtures/risky-path-floor.json holds both. */
+const RISKY_PATH_FLOOR = [
+  '.github/**', '.factory/**', '.claude/**', '**/.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md',
+  'CLAUDE.local.md', '**/CLAUDE.local.md', 'GEMINI.md', '**/GEMINI.md', 'AGENTS.override.md', '**/AGENTS.override.md',
+  'AGENTS.local.md', '**/AGENTS.local.md', 'AGENT.md', '**/AGENT.md', 'REVIEW.md', '**/REVIEW.md',
+  '.mcp.json', '.cursor/**', '.agents/**', '.codex/**', '.windsurfrules', '.windsurf/**', '.devin/**'
+];
+
+/* The words of the risky paths, the same on the Settings screen and the
+ * Routing rules screen. A path that needs the layer-2 scan needs the security
+ * pass too (the module's Test-SfRiskyPath). So the first row names one list of
+ * the settings file, and its words for an empty list name what still needs the
+ * security pass. They are true whatever the layer-2 list holds. */
+const RISK_WORDS = {
+  security: 'Security pass list of the settings file',
+  layer2: 'Paths that need the security pass and your layer-2 scan',
+  noPath: 'No path in this list. The factory\'s own risky paths and the layer-2 scan paths always need the security pass.'
+};
 
 /* The places a builder of a job of one complexity may run. Only the places
  * that the settings schema allows: any other value is Not known. */
@@ -754,6 +788,14 @@ function textWord(v) {
 function listWords(list) {
   if (!Array.isArray(list)) { return 'Not known'; }
   return list.length ? list.map(textWord).join(', ') : 'None';
+}
+
+/* The floor of risky paths, on the Settings and the Routing rules screens. It
+ * is the factory's own list, so it shows also when the settings are not read. */
+function riskyFloorHTML() {
+  return '<h2 class="sec">The factory\'s own risky paths</h2>' +
+    '<p class="note">A change to one of these paths always needs the security pass. The settings file cannot remove one of them.</p>' +
+    '<p class="note">' + RISKY_PATH_FLOOR.map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') + '</p>';
 }
 
 /* On, Off or Not known, from the registry's on. */
@@ -1166,7 +1208,10 @@ function stationOfJobs(key, name, sub, jobs, filter, extra) {
 /* The limit line and the slots of one builder station (the mock-up's
  * "Running now" and its pips). running: the open jobs at Build of this work
  * type. A shared limit counts every work type of its group. With no registry
- * the limit is Not known, and no slot is drawn. */
+ * the limit is Not known, and no slot is drawn. A job on a type that is not a
+ * builder in the registry can use a slot of a shared limit, so the free slots
+ * are then Not known (SF-REGISTRY-REMOVE-1). The module has the same rule
+ * (Get-SfWorkTypeRoom): tests/fixtures/shared-limit-room.json holds both. */
 function builderLimit(reg, key, board) {
   const building = k => board.jobs.filter(v => isLive(v) && v.stage === 'building' && (v.workType || '') === k).length;
   const running = building(key);
@@ -1178,7 +1223,17 @@ function builderLimit(reg, key, board) {
   const words = (known === 'Not known' ? 'Limit: Not known' : known) + (l && typeof l.reason === 'string' ? '. ' + l.reason : '');
   if (!l || !Number.isInteger(l.max) || l.max > 8) { return { running, limit: words, pips: null }; }
   const group = l.scope === 'shared' ? reg.types.filter(x => x.limit && x.limit.scope === 'shared' && x.limit.group === l.group).map(x => x.key) : [key];
-  return { running, limit: words, pips: { max: l.max, used: group.reduce((n, k) => n + building(k), 0) } };
+  // The jobs that use a slot, by the labels alone, as Get-SfRunningBuilderCount
+  // counts them: a job whose other labels are wrong has no known stage, and it
+  // still uses its slot. With no worker label, the status names the type.
+  const inUse = [].concat(...board.jobs.filter(v => v.open !== false && (v.labels || []).includes('factory:building')).map(v => {
+    const named = v.labels.filter(x => x.startsWith('worker:')).map(x => x.slice('worker:'.length));
+    return named.length ? named : v.workType ? [v.workType] : [];
+  }));
+  const used = inUse.filter(k => group.includes(k)).length;
+  const unplaced = l.scope === 'shared' && inUse.some(k => !reg.types.some(x => x.key === k && isBuilder(x)));
+  if (unplaced && used < l.max) { return { running, limit: words + ' Slots in use: Not known. A job runs on a work type that is not a builder in the registry.', pips: null }; }
+  return { running, limit: words, pips: { max: l.max, used } };
 }
 
 /* The Live view arranged by stage: the stages of the mock-up, each with its
@@ -1473,8 +1528,8 @@ function settingsRows(entry) {
     ['Later release steps', optional(rel.laterSteps, Array.isArray, v => (v.length ? v.length + '. The Releases screen shows each one.' : 'None')), 'release.laterSteps'],
     ['CI runners', listWords(d.ciRunners), 'ciRunners'],
     ['Paid tests', lines(d.paidTests, x => { const t = part(x); return textWord(t.name) + ': ' + textWord(t.what); }), 'paidTests'],
-    ['Paths that need the security pass', listWords(risk.securityPassPaths), 'risk.securityPassPaths'],
-    ['Paths that need your layer-2 scan', listWords(risk.layer2ScanPaths), 'risk.layer2ScanPaths'],
+    [RISK_WORDS.security, Array.isArray(risk.securityPassPaths) && !risk.securityPassPaths.length ? RISK_WORDS.noPath : listWords(risk.securityPassPaths), 'risk.securityPassPaths'],
+    [RISK_WORDS.layer2, listWords(risk.layer2ScanPaths), 'risk.layer2ScanPaths'],
     ['The gaming check', optional(d.gamingCheck, v => typeof v === 'boolean', v => (v ? 'On' : 'Off'), 'Not set. The check is off.'), 'gamingCheck'],
     ['The test record check', recordBad ? 'Not known' : d.testRecord === undefined ? 'Not set. The check is off.' : 'On', 'testRecord'],
     ['Paths that need no test record', record(rec.notNeededPaths), 'testRecord.notNeededPaths'],
@@ -1812,7 +1867,9 @@ function dockHTML(lists, tab, wide, demo) {
 }
 
 /* The status bar. A count that could not be read shows Not known. The pause
- * is Not known until Start-SfApp answers an action (SF-APP-PAUSE-STATE-1);
+ * is Not known until Start-SfApp answers an action, and again while an
+ * action runs or after the owner applies a repository, also the same one
+ * (SF-APP-PAUSE-STATE-1);
  * the Pause button is there only when Start-SfApp serves the page: only it
  * can write. The demo has the button too: its pause changes only the page
  * (SF-APP-DEMO-1). */
@@ -2036,15 +2093,14 @@ function sRouting(m) {
     (c.known ? tableHTML([['name', 'Complexity'], ['definition', 'Definition'], ['places', 'Where a builder may run']], cBody, {}, 'complexity') +
       ''
       : nkYet('Not known', c.why));
-  const pathsOf = (title, list) => '<h3 class="sub">' + esc(title) + '</h3><p class="note">' + (!Array.isArray(list) ? pill('unk', 'Not known')
-    : list.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || 'None') + '</p>';
+  const pathsOf = (title, list, none) => '<h3 class="sub">' + esc(title) + '</h3><p class="note">' + (!Array.isArray(list) ? pill('unk', 'Not known')
+    : list.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || esc(none)) + '</p>';
   const paths = s.known && s.doc.risk && typeof s.doc.risk === 'object' ? s.doc.risk : {};
-  const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2>' +
-    pathsOf('Paths that need the security pass', paths.securityPassPaths) + pathsOf('Paths that need the security pass and your layer-2 scan', paths.layer2ScanPaths) +
-    '<p class="note">The factory also has risky paths of its own. No setting takes a path away from the factory\'s own risky paths.</p>' +
+  const risk = riskyFloorHTML() + (s.known ? '<h2 class="sec">Risky paths, from the settings file</h2>' +
+    pathsOf(RISK_WORDS.security, paths.securityPassPaths, RISK_WORDS.noPath) + pathsOf(RISK_WORDS.layer2, paths.layer2ScanPaths, 'None') +
     holdsHTML('settings', [['Simple, its definition', 'complexity.simple.definition'], ['its places', 'complexity.simple.runsOn'], ['Complex, its definition', 'complexity.complex.definition'], ['its places', 'complexity.complex.runsOn'],
       ['the security pass paths', 'risk.securityPassPaths'], ['the layer-2 scan paths', 'risk.layer2ScanPaths']])
-    : '<h2 class="sec">Risky paths</h2>' + nkYet('Not known', s.why);
+    : '<h2 class="sec">Risky paths, from the settings file</h2>' + nkYet('Not known', s.why));
   if (!r.known) { return head + nkYet('Not known', r.why) + complexity + risk; }
   const body = r.rows.map(x => '<tr><td class="num">' + (x.order === null ? 'Not known' : x.order) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + (x.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || '<span class="note">None</span>') + '</td>' +
     '<td>' + (x.skipped ? pill(x.state === 'Not known' ? 'unk' : 'idle', x.state) + '<br><span class="note">' + esc(x.skipped) + '</span>' : pill('ok', 'Gets jobs')) + '</td></tr>').join('') || '<tr><td colspan="4"><span class="note">The registry names no builder.</span></td></tr>';
@@ -2106,7 +2162,7 @@ function sSettings(m) {
         '<span class="mono val">' + (Array.isArray(v) ? v.map(esc).join('<br>') : esc(v)) + '</span></div>').join('') + '</div>' +
         '<p class="note">' + esc(VALUE_WORDS.cannot) + ' The file <span class="mono">' + esc(VALUE_FILES.settings) + '</span> in the repository holds them. ' + esc(VALUE_WORDS.how) + '</p>' +
         '<p class="note">The Version rules screen shows the limits of each version. The Routing rules screen shows the complexity of a job.</p>'
-      : nkYet('Not known', s.why));
+      : nkYet('Not known', s.why)) + riskyFloorHTML();
 }
 
 /* The notice of the demo mode, at the top of every screen (SF-APP-DEMO-1). */
@@ -2410,6 +2466,7 @@ const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
   tab: 'flow', open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   screen: 'live', filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', paused: null,
+  writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
   drawer: null, search: '',
   // SF-APP-FIRST-LOAD-1: true from the first view until showRepository has
   // what the first read gave. While it is true, paint() keeps the first view.
@@ -2565,10 +2622,13 @@ function go(screen) {
 }
 
 async function showRepository(source, list, name) {
+  closePart('toast'); // the message can still say the pause of the old choice
   ui.source = source;
   ui.list = list;
   ui.repository = name || null;
   ui.entry = null;
+  // The pause was read for the choice before this one. The demo holds its own.
+  if (!ui.demo) { ui.paused = null; }
   ui.readWhy = list && list.result !== 'ok' ? list.reason : null;
   if (name) {
     const read = await source.readRepository(name);
@@ -2641,22 +2701,43 @@ async function onClick(ev) {
   const act = t.closest('[data-action]');
   if (act && ui.pause && ui.pause.state === 'choose') {
     // The part can close (Close or Escape) while Start-SfApp writes: then
-    // the answer is not shown. The page reads GitHub again on reload.
+    // the answer is not shown, and the status bar stays Not known.
     const pause = ui.pause;
     pause.state = 'sending';
-    paintParts();
-    const answer = await runOwnerAction(act.getAttribute('data-action'), ui.demo, ui.paused, ui.session && ui.session.token);
+    // SF-APP-PAUSE-STATE-1: a write can change the pause at any time until it
+    // ends, so the old pause is not known now. When two writes run at the same
+    // time, neither answer says which one came last. The older one needs no
+    // mark: its part closed before this one opened, so its answer is dropped.
+    // An older write counts until PAUSE_WRITE.ms: it may never answer.
+    pause.sentAt = Date.now();
+    ui.writes = ui.writes.filter(w => pause.sentAt - w.sentAt < PAUSE_WRITE.ms);
+    pause.alone = !ui.writes.length;
+    ui.writes.push(pause);
+    if (!ui.demo) { ui.paused = null; }
+    closePart('toast'); // the message can still say the old pause
+    paint();
+    let answer;
+    try {
+      answer = await runOwnerAction(act.getAttribute('data-action'), ui.demo, ui.paused, ui.session && ui.session.token);
+    } finally {
+      ui.writes = ui.writes.filter(w => w !== pause);
+    }
     if (ui.pause !== pause) { return; }
+    if (!pause.alone) {
+      answer = { result: 'not-known', paused: null, lines: PAUSE_WRITE.overlap };
+    }
     pause.state = 'answer';
     pause.answer = answer;
     paintParts();
     // The status bar shows the pause that Start-SfApp read back, and only
-    // that: an answer with no pause read leaves it Not known.
-    ui.paused = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
+    // that: an answer with no pause read leaves it Not known. Start-SfApp
+    // answers for its own repository, so another source stays Not known.
+    const read = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
+    ui.paused = ui.demo || (ui.source && ui.source.kind === 'server') ? read : null;
     // The status bar shows the new pause at once (SF-APP-DEMO-1: the demo
     // switches between paused and running, and the bar must follow).
     paint();
-    showToast(pauseToastText(ui.paused, ui.demo));
+    showToast(pauseToastText(read, ui.demo));
     return;
   }
   if (act) { return; }

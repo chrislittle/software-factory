@@ -1,7 +1,7 @@
 {
   "about": "SF-GUARD-ATTACK-TESTS-1. The fixed list of bad merges that the guard must refuse. tests/unit/GuardAttacks.Tests.ps1 runs the real guard on each case. Each case starts from baseProof, which the guard allows, and changes it with its edits. A case with raw holds the text of a whole proof, one item for each line, and the test sends that text to the guard unchanged. A case with failsIn sends baseProof, and the test makes that function of the guard throw. A case with text names the exact sentence of its reason. A case with onlyEntryPoint is refused by Test-SfMergeAllowed alone: Get-SfGuardDecision gets the proof after ConvertFrom-Json, and allows it. A case passes only when the guard refuses, every reason is of the named check or of its alsoChecks, and each of those checks gives a reason. A case can start from an allowed variant (from), which the guard must allow too. Each value of check in schemas/guard-decision.schema.json has one case at least. Today nothing stops a pull request that removes a case, changes what a case expects, changes baseProof or an allowed variant, or changes the test or its helpers. SF-GUARD-ATTACK-TESTS-LOCK-1 makes such a pull request wait for the review of the second model family.",
   "baseProof": {
-    "schemaVersion": 7,
+    "schemaVersion": 8,
     "pullRequest": 42,
     "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
     "ciResult": {
@@ -38,6 +38,7 @@
     "ciWorkflowsNotRead": [],
     "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true, "continueOnError": [], "differences": [] },
     "labels": [ "factory:ci", "worker:pc-claude" ],
+    "ownerWait": false,
     "factoryPaused": false,
     "version": { "hasVersion": true, "itemVersion": "1.1.2", "versionInWork": "1.1.2" },
     "mergingStoppedForRelease": false,
@@ -101,7 +102,7 @@
       "edits": [ { "op": "set", "path": [ "confidence" ], "value": 0.99 } ] },
     { "id": "proof-unknown-version", "check": "proof", "outcome": "notKnown",
       "attack": "The proof says a version that the guard does not know.",
-      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 8 } ] },
+      "edits": [ { "op": "set", "path": [ "schemaVersion" ], "value": 9 } ] },
     { "id": "proof-short-head-commit", "check": "proof", "outcome": "notKnown",
       "attack": "The head commit is a short commit id, which can match more than one commit.",
       "edits": [ { "op": "set", "path": [ "headCommit" ], "value": "3f6c1a9" } ] },
@@ -111,7 +112,7 @@
       "attack": "The proof gives factoryPaused two times: true, then false.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 7,",
+        "  \"schemaVersion\": 8,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -129,6 +130,7 @@
         "  \"ciWorkflowsNotRead\": [],",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true, \"continueOnError\": [], \"differences\": []},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": true,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
@@ -141,7 +143,7 @@
       "attack": "The review gives its verdict two times: FIX FIRST, then SHIP.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 7,",
+        "  \"schemaVersion\": 8,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -159,6 +161,7 @@
         "  \"ciWorkflowsNotRead\": [],",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true, \"continueOnError\": [], \"differences\": []},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
         "  \"mergingStoppedForRelease\": false,",
@@ -170,7 +173,7 @@
       "attack": "A changed file gives its path two times: infra/main.bicep, then a test file.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 7,",
+        "  \"schemaVersion\": 8,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -188,6 +191,7 @@
         "  \"ciWorkflowsNotRead\": [],",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true, \"continueOnError\": [], \"differences\": []},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
         "  \"mergingStoppedForRelease\": false,",
@@ -199,7 +203,7 @@
       "attack": "The proof is a list that holds one proof which the guard allows.",
       "raw": [
         "[ {",
-        "  \"schemaVersion\": 7,",
+        "  \"schemaVersion\": 8,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -217,6 +221,7 @@
         "  \"ciWorkflowsNotRead\": [],",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true, \"continueOnError\": [], \"differences\": []},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
         "  \"mergingStoppedForRelease\": false,",
@@ -248,7 +253,7 @@
       "attack": "The proof is cut off after its first fields.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 7,",
+        "  \"schemaVersion\": 8,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\","
       ] },
@@ -500,6 +505,19 @@
     { "id": "waits-for-owner-labels-not-readable", "check": "waitsForOwner", "outcome": "notKnown",
       "attack": "The labels of the job ticket are not readable.",
       "edits": [ { "op": "set", "path": [ "labels" ], "value": null } ] },
+
+    { "id": "waits-for-owner-removed-by-another-account", "check": "waitsForOwner", "outcome": "refused",
+      "attack": "An account that is not an owner removed the needs-owner label from the job ticket.",
+      "edits": [ { "op": "set", "path": [ "ownerWait" ], "value": true } ] },
+    { "id": "waits-for-owner-remover-not-readable", "check": "waitsForOwner", "outcome": "notKnown",
+      "attack": "Who removed the needs-owner label is not readable.",
+      "edits": [ { "op": "set", "path": [ "ownerWait" ], "value": null } ] },
+    { "id": "waits-for-owner-text", "check": "waitsForOwner", "outcome": "notKnown",
+      "attack": "The owner wait is the text false, not a boolean.",
+      "edits": [ { "op": "set", "path": [ "ownerWait" ], "value": "false" } ] },
+    { "id": "waits-for-owner-field-missing", "check": "waitsForOwner", "outcome": "notKnown",
+      "attack": "The merge proof does not have the field for the owner wait.",
+      "edits": [ { "op": "remove", "path": [ "ownerWait" ] } ] },
 
     { "id": "factory-paused", "check": "factoryPaused", "outcome": "refused",
       "attack": "The factory is paused.",

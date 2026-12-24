@@ -44,9 +44,9 @@ other option, the security pass, adds nothing: the floor of risky paths holds
   bootstrap and the readiness check read through it.
 - The name, the `needs` and the `if` of the job come from the tree of the
   file. This closes SF-CI-RESULT-READ-TREE-1.
-- The merge proof has version 7: `ciResultJob.differences`, and `found` can be
-  null. The branch of SF-OWNER-LABEL-RULE-1 also takes a new proof version.
-  The branch that merges later renumbers its own.
+- The merge proof has version 8: `ciResultJob.differences` and
+  `ciWorkflowsNotRead`, and `found` can be null. Version 7 is that of
+  SF-OWNER-LABEL-RULE-1, which this branch has merged in.
 - The bootstrap and `Test-SfFactoryReady` name each difference and what the
   owner does. The agent guide has the whole job (The CI result job).
 
@@ -136,6 +136,17 @@ were done after it.
    SF-BOOTSTRAP-TRIGGER-READ-1. None can open the guard.
 
 Mutation checks: 3 applied, 3 caught.
+
+**Meeting point with SF-OWNER-LABEL-RULE-1** (merged in at commit
+`2d7c76e4`). Both branches had taken merge proof version 7. Version 7 is that
+of `ownerWait`, and this item now has version 8. A version 8 proof needs each
+of `continueOnError`, `ownerWait`, `differences` and `ciWorkflowsNotRead`. The
+tests take away each one in turn, and the guard says Not known. The guard
+refuses a version 7 proof, also when it holds all four. The design says beside
+each field since which version the proof has it.
+
+Mutation checks of the version and of the joined fields: MUTN applied, MUTN
+caught.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list

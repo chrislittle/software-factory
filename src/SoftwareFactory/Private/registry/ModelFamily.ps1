@@ -119,3 +119,26 @@ function Get-SfModelFamilySentence {
     if ($builder -ceq $reviewer) { return "The builder and the reviewer are of one model family: $builder." }
     $null
 }
+
+function Get-SfReasonWithoutModelFamily {
+    <#
+        A reason that was read back from a status comment, without the
+        sentence of Get-SfModelFamilySentence at its end. The writer
+        (Build-SfNextStepResult) adds that sentence to each reason at Review
+        and at CI, so a stored reason that is written again would hold it one
+        time more on each pass (SF-OWNER-LABEL-RULE-1, review round 1). Every
+        sentence the function can give is removed: the registry can change
+        between two passes.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Reason)
+    $sentences = @(Get-SfModelFamilySentence -Families $null)
+    foreach ($family in @((Get-SfModelFamilyName).PSObject.Properties.Value)) {
+        $sentences += Get-SfModelFamilySentence -Families @{ builder = $family; reviewer = $family }
+    }
+    foreach ($sentence in $sentences) {
+        if ($Reason.EndsWith(" $sentence", [System.StringComparison]::Ordinal)) { return $Reason.Substring(0, $Reason.Length - $sentence.Length - 1) }
+    }
+    $Reason
+}

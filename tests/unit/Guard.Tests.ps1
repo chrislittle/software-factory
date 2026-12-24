@@ -388,6 +388,12 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'the labels are not readable'; Want = 'waitsForOwner:notKnown'; Text = 'Waits for the owner: Not known. The guard could not read the labels of the job ticket.'; Owner = $true
            Change = { param($pr) $pr.labels = $null } }
 
+        # SF-OWNER-LABEL-RULE-1: the label is off, and who removed it decides.
+        @{ What = 'an account that is not an owner removed the owner wait'; Want = 'waitsForOwner:refused'; Text = 'The job waits for the owner. An account that is not an owner removed the label from the job ticket.'; Owner = $true
+           Change = { param($pr) $pr.ownerWait = $true } }
+        @{ What = 'nobody can say who removed the owner wait'; Want = 'waitsForOwner:notKnown'; Text = 'Waits for the owner: Not known. The guard could not read who removed that label from the job ticket.'; Owner = $true
+           Change = { param($pr) $pr.ownerWait = $null } }
+
         # ---- the factory is paused ----
         @{ What = 'the factory is paused'; Want = 'factoryPaused:refused'; Text = 'The factory is paused.'; Owner = $false
            Change = { param($pr) $pr.factoryPaused = $true } }
@@ -655,11 +661,33 @@ Describe 'the guard: the floor of risky paths (SF-RISKY-FLOOR-1)' {
     }
 }
 
+# Version 8 has the fields of three items: continueOnError
+# (SF-CI-CONTINUE-ON-ERROR-1), ownerWait (SF-OWNER-LABEL-RULE-1), and
+# differences and ciWorkflowsNotRead (SF-CI-RESULT-STEP-1).
+Describe 'merge proof version 8 needs each of its new fields' {
+    It 'a version 8 proof with no <Field> is refused by the schema, and the guard refuses it as Not known' -ForEach @(
+        @{ Field = 'continueOnError'; Want = 'ciResult'; Remove = { param($pr) $pr.ciResultJob.Remove('continueOnError') } }
+        @{ Field = 'ownerWait'; Want = 'waitsForOwner'; Remove = { param($pr) $pr.Remove('ownerWait') } }
+        @{ Field = 'differences'; Want = 'ciResult'; Remove = { param($pr) $pr.ciResultJob.Remove('differences') } }
+        @{ Field = 'ciWorkflowsNotRead'; Want = 'ciResult, mainGreen'; Remove = { param($pr) $pr.Remove('ciWorkflowsNotRead') } }
+    ) {
+        $proof = New-SfTestProof
+        $proof.schemaVersion | Should -Be 8
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue
+        & $Remove $proof
+        Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        $d = Invoke-SfTestGuard $proof
+        $d.decision | Should -BeExactly 'refuse'
+        @($d.reasons | ForEach-Object check) -join ', ' | Should -BeExactly $Want
+        foreach ($reason in $d.reasons) { $reason.outcome | Should -BeExactly 'notKnown' }
+    }
+}
+
 Describe 'the guard: unknown is its own answer' {
 
     It 'says Not known, and never failed, for every proof it cannot read' {
         $proof = New-SfTestProof
-        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'gaming', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
+        foreach ($key in @('ciResult', 'ciResultJob', 'review', 'gaming', 'securityPass', 'layer2ScanNeeded', 'testRecord', 'mergeBaseCommit', 'mainCiResult', 'labels', 'ownerWait', 'factoryPaused', 'version', 'mergingStoppedForRelease')) {
             $proof[$key] = $null
         }
         $decision = Invoke-SfTestGuard $proof
@@ -708,24 +736,28 @@ Describe 'the guard: unknown is its own answer' {
            Change = { param($pr) $pr.headCommit = $script:head.ToUpperInvariant() } }
         @{ What = 'with a short head commit'; Text = 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'
            Change = { param($pr) $pr.headCommit = '3f6c1a9' } }
-        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
            Change = { param($pr) $pr.schemaVersion = 1 } }
-        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
            Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord'); $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
            Change = { param($pr) $pr.schemaVersion = 3; $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
            Change = { param($pr) $pr.schemaVersion = 4; foreach ($run in $pr.ciResult.runs) { $run.app = 'github-actions' } } }
-        @{ What = 'with merge proof version 5, which does not say which jobs have continue-on-error'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
-           Change = { param($pr) $pr.schemaVersion = 5; $pr.ciResultJob.Remove('continueOnError') } }
-        @{ What = 'with merge proof version 6, which does not say what differs in the CI result job'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
-           Change = { param($pr) $pr.schemaVersion = 6; $pr.ciResultJob.Remove('differences') } }
-        @{ What = 'with merge proof version 8'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
-           Change = { param($pr) $pr.schemaVersion = 8 } }
-        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+        @{ What = 'with merge proof version 5, which does not say which jobs have continue-on-error'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
+           Change = { param($pr) $pr.schemaVersion = 5; $pr.ciResultJob.Remove('continueOnError'); $pr.Remove('ownerWait') } }
+        @{ What = 'with merge proof version 6, which has no owner wait'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
+           Change = { param($pr) $pr.schemaVersion = 6; $pr.Remove('ownerWait') } }
+        @{ What = 'with merge proof version 7, which does not say what differs in the CI result job'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
+           Change = { param($pr) $pr.schemaVersion = 7; $pr.ciResultJob.Remove('differences'); $pr.Remove('ciWorkflowsNotRead') } }
+        @{ What = 'with merge proof version 7 that has each field of version 8'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
+           Change = { param($pr) $pr.schemaVersion = 7 } }
+        @{ What = 'with merge proof version 9'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
+           Change = { param($pr) $pr.schemaVersion = 9 } }
+        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
            Change = { param($pr) $pr.Remove('schemaVersion') } }
-        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
-           Change = { param($pr) $pr.schemaVersion = '7' } }
+        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 8.'
+           Change = { param($pr) $pr.schemaVersion = '8' } }
     ) {
         $proof = New-SfTestProof
         $proof.factoryPaused = $true   # a refusal that must NOT be reported: nothing else is checked
@@ -932,7 +964,7 @@ Describe 'the guard: the contract' {
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
         $proof.ciResultJob.Remove('continueOnError')
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
-        # Version 7 (SF-CI-RESULT-STEP-1): what differs, and found null.
+        # Version 8 (SF-CI-RESULT-STEP-1): what differs, and found null.
         foreach ($case in @(
                 @{ Job = @{ found = $null }; Good = $true }
                 @{ Job = @{ found = $false }; Good = $true }

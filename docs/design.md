@@ -1127,6 +1127,144 @@ it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an
 `unlabeled` event is not measured yet (SF-MERGE-PROOF-SANDBOX-1).
 
+**The labels of a job ticket that gate a step** (SF-OWNER-LABEL-RULE-1,
+decided 2026-12-24). Anybody with write access can set or remove a label of
+a job ticket. Three of them decide what the factory does next:
+`factory:needs-owner` (the owner wait), `round:<n>` and `worker:<type>`. So
+the factory also reads the issue events of the job ticket, and a label counts
+only by who made its event. The rule has one parser of events for the pause,
+the release stop and these three labels (`Get-SfLabelEventList`). The author
+of an event is one of these:
+
+- **An owner.** The login is in `owners` of the settings file (case counts),
+  and the event has no GitHub App (`performed_via_github_app` is null). This
+  is the rule of the control issue, above.
+- **The coordinator.** The login and the GitHub App match a trusted source
+  of the kind `coordinator` in `trustedSources` of the settings file. A
+  source login that ends in `[bot]` also matches with no GitHub App on the
+  event: such a login belongs to a GitHub App. It is not verified which
+  value GitHub writes there for a label event of `GITHUB_TOKEN`
+  (SF-OWNER-LABEL-SANDBOX-1).
+- **Not known.** The event does not have the field
+  `performed_via_github_app`.
+- **Another account.** Every other author: a worker, a GitHub App that uses
+  the login of an owner, and an account that GitHub deleted.
+
+Which events count:
+
+| Label | Who can set it | Who can clear or change it |
+|---|---|---|
+| `factory:needs-owner` | any account. More waiting is always safe. | only an owner, with an `unlabeled` event of the owner's own |
+| `round:<n>` | an owner: any round. The coordinator: the same round, or one round more. The first round it sets is 1, or 2 if no round label was set before. | only an owner can lower the round, or remove the newest round label. The coordinator removes the old round label after it adds the next one. |
+| `worker:<type>` | an owner: any type. The coordinator: a type when the job has none (routing), or the same type again. | only an owner can remove or replace the work type |
+
+What the factory does with them, at To sort, Ready, Building, Review and CI.
+Merged and Stopped are not checked: the step table moves nothing there.
+
+- **The owner wait.** If an account that is not an owner removes the label,
+  the job still waits. The coordinator sets the label again and says so in
+  the status comment, before the reason that the comment had. The notice, the
+  old reason and the sentence about the model family (section 7) are there
+  one time each, however often the label is removed. No other step
+  runs. The guard refuses the merge in the same case (the field `ownerWait`,
+  since merge proof version 7). To go on, an owner removes the label on the GitHub
+  page of the job ticket. While the label is off, the newest event of the
+  label gives the answer, whatever came before it:
+  - no event: nobody set the wait, and the job does not wait;
+  - an owner removed it: the job does not wait;
+  - a known account that is not an owner removed it: the job waits. This is
+    also so when no event shows that the label was on: a removal proves it;
+  - an account that is Not known removed it, or the event set the label: Not
+    known.
+- **The round and the work type.** If a label on the job ticket was not set
+  by an account of the table, or another account removed the label that
+  counted, the job waits for the owner. To clear it, an owner removes each
+  label of that kind on the GitHub page of the job ticket, adds the correct
+  one, and then removes `factory:needs-owner`. The status comment gives these
+  steps also when the job ticket has two round labels: it keeps the state and
+  the round that it showed. An owner's event starts the
+  rule again: it clears every earlier change of another account. When an
+  owner adds a label of the kind, that also settles each older label of the
+  kind that is gone from the job ticket with no event (for example, a label
+  that somebody deleted from the repository). It does not settle a label that
+  is still on the job ticket, or a change after the owner's event. If the
+  owner removes the added label again, it settles nothing. The step
+  table reads these two labels. The guard does not: neither is a proof of a
+  merge.
+- **Not known.** A failed read of the events, an event of the label with no
+  id, no time or no label name, or an event with a Not known author is never
+  a pass. Labels and events that do not agree are also Not known: a label is
+  on the job ticket and no event set it, or it is off and no event removed
+  it. Two cases are not a problem: an older round label that counted is off,
+  because it decides nothing, and an older label that an owner's event
+  settled. The events must also agree with each other: a removal of a round or a
+  work type label that no event shows as on is Not known. So is the removal
+  of a label that a Not known author set, because that label can be the one
+  that counted. GitHub can list an event late (not verified). So each of these is a
+  failed read (section 14.1): the job waits for the next run, and for the
+  owner after 3 runs in a row. An owner's own event on the label makes a Not
+  known author clear. The guard reads each of them as Not known and refuses.
+- **The coordinator's own change of the round.** The coordinator adds the new
+  round label first, and then removes the old one. If the events show only the
+  removal of the newest round, by the coordinator, then the event of the new
+  label is not listed yet. This is Not known, and never a change of another
+  account: the next run reads again. It is also Not known when the round that
+  the coordinator adds after that does not follow the last one: the event of a
+  round between them is not listed. The coordinator never removes a work type
+  label, so such a removal does not count.
+- **The run's own label writes.** A label that the run itself wrote counts as
+  the coordinator's, also when GitHub does not list its event yet. It never
+  hides a change that another account made.
+
+The coordinator must keep its identity in `trustedSources`. For each host:
+
+- **A cloud scheduled task** writes comments with the login of the owner
+  through the GitHub App `claude` (measured, section 5). The settings file
+  has that pair as the coordinator source. A worker in Anthropic's cloud
+  writes comments with the same pair (SR-01). It is not verified that a label
+  event of either carries the App: a label write from a cloud scheduled task
+  is not measured (SF-OWNER-LABEL-SANDBOX-1). There are two cases:
+  - **GitHub gives the App.** The worker cannot be told from the coordinator
+    for the round and the work type. It cannot clear the owner wait, lower
+    the round, or replace a work type. It can raise the round, which costs
+    the job a round. It can also set a work type before routing
+    (SF-COORDINATOR-SOURCE-1).
+  - **GitHub gives null.** The label event looks the same as the owner's own.
+    Then a removal by a cloud worker clears the owner wait, and this rule
+    does not stop that worker. The same is true for the round, the work type,
+    the pause and the release stop.
+- **GitHub Actions** writes as `github-actions[bot]`. Each workflow of the
+  target that has write access to issues has the same identity
+  (SF-ACTIONS-HOST-IDENTITY-1), with the same limits as above.
+- **The Azure Functions app** (not built) needs its own GitHub App, and its
+  own coordinator source in the settings file.
+
+The shape of an `unlabeled` event is not verified either: no measurement
+holds one (SF-OWNER-LABEL-SANDBOX-1). Each answer of the owner to a wait is
+such an event. If GitHub leaves out the field `performed_via_github_app`
+there, each removal by the owner is Not known. The job then waits again, the
+guard refuses it, and the owner cannot make it go on by the label. No merge
+opens by this, but each job that waited one time stays stuck. So the sandbox
+run comes before the factory works on a real target.
+
+Limits. A worker on the owner's PC writes with the login of the owner and no
+GitHub App. GitHub gives nothing that tells it from the owner, so this rule
+does not stop it (SF-WORKER-ADMIN-TOKEN-1). The state labels
+(`factory:ready` and the others) are still plain labels
+(SF-STATE-LABEL-RULE-1).
+
+Old job tickets need no move. GitHub keeps the events, and the rule reads
+all of them. A removal from before this rule is judged in the same way: if
+another account removed the wait of a job, that job waits for the owner again
+one time. The events are judged by the settings file as it is now. If the owner
+changes the coordinator source while a job is open, the round and the work
+type that the old source set no longer count. That job waits for the owner
+one time.
+
+The cost is one more read for each read of a job at these five states, and
+one more for each 100 events. There is no such read while the status comment
+shows the owner wait and the label is on.
+
 ## 4a. Features: a larger item split into parts
 
 Most items are one job for one builder. A feature or a larger improvement is not:
@@ -1435,7 +1573,11 @@ label, not a state. The job keeps its state. While the flag is set, the step
 table moves nothing. A status comment that shows the wait is not written
 again, so it keeps the reason the owner was asked for. If the comment does
 not show the wait, the step table writes it with the reason of the owner
-wait, or "The job waits for the owner." when there is none.
+wait, or "The job waits for the owner." when there is none. Only an owner's
+own removal of the label ends the wait (section 4, The labels of a job
+ticket that gate a step). After a removal by another account, the step table
+sets the label again. The same section says when the round label and the work
+type label make the job wait.
 
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
@@ -1467,7 +1609,8 @@ the guard tests make to its class.
 | securityPass | every other refusal, and the same reason with no security reviewer that runs on the head commit | needs the owner | At CI the step table starts no security reviewer. |
 | layer2Scan | every refusal | needs the owner | The owner runs the layer-2 scan. |
 | mainMergedIn | every refusal | clears by itself | The next run reads that main is not merged in, and the step table's own row for it answers. |
-| waitsForOwner | every refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
+| waitsForOwner | an account that is not an owner removed the owner wait | needs the owner | Only an owner can clear it (section 4, The labels of a job ticket that gate a step). |
+| waitsForOwner | every other refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
 | factoryPaused | every refusal | clears by itself | The owner set the pause, and the guard allows again when the pause ends. |
 | mainGreen | a run "did not finish" | clears by itself | The run on `main` ends, and the next run asks the guard again. |
 | mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
@@ -1626,6 +1769,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
+  The app shows the floor on its Settings and Routing rules screens. One
+  fixture holds the module and the app to the same list
+  (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
   branch, not from the branch under review (Where a reviewer's rules come
   from, below). Not proven yet: no start script makes the reviewer start in
@@ -2128,7 +2274,7 @@ The rules of the read (`ConvertTo-SfMergeProofCiRun`, `ConvertTo-SfJobCiRun`):
   The guard counts only the runs of the CI workflow (Merging, above).
 - Only GitHub Actions makes a workflow job, so a check run of another
   GitHub App is never in the list. The proof has no GitHub App field for a
-  run (merge proof version 5).
+  run (since merge proof version 5).
 
 Why (SF-WORKER-ADMIN-TOKEN-1, measured 2026-12-11 on the sandbox): GitHub
 refuses `commits/{sha}/check-runs` to a fine-grained personal access token
@@ -2169,8 +2315,8 @@ needs it, never an empty answer.
   run (How the factory reads CI result, below). Every workflow run of each
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
-  job, what differs from the factory's own, and each job with
-  `continue-on-error` (merge proof version 7).
+  job, what differs from the factory's own (since merge proof version 8), and
+  each job with `continue-on-error` (since version 6).
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -2211,6 +2357,10 @@ needs it, never an empty answer.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
+- The owner wait (`ownerWait`, since version 7) comes from the labels of the job
+  ticket and its issue events (section 4, The labels of a job ticket that
+  gate a step): true while the job waits for the owner, also when an account
+  that is not an owner removed the label.
 - The version comes from the item file that the job ticket's text names,
   read from main at `mainHeadCommit`, and from `versionInWork` in main's
   settings (section 8). The pull request must add or change that file. An issue text that names no item file, or two, is
@@ -3259,17 +3409,32 @@ Building after a test record. A run can stop after each call. The rules:
   exactly two round labels, and they are the round of the status comment and
   the round after it. The repair removes the lower one. So a repair never
   lowers a round, and it never gives a round after round 3.
+- **The label rules come first** (section 4, The labels of a job ticket that
+  gate a step; SF-OWNER-LABEL-RULE-1). The proof above reads names. The label
+  rules read who set each round label. The repair removes the old round label
+  only when the rules find no change of another account, know every part of
+  the answer, and say that the higher round counted last. If they refuse a
+  change, both round labels stay and the job waits for the owner. If they are
+  Not known, the run counts a failed read and removes no label. One case is
+  different: the labels are Not known, and another account also removed the
+  owner wait. Then the run sets the wait again, removes only the old state
+  label, and keeps both round labels. If an owner
+  set the lower round last, the repair does not take it away.
+  The repair never removes `factory:needs-owner`.
 - **A stop from an older version.** Before 2026-12-24 the state label went
   first. Such a stop leaves one state label, Building, and two round labels.
   The same proof repairs it. If the job already waits for the owner, the
-  repair keeps `factory:needs-owner`. The owner removes only that label.
+  repair keeps `factory:needs-owner`. The owner removes only that label. But
+  if the status comment says that a change of the round label does not count,
+  the owner does the steps that it gives.
 - **All else waits for the owner:** two round labels that this proof does not
   explain, three round labels, or a status comment that the coordinator
   cannot read.
 
 A second round label that another account adds after CI goes back to Building
-in the same round looks the same as a stopped step. The repair then keeps the
-higher round. The job loses a round, and it never gets one more.
+in the same round has the names of a stopped step. The event of the label
+tells them apart. The label rules refuse it, and the job waits for the owner
+with both labels. The job loses no round.
 
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It
@@ -3442,6 +3607,10 @@ job wait for the owner at once.
 - The settings file and the registry come from the run (section 5, The
   coordinator run): the trusted sources, the owners, the merge call, the
   risky paths and the builder room.
+- At To sort, Ready, Building, Review and CI: every issue event of the job
+  ticket, for the labels that gate a step (section 4). Not read while the
+  label `factory:needs-owner` is on and the status comment shows the wait. A
+  read that GitHub does not answer is a failed read.
 - Not in this read: the scripts of a work type. The coordinator reads them
   only when the step table would start a worker, on its lock (The scripts
   check before a worker start, above).
@@ -3496,7 +3665,7 @@ the head commit.
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
-- The question has a cost. The merge proof is 18 GitHub reads with one
+- The question has a cost. The merge proof is 19 GitHub reads with one
   workflow file, and 2 more for each workflow file more. A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
   even when nothing changed, and twice in a run that writes. Nothing in the
@@ -4140,12 +4309,55 @@ usable type can take a job and one that can needs the owner's acceptance, the
 job waits for the owner. If each one only needs to be set on, the job waits
 until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
-The running jobs of a type that is off still count against its limit. Jobs
+The running jobs of a type that is off still count against its limit. A type
+that is taken out of the registry can leave the places of a shared limit Not
+known (A work type taken out of the registry, below). Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
 work type of one job with its `worker:<type>` label on GitHub. A change in
 the app is not built (SF-APP-ACTIONS-1).
+
+**A work type taken out of the registry while its jobs run** (decided
+2026-12-24 by the build session of SF-REGISTRY-REMOVE-1; the owner can
+reverse it). To stop a work type, set it to off: the registry then keeps its
+limit. If the owner takes the entry out, or takes the role builder out of
+it, the factory cannot know which limit its running jobs use. The factory
+stores no old limit. One function, `Get-SfWorkTypeRoom`, gives the answer
+for the limit of one builder:
+
+- A limit for each job, or a limit of the type alone: jobs on another type
+  use no place of it. So the removed type changes nothing.
+- A shared limit that the counted jobs already fill: no room. The job waits.
+- A shared limit with free places, while a job runs on a type that is not a
+  builder in the registry: Not known. No builder starts on that limit. The
+  job waits for the owner, and the reason says why.
+
+The owner has two ways out. Put the entry back and set it to off, or let the
+jobs finish. Then the owner removes `factory:needs-owner` from the job
+ticket: the job does not go on without that. The rule holds in each place
+that counts running builders:
+
+- routing (`Select-SfWorkType`);
+- the builder room of a job that has its work type label
+  (`Test-SfBuilderRoom`);
+- the PC command (`Invoke-SfPcWorkerRun`). It counts each running builder
+  with a claim, also when the type is not a PC work type in the registry;
+- the slots of a builder in the Live view of the app. The app shows Not
+  known in place of the slots.
+
+One fixture holds the module and the app to this rule
+(`tests/fixtures/shared-limit-room.json`). A reviewer has no limit, so a
+removed reviewer type holds no builder back. The PC command does not read or
+stop a worker whose type is not in the registry (SF-REGISTRY-REMOVE-2).
+
+The coordinator and the PC command count different records. The coordinator
+counts the job tickets with the label `factory:building`. The PC command
+counts the start records with a claim and no end record, also on a stopped
+job. So the coordinator can move a job to Building while the PC command
+answers Not known and starts nothing. The limit holds, but the job stays at
+Building, and nothing on the job says why. Only the report of the PC command
+says it (SF-REGISTRY-REMOVE-2).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -5316,8 +5528,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Any other value of `needs`, or an entry with no `needs`, names no tool on
     the PC: the command checks nothing for it.
 - At most 4 PC workers run at one time, from the shared group `pc` of the
-  registry (`Get-SfWorkTypeInUse`). The command counts the workers it
-  starts in the same run.
+  registry (`Get-SfWorkTypeRoom`). The command counts the workers it
+  starts in the same run. While a builder with a claim runs on a type that
+  is not in the registry, the free places are Not known, and the command
+  starts no builder on the shared limit (SF-REGISTRY-REMOVE-1).
 - The start: the command reads the script from the default branch through
   the GitHub REST interface. It makes a new clone of the default branch in
   a folder of its own for each worker, and runs the start script there
@@ -5488,9 +5702,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   a run with the default root is to measure. No builder has pushed a branch from the PC yet.
 - The fixed prompt imports the module by its name. That works only with
   the module in a folder of `PSModulePath`. The module is not on the
-  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A copy of the module folder
-  alone cannot read the registry, because the readers read `schemas/` next
-  to `src/` (SF-MODULE-PACKAGE-1; measured 2026-12-05).
+  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A plain copy of the module
+  folder cannot read the registry, because it holds no schemas (measured
+  2026-12-05). The folder that `tools/Build-SfModulePackage.ps1` makes holds
+  them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
   only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
@@ -6359,6 +6574,17 @@ Version 1 has two:
   (section 4, The control issue).
 - The answer (schema `app-action-answer`) says done only when that read gives
   what the owner asked for. Any other read is Not known.
+- The status bar shows the pause of that answer. It shows Not known before
+  the first action, while an action runs, and after the owner applies a
+  repository or source in the picker, also the same one. When the owner
+  closes the Pause part before the answer, the bar stays Not known. When two
+  actions ran at the same time, neither answer shows On or Off
+  (SF-APP-PAUSE-STATE-1).
+- An action with no answer counts as running for 250 seconds. Start-SfApp
+  takes at most 123 seconds for one request (3 for the body, 120 for the
+  work). So 250 seconds covers a write that waits behind one other request.
+- The message at the bottom closes when an action starts or a choice is
+  applied, so it does not keep the old pause.
 
 A write through `gh` uses the owner's own GitHub account, with no GitHub App.
 So it counts as the owner's (section 4, The control issue). Measured
@@ -6440,6 +6666,7 @@ Content-Security-Policy. These things are different:
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
 | A licence, and whether the factory's repository goes public (section 14.6) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1, SF-SHARING-FILES-1): the MIT licence. The repository is already public (read 2026-12-10). |
 | Whether a change to the agent guide or to a prompt gets a security pass (section 16; SF-AGENT-GUIDE-RISKY-PATH-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): yes. The agent guide and the prompts go on the list of risky paths in AGENTS.md section 5. |
+| Whether a change to the rule files of the factory's own repository gets the review and the security pass (SF-OWN-RULES-RISKY-PATH-1) | Decided 2026-12-24 by the owner: yes. `CLAUDE.md`, `AGENTS.md` and `.claude/` go on the list of risky paths in AGENTS.md section 5. How the list applies it to a small edit and to a work item file is the text of AGENTS.md, not a part of the owner's answer. |
 | Who approves a change to a trust path of the factory (SF-TRUST-PATH-APPROVAL-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no person. The owner cannot read code, and no money pays a person who can. Four checks take the place of the approval: attack tests that the guard must refuse (SF-GUARD-ATTACK-TESTS-1), a lock on those tests (SF-GUARD-ATTACK-TESTS-LOCK-1), targets that run releases only (SF-FACTORY-PIN-1), and SHIP from reviewers of two model families (SF-TRUST-CROSS-FAMILY-REVIEW-1). These checks are weaker than a person who reads code. The owner's words: "yes this is good". |
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
@@ -7890,6 +8117,69 @@ and the local app server's branch each add their own subsection.
   SF-INSTALL-CLEAN-PC-1 records whether it shows. Whether that prompt meets
   limit 5 is the owner's decision (docs/owner-actions.md, action 10).
 
+**What the package holds** (SF-MODULE-PACKAGE-1). The module reads files that
+the repository keeps beside `src/`. An installed module is one folder, so
+the package holds those files too. `tools/Build-SfModulePackage.ps1` makes
+the folder of the package from a clone. It publishes nothing. The folder
+holds:
+
+- every file of `src/SoftwareFactory`;
+- the schemas, at `schemas/`;
+- the files that `Start-SfApp` serves, at `src/app/`;
+- the agent guide, at `docs/agent-guide.md` (section 16);
+- the licence, `LICENSE`: the MIT licence asks for its text in each copy;
+- the mark `factory-package.txt`.
+
+The release record is a file of the module folder (section 15), so the
+package holds it when SF-RELEASE-RECORD-1 is built. The rules:
+
+- The repository keeps one copy of each file. The package folder is made
+  outside the clone and is never committed.
+- The tool reads the files from the commit that the clone is at, never from
+  the files on the PC. It checks the bytes of each file against its blob id.
+  So a local file or a change that no commit holds is never in the package.
+  The tool says when the clone has such a change.
+- The tool refuses a commit with a link in these files. It also refuses a
+  commit that is not a commit of the factory (the last rule of this list).
+- The tool prints the commit. It does not check that the commit is on `main`:
+  the publish step refuses one that is not (SF-GALLERY-PUBLISH-1).
+- One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
+  other part of the module makes a path that leaves the module folder, and
+  a test holds that.
+- The function knows three places of the module, each from a sign. The name
+  `src/SoftwareFactory` alone is no sign: any repository can have it.
+
+  | Place | The sign | Where the files are |
+  |---|---|---|
+  | an installed package | the mark is in the module folder | in the module folder |
+  | the module copy of a target (section 14.5) | the module is at `.factory/module/src/SoftwareFactory` | in `.factory/module/` |
+  | a clone of the factory | the module is at `src/SoftwareFactory`, and `schemas/job-status.schema.json` beside `src/` has the id of the factory's schema | in the root of the clone |
+
+- In any other place, or when the file is not there, the function stops and
+  names the file. It never takes a file from another place on the PC.
+- The manifest has one fixed module id. It is a random value and names
+  nobody. The identifier test allows that one id in that one file.
+- The factory source gives files only from a commit of the factory. The
+  root of the clone must be the top folder of a git repository. The commit
+  must hold the module manifest with the id of the module that runs, and the
+  factory's own schema. Anything else is Not known, and no file is given. An
+  older commit that a target's copy names can be from before the id, so it is
+  read only to compare.
+- A known limit: a repository that holds a full copy of the factory's module
+  and schemas, such as a fork, passes these checks. The commit id is then one
+  of the fork.
+
+**An installed module cannot write the module copy of a target.** The module
+copy is the code of one commit on the factory's `main` (section 14.5), and
+the package names no commit. So the factory source is Not known, and the
+module runs no git. The plan of the bootstrap then stops when the GitHub
+Actions coordinator is on, and the reason says to run the bootstrap from a
+clone. The starter set has that coordinator on (section 7). So a first
+install needs a clone today (SF-PACKAGE-MODULE-COPY-1).
+
+Not verified: that the PowerShell Gallery keeps each file and folder of the
+package as it is. SF-GALLERY-PUBLISH-1 reads an installed module.
+
 **The PowerShell Gallery API key.** The threat: a person or a workflow that
 gets the key can publish a bad module, and every owner who installs or
 updates the factory then runs it. Any user with write access can read a
@@ -8584,7 +8874,7 @@ repository has no settings file and no coordinator workflow (section 10).
 | Inner loop | The builder agent `sf-builder` builds one item in its own worktree. It writes the tests first, and it makes a mutation check of each new rule (AGENTS.md section 5). | |
 | Seam | The reviewer agent `sf-reviewer` reads the branch with no sight of the build. The agent `sf-security-reviewer` reads each risky path. CI ends with `CI result`. The ruleset of `main` asks for a pull request and a passed `CI result` (`docs/owner-actions.md`, Done). | An approval by a person for the trust paths waits for the owner (SF-TRUST-PATH-APPROVAL-1). |
 | Outer loop | The feedback sources are the sandbox runs (section 10), the owner's words, and an issue in the factory repository. Each finding becomes an item file on the same day (AGENTS.md section 3). | A refusal that a target shows after an update is not sent to the factory repository (SF-FACTORY-OWN-TARGET-1). |
-| Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
+| Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). Each change to these rule files gets the review and the security pass (AGENTS.md section 5). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
 
 Two more rules hold for the factory's own changes:
 
@@ -8618,7 +8908,7 @@ its item is built.
 |---|---|---|
 | One version in the manifest, the tag, the change log and the PowerShell Gallery | the manifest says 0.1.0; no tag, no change log | SF-FACTORY-RELEASES-1, SF-GALLERY-PUBLISH-1 |
 | The release record | not built | SF-RELEASE-RECORD-1 |
-| The published module holds each file that it reads | not built | SF-MODULE-PACKAGE-1 |
+| The published module holds each file that it reads | the folder of the package is built and tested; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The pin in the settings file | not built | SF-FACTORY-RELEASES-1, SF-FACTORY-PIN-1 |
 | The cloud scheduled task runs the pin | not built | SF-FACTORY-PIN-1 |
 | The GitHub Actions coordinator runs the pin | the module copy is a pin by commit; the settings file does not name it | SF-FACTORY-VERSION-CHECK-1, SF-ACTIONS-GALLERY-1 |
@@ -8713,7 +9003,7 @@ folder as the working folder.
 |---|---|---|
 | Today | A clone of the factory repository, in a folder that is not inside the target's folder. The agent uses a clone that the PC has, or makes one with `gh repo clone`. | The newest commit of `main`. The factory has no releases (SF-FACTORY-RELEASES-1). The agent tells the owner this fact. |
 | With releases | The same clone, at the tag `v<x.y.z>`. | For an install: the newest release. For a target with a pin: the bootstrap and the update command run a newer release on purpose, and each read uses the module that the agent started (section 15, A shared part). |
-| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
+| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package holds the guide at `docs/agent-guide.md` of the module folder, the path that the prompts name (SF-MODULE-PACKAGE-1). A first install needs a clone (section 14.6; SF-PACKAGE-MODULE-COPY-1). |
 
 The agent never changes a file in the factory folder. It updates a clone
 only with `git switch main` and a fast-forward pull of `main`. If one fails, it stops and
@@ -8857,5 +9147,5 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | Removal by an agent | no tool | SF-BOOTSTRAP-REMOVE-1 |
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
-| The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
+| The guide in the published module | the package holds it; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |

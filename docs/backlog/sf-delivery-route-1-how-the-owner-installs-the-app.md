@@ -8,8 +8,9 @@
 
 Today the control panel needs PowerShell 7, `gh` and Git, a clone and
 commands in a terminal (README, Install). The module is not on the
-PowerShell Gallery yet (SF-GALLERY-PUBLISH-1), and it cannot be published as
-it stands (SF-MODULE-PACKAGE-1).
+PowerShell Gallery yet (SF-GALLERY-PUBLISH-1). A tool makes the folder of the
+package (SF-MODULE-PACKAGE-1, done 2026-12-24). A first install from the
+package still needs a clone (SF-PACKAGE-MODULE-COPY-1).
 
 The review (`docs/reviews/2026-11-30-security-and-engineering-review.md`,
 section 4) compares three routes:

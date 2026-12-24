@@ -145,6 +145,10 @@ In the demo, it says the date of the example data.
 
 **The pause in the real page.** The page does not read the pause when it opens.
 So the pause shows Not known until you click Pause and choose an action.
+While the action runs, the pause shows Not known. Then it shows the answer.
+If you close the dialog before the answer, the pause stays Not known.
+If you click **Show this repository** in the repository picker,
+the pause shows Not known again.
 [Coming](backlog/sf-app-pause-state-1-the-app-shows-the-pause.md): the page shows the pause when it opens.
 
 ---
@@ -288,10 +292,10 @@ Routing rules shows which builder gets a job.
 - **The complexity of a job** shows the definition of simple and of complex, and where a builder of each may run. The settings file holds them. "Not set" means that the default of the file's version applies.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
-- **Risky paths** come from the settings file. A job that changes a risky path gets a security pass.
-- A second list names the paths that also need your layer-2 scan.
-- The factory also has risky paths of its own. No setting takes one of them away.
-- The builders come from `.factory/work-types.json`. The complexity and the risky paths come from `.factory/settings.json`. The page cannot change them. To change a value, change the file with a pull request.
+- **The factory's own risky paths** always need the security pass. The settings file cannot remove one of them.
+- **Risky paths, from the settings file** shows two lists. A job that changes a path of one of them gets a security pass.
+- The second list names the paths that need the security pass and your layer-2 scan.
+- The builders come from `.factory/work-types.json`. The complexity and the other risky paths come from `.factory/settings.json`. The page cannot change them. To change a value, change the file with a pull request.
 
 ### Version rules
 
@@ -335,6 +339,7 @@ Settings shows how much the factory does without you, from the settings file.
 - **The pause** is the one thing that you can change from the page. Section 7 tells you how.
 - **The settings file** lists each setting with its field: for example the control issue, the owners, the trusted sources, the paid tests, and who makes the merge call.
 - If who makes the merge call is not set or not decided, you merge with your merge command.
+- **The factory's own risky paths** are at the bottom. They always need the security pass. The settings file cannot remove one of them.
 - The limits of each version are on the Version rules screen. The complexity of a job is on the Routing rules screen.
 - The factory does not use the spend limits yet. They stop nothing. [Coming](backlog/sf-spend-limit-1-the-coordinator-counts-its-runs.md).
 - The page cannot change these values. The file `.factory/settings.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
@@ -441,7 +446,7 @@ While a job waits for the owner, the step table does not move it.
 2. Read the reason of each job. The reason says what the factory needs from you.
 3. Click "Open job" to see the job panel, or open the job ticket on GitHub.
 4. Do the task on GitHub. For example: read the findings of the reviewer, or fix the item file. Some of these tasks still need a programmer ([an open work item](backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md)).
-5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner".
+5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner". Remove it yourself on the GitHub page. Do not ask Claude or another account to remove it for you.
 6. The coordinator reads the job again on its next run.
 
 Some frequent reasons:
@@ -451,6 +456,10 @@ Some frequent reasons:
 | The reviewer asked for a fix in round 3. | Round 4 never starts. Read the findings. Then stop the job, or write a new item for the rest. |
 | GitHub did not answer 3 runs in a row. | Look at Connections. When the reads work again, remove the label. If GitHub still fails, the job waits again. |
 | The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
+| An account that is not an owner removed the label "Waits for the owner". | Read the reason after that sentence, and do its task. Then remove the label yourself on the GitHub page of the job ticket. |
+| A change of the round label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `round:` label, and close the list of labels. Then open the list again, and add the correct one. If no builder has started, add `round:1`. Then remove the label `factory:needs-owner`. |
+| A change of the work type label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `worker:` label, and close the list of labels. Then open the list again, and add the correct one. Then remove the label `factory:needs-owner`. |
+| The coordinator could not read who changed the labels of the job ticket, 3 runs in a row. | Do the two tasks above, for the `round:` labels and for the `worker:` labels. Add one label of each kind, also if the job ticket has none now. Then remove the label `factory:needs-owner`. If the job waits again for this reason, add an item, and close the job ticket. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 

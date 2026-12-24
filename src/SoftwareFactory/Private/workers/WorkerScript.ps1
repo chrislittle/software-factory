@@ -43,11 +43,11 @@ function Get-SfWorkerScriptKind {
 }
 
 function Get-SfWorkerScriptSchemaText {
-    <# The worker-script-input or worker-script-result schema, from schemas/ in the same clone as the module. #>
+    <# The worker-script-input or worker-script-result schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][ValidateSet('input', 'result')][string]$Document)
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' "worker-script-$Document.schema.json"))
+    $schemaPath = Get-SfFactoryFilePath -Path "schemas/worker-script-$Document.schema.json"
     [System.IO.File]::ReadAllText($schemaPath)
 }
 
