@@ -76,11 +76,13 @@ function Get-SfCoordinatorActionWords {
         $labelWords = Get-SfStartLabelFailedWords -Kind ([string]$Action['kind'])
         if ($Failure.StartsWith($labelWords)) { return "$labelWords The step stopped." }
     }
-    # GitHub refused the dispatch of the decider workflow
-    # (SF-DECIDER-FIRE-1): the owner reads what to check.
+    # GitHub refused the question to the decider, or the dispatch of its
+    # workflow (SF-DECIDER-FIRE-1): the owner reads which.
     if ([string]$Action['do'] -ceq 'ask-decider' -and $Failure) {
-        $refusedWords = Get-SfDeciderRefusedWords
-        if ($Failure.StartsWith($refusedWords)) { return "$refusedWords The step stopped." }
+        foreach ($write in 'question', 'dispatch') {
+            $refusedWords = Get-SfDeciderRefusedWords -Write $write
+            if ($Failure.StartsWith($refusedWords)) { return "$refusedWords The step stopped." }
+        }
     }
     $what = switch ([string]$Action['do']) {
         'labels' { 'change the labels' }
@@ -250,8 +252,8 @@ function Read-SfDeciderAsk {
         when a result is Not known, or when the job ticket has the label
         factory:needs-owner (nothing moves then). When the registry has no
         decider workflow that may get work, a question counts for nothing.
-        Else the reads: the issue events of the job ticket; when a question
-        waits or may be asked, the runs of the decider workflow; and before
+        Else the reads: the issue events of the job ticket; when no wait for
+        the owner is open, the runs of the decider workflow; and before
         an ask or a start, the pause.
         Returns Answer (waits then has Ask: do, question, branch), Failed
         (the plain name of a read that failed, or $null), Paused and
@@ -287,20 +289,23 @@ function Read-SfDeciderAsk {
     # A plain assignment keeps the list a list.
     try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
     catch { return (& $out $Answer $eventsName) }
-    $asked = Get-SfDeciderQuestionState -Questions $Answer.Questions -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt -Now $now
-    if ($asked.State -ceq 'not-known') { return (& $out $Answer $eventsName) }
-    if ($asked.State -ceq 'none') { return (& $none $asked.Cause) }
+    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt
+    if ($series.State -ceq 'not-known') { return (& $out $Answer $eventsName) }
+    if ($series.State -ceq 'none') { return (& $none $series.Cause) }
 
+    $runsName = 'the runs of the decider workflow'
     try {
         $mainName = Read-SfCoordinatorDefaultBranch -Repository $Context.Repository
         $workflow = Read-SfDeciderWorkflowRuns -Repository $Context.Repository -Branch $mainName
     }
-    catch { return (& $out $Answer 'the runs of the decider workflow') }
-    $plan = Get-SfDeciderAskPlan -State $asked.State -Question $asked.Question -Workflow $workflow -Job $Job -Now $now
+    catch { return (& $out $Answer $runsName) }
+    $plan = Get-SfDeciderAskPlan -Questions $Answer.Questions -After $series.After -Workflow $workflow -Job $Job -Now $now
+    if ($plan.Do -ceq 'not-known') { return (& $out $Answer $runsName) }
     if ($plan.Do -ceq 'none') { return (& $none $plan.Cause) }
-    $ask = [ordered]@{ do = $plan.Do; question = $(if ($plan.Do -ceq 'start') { [long]$asked.Question.Id } else { $null }); branch = [string]$mainName }
-    $result = & $out ([pscustomobject]@{ Result = 'waits'; Text = $null; Cause = (Get-SfDeciderWaitWords); Questions = $null; Ask = $ask }) $null
-    if ($plan.Do -cne 'wait') {
+    $ask = [ordered]@{ do = $plan.Do; question = $(if ($plan.Do -ceq 'start') { [long]$plan.Question.Id } else { $null }); branch = [string]$mainName }
+    $words = if ($plan.Do -ceq 'too-new') { Get-SfDeciderTooNewWords } else { Get-SfDeciderWaitWords }
+    $result = & $out ([pscustomobject]@{ Result = 'waits'; Text = $null; Cause = $words; Questions = $null; Ask = $ask }) $null
+    if ($plan.Do -cin 'ask', 'start') {
         # The decider spends Claude use, so the pause stops it as it stops a
         # worker start (design section 14.2).
         $pause = Read-SfCoordinatorPause -Context $Context
@@ -734,9 +739,14 @@ function Invoke-SfCoordinatorAction {
             $Context['DeciderAsk'] = 'not-known'
             $question = $Action['question']
             if ($null -eq $question) {
-                try { $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body (New-SfDeciderAskRecord -Issue $Job -Item ([string]$Read.Job['item'])) }
+                $askBody = New-SfDeciderAskRecord -Issue $Job -Item ([string]$Read.Job['item'])
+                try { $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $askBody }
                 catch {
-                    if ($_.Exception.Message -cmatch '^GitHub did not answer |^GitHub answered HTTP 5[0-9][0-9] ') { return }
+                    $postError = $_.Exception.Message
+                    # An answer with no comment id is Not known too: GitHub
+                    # took the POST.
+                    if ($postError -cmatch '^GitHub did not answer |^GitHub answered HTTP 5[0-9][0-9] |^Not known: ') { return }
+                    if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "$(Get-SfDeciderRefusedWords -Write question) $postError" }
                     throw
                 }
                 Add-SfPostedComment -Context $Context -Job $Job -Comment $made
@@ -746,7 +756,7 @@ function Invoke-SfCoordinatorAction {
             try { Send-SfDeciderDispatch -Repository $repo -Branch ([string]$Action['branch']) -Job $Job -Question ([long]$question) }
             catch {
                 $sendError = $_.Exception.Message
-                if ($sendError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "$(Get-SfDeciderRefusedWords) $sendError" }
+                if ($sendError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "$(Get-SfDeciderRefusedWords -Write dispatch) $sendError" }
                 return
             }
             $Context['DeciderAsk'] = 'asked'

@@ -126,7 +126,7 @@ function Get-SfJobFactsAnswer {
         owner). Questions is the list of the question records that count (Id
         and At), only with the results waits and none, else $null. The
         coordinator then applies its own rule for the 30 minutes and for a
-        new question (Get-SfDeciderQuestionState; SF-DECIDER-FIRE-1). The
+        new question (Get-SfDeciderAskPlan; SF-DECIDER-FIRE-1). The
         result waits here takes the newest question: the decider workflow
         answers any question that waits (Get-SfDeciderRun).
         - answer: Text is the newest trusted answer, as JSON text. Every

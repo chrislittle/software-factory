@@ -3428,6 +3428,14 @@ Describe 'the step at To sort (Get-SfDeciderAskStep)' {
         @($n.Actions | ForEach-Object { $_.do }) | Should -Be @('write-status')
     }
 
+    It 'too-new: nothing is written, also when the status shows an old wait, and the reason says Not known' {
+        $n = Get-SfAskNext ([ordered]@{ do = 'too-new'; question = $null; branch = 'trunk' })
+        $n.Wait | Should -BeTrue
+        $n.NeedsOwner | Should -BeFalse
+        @($n.Actions).Count | Should -Be 0
+        $n.Reason | Should -BeExactly 'Not known: GitHub lists no run of the decider workflow for the new question yet. A later run reads the list again.'
+    }
+
     It 'the pause is <Paused>: nothing is asked' -ForEach @(@{ Paused = $true; Step = 'wait'; Words = 'The factory is paused. The coordinator does not ask the decider.' }, @{ Paused = $null; Step = 'wait-for-owner'; Words = 'Pause: Not known. *' }) {
         $n = Get-SfAskNext ([ordered]@{ do = 'ask'; question = $null; branch = 'trunk' }) -Paused $Paused
         $n.Step | Should -BeExactly $Step

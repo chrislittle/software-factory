@@ -1247,7 +1247,7 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
-| To sort | a fact that the decider gives is missing, the decider workflow is on, and no question to the decider counts | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
+| To sort | a fact that the decider gives is missing, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
 | To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
 | To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
@@ -2340,8 +2340,10 @@ Not known, and the job waits for the owner.
   - One `concurrency` group for each job ticket, and no run in progress is
     cancelled. The second run then finds the answer and writes nothing
     (`Get-SfDeciderRun`). So two starts still give one answer.
-  - Its `timeout-minutes` is less than 30, so no answer comes after the job
-    went to the owner.
+  - Its `timeout-minutes` is less than 30. A late answer can still come: a
+    start can go out until minute 30, and a run can wait for a runner. A
+    late answer changes nothing. The job waits for the owner by then, and
+    the label `factory:needs-owner` stops each step.
 
   The two candidates were, from Events that
   trigger workflows (read 2026-12-14):
@@ -3628,31 +3630,48 @@ The judgement steps all have a fixed set of answers:
     with the comment id of the question. Then the status: "The coordinator
     asked the decider for the job facts. The job waits for the answer." The
     run does no more steps for the job.
+  - **One series, one start.** A series starts when an owner last removed
+    `factory:needs-owner`, or with the job. "Asked already" has two records:
+    a question record that counts, and a run of the decider workflow whose
+    name is for the job, whatever question it names. The coordinator writes
+    no question when one of the two is in the series. It sends no dispatch
+    when a run is. Anybody with write access can delete or edit a comment.
+    So the run on GitHub's list is the record that bounds the Claude use. A
+    run of this job with no time that the coordinator can read is a failed
+    read, never "no run". A completed or failed run counts, so it is not
+    started again. A title change to another item starts no second run.
   - **A stop between two writes.** A later run reads the question record and
     the list of the decider workflow's runs. The question is there and no
-    run has its name: the run sends the dispatch, and writes no second
+    run for the job is: the run sends the dispatch, and writes no second
     question. The run is there: it writes only the status that is missing.
-    A question less than 2 minutes old gets no second dispatch, because
-    GitHub can list a new run late (not measured). A run that failed is not
-    started again for the same question.
+  - **A question less than 2 minutes old, and no run on the list.** GitHub
+    can list a new run late (not measured), so nobody can say yet if the
+    decider started. The coordinator sends no dispatch and writes no
+    status. The run line says Not known.
   - **With the comment lock,** the claim of a stopped run is stale only
     after 30 minutes (section 5). So a job that stopped after its question
     goes to the owner. The GitHub Actions host has no comment lock, and its
     next run for the job sends the dispatch.
   - **GitHub refuses** the question or the dispatch (a 4xx answer): the job
-    waits for the owner with that reason. **GitHub does not confirm** (no
-    answer, or a 5xx answer): Not known. The run writes no status and no
+    waits for the owner, and the reason says which of the two GitHub
+    refused. **GitHub does not confirm** (no
+    answer, a 5xx answer, or a question with no comment id): Not known. The run writes no status and no
     wait for the owner, and a later run reads first. Neither POST is sent
     again in the same run.
-  - **The 30 minutes** go from the FIRST question after an owner last
-    removed `factory:needs-owner`, or from the first question of all. A
-    later question never makes the wait longer. After 30 minutes with no
-    answer the job waits for the owner. The limit stays a constant
+  - **The 30 minutes** go from the earliest question or run of the series.
+    A later one never makes the wait longer. After 30 minutes with no
+    answer the job waits for the owner. The reason says that the decider did
+    not answer, or, when the list has no run for the job, that GitHub lists
+    no run. The pause or a stop can hold the start for that whole time. The
+    limit stays a constant
     (`Get-SfDeciderAnswerMinutes`): the decider has no worker start record,
     and nothing reads the time limit of a work type yet
     (SF-WORKER-TIME-LIMIT-1).
-  - **The rule for a second question.** Only an owner's removal of
-    `factory:needs-owner` lets the coordinator ask again. A question from
+  - **The rule for a second question.** While a question that counts or a run
+    of the series is on GitHub, only an owner's removal of
+    `factory:needs-owner` lets the coordinator ask again. When both are gone,
+    the coordinator cannot know that it asked, and it asks again (The forged
+    question, below). A question from
     before the removal that is less than 30 minutes old still counts, so no
     second question comes beside it.
   - **An answer from before the newest question counts,** also when the item
@@ -3680,8 +3699,11 @@ The judgement steps all have a fixed set of answers:
   as the coordinator's account, so a question record that a builder writes
   looks like a real one. What holds, each with a test in
   `Coordinator.Tests.ps1`:
-  - More forged questions do not hold the job: the first question gives the
-    30 minutes.
+  - More forged questions do not hold the job: the earliest question or run
+    gives the 30 minutes.
+  - A question that somebody deletes, edits, or deletes and posts again after
+    its start gives no second start and no more time. The run stays on the
+    list.
   - A forged first question only makes the coordinator start the decider for
     it. The job goes to the owner after 30 minutes, as for a real one.
   - A forged question never ends a wait for the owner. The label stops every
@@ -3689,10 +3711,24 @@ The judgement steps all have a fixed set of answers:
     the label, no question counts, and the job waits for the owner again. If
     the status comment shows a wait that no owner ended, it is the same.
 
-  What stays open: an account with write access can delete the first
-  question and post a new one, and the 30 minutes start again. A test shows
-  it. SF-COORDINATOR-IDENTITY-1 closes it. The worst result is a job that
-  stays at To sort; no question gives a job fact or a merge.
+  What stays open (SF-DECIDER-ASK-RECORD-1 closes it):
+  - An account that can delete the question and also the workflow run removes
+    both records. The coordinator asks again and starts a new paid run. A
+    test shows it.
+  - Somebody deletes or edits the question before its run is on the list: in
+    a stop between the two writes, or while GitHub lists the run late. The
+    coordinator asks again.
+  - Who does this again and again holds the job at To sort with no wait for
+    the owner. Each new start costs a run of the decider: Claude use, and
+    GitHub Actions minutes on a private target.
+  - An account that can start a workflow can start the decider workflow
+    itself. A run with the job's number in its name makes the coordinator
+    wait for it, and the job goes to the owner after 30 minutes.
+
+  An identity that a builder cannot post as (SF-COORDINATOR-IDENTITY-1) stops
+  the forged question. It does not stop another writer who deletes or edits
+  the coordinator's comment. No question and no run gives a job fact or a
+  merge.
 - The Claude use comes from the owner's Claude plan through
   `CLAUDE_CODE_OAUTH_TOKEN`, or from API credit through `ANTHROPIC_API_KEY`
   (section 5, The decider's identity). On the owner's current plan, the

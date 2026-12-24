@@ -131,7 +131,8 @@ workflow). This item must keep each point, with a test of the template:
   test fills the template's text with two values and compares it with
   `Get-SfDeciderRunName`. With another name, the coordinator does not find
   the run, and it sends a new dispatch in later runs until the 30 minutes
-  are past.
+  are past. The coordinator also counts the start from this run when the
+  question is gone, so the name and `created_at` bound the Claude use.
 - One `concurrency` group for each job ticket, with `cancel-in-progress:
   false`. A second run finds the answer and writes nothing.
 - `timeout-minutes` is less than 30 (`Get-SfDeciderAnswerMinutes`).

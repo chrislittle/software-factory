@@ -7,11 +7,13 @@
 # question" is a fact on GitHub, not a memory (hard rule 3).
 #
 # The rules, each with its test in tests/unit/DeciderAsk.Tests.ps1:
-#   - Questions come in a series. A series starts with the first question
-#     after an owner last removed factory:needs-owner. The 30 minutes go from
-#     that first question, so a later question never makes the wait longer.
-#   - A new series starts only when no question exists, or when an owner
-#     ended a wait for the owner and every older question is past its limit.
+#   - One series, one start. A series starts when an owner last removed
+#     factory:needs-owner. A question record or a run of the decider
+#     workflow for the job in the series means "asked already". A comment
+#     can be deleted or edited, and the run on GitHub's list stays, so the
+#     run bounds the Claude use (review of SF-DECIDER-FIRE-1).
+#   - The 30 minutes go from the earliest question or run of the series, so
+#     a later one never makes the wait longer.
 #   - A question never ends a wait for the owner: when no owner removed the
 #     label, no question counts and the coordinator asks nothing.
 #
@@ -59,6 +61,14 @@ function Get-SfDeciderWaitWords {
     'The coordinator asked the decider for the job facts. The job waits for the answer.'
 }
 
+function Get-SfDeciderTooNewWords {
+    <# The run line for a new question with no run on the list: nobody can say yet if the decider started. It never goes into the status. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Not known: GitHub lists no run of the decider workflow for the new question yet. A later run reads the list again.'
+}
+
 function Test-SfDeciderWorkflowOn {
     <#
         True when the registry has the decider workflow (decider-workflow) in
@@ -74,38 +84,35 @@ function Test-SfDeciderWorkflowOn {
     [bool]@($Registry['workTypes'] | Where-Object { $_['key'] -ceq 'decider-workflow' -and @($_['roles']) -ccontains 'decider' -and (Test-SfWorkTypeUsable -Entry $_) }).Count
 }
 
-function Get-SfDeciderQuestionState {
+function Get-SfDeciderSeries {
     <#
     .SYNOPSIS
-        Which question to the decider counts now for one job ticket.
+        When the current series of questions to the decider started, or why
+        no question counts, for one job ticket.
     .DESCRIPTION
-        -Questions: the question records of Get-SfJobFactsAnswer (Id, At).
         -LabelEvents: every issue event of the job ticket. -Owners: from
         main's settings. -OwnerWaitAt: when the status comment shows a wait
         for the owner, the time of its last change, else $null. Call it only
         for a job ticket with no factory:needs-owner label.
-        Returns State, Question (Id and At, or $null) and Cause:
-        - waits: Question counts, and is less than 30 minutes old.
-        - ask: no question counts. The coordinator may ask.
-        - none: the 30 minutes are past, or no owner ended the wait for the
-          owner. The job waits for the owner, with Cause.
+        Returns State, After and Cause:
+        - open: After is the time an owner last removed the label, or $null
+          when no owner did. Only what came at or after it is in the series.
+        - none: no owner ended the wait for the owner. The job waits for the
+          owner, with Cause.
         - not-known: the events or the owners are not readable, or the events
           say that the label is on the job ticket (GitHub lists the removal
           late). It is a failed read, never an answer (hard rule 13).
     #>
     [CmdletBinding()]
     param(
-        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Questions,
         [Parameter()][AllowNull()][object]$LabelEvents,
         [Parameter()][AllowNull()][string[]]$Owners,
-        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$OwnerWaitAt,
-        [Parameter(Mandatory)][DateTimeOffset]$Now
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$OwnerWaitAt
     )
-    $out = { param($state, $question, $cause) [pscustomobject]@{ State = $state; Question = $question; Cause = $cause } }
+    $out = { param($state, $after, $cause) [pscustomobject]@{ State = $state; After = $after; Cause = $cause } }
     $name = 'factory:needs-owner'
-    # Who removed the label: the rule of the merge workflow's ask. A builder
-    # cannot make such an event: it is never an owner's when it came through
-    # a GitHub App, and nobody can change an issue event.
+    # Who removed the label: the rule of the merge workflow's ask. An event
+    # that came through a GitHub App is never an owner's.
     $cleared = Get-SfOwnerLabelRemovedTime -Events $LabelEvents -Owners $Owners -Name $name
     if (-not $cleared.Known -or -not @($Owners | Where-Object { $_ }).Count) { return (& $out 'not-known' $null $null) }
     # A plain loop: a return inside @( ) would lose its answer.
@@ -128,17 +135,7 @@ function Get-SfDeciderQuestionState {
     if ($null -ne $OwnerWaitAt -and ($null -eq $after -or $OwnerWaitAt -gt $after)) { $ended = $false }
     if (-not $ended) { return (& $out 'none' $null 'The job waited for the owner, and no owner ended that wait.') }
 
-    $limit = Get-SfDeciderAnswerMinutes
-    $all = @(@($Questions) | Where-Object { $null -ne $_ } | Sort-Object At, Id)
-    $series = @($all | Where-Object { $null -eq $after -or $_.At -ge $after })
-    if ($series.Count) {
-        if (($Now - $series[0].At).TotalMinutes -lt $limit) { return (& $out 'waits' $series[0] $null) }
-        return (& $out 'none' $null "The decider did not answer in $limit minutes.")
-    }
-    # Every question is from before the owner's answer. One that is still
-    # inside its limit counts on, so no second question comes beside it.
-    if ($all.Count -and ($Now - $all[-1].At).TotalMinutes -lt $limit) { return (& $out 'waits' $all[-1] $null) }
-    & $out 'ask' $null $null
+    & $out 'open' $after $null
 }
 
 function Get-SfDeciderAskPlan {
@@ -147,55 +144,96 @@ function Get-SfDeciderAskPlan {
         What the coordinator does about the decider now: ask, start, wait or
         nothing.
     .DESCRIPTION
-        -State: ask or waits, from Get-SfDeciderQuestionState, with
-        -Question for waits. -Workflow: Found ($false when GitHub has no
-        decider workflow: HTTP 404) and Runs (its runs by dispatch on the
-        default branch, every page).
-        Returns Do and Cause:
-        - none: GitHub has no decider workflow. No question is written, and
-          the job waits for the owner with Cause.
-        - ask: write the question record, then send the dispatch.
-        - start: the question is there and no run has its name: a run stopped
-          between the two writes, or GitHub did not confirm the dispatch.
-          Send the dispatch. Only when the question is at least 2 minutes old
-          (Get-SfDeciderStartMinutes).
-        - wait: a run for the question is on the list, also a completed one
-          (its answer can come at the same time, and a second run for the
-          same question would spend Claude use again), or the question is
-          too new to say.
+        -Questions: the question records of Get-SfJobFactsAnswer (Id, At).
+        -After: the start of the series (Get-SfDeciderSeries). -Workflow:
+        Found ($false when GitHub has no decider workflow: HTTP 404) and Runs
+        (its runs by dispatch on the default branch, every page).
+        Returns Do, Question (Id and At, or $null) and Cause:
+        - none: GitHub has no decider workflow, or the 30 minutes are past.
+          The job waits for the owner with Cause.
+        - ask: the series has no question and no run for the job. Write the
+          question record, then send the dispatch.
+        - start: Question is there, and the list has no run for the job: a
+          run stopped between the two writes, or GitHub did not confirm the
+          dispatch. Send the dispatch.
+        - wait: a run for the job is on the list. A completed run counts too:
+          its answer can come at the same time, and a second run would spend
+          Claude use again. The question can be gone: anybody with write
+          access can delete or edit it.
+        - too-new: no run is on the list, and the question is less than 2
+          minutes old (Get-SfDeciderStartMinutes). Nobody can say yet if the
+          decider started.
+        - not-known: a run that has no name, or a run for this job with no
+          time that can be read. It is a failed read, never "no run".
     #>
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('ask', 'waits', IgnoreCase = $false)][string]$State,
-        [Parameter()][AllowNull()][object]$Question,
+        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Questions,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$After,
         [Parameter(Mandatory)][object]$Workflow,
         [Parameter(Mandatory)][long]$Job,
         [Parameter(Mandatory)][DateTimeOffset]$Now
     )
-    $out = { param($do, $cause) [pscustomobject]@{ Do = $do; Cause = $cause } }
-    if ($Workflow.Found -ne $true) { return (& $out 'none' 'GitHub does not have the decider workflow of the target.') }
-    if ($State -ceq 'ask') { return (& $out 'ask' $null) }
-    $runName = Get-SfDeciderRunName -Job $Job -Question $Question.Id
-    if (@($Workflow.Runs | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['display_title'] -ceq $runName }).Count) { return (& $out 'wait' $null) }
-    if (($Now - $Question.At).TotalMinutes -lt (Get-SfDeciderStartMinutes)) { return (& $out 'wait' $null) }
-    & $out 'start' $null
+    $out = { param($do, $question, $cause) [pscustomobject]@{ Do = $do; Question = $question; Cause = $cause } }
+    if ($Workflow.Found -ne $true) { return (& $out 'none' $null 'GitHub does not have the decider workflow of the target.') }
+    # Every run for this job, whatever question it names. The pattern comes
+    # from the one writer of the name, with its last digit (question 1)
+    # replaced by any id.
+    $sample = Get-SfDeciderRunName -Job $Job -Question 1
+    $pattern = '\A' + [regex]::Escape($sample.Substring(0, $sample.Length - 1)) + '[1-9][0-9]*\z'
+    $runs = [System.Collections.Generic.List[object]]::new()
+    foreach ($w in @($Workflow.Runs)) {
+        if ($w -isnot [System.Collections.IDictionary] -or $w['display_title'] -isnot [string]) { return (& $out 'not-known' $null $null) }
+        if ($w['display_title'] -cnotmatch $pattern) { continue }
+        $at = ConvertTo-SfLockTime -Value $w['created_at']
+        if ($null -eq $at) { return (& $out 'not-known' $null $null) }
+        $runs.Add([pscustomobject]@{ At = $at; Name = $w['display_title'] })
+    }
+
+    $limit = Get-SfDeciderAnswerMinutes
+    $all = @(@($Questions) | Where-Object { $null -ne $_ } | Sort-Object At, Id)
+    $asked = @($all | Where-Object { $null -eq $After -or $_.At -ge $After })
+    $started = @($runs | Where-Object { $null -eq $After -or $_.At -ge $After })
+    # A question from before the owner's answer that is still inside its
+    # limit counts on, so no second question comes beside it. Its own run
+    # counts too: from before the answer, or sent after it.
+    if (-not $asked.Count) {
+        $names = @($started | ForEach-Object { $_.Name })
+        $asked = @($all | Where-Object { ($Now - $_.At).TotalMinutes -lt $limit -or $names -ccontains (Get-SfDeciderRunName -Job $Job -Question $_.Id) } | Select-Object -Last 1)
+        if ($asked.Count) { $started = @($started) + @($runs | Where-Object { $_.Name -ceq (Get-SfDeciderRunName -Job $Job -Question $asked[0].Id) }) }
+    }
+    $first = @(@($asked) + @($started) | Sort-Object At)
+    if (-not $first.Count) { return (& $out 'ask' $null $null) }
+    $question = if ($asked.Count) { $asked[0] } else { $null }
+    if (($Now - $first[0].At).TotalMinutes -ge $limit) {
+        # The pause, or a stop, can hold the dispatch for the whole time.
+        $cause = if ($started.Count) { "The decider did not answer in $limit minutes." } else { "GitHub lists no run of the decider workflow for this job, $limit minutes after the question." }
+        return (& $out 'none' $question $cause)
+    }
+    if ($started.Count) { return (& $out 'wait' $question $null) }
+    if (($Now - $question.At).TotalMinutes -lt (Get-SfDeciderStartMinutes)) { return (& $out 'too-new' $question $null) }
+    & $out 'start' $question $null
 }
 
 function Get-SfDeciderAskStep {
     <#
         The step at To sort for the facts field ask (Get-SfJobFactsWrite): do
-        = ask, start or wait; question = the comment id for start; branch =
+        = ask, start, wait or too-new; question = the comment id for start; branch =
         the default branch for ask and start.
         - ask and start: the action ask-decider, then the status. The pause
           stops it, as it stops a worker start (Build-SfNextStepResult).
         - wait: the status, only when its text differs. A run that stopped
           after the dispatch left the old status.
+        - too-new: a string, the caller's wait that writes no status. Nothing
+          confirmed a start, so the status must not say that the coordinator
+          asked.
         $null for any other shape: the caller says Not known.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][object]$Ask, [Parameter(Mandatory)][string]$Reason)
     if ($Ask -isnot [System.Collections.IDictionary]) { return $null }
     if ($Ask['do'] -ceq 'wait') { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason $Reason) }
+    if ($Ask['do'] -ceq 'too-new') { return (Get-SfDeciderTooNewWords) }
     $question = $Ask['question']
     $goodQuestion = switch -CaseSensitive ($Ask['do']) {
         'ask' { $null -eq $question }
@@ -208,10 +246,11 @@ function Get-SfDeciderAskStep {
 }
 
 function Get-SfDeciderRefusedWords {
-    <# The sentences for a dispatch that GitHub refused (a 4xx answer). The owner reads them. #>
+    <# The sentences for a write of the ask that GitHub refused (a 4xx answer): the question or the dispatch. The owner reads them. #>
     [CmdletBinding()]
     [OutputType([string])]
-    param()
+    param([Parameter(Mandatory)][ValidateSet('question', 'dispatch', IgnoreCase = $false)][string]$Write)
+    if ($Write -ceq 'question') { return 'GitHub refused the question to the decider on the job ticket.' }
     'GitHub refused to start the decider workflow. Check the decider workflow on the default branch.'
 }
 

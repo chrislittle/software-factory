@@ -121,6 +121,9 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A "too new to say" branch that shares the words of the success branch, so
+  Not known becomes "done" in the status. Spot: for each wait, ask what
+  confirmed the sentence it writes.
 - A decider answer outside the fixed set read as one of the set. Spot: what
   the parser does with an empty, extra or unknown answer.
 - An absolute negative ("nobody can", "there is no way") concluded from one
@@ -150,6 +153,9 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- A limit, or a "once", counted from comments that others can delete or edit:
+  removing the record resets the limit. Spot: delete one record, run again,
+  and count the starts.
 
 ## A guard reaches less, or more, than its rule
 

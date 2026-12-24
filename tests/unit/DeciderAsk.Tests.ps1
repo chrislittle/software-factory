@@ -18,49 +18,57 @@ BeforeAll {
             performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
             created_at = $script:now.AddMinutes(-$Ago).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') }
     }
+    function New-SfDRun {
+        <# One run of the decider workflow, -Ago minutes old. A completed, failed run counts as any other. #>
+        param([double]$Ago, [string]$Title = 'Factory decider: job 7, question 11')
+        @{ id = 1; display_title = $Title; status = 'completed'; conclusion = 'failure'; created_at = $script:now.AddMinutes(-$Ago).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ss.fffZ') }
+    }
     function Get-SfState {
-        param([object[]]$Questions = @(), [object]$Events = @(), [AllowNull()][object]$WaitAgo = $null, [string[]]$Owners = @('contoso-owner'))
+        <# Both rules as Read-SfDeciderAsk runs them: who ended the wait, then what to do. #>
+        param([object[]]$Questions = @(), [object]$Events = @(), [AllowNull()][object]$WaitAgo = $null, [string[]]$Owners = @('contoso-owner'), [object[]]$Runs = @(), [bool]$Found = $true, [long]$Job = 7)
         $wait = if ($null -eq $WaitAgo) { $null } else { $script:now.AddMinutes(-$WaitAgo) }
-        InModuleScope SoftwareFactory -Parameters @{ q = $Questions; e = $Events; o = $Owners; w = $wait; n = $script:now } {
-            param($q, $e, $o, $w, $n)
-            Get-SfDeciderQuestionState -Questions $q -LabelEvents $e -Owners $o -OwnerWaitAt $w -Now $n
+        InModuleScope SoftwareFactory -Parameters @{ q = $Questions; e = $Events; o = $Owners; w = $wait; n = $script:now; wf = [pscustomobject]@{ Found = $Found; Runs = $Runs }; j = $Job } {
+            param($q, $e, $o, $w, $n, $wf, $j)
+            $series = Get-SfDeciderSeries -LabelEvents $e -Owners $o -OwnerWaitAt $w
+            if ($series.State -cne 'open') { return [pscustomobject]@{ Do = $series.State; Question = $null; Cause = $series.Cause } }
+            Get-SfDeciderAskPlan -Questions $q -After $series.After -Workflow $wf -Job $j -Now $n
         }
     }
 }
 
 AfterAll { Unblock-SfExternalCalls }
 
-Describe 'which question to the decider counts (Get-SfDeciderQuestionState)' {
+Describe 'which question to the decider counts (Get-SfDeciderSeries, Get-SfDeciderAskPlan)' {
 
     It 'no question and no wait for the owner: ask' {
-        (Get-SfState).State | Should -BeExactly 'ask'
+        (Get-SfState).Do | Should -BeExactly 'ask'
     }
 
-    It 'the FIRST question gives the 30 minutes, whatever the order of the list: <First> minutes old gives <State>' -ForEach @(
-        @{ First = 29.9; State = 'waits' }
-        @{ First = 30; State = 'none' }
-        @{ First = 45; State = 'none' }
+    It 'the FIRST question gives the 30 minutes, whatever the order of the list: <First> minutes old gives <Do>' -ForEach @(
+        @{ First = 29.9; Do = 'start' }
+        @{ First = 30; Do = 'none' }
+        @{ First = 45; Do = 'none' }
     ) {
         $r = Get-SfState -Questions @((New-SfQ 12 1), (New-SfQ 11 $First))
-        $r.State | Should -BeExactly $State
-        if ($State -eq 'waits') { $r.Question.Id | Should -Be 11 }
-        else { $r.Cause | Should -BeExactly 'The decider did not answer in 30 minutes.' }
+        $r.Do | Should -BeExactly $Do
+        if ($Do -eq 'start') { $r.Question.Id | Should -Be 11 }
+        else { $r.Cause | Should -BeExactly 'GitHub lists no run of the decider workflow for this job, 30 minutes after the question.' }
     }
 
     It 'an owner removed the label after a question that is past its limit: ask' {
-        (Get-SfState -Questions @((New-SfQ 11 50)) -Events @((New-SfLabelEvent 1 20 'labeled' -App 'claude'), (New-SfLabelEvent 2 10))).State | Should -BeExactly 'ask'
+        (Get-SfState -Questions @((New-SfQ 11 50)) -Events @((New-SfLabelEvent 1 20 'labeled' -App 'claude'), (New-SfLabelEvent 2 10))).Do | Should -BeExactly 'ask'
     }
 
     It 'an owner removed the label, and an older question is still inside its limit: that question counts, and no second one comes beside it' {
         $r = Get-SfState -Questions @((New-SfQ 11 40), (New-SfQ 12 15)) -Events @((New-SfLabelEvent 1 12 'labeled' -App 'claude'), (New-SfLabelEvent 2 10))
-        $r.State | Should -BeExactly 'waits'
+        $r.Do | Should -BeExactly 'start'
         $r.Question.Id | Should -Be 12
     }
 
-    It 'the first question AFTER the owner removed the label gives the new 30 minutes: <First> minutes old gives <State>' -ForEach @(@{ First = 29; State = 'waits' }, @{ First = 31; State = 'none' }) {
+    It 'the first question AFTER the owner removed the label gives the new 30 minutes: <First> minutes old gives <Do>' -ForEach @(@{ First = 29; Do = 'start' }, @{ First = 31; Do = 'none' }) {
         $r = Get-SfState -Questions @((New-SfQ 10 90), (New-SfQ 11 $First), (New-SfQ 12 2)) -Events @((New-SfLabelEvent 1 50 'labeled' -App 'claude'), (New-SfLabelEvent 2 35))
-        $r.State | Should -BeExactly $State
-        if ($State -eq 'waits') { $r.Question.Id | Should -Be 11 }
+        $r.Do | Should -BeExactly $Do
+        if ($Do -eq 'start') { $r.Question.Id | Should -Be 11 }
     }
 
     It 'the last removal of the label was by <Who>: no question counts, and nothing is asked' -ForEach @(
@@ -69,7 +77,7 @@ Describe 'which question to the decider counts (Get-SfDeciderQuestionState)' {
     ) {
         foreach ($q in @(@(), @((New-SfQ 12 1)))) {
             $r = Get-SfState -Questions $q -Events @((New-SfLabelEvent 1 60), (New-SfLabelEvent 2 40 'labeled'), (New-SfLabelEvent 3 10 -Login $Login -App $App))
-            $r.State | Should -BeExactly 'none'
+            $r.Do | Should -BeExactly 'none'
             $r.Cause | Should -BeExactly 'The job waited for the owner, and no owner ended that wait.'
         }
     }
@@ -79,11 +87,11 @@ Describe 'which question to the decider counts (Get-SfDeciderQuestionState)' {
         @{ Why = 'the owner''s removal is older than the wait'; Removed = 20 }
     ) {
         $e = @(if ($Removed) { New-SfLabelEvent 1 $Removed })
-        (Get-SfState -Questions @((New-SfQ 12 1)) -Events $e -WaitAgo 10).State | Should -BeExactly 'none'
+        (Get-SfState -Questions @((New-SfQ 12 1)) -Events $e -WaitAgo 10).Do | Should -BeExactly 'none'
     }
 
     It 'the status shows a wait that an owner ended after it: ask' {
-        (Get-SfState -Events @((New-SfLabelEvent 1 10 'labeled'), (New-SfLabelEvent 2 5)) -WaitAgo 9).State | Should -BeExactly 'ask'
+        (Get-SfState -Events @((New-SfLabelEvent 1 10 'labeled'), (New-SfLabelEvent 2 5)) -WaitAgo 9).Do | Should -BeExactly 'ask'
     }
 
     It '<Why>: Not known, never an ask' -ForEach @(
@@ -101,44 +109,81 @@ Describe 'which question to the decider counts (Get-SfDeciderQuestionState)' {
             'notime' { $labeled['created_at'] = 'x'; Get-SfState -Events @($labeled) }
             'noid' { $e = New-SfLabelEvent 2 5; $e['id'] = $null; Get-SfState -Events @($labeled, $e) }
         }
-        $r.State | Should -BeExactly 'not-known'
+        $r.Do | Should -BeExactly 'not-known'
         $r.Question | Should -BeNullOrEmpty
     }
 
     It 'two events in the same second: the higher id is the newer one' {
-        (Get-SfState -Events @((New-SfLabelEvent 2 5), (New-SfLabelEvent 1 5 'labeled'))).State | Should -BeExactly 'ask'
+        (Get-SfState -Events @((New-SfLabelEvent 2 5), (New-SfLabelEvent 1 5 'labeled'))).Do | Should -BeExactly 'ask'
     }
 
     It 'the events of another label say nothing' {
-        (Get-SfState -Events @((New-SfLabelEvent 1 5 'labeled' -Name 'factory:to-sort'))).State | Should -BeExactly 'ask'
+        (Get-SfState -Events @((New-SfLabelEvent 1 5 'labeled' -Name 'factory:to-sort'))).Do | Should -BeExactly 'ask'
     }
 }
 
 Describe 'ask, start or wait (Get-SfDeciderAskPlan)' {
-    BeforeAll {
-        function Get-SfPlan {
-            param([string]$State = 'waits', [double]$Ago = 5, [string[]]$Titles = @(), [bool]$Found = $true)
-            $runs = @($Titles | ForEach-Object { @{ display_title = $_; status = 'completed'; conclusion = 'failure' } })
-            $q = if ($State -eq 'waits') { New-SfQ 11 $Ago } else { $null }
-            InModuleScope SoftwareFactory -Parameters @{ s = $State; q = $q; w = [pscustomobject]@{ Found = $Found; Runs = $runs }; n = $script:now } {
-                param($s, $q, $w, $n) Get-SfDeciderAskPlan -State $s -Question $q -Workflow $w -Job 7 -Now $n
-            }
-        }
-    }
 
-    It 'the question waits, and <What>: <Do>' -ForEach @(
-        @{ What = 'its run is listed, also a completed one'; Titles = @('Factory decider: job 7, question 11'); Ago = 5; Do = 'wait' }
-        @{ What = 'only runs of other questions and jobs are listed'; Titles = @('Factory decider: job 7, question 12', 'Factory decider: job 8, question 11', 'Factory decider: job 7, question 111'); Ago = 5; Do = 'start' }
-        @{ What = 'no run is listed and it is 1.9 minutes old'; Titles = @(); Ago = 1.9; Do = 'wait' }
-        @{ What = 'no run is listed and it is 2 minutes old'; Titles = @(); Ago = 2; Do = 'start' }
+    It 'a question 5 minutes old, and <What>: <Do>' -ForEach @(
+        @{ What = 'its run is listed'; Titles = @('Factory decider: job 7, question 11'); Do = 'wait' }
+        # Changed on purpose by the review: one start for each series, so a
+        # run for another question of the job counts too.
+        @{ What = 'a run for another question of the job is listed'; Titles = @('Factory decider: job 7, question 12'); Do = 'wait' }
+        @{ What = 'only names that are not of this job are listed'; Titles = @('Factory decider: job 8, question 11', 'Factory decider: job 77, question 11', 'Factory decider: job 17, question 11', 'factory decider: job 7, question 11', 'Factory decider: job 7, question 11 b', 'x Factory decider: job 7, question 11', 'Factory decider: job 7, question '); Do = 'start' }
     ) {
-        (Get-SfPlan -Titles $Titles -Ago $Ago).Do | Should -BeExactly $Do
+        $r = Get-SfState -Questions @((New-SfQ 11 5)) -Runs @($Titles | ForEach-Object { New-SfDRun 4 $_ })
+        $r.Do | Should -BeExactly $Do
+        $r.Question.Id | Should -Be 11
     }
 
-    It 'no question: ask' { (Get-SfPlan -State 'ask').Do | Should -BeExactly 'ask' }
+    It 'no run is listed and the question is <Ago> minutes old: <Do>' -ForEach @(@{ Ago = 1.9; Do = 'too-new' }, @{ Ago = 2; Do = 'start' }) {
+        (Get-SfState -Questions @((New-SfQ 11 $Ago))).Do | Should -BeExactly $Do
+    }
 
-    It 'GitHub has no decider workflow, state <State>: none, with the cause' -ForEach @(@{ State = 'ask' }, @{ State = 'waits' }) {
-        $r = Get-SfPlan -State $State -Found $false
+    It 'the question is gone and its run is <Ago> minutes old: <Do>, never an ask' -ForEach @(@{ Ago = 1; Do = 'wait' }, @{ Ago = 29.9; Do = 'wait' }, @{ Ago = 30; Do = 'none' }, @{ Ago = 90; Do = 'none' }) {
+        $r = Get-SfState -Runs @((New-SfDRun $Ago))
+        $r.Do | Should -BeExactly $Do
+        if ($Do -eq 'none') { $r.Cause | Should -BeExactly 'The decider did not answer in 30 minutes.' }
+    }
+
+    It 'the 30 minutes go from the EARLIEST of the questions and the runs: question <Q>, runs 5 and <R> minutes old gives <Do>' -ForEach @(
+        @{ Q = 3; R = 31; Do = 'none' }, @{ Q = 31; R = 4; Do = 'none' }, @{ Q = 3; R = 29; Do = 'wait' }
+    ) {
+        (Get-SfState -Questions @((New-SfQ 11 $Q)) -Runs @((New-SfDRun 5), (New-SfDRun $R))).Do | Should -BeExactly $Do
+    }
+
+    It 'a run from before the owner ended the wait does not count: ask' {
+        (Get-SfState -Runs @((New-SfDRun 40)) -Events @((New-SfLabelEvent 1 8 'labeled'), (New-SfLabelEvent 2 5))).Do | Should -BeExactly 'ask'
+    }
+
+    It 'a run from the second of the owner''s answer counts' {
+        (Get-SfState -Runs @((New-SfDRun 5)) -Events @((New-SfLabelEvent 1 8 'labeled'), (New-SfLabelEvent 2 5))).Do | Should -BeExactly 'wait'
+    }
+
+    It 'an older question that still counts: <What> gives <Do>' -ForEach @(
+        @{ What = 'its own run from before the owner''s answer'; Q = 15; R = 14; Do = 'wait' }
+        @{ What = 'its run sent after the owner''s answer'; Q = 15; R = 3; Do = 'wait' }
+        @{ What = 'that run, when the question is 31 minutes old'; Q = 31; R = 3; Do = 'none' }
+    ) {
+        (Get-SfState -Questions @((New-SfQ 11 $Q)) -Runs @((New-SfDRun $R)) -Events @((New-SfLabelEvent 1 8 'labeled'), (New-SfLabelEvent 2 5))).Do | Should -BeExactly $Do
+    }
+
+    It 'a run list with <Why>: Not known, never "no run"' -ForEach @(
+        @{ Why = 'a run of this job that has no time'; Run = @{ display_title = 'Factory decider: job 7, question 11' } }
+        @{ Why = 'a run of this job with a time that is no time'; Run = @{ display_title = 'Factory decider: job 7, question 11'; created_at = 'x' } }
+        @{ Why = 'a run with no name'; Run = @{ created_at = '2026-12-24T11:59:00Z' } }
+        @{ Why = 'an item that is no run'; Run = 'x' }
+    ) {
+        (Get-SfState -Runs @($Run)).Do | Should -BeExactly 'not-known'
+        (Get-SfState -Runs @($Run) -Questions @((New-SfQ 11 5))).Do | Should -BeExactly 'not-known'
+    }
+
+    It 'a run of another job with no time says nothing about this job' {
+        (Get-SfState -Runs @(@{ display_title = 'Factory decider: job 8, question 11' })).Do | Should -BeExactly 'ask'
+    }
+
+    It 'GitHub has no decider workflow, <Count> questions: none, with the cause' -ForEach @(@{ Count = 0 }, @{ Count = 1 }) {
+        $r = Get-SfState -Found $false -Questions @(if ($Count) { New-SfQ 11 5 })
         $r.Do | Should -BeExactly 'none'
         $r.Cause | Should -BeExactly 'GitHub does not have the decider workflow of the target.'
     }

@@ -347,7 +347,7 @@ BeforeAll {
                 if ($null -eq $Gh.deciderRuns) { throw "GitHub answered HTTP 404 for POST $Path." }
                 $Gh.deciderDispatches.Add($Body)
                 $Gh.nextId++
-                $Gh.deciderRuns.Add([ordered]@{ id = $Gh.nextId; display_title = "Factory decider: job $($Body.inputs.job), question $($Body.inputs.question)"; status = 'queued'; conclusion = $null })
+                $Gh.deciderRuns.Add([ordered]@{ id = $Gh.nextId; display_title = "Factory decider: job $($Body.inputs.job), question $($Body.inputs.question)"; status = 'queued'; conclusion = $null; created_at = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') })
                 break
             }
             "^$base/actions/runs$" {
@@ -5325,7 +5325,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Set-SfFakeDecider -Gh $g -RegistryText $script:registryText
                 $g.clock = $g.clock.AddMinutes(-$Age)
                 $q = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ t = $Item } { param($t) New-SfDeciderAskRecord -Issue 7 -Item $t })
-                $g.deciderRuns.Add([ordered]@{ id = 900; display_title = "Factory decider: job 7, question $($q.id)"; status = 'in_progress'; conclusion = $null })
+                $g.deciderRuns.Add([ordered]@{ id = 900; display_title = "Factory decider: job 7, question $($q.id)"; status = 'in_progress'; conclusion = $null; created_at = $q.created_at })
                 $g.clock = $g.clock.AddMinutes($Age)
                 $g
             }
@@ -5349,9 +5349,19 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
 
         # SF-DECIDER-1 review: the coordinator gives the reader the item of the
         # job ticket's title, so a question for another item is no question.
-        # Since SF-DECIDER-FIRE-1 the coordinator then asks its own.
-        It 'a question 5 minutes old for another item is no question: the coordinator asks for this item' {
+        # Since SF-DECIDER-FIRE-1 the coordinator then asks its own, unless a
+        # decider run for the job started already: one start for each series.
+        It 'a question 5 minutes old for another item, with its run: no second question and no dispatch' {
             $gh = New-SfAskedGitHub -Age 5 -Item 'SF-OTHER-2'
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 0
+        }
+
+        It 'a question 5 minutes old for another item, with no run, is no question: the coordinator asks for this item' {
+            $gh = New-SfAskedGitHub -Age 5 -Item 'SF-OTHER-2'
+            $gh.deciderRuns.Clear()
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
             @(Get-SfFakeQuestions $gh).Count | Should -Be 2
@@ -5603,9 +5613,95 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh.deciderDispatches.Count | Should -Be 1
         }
 
+        It 'the dispatch gets HTTP 502 and no run starts: a run 1 minute later writes no status that says asked; a run after 2 minutes sends the dispatch' {
+            $gh = New-SfDeciderGitHub
+            $gh.failStatus = 502
+            $script:failed = $false
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/dispatches' -and -not $script:failed) { $script:failed = $true; return $true }; $false }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $writes = $gh.writes
+            $r = Invoke-SfRunAfter $gh 1
+            $gh.writes | Should -Be $writes
+            Get-SfStatusBody $gh | Should -BeNullOrEmpty
+            $r.Summary | Should -BeLike '*Not known: GitHub lists no run of the decider workflow for the new question yet.*'
+            $r.Summary | Should -Not -BeLike "*$script:askWords*"
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+        }
+
+        It 'the question gets an answer with no comment id: Not known, no second question, and no wait for the owner' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Add-SfCoordinatorComment -ParameterFilter { $Issue -eq 7 -and $Body -like '*decider-ask*' } {
+                $null = Add-SfFakeComment -Gh $script:gh -Issue 7 -Body $Body
+                throw 'Not known: GitHub gave no id for the comment it posted.'
+            }
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            Get-SfStatusBody $gh | Should -BeNullOrEmpty
+            $null = Invoke-SfRunAfter $gh 5
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'a second round of one run, and GitHub lists neither the question nor the run yet: no second question and no second dispatch' {
+            # The status comment is there already (the pause wrote it), so the
+            # question is the only new comment. A claim before the release
+            # makes the run do a second round.
+            $gh = New-SfDeciderGitHub
+            Add-SfFakeLabelEvent -Gh $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 1
+            Get-SfStatusBody $gh | Should -Not -BeNullOrEmpty
+            Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $gh.lagReads = 5
+            $gh.deciderLagReads = 9
+            $script:claimPosted = $false
+            $gh.onRead = {
+                param($method, $path)
+                $newest = @($script:gh.issues['1'].comments)[-1]
+                if (-not $script:claimPosted -and $path -eq 'repos/contoso/target/issues/7/comments' -and $null -ne $newest -and ([string]$newest.body).StartsWith('claim ')) {
+                    $script:claimPosted = $true
+                    $null = Add-SfFakeComment -Gh $script:gh -Issue 1 -Body ('claim job 7 token ' + ('k' * 16))
+                }
+            }
+            $r = Invoke-SfRun
+            [string]$r.Jobs[0] | Should -Match 'The coordinator claims the job again\.' -Because 'the test needs a second round'
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+        }
+
+        It 'the pause holds the dispatch until the 30 minutes are past: the owner reads that no run started' {
+            $gh = New-SfDeciderGitHub
+            $null = Add-SfFakeQuestion $gh
+            Add-SfFakeLabelEvent -Gh $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRunAfter $gh 5
+            $null = Invoke-SfRunAfter $gh 26
+            $gh.deciderDispatches.Count | Should -Be 0
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. GitHub lists no run of the decider workflow for this job, 30 minutes after the question.*'
+        }
+
+        It 'a late answer, after the job went to the owner, changes nothing' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $null = Invoke-SfRunAfter $gh 31
+            Add-SfOwnerWaitEvent $gh
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
+            $writes = $gh.writes
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.writes | Should -Be $writes
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+        }
+
         It 'GitHub refuses <What> with HTTP 422: the job waits for the owner with the reason, and nothing is asked again while it waits' -ForEach @(
             @{ What = 'the dispatch'; Path = '*/dispatches'; Reason = 'GitHub refused to start the decider workflow. Check the decider workflow on the default branch. The step stopped.'; Questions = 1 }
-            @{ What = 'the question'; Path = '*/issues/7/comments'; Reason = 'The coordinator could not ask the decider*'; Questions = 0 }
+            @{ What = 'the question'; Path = '*/issues/7/comments'; Reason = 'GitHub refused the question to the decider on the job ticket. The step stopped.'; Questions = 0 }
         ) {
             $gh = New-SfDeciderGitHub
             $script:refusePath = $Path
@@ -5655,8 +5751,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             @{ Name = 'the issue events of the job ticket'; Path = '*/issues/7/events' }
             @{ Name = 'the runs of the decider workflow'; Path = '*/factory-decider.yml/runs' }
             @{ Name = 'the pause on the control issue'; Path = '*/issues/1/events' }
+            @{ Name = 'the runs of the decider workflow'; Path = 'none'; Run = @{ display_title = 'Factory decider: job 7, question 11' } }
         ) {
             $gh = New-SfDeciderGitHub
+            if ($Run) { $gh.deciderRuns.Add($Run) }
             $script:failPath = $Path
             $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like $script:failPath }
             Use-SfFakeGitHub $gh
@@ -5777,18 +5875,41 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 [int](Get-SfStatusDoc $gh).failedReadRuns | Should -Be $Reads
             }
 
-            It 'OPEN (SF-COORDINATOR-IDENTITY-1): who deletes the first question and posts a new one starts the 30 minutes again' {
-                # What is NOT closed: with the coordinator's own account a
-                # worker can also delete a question. This test holds the
-                # known gap, so the item that closes it must change it.
+            It 'the question is <How> after its start, again and again: one dispatch, no new question from the coordinator, and the owner after 30 minutes' -ForEach @(
+                @{ How = 'deleted' }, @{ How = 'edited' }, @{ How = 'deleted and posted again' }
+            ) {
                 $gh = New-SfDeciderGitHub
                 Use-SfFakeGitHub $gh
                 $null = Invoke-SfRun
-                $gh.clock = $gh.clock.AddMinutes(25)
+                $mine = 1
+                foreach ($i in 1..4) {
+                    foreach ($q in @(Get-SfFakeQuestions $gh)) {
+                        if ($How -eq 'edited') { $q.updated_at = $gh.clock.AddSeconds(30).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+                        else { [void]$gh.issues['7'].comments.Remove($q); $mine = 0 }
+                    }
+                    if ($How -eq 'deleted and posted again') { $null = Add-SfFakeQuestion $gh; $mine = 1 }
+                    $null = Invoke-SfRunAfter $gh 7
+                    @(Get-SfFakeQuestions $gh).Count | Should -Be $mine
+                    ($gh.issues['7'].labels -contains 'factory:needs-owner') | Should -BeFalse
+                }
+                $null = Invoke-SfRunAfter $gh 3
+                $gh.deciderDispatches.Count | Should -Be 1
+                @(Get-SfFakeQuestions $gh).Count | Should -Be $mine
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The decider did not answer in 30 minutes.*'
+            }
+
+            It 'OPEN (SF-DECIDER-ASK-RECORD-1): the question deleted AND its workflow run deleted starts a new question' {
+                # What is NOT closed: an account that can also delete a
+                # workflow run removes both records. The item that closes it
+                # must change this test.
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfRun
                 [void]$gh.issues['7'].comments.Remove(@(Get-SfFakeQuestions $gh)[0])
-                $null = Add-SfFakeQuestion $gh
-                $null = Invoke-SfRunAfter $gh 10
-                $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+                $gh.deciderRuns.Clear()
+                $null = Invoke-SfRunAfter $gh 5
+                $gh.deciderDispatches.Count | Should -Be 2
             }
         }
     }
