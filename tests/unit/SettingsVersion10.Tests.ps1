@@ -216,6 +216,13 @@ Describe 'settings version 10: the siblings that hold or write path patterns' {
         { InModuleScope SoftwareFactory -Parameters @{ t = $moved } { param($t) ConvertTo-SfSettingsVersion10 -Text $t } } | Should -Throw -ExpectedMessage '*not of schema version 9*'
     }
 
+    It 'the move of version 9 to version 10 refuses a list with one settings file in it' {
+        # SF-JSON-LIST-READ-1: ConvertFrom-Json gives the one object of such a list, unless it gets -NoEnumerate.
+        $v9 = New-SfPatternText -List 'risk.securityPassPaths' -Patterns 'src/a/**' -Version 9
+        InModuleScope SoftwareFactory -Parameters @{ t = $v9 } { param($t) ConvertTo-SfSettingsVersion10 -Text $t } | Should -Not -BeNullOrEmpty
+        { InModuleScope SoftwareFactory -Parameters @{ t = "[$v9]" } { param($t) ConvertTo-SfSettingsVersion10 -Text $t } } | Should -Throw -ExpectedMessage '*not of schema version 9*'
+    }
+
     It 'the move never rewrites a pattern of the owner: the moved file is refused by name' {
         $v9 = New-SfPatternText -List 'risk.layer2ScanPaths' -Patterns '!infra/**' -Version 9
         $moved = InModuleScope SoftwareFactory -Parameters @{ t = $v9 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }

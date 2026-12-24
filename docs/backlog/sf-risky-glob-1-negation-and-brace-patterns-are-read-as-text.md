@@ -72,8 +72,8 @@ the rule and the sentence use it.
 - The samples: none held such a pattern. The settings inside the two merge
   proof samples still read.
 - The documents: design sections 7 and 9 and `docs/architecture.md` say the
-  rule. `docs/architecture.md` still said version 7, and versions 2 to 8:
-  corrected. `docs/owner-actions.md` and the bootstrap's sentence about
+  rule. `docs/architecture.md` states no version number now
+  (SF-ARCH-SCHEMA-TABLE-1). `docs/owner-actions.md` and the bootstrap's sentence about
   `merge-workflow` name version 10. `docs/agent-guide.md`,
   `docs/user-guide.md` and `README.md` do not say how to write a pattern.
 
@@ -125,8 +125,7 @@ The review of commit 60dae70 said FIX FIRST.
   and writes no settings file.
 - **The guard case held three of the characters together.** It holds a comma
   alone now.
-- **Old version numbers** in SF-SETTINGS-FREEZE-1 and SF-ARCH-SCHEMA-TABLE-1:
-  corrected.
+- **An old version number** in SF-SETTINGS-FREEZE-1: corrected.
 - **The help of the move to version 10** said "he" for the owner: "they" now.
 - **The review-traps skill** has the new kind of trap.
 
@@ -144,3 +143,14 @@ reason of the bootstrap; a stop reason that does not name the pattern.
 **Filed.** SF-DESIGN-SETTINGS-VERSIONS-1: the design says that the settings
 reader and its moves stop at version 4. SF-PATTERN-UNICODE-SPACE-1: the
 reader and the schema disagree on a Unicode space at an end of a pattern.
+
+### After main was merged in (2026-12-24)
+
+SF-JSON-LIST-READ-1 came to main while this branch was open.
+
+- Its tests of the settings file expected version 9 as the newest. They cover
+  version 10 now.
+- `ConvertTo-SfSettingsVersion10` took a list with one settings file in it as
+  that file. Its only caller refuses the list first. The move refuses the list
+  itself now, with a test. The test failed before the fix. The older moves are
+  in SF-JSON-LIST-READ-2.

@@ -683,7 +683,7 @@ function ConvertTo-SfSettingsVersion10 {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Text)
-    $read = ConvertFrom-Json -InputObject $Text -ErrorAction Stop
+    $read = ConvertFrom-Json -InputObject $Text -NoEnumerate -ErrorAction Stop
     $version = if ($read -is [pscustomobject]) { $read.PSObject.Properties['schemaVersion'] } else { $null }
     if ($null -eq $version -or ($version.Value -isnot [long] -and $version.Value -isnot [int]) -or $version.Value -ne 9) {
         throw 'The settings text is not of schema version 9. The move to version 10 does not change it.'
