@@ -174,3 +174,18 @@ to a folder below a link. Each has a case now. Three changed a module file
 that was not committed, so the package did not hold the change. The small
 clone closes that. All 7 ran again. Not mutated: the checks of the exit codes
 of git, and the variables of git one by one.
+
+## Review round 2 (2026-12-24)
+
+The re-check found every point of round 1 resolved, and one new fault in the
+tests. The security pass comes after it.
+
+1. **Must fix, done.** Five tests matched a sentence in the error text of a
+   child `pwsh`, which is cut into lines at the width of the terminal. In a
+   terminal of 120 columns, 1 of the 41 tests failed. Now one helper runs the
+   tool, and the child prints the message as the tool threw it. The
+   powershell-traps skill has the trap.
+2. **Note, done.** The package tool told its user to run the bootstrap. The
+   message now says "Run this from a clone of the factory".
+3. **Note, written down.** A fork with a full copy of the module and the
+   schemas passes as the factory. Design section 14.6 says so.

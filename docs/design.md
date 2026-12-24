@@ -7701,6 +7701,9 @@ package holds it when SF-RELEASE-RECORD-1 is built. The rules:
   factory's own schema. Anything else is Not known, and no file is given. An
   older commit that a target's copy names can be from before the id, so it is
   read only to compare.
+- A known limit: a repository that holds a full copy of the factory's module
+  and schemas, such as a fork, passes these checks. The commit id is then one
+  of the fork.
 
 **An installed module cannot write the module copy of a target.** The module
 copy is the code of one commit on the factory's `main` (section 14.5), and

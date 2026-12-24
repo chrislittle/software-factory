@@ -50,9 +50,16 @@ BeforeAll {
     Invoke-SfSmallGit -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m 'x'
     $script:tool = Join-Path $script:small 'tools/Build-SfModulePackage.ps1'
     function Invoke-SfPackageTool {
-        <# Runs the tool in a process of its own, as its user does. #>
-        param([string]$OutputFolder)
-        $out = @(& pwsh -NoProfile -NonInteractive -File $script:tool -OutputFolder $OutputFolder 2>&1 | ForEach-Object { [string]$_ })
+        <#
+            Runs the tool in a process of its own, as its user does. Text has
+            the message of an error as the tool threw it. The error text that
+            pwsh shows is cut into lines at the width of the terminal, so a
+            sentence in it is found or not found by the width.
+        #>
+        param([string]$OutputFolder, [string]$Tool = $script:tool)
+        $command = "try { & '{0}' -OutputFolder '{1}' } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }"
+        $command = $command.Replace('{0}', $Tool.Replace("'", "''")).Replace('{1}', $OutputFolder.Replace("'", "''"))
+        $out = @(& pwsh -NoProfile -NonInteractive -Command $command 2>&1 | ForEach-Object { [string]$_ })
         [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
     }
     function Get-SfRelFiles {
@@ -192,8 +199,8 @@ Describe 'the package folder of a clone with local files' {
         function Invoke-SfSmallTool {
             param([string]$Name)
             $folder = Join-Path $TestDrive $Name
-            $out = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $script:small 'tools/Build-SfModulePackage.ps1') -OutputFolder $folder 2>&1 | ForEach-Object { [string]$_ })
-            [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n"); Package = (Join-Path $folder 'SoftwareFactory') }
+            $run = Invoke-SfPackageTool $folder
+            [pscustomobject]@{ ExitCode = $run.ExitCode; Text = $run.Text; Package = (Join-Path $folder 'SoftwareFactory') }
         }
         function Invoke-SfWithCommit {
             <# The tool on one more commit, made by -Change. The commit is gone afterwards. #>
@@ -329,9 +336,9 @@ Describe 'the package folder of a clone with local files' {
         [System.IO.Directory]::Move((Join-Path $inner '.git'), (Join-Path $TestDrive 'moved-git'))
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $inner '.git'))
         $folder = Join-Path $TestDrive 'nested'
-        $out = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $inner 'tools/Build-SfModulePackage.ps1') -OutputFolder $folder 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
-        $LASTEXITCODE | Should -Not -Be 0
-        $out | Should -Match 'not the root of a git repository'
+        $run = Invoke-SfPackageTool $folder -Tool (Join-Path $inner 'tools/Build-SfModulePackage.ps1')
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match 'not the root of a git repository'
         Join-Path $folder 'SoftwareFactory' | Should -Not -Exist
     }
 
@@ -347,12 +354,11 @@ Describe 'the package folder of a clone with local files' {
         # A link to a folder below a link.
         if ($kind -eq 'below another link') { $null = New-Item -ItemType $type -Path (Join-Path $place 'third') -Target (Join-Path $place 'link/docs') }
         $name = switch ($kind) { 'below another link' { 'third' } 'in the way' { 'second/link/new/deep' } default { 'link' } }
-        $out = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $script:small 'tools/Build-SfModulePackage.ps1') -OutputFolder (Join-Path $place $name) 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
-        $code = $LASTEXITCODE
+        $run = Invoke-SfPackageTool (Join-Path $place $name)
         $left = @(Invoke-SfSmallGit status --porcelain)
         Invoke-SfSmallGit clean -fdq
-        $code | Should -Not -Be 0
-        $out | Should -Match 'inside the clone'
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match 'inside the clone'
         $left | Should -BeNullOrEmpty
     }
 
@@ -362,9 +368,9 @@ Describe 'the package folder of a clone with local files' {
         $tool = Join-Path $link 'tools/Build-SfModulePackage.ps1'
         $null = & pwsh -NoProfile -NonInteractive -File $tool -OutputFolder (Join-Path $TestDrive 'by-link') 2>&1
         $LASTEXITCODE | Should -Be 0
-        $out = @(& pwsh -NoProfile -NonInteractive -File $tool -OutputFolder (Join-Path $script:small 'inside') 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
-        $LASTEXITCODE | Should -Not -Be 0
-        $out | Should -Match 'inside the clone'
+        $run = Invoke-SfPackageTool (Join-Path $script:small 'inside') -Tool $tool
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match 'inside the clone'
         Invoke-SfSmallGit clean -fdq
     }
 }
@@ -503,7 +509,7 @@ $answer.gitCalls = & $mod { $script:gitCalls }
         $script:answer['starter']['stop'] | Should -BeTrue
         $text = $script:answer['starter']['report'] -join "`n"
         $text | Should -Match 'Not known: the bootstrap could not read the factory module\. The module runs from an installed package, not from a clone of the factory\.'
-        $text | Should -Match 'Run the bootstrap from a clone of the factory\.'
+        $text | Should -Match 'Run this from a clone of the factory\.'
     }
 
     It 'the factory source runs no git, also in a folder that another repository holds' {

@@ -31,7 +31,7 @@ function Get-SfFactoryCloneRoot {
     [OutputType([string])]
     param()
     $layout = Get-SfModuleLayout -ModuleFolder (Get-SfModuleFolder)
-    $from = 'Run the bootstrap from a clone of the factory.'
+    $from = 'Run this from a clone of the factory.'
     switch ($layout.Kind) {
         'package' { throw "The module runs from an installed package, not from a clone of the factory. The package names no commit of the factory. $from" }
         'module-copy' { throw "The module runs from the module copy of a target (.factory/module), not from a factory clone. $from" }
@@ -90,7 +90,7 @@ function Assert-SfFactoryCloneTop {
     $out = Invoke-SfGitBytes -Arguments @('rev-parse', '--show-toplevel', '--show-prefix')
     $text = [System.Text.Encoding]::UTF8.GetString([byte[]]$out.Bytes)
     if ($out.ExitCode -ne 0 -or $text -cnotmatch '\A[^\r\n]+\r?\n\r?\n\z') {
-        throw "The folder $(Get-SfFactoryCloneRoot) is not the root of a git repository, so it is not a clone of the factory. Run the bootstrap from a clone of the factory."
+        throw "The folder $(Get-SfFactoryCloneRoot) is not the root of a git repository, so it is not a clone of the factory. Run this from a clone of the factory."
     }
 }
 

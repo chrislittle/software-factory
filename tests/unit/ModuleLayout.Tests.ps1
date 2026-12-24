@@ -250,7 +250,7 @@ Describe 'the factory source needs a clone' {
         New-SfTestFile (Join-Path $folder $script:mark)
         $s = Read-SfSourceFrom $folder
         $s.State | Should -BeExactly 'not-known'
-        $s.Reason | Should -BeExactly 'The module runs from an installed package, not from a clone of the factory. The package names no commit of the factory. Run the bootstrap from a clone of the factory.'
+        $s.Reason | Should -BeExactly 'The module runs from an installed package, not from a clone of the factory. The package names no commit of the factory. Run this from a clone of the factory.'
         @($s.Files).Count | Should -Be 0
     }
 
