@@ -1,8 +1,8 @@
 # SF-CI-RESULT-STEP-1: the guard does not yet check that the CI result job fails when a job it needs fails
 
-**OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-ci-result-step-1-changed-step-is-seen. Filed 2026-11-29 by SF-MERGE-PROOF-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 26 | **SF-CI-RESULT-STEP-1** | **A branch can change the CI result job's script so it passes when a job fails, and the guard does not see it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-RESULT-STEP-1** | 2026-12-24. **The guard refuses a merge when the CI result job, or the workflow around it, is not the factory's own** |
 
 ## What it is
 
@@ -31,3 +31,39 @@ Change `docs/design.md` first.
 - A mutation for the new refusal (CLAUDE.md hard rule 12).
 - In `factory-sandbox`: a pull request that changes the `CI result` step to
   pass always is refused by the guard.
+
+## Done (2026-12-24)
+
+**What changed.** The guard compares the `CI result` job at the head commit
+with the factory's own job (design section 5, Merging). It refuses when the
+check step, a key of the job or a key of the workflow is not on the list. The
+other option, the security pass, adds nothing: the floor of risky paths holds
+`.github/**` already (SF-RISKY-FLOOR-1), and that pass is a model's judgement.
+
+- `Private/bootstrap/CiResultJob.ps1` is the one rule. The merge proof, the
+  bootstrap and the readiness check read through it.
+- The name, the `needs` and the `if` of the job come from the tree of the
+  file. This closes SF-CI-RESULT-READ-TREE-1.
+- The merge proof has version 7: `ciResultJob.differences`, and `found` can be
+  null. The branch of SF-OWNER-LABEL-RULE-1 also takes a new proof version.
+  The branch that merges later renumbers its own.
+- The bootstrap and `Test-SfFactoryReady` name each difference and what the
+  owner does. The agent guide has the whole job (The CI result job).
+
+**What it costs.** A target with its own `CI result` script, or with `env` at
+the top of its CI workflow, gets no merge until the owner changes it. The
+owner can reverse the choice on `env`.
+
+**Tests.** `tests/unit/CiResultJob.Tests.ps1` is new. It drives each workflow
+text through the proof, the schema and the whole guard. On the code before
+this item, 139 of its 166 first tests failed, most because the guard allowed
+the attack. Cases were added to the tests of the guard, the attack list, the
+bootstrap and the readiness check. The check script was also run by hand with
+needed jobs named `Keys`, `Count`, and `Tests` beside `tests`: it failed each
+time that one of them failed.
+
+**Mutation checks.** @@MUT@@
+
+**Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
+A step that wakes the coordinator needs a change of the guard's list
+(SF-BOOTSTRAP-CI-WAKE-1).

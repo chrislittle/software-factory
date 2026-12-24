@@ -187,7 +187,7 @@ Describe 'the guard: each refusal alone' {
         # ---- the CI result job needs every other job (SF-CI-RESULT-NEEDS-1) ----
         @{ What = 'the CI result job on the head does not need two jobs'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit does not need these jobs: lint, docs.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.missingNeeds = @('lint', 'docs') } }
-        @{ What = 'the CI result job on the head has no if: always()'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'; Owner = $true
+        @{ What = 'the CI result job on the head has no if: always()'; Want = 'ciResult:refused'; Text = 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.hasAlways = $false } }
         @{ What = 'the CI workflow on the head has no CI result job'; Want = 'ciResult:refused'; Text = 'CI result: the CI workflow on the head commit has no CI result job.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob = @{ found = $false } } }
@@ -213,6 +213,19 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.ciResultJob.Remove('continueOnError') } }
         @{ What = 'a job with continue-on-error has a name that is not a job id'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.continueOnError = @('lint <b>now</b>') } }
+
+        # ---- the CI result job is the factory's own (SF-CI-RESULT-STEP-1) ----
+        # CiResultJob.Tests.ps1 has each difference, from the workflow text.
+        @{ What = 'the CI result job on the head has another check'; Want = 'ciResult:refused'; Text = "CI result: the CI result job on the head commit is not in the form that the guard accepts. The first step of the CI result job is not the check of this factory version. It can be the check of an older version. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."; Owner = $true
+           Change = { param($pr) $pr.ciResultJob.differences = @('step') } }
+        @{ What = 'the text of the CI workflow on the head is not clear'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'; Owner = $true
+           Change = { param($pr) $pr.ciResultJob = @{ found = $null } } }
+        @{ What = 'the CI result job does not say what differs'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
+           Change = { param($pr) $pr.ciResultJob.Remove('differences') } }
+        @{ What = 'what differs in the CI result job is null'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
+           Change = { param($pr) $pr.ciResultJob.differences = $null } }
+        @{ What = 'one of two differences is a code the guard does not know'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
+           Change = { param($pr) $pr.ciResultJob.differences = @('step', 'other') } }
 
         # ---- the review ----
         @{ What = 'the review verdict is not SHIP'; Want = 'review:refused'; Text = 'Review: the verdict is not SHIP.'; Owner = $true
@@ -654,7 +667,7 @@ Describe 'the guard: unknown is its own answer' {
         $decision = Invoke-SfTestGuard $proof
         @($decision.reasons | ForEach-Object { '{0}:{1}:{2}' -f $_.check, $_.outcome, $_.text }) -join ' | ' | Should -BeExactly (@(
                 'ciResult:notKnown:CI result: Not known. The guard could not read which workflow on main has the CI result job.'
-                'ciResult:refused:CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'
+                'ciResult:refused:CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
                 'mainGreen:notKnown:CI result on main: Not known. The guard could not read which workflow on main has the CI result job.') -join ' | ')
     }
 
@@ -673,22 +686,24 @@ Describe 'the guard: unknown is its own answer' {
            Change = { param($pr) $pr.headCommit = $script:head.ToUpperInvariant() } }
         @{ What = 'with a short head commit'; Text = 'Head commit: Not known. The guard could not read the head commit, so it checked nothing else.'
            Change = { param($pr) $pr.headCommit = '3f6c1a9' } }
-        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+        @{ What = 'with merge proof version 1, which has no GitHub App on its CI result runs'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
            Change = { param($pr) $pr.schemaVersion = 1 } }
-        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+        @{ What = 'with merge proof version 2, which has no test record'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
            Change = { param($pr) $pr.schemaVersion = 2; $pr.Remove('testRecord'); $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+        @{ What = 'with merge proof version 3, which has no gaming answer'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
            Change = { param($pr) $pr.schemaVersion = 3; $pr.Remove('gaming') } }
-        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+        @{ What = 'with merge proof version 4, whose CI result runs are check runs with a GitHub App'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
            Change = { param($pr) $pr.schemaVersion = 4; foreach ($run in $pr.ciResult.runs) { $run.app = 'github-actions' } } }
-        @{ What = 'with merge proof version 5, which does not say which jobs have continue-on-error'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+        @{ What = 'with merge proof version 5, which does not say which jobs have continue-on-error'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
            Change = { param($pr) $pr.schemaVersion = 5; $pr.ciResultJob.Remove('continueOnError') } }
-        @{ What = 'with merge proof version 7'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
-           Change = { param($pr) $pr.schemaVersion = 7 } }
-        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
+        @{ What = 'with merge proof version 6, which does not say what differs in the CI result job'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+           Change = { param($pr) $pr.schemaVersion = 6; $pr.ciResultJob.Remove('differences') } }
+        @{ What = 'with merge proof version 8'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+           Change = { param($pr) $pr.schemaVersion = 8 } }
+        @{ What = 'with no merge proof version'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
            Change = { param($pr) $pr.Remove('schemaVersion') } }
-        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 6.'
-           Change = { param($pr) $pr.schemaVersion = '6' } }
+        @{ What = 'with the merge proof version as text'; Text = 'Merge proof: Not known. The guard knows only merge proof version 7.'
+           Change = { param($pr) $pr.schemaVersion = '7' } }
     ) {
         $proof = New-SfTestProof
         $proof.factoryPaused = $true   # a refusal that must NOT be reported: nothing else is checked
@@ -895,6 +910,21 @@ Describe 'the guard: the contract' {
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
         $proof.ciResultJob.Remove('continueOnError')
         Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeFalse
+        # Version 7 (SF-CI-RESULT-STEP-1): what differs, and found null.
+        foreach ($case in @(
+                @{ Job = @{ found = $null }; Good = $true }
+                @{ Job = @{ found = $false }; Good = $true }
+                @{ Job = @{ found = $true }; Good = $false }
+                @{ Job = @{ found = $null; differences = @() }; Good = $false }
+                @{ Job = @{ found = $true; missingNeeds = @(); hasAlways = $true; continueOnError = @(); differences = @('step', 'jobKey') }; Good = $true }
+                @{ Job = @{ found = $true; missingNeeds = @(); hasAlways = $true; continueOnError = @(); differences = @('other') }; Good = $false }
+                @{ Job = @{ found = $true; missingNeeds = @(); hasAlways = $true; continueOnError = @(); differences = $null }; Good = $false }
+                @{ Job = @{ found = $true; missingNeeds = @(); hasAlways = $true; continueOnError = @() }; Good = $false }
+            )) {
+            $proof = New-SfTestProof
+            $proof.ciResultJob = $case.Job
+            Test-Json -Json (ConvertTo-Json $proof -Depth 20) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -Be $case.Good -Because (ConvertTo-Json $case.Job -Compress)
+        }
     }
 }
 

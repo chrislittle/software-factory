@@ -9,6 +9,32 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v6 -> v7 (2026-12-24, SF-CI-RESULT-STEP-1)
+
+**Change.** `schemaVersion` is 7. `ciResultJob`, when `found` is true, has one
+more necessary field, `differences`: what differs between the `CI result` job
+at the head commit, with the workflow around it, and the factory's own job.
+Its values are a fixed list: `workflowEnv`, `workflowDefaults`, `workflowKey`,
+`jobKey`, `runsOn`, `timeout`, `step` and `laterStep`. An empty list says that
+nothing differs. `found` can also be null: the file is there, and its text
+does not show one clear `CI result` job. `missingNeeds` and `hasAlways` now
+come from the tree of the file, and `hasAlways` is true only for exactly
+`always()`. The writer is `New-SfMergeProof` (`Get-SfCiResultJobState`).
+
+**Why.** A branch can change the job's script to `exit 0`, and `CI result`
+then passes when a job it needs fails (design section 5, Merging). A version 6
+proof did not show it. A line inside a value could also fake `needs` and `if`
+(SF-CI-RESULT-READ-TREE-1). The guard refuses the merge for each difference,
+and refuses as Not known when `found` is null.
+
+**Old documents.** The guard refuses a version 6 proof as Not known ("The
+guard knows only merge proof version 7."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/CiResultJob.Tests.ps1`, `tests/unit/Guard.Tests.ps1` (versions 1
+to 6 and 8 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
+`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
 ## merge-proof v5 -> v6 (2026-12-24, SF-CI-CONTINUE-ON-ERROR-1)
 
 **Change.** `schemaVersion` is 6. `ciResultJob`, when `found` is true, has one

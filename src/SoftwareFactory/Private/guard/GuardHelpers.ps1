@@ -218,11 +218,14 @@ function Get-SfCiResultJobFinding {
     <#
         Checks the CI result job of the CI workflow, as the head commit holds
         it (SF-CI-RESULT-NEEDS-1). Gives $null when the job is there, needs
-        every other job of its workflow, runs with if: always(), and no job
-        of the workflow has continue-on-error; otherwise one reason. A job
+        every other job of its workflow, runs with if: always(), no job of
+        the workflow has continue-on-error, and nothing differs from the
+        factory's own job; otherwise one reason. A job
         that CI result does not need can fail while CI result passes, so a
         pass would not cover the whole CI. A job with continue-on-error can
-        pass when a step in it failed (SF-CI-CONTINUE-ON-ERROR-1).
+        pass when a step in it failed (SF-CI-CONTINUE-ON-ERROR-1). A CI
+        result job with another script can pass when a job it needs failed
+        (SF-CI-RESULT-STEP-1).
 
         The names of the jobs go into the sentence, so each one
         must be a job id as GitHub writes it (letters, digits, _ and -):
@@ -233,7 +236,12 @@ function Get-SfCiResultJobFinding {
     param([Parameter()][AllowNull()][object]$CiResultJob)
     $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
     if ($CiResultJob -isnot [System.Collections.IDictionary]) { return $notKnown }
+    if (-not $CiResultJob.Contains('found')) { return $notKnown }
     $found = $CiResultJob['found']
+    # null: the file is there, and the writer could not be sure of the job.
+    if ($null -eq $found) {
+        return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'
+    }
     if ($found -isnot [bool]) { return $notKnown }
     if (-not $found) {
         return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI workflow on the head commit has no CI result job.'
@@ -245,6 +253,11 @@ function Get-SfCiResultJobFinding {
     if (-not $CiResultJob.Contains('continueOnError')) { return $notKnown }
     $continueOnError = $CiResultJob['continueOnError']
     if ($null -ne $continueOnError -and -not (Test-SfGuardList $continueOnError)) { return $notKnown }
+    # A code that the guard does not know is not one that this version wrote.
+    $differences = $CiResultJob['differences']
+    if (-not (Test-SfGuardList $differences)) { return $notKnown }
+    $differenceTexts = @(foreach ($code in $differences) { Get-SfCiResultDifferenceText -Code $code })
+    if (@($differenceTexts | Where-Object { $_ }).Count -ne $differences.Count) { return $notKnown }
     foreach ($jobId in @($missing) + @(if ($null -ne $continueOnError) { $continueOnError })) {
         if ($jobId -isnot [string] -or $jobId -cnotmatch '^[A-Za-z_][A-Za-z0-9_-]*$') { return $notKnown }
     }
@@ -252,7 +265,7 @@ function Get-SfCiResultJobFinding {
         return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit does not need these jobs: {0}.' -f ($missing -join ', '))
     }
     if (-not $hasAlways) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
     }
     # null: the writer could not read the workflow by the rules of YAML.
     if ($null -eq $continueOnError) {
@@ -260,6 +273,9 @@ function Get-SfCiResultJobFinding {
     }
     if ($continueOnError.Count) {
         return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these jobs of the CI workflow on the head commit have continue-on-error: {0}. Such a job can pass when a test in it fails.' -f ($continueOnError -join ', '))
+    }
+    if ($differenceTexts.Count) {
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit is not in the form that the guard accepts. {0}' -f ($differenceTexts -join ' '))
     }
     $null
 }

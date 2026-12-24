@@ -58,9 +58,11 @@ function Get-SfGuardDecision {
         # (SF-GAMING-REVIEW-1). Version 4 read its CI result runs as check
         # runs with a GitHub App; version 5 reads them as the jobs of the
         # workflow runs (SF-CI-RESULT-READ-1). Version 5 did not say which
-        # jobs have continue-on-error (SF-CI-CONTINUE-ON-ERROR-1).
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 6)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 6.'))
+        # jobs have continue-on-error (SF-CI-CONTINUE-ON-ERROR-1). Version 6
+        # did not say if the CI result job is the factory's own
+        # (SF-CI-RESULT-STEP-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 7)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 7.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -111,7 +113,8 @@ function Get-SfGuardDecision {
         }
 
         # ---- 1b. the CI result job needs every other job (SF-CI-RESULT-NEEDS-1),
-        # ---- and no job has continue-on-error (SF-CI-CONTINUE-ON-ERROR-1) ----
+        # ---- no job has continue-on-error (SF-CI-CONTINUE-ON-ERROR-1), and it
+        # ---- is the factory's own job (SF-CI-RESULT-STEP-1) ----
         # Read at the head commit: that is the workflow the runs above ran.
         $finding = Get-SfCiResultJobFinding -CiResultJob $Proof['ciResultJob']
         if ($finding) { $reasons.Add($finding) }

@@ -15,11 +15,12 @@ If this guide and the design disagree, stop and tell the owner.
 3. [Check the PC](#check-the-pc)
 4. [Install into a new repository](#install-into-a-new-repository)
 5. [Install into an existing repository](#install-into-an-existing-repository)
-6. [Update to the newest release](#update-to-the-newest-release)
-7. [Run a health check](#run-a-health-check)
-8. [Before the owner merges the bootstrap pull request](#before-the-owner-merges-the-bootstrap-pull-request)
-9. [How you end each task](#how-you-end-each-task)
-10. [What you cannot do yet](#what-you-cannot-do-yet)
+6. [The CI result job](#the-ci-result-job)
+7. [Update to the newest release](#update-to-the-newest-release)
+8. [Run a health check](#run-a-health-check)
+9. [Before the owner merges the bootstrap pull request](#before-the-owner-merges-the-bootstrap-pull-request)
+10. [How you end each task](#how-you-end-each-task)
+11. [What you cannot do yet](#what-you-cannot-do-yet)
 
 ## The rules for every task
 
@@ -164,12 +165,61 @@ An existing repository has its own files, and it can have its own CI and its own
 
 Do the steps of "Install into a new repository" from step 4. Tell the owner these facts with the plan:
 
-- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it.
+- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it. If the CI has its own `CI result` job, or `env` at the top of the workflow, Your actions says what to change (the section [The CI result job](#the-ci-result-job)).
 - **The backlog.** If the plan lists a backlog of issues or files, the owner approves the import. Nothing makes the import yet ([the item](backlog/sf-bootstrap-import-1-import-an-existing-backlog.md)).
 - **Factory files that are there.** A second run adds only what is missing. If the report asks for the removal of the branch `factory/bootstrap`, ask the owner to delete it. Then run the plan again.
 - **Branch protection.** Your actions has one line about the rules of the default branch. If a rule is missing, the owner changes it on GitHub.
 
 If your working folder is a clone of the target, change nothing in it. Make no commit and no push there.
+
+## The CI result job
+
+The guard accepts only the factory's own `CI result` job. Without it, the factory merges nothing.
+The install adds the job when the CI has none. It does not change a `CI result` job that is there.
+Your actions and the health check name each thing that differs. A new release can change the script of the job.
+
+The owner makes these changes in the CI workflow of the target:
+
+1. Put this text in place of the job named `CI result`, as the last job. Keep the indent of the other jobs.
+2. In `needs`, write the id of every other job of the workflow.
+3. If the workflow has `env` at its top level, move each variable to the `env` of the jobs that use it. Then remove the `env` at the top.
+4. If the workflow has a `working-directory` in `defaults` at its top level, move it to the `defaults` of the jobs that use it.
+5. If the old job did more checks, put them in another job, and add that job to `needs`.
+
+```yaml
+  ci-result:
+    name: CI result
+    needs: [lint, tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Every result except success fails: failure, cancelled, skipped,
+      # and no result at all. A job that did not run proved nothing.
+      - name: Every job passed
+        shell: pwsh
+        env:
+          SF_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          $needs = $env:SF_NEEDS | ConvertFrom-Json -AsHashtable
+          if (-not $needs -or $needs.Count -eq 0) {
+            Write-Host '::error::No job results came to this job.'
+            exit 1
+          }
+          $failed = @()
+          foreach ($job in @($needs.Keys | Sort-Object)) {
+            $result = [string]$needs[$job].result
+            Write-Host "${job}: $result"
+            if ($result -ne 'success') { $failed += $job }
+          }
+          if ($failed.Count) {
+            Write-Host "::error::These jobs did not pass: $($failed -join ', ')."
+            exit 1
+          }
+          Write-Host 'Every job passed.'
+```
+
+The names `lint` and `tests` are examples.
 
 ## Update to the newest release
 

@@ -1,0 +1,408 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-CI-RESULT-STEP-1 and SF-CI-RESULT-READ-TREE-1: the CI result job at the
+# head commit must be the factory's own, or the guard refuses the merge
+# (design section 5, Merging).
+#
+# A builder's branch writes the whole workflow, so each case here is an
+# attack: a text with which CI result can pass when a job it needs fails, or
+# with which the factory reads another job than GitHub runs. Each case goes
+# the real way: the text, the merge proof's field, its schema, the guard. The
+# rest of the proof is one that the guard allows, so the only reason is the
+# case's own.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+    . (Join-Path $PSScriptRoot '_MergeProofAnswers.ps1')
+
+    # The proof of the attack list, which the guard allows: so a case gives
+    # the WHOLE answer of the guard, not only one check of it.
+    $attacks = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/guard-attacks/attacks.json'))
+    $script:passing = (ConvertFrom-Json -InputObject $attacks -AsHashtable).baseProof
+    $script:template = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/ci-result-step.txt')).Replace("`r`n", "`n").TrimEnd("`n")
+
+    function Get-SfTestScript {
+        <# The factory's script, each line with an indent. #>
+        param([int]$Indent = 10, [string]$Text = $script:template)
+        @($Text -split "`n" | ForEach-Object { if ($_) { (' ' * $Indent) + $_ } else { '' } }) -join "`n"
+    }
+    # The CI of a target: two jobs, and the factory's own CI result job.
+    $script:good = @(
+        'name: CI', 'on:', '  pull_request:', 'jobs:'
+        '  lint:', '    runs-on: ubuntu-latest', '    steps:', '      - run: ./lint.sh'
+        '  tests:', '    runs-on: ubuntu-latest', '    steps:', '      - run: ./test.sh'
+        '  ci-result:', '    name: CI result', '    needs: [lint, tests]', '    if: ${{ always() }}', '    runs-on: ubuntu-latest', '    timeout-minutes: 5'
+        '    steps:', '      - name: Every job passed', '        shell: pwsh', '        env:', '          SF_NEEDS: ${{ toJSON(needs) }}', '        run: |'
+        (Get-SfTestScript), ''
+    ) -join "`n"
+
+    function Edit-SfTestText {
+        <# The good text with one part replaced. The part must be there one time. #>
+        param([string]$Find, [string]$Put, [string]$Text = $script:good)
+        ([regex]::Matches($Text, [regex]::Escape($Find))).Count | Should -Be 1 -Because "the planted text must apply: $Find"
+        $Text.Replace($Find, $Put)
+    }
+    function Get-SfTestField {
+        <# The merge proof's ciResultJob for one workflow text. #>
+        param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+        $field = InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) Get-SfMergeProofCiResultJob -File @{ found = $true; text = $t } -Path '.github/workflows/ci.yml' }
+        ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $field -Depth 10) -AsHashtable
+    }
+    function Get-SfTestAnswer {
+        <# The guard's whole answer for one workflow text: "allow", or each reason as "outcome: text". #>
+        param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+        $proof = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $script:passing -Depth 30) -AsHashtable
+        $proof.ciResultJob = Get-SfTestField $Text
+        Test-Json -Json (ConvertTo-Json -InputObject $proof -Depth 30) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue -Because 'the proof must match its schema'
+        $decision = Invoke-SfTestGuardOn $proof
+        if ($decision.decision -ceq 'allow') { @($decision.reasons).Count | Should -Be 0; return 'allow' }
+        @($decision.reasons | Where-Object check -NE 'ciResult').Count | Should -Be 0
+        @($decision.reasons | ForEach-Object { "$($_.outcome): $($_.text)" }) -join ' | '
+    }
+    $script:zero = [string][char]0x200B
+    $script:want = @{
+        step      = "The first step of the CI result job is not the check of this factory version. It can be the check of an older version. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."
+        laterStep = 'The CI result job has a step after the check that is not a plain run step. Remove that step, or keep only its name, run, shell and env.'
+        jobKey    = 'The CI result job has a key that the factory does not accept. Keep only name, needs, if, runs-on, permissions, timeout-minutes and steps.'
+        runsOn    = 'The CI result job does not run on ubuntu-latest. Set its runs-on to ubuntu-latest.'
+        timeout   = 'The timeout-minutes of the CI result job is not a whole number from 1 to 999. Correct it.'
+        env       = 'The workflow has env at its top level, so its variables reach the CI result job. Move each variable to the env of the jobs that use it.'
+        defaults  = 'The workflow has defaults at its top level that are not only the shell of its run steps. Move them to the defaults of the jobs that use them.'
+        topKey    = 'The workflow has a key at its top level that the factory does not accept. Keep only name, run-name, on, permissions, concurrency, cache-mode, defaults and jobs.'
+    }
+    $script:lead = 'refused: CI result: the CI result job on the head commit is not in the form that the guard accepts. '
+    $script:unclear = 'notKnown: CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'
+    $script:noAlways = 'refused: CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
+}
+
+AfterAll {
+    Unblock-SfExternalCalls
+    Remove-Module SoftwareFactory -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'the CI result job: the factory''s own job is accepted' {
+
+    It 'accepts the job in the base text of this file' {
+        Get-SfTestAnswer $script:good | Should -BeExactly 'allow'
+    }
+
+    It 'accepts the CI workflow of the factory, with its second step' {
+        Get-SfTestAnswer ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot '.github/workflows/ci.yml'))) | Should -BeExactly 'allow'
+    }
+
+    It 'accepts the recorded sandbox workflow at the head and on main, whose variable is SB_NEEDS' {
+        $answers = New-SfTestAnswers
+        foreach ($key in $script:keys.ciHead, $script:keys.ciMain) {
+            $text = ConvertTo-SfTestText $answers[$key]
+            $text | Should -Match 'SB_NEEDS'
+            Get-SfTestAnswer $text | Should -BeExactly 'allow' -Because $key
+        }
+    }
+
+    It 'accepts what the bootstrap writes: the new workflow, and the job in a workflow with an indent of <Unit>' -ForEach @(@{ Unit = 2 }, @{ Unit = 4 }) {
+        $new = InModuleScope SoftwareFactory { New-SfCiWorkflowText -DefaultBranch 'main' }
+        Get-SfTestAnswer $new | Should -BeExactly 'allow'
+        $u = ' ' * $Unit
+        $old = "on: [pull_request]`njobs:`n${u}a:`n$u${u}runs-on: ubuntu-latest`n$u${u}steps:`n$u$u$u- run: ./a.sh`n"
+        $added = InModuleScope SoftwareFactory -Parameters @{ t = $old } { param($t) Add-SfCiResultJob -Read (Read-SfWorkflowJobs -Text $t) }
+        $added | Should -Match 'name: CI result'
+        Get-SfTestAnswer $added | Should -BeExactly 'allow'
+    }
+
+    It 'gives the needs and the if that the line reader gave, on each real workflow, and allows each with its needs as lines at the column of the key' {
+        $answers = New-SfTestAnswers
+        $texts = @(
+            [System.IO.File]::ReadAllText((Join-Path $script:repoRoot '.github/workflows/ci.yml')).Replace("`r`n", "`n")
+            ConvertTo-SfTestText $answers[$script:keys.ciHead]
+            ConvertTo-SfTestText $answers[$script:keys.ciMain]
+            InModuleScope SoftwareFactory { New-SfCiWorkflowText -DefaultBranch 'main' }
+        )
+        foreach ($text in $texts) {
+            $line = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) @((Read-SfWorkflowJobs -Text $t).Jobs | Where-Object { $_.Name -ceq 'CI result' })[0] }
+            $tree = InModuleScope SoftwareFactory -Parameters @{ t = $text } { param($t) $tree = Read-SfWorkflowTree -Read (Read-SfWorkflowJobs -Text $t); (Get-SfCiResultJobNeed -Job (Find-SfCiResultJob -Tree $tree).Jobs[0].Value).Ids }
+            @($line.Needs).Count | Should -BeGreaterThan 0
+            @($tree) | Should -Be @($line.Needs)
+            (Get-SfTestField $text).hasAlways | Should -BeTrue
+            $lines = "    needs:`n" + ((@($line.Needs) | ForEach-Object { "    - $_" }) -join "`n") + "`n"
+            $needs = [regex]::new('(?m)^    needs: \[[^\]]*\]\n(?=    if: \$\{\{ always\(\) \}\}\n)')
+            $needs.Matches($text).Count | Should -Be 1
+            Get-SfTestAnswer ($needs.Replace($text, $lines)) | Should -BeExactly 'allow'
+        }
+    }
+
+    It 'accepts another form of the same job: <What>' -ForEach @(
+        @{ What = 'Windows line ends'; Edit = { $script:good.Replace("`n", "`r`n") } }
+        @{ What = 'the script at a deeper indent'; Edit = { Edit-SfTestText (Get-SfTestScript) (Get-SfTestScript -Indent 16) } }
+        @{ What = 'the block text |-'; Edit = { Edit-SfTestText 'run: |' 'run: |-' } }
+        @{ What = 'the block text |+ and empty lines after it'; Edit = { (Edit-SfTestText 'run: |' 'run: |+') + "`n`n" } }
+        @{ What = 'the keys of the step in another order, in quotes'; Edit = { Edit-SfTestText "        shell: pwsh`n        env:`n          SF_NEEDS: `${{ toJSON(needs) }}`n" "        `"env`": { SF_NEEDS: '`${{ toJSON(needs) }}' }`n        shell: `"pwsh`"`n" } }
+        @{ What = 'another name of the step'; Edit = { Edit-SfTestText 'name: Every job passed' 'name: All green' } }
+        @{ What = 'no name of the step'; Edit = { Edit-SfTestText "- name: Every job passed`n        shell" '- shell' } }
+        @{ What = 'the name of the job in quotes'; Edit = { Edit-SfTestText 'name: CI result' 'name: "CI result"' } }
+        @{ What = 'if: always() with no braces, and a comment'; Edit = { Edit-SfTestText 'if: ${{ always() }}' 'if: always() # each time' } }
+        @{ What = 'needs as a list of lines'; Edit = { Edit-SfTestText 'needs: [lint, tests]' "needs:`n      - tests`n      - `"lint`"" } }
+        # The line reader reads this list as empty (review of SF-CI-CONTINUE-ON-ERROR-1).
+        @{ What = 'needs as a list with its dashes at the column of the key'; Edit = { Edit-SfTestText 'needs: [lint, tests]' "needs:`n    - lint`n    - tests" } }
+        @{ What = 'no time limit'; Edit = { Edit-SfTestText "    timeout-minutes: 5`n" '' } }
+        @{ What = 'permissions on the job'; Edit = { Edit-SfTestText "    timeout-minutes: 5`n" "    permissions:`n      contents: read`n" } }
+        @{ What = 'a later run step'; Edit = { $script:good + "      - name: More`n        shell: bash`n        env:`n          A: b`n        run: ./more.sh`n" } }
+        @{ What = 'name, permissions, concurrency, cache-mode and a default shell at the top'; Edit = { Edit-SfTestText "jobs:`n" "run-name: x`npermissions:`n  contents: read`nconcurrency: ci`ncache-mode: read`ndefaults:`n  run:`n    shell: bash`njobs:`n" } }
+        @{ What = 'env and defaults on another job'; Edit = { Edit-SfTestText '  tests:' "  tests:`n    env:`n      A: b`n    defaults:`n      run:`n        working-directory: app" } }
+        @{ What = 'an alias in another job'; Edit = { (Edit-SfTestText '      - run: ./lint.sh' '      - &lint { run: ./lint.sh }').Replace('      - run: ./test.sh', "      - run: ./test.sh`n      - *lint") } }
+    ) {
+        Get-SfTestAnswer (& $Edit) | Should -BeExactly 'allow'
+    }
+}
+
+Describe 'the CI result job: a check step that is not the factory''s refuses' {
+
+    It 'refuses <What>' -ForEach @(
+        @{ What = 'a script that is exit 0'; Edit = { Edit-SfTestText (Get-SfTestScript) '          exit 0' } }
+        @{ What = 'one more line at the start of the script'; Edit = { Edit-SfTestText 'run: |' "run: |`n          exit 0" } }
+        @{ What = 'one more line at the end of the script'; Edit = { $script:good.TrimEnd("`n") + "`n          exit 0`n" } }
+        @{ What = 'one line of the script away'; Edit = { Edit-SfTestText "            if (`$result -ne 'success') { `$failed += `$job }`n" '' } }
+        @{ What = 'another case in the script'; Edit = { Edit-SfTestText "-ne 'success'" "-NE 'success'" } }
+        @{ What = 'a character that nobody sees in the script'; Edit = { Edit-SfTestText "-ne 'success'" "-ne 'success$script:zero'" } }
+        @{ What = 'a character that nobody sees in the shell'; Edit = { Edit-SfTestText 'shell: pwsh' "shell: pwsh$script:zero" } }
+        @{ What = 'a character that nobody sees in the value of the variable'; Edit = { Edit-SfTestText 'toJSON(needs) }}' "toJSON(needs) }}$script:zero" } }
+        @{ What = 'a character that nobody sees in the name of the variable'; Edit = { Edit-SfTestText '          SF_NEEDS:' "          SF_NEEDS${script:zero}:" } }
+        @{ What = 'a character that nobody sees in a key of the step'; Edit = { Edit-SfTestText '        shell: pwsh' "        shell${script:zero}: pwsh" } }
+        @{ What = 'the script as a folded text'; Edit = { Edit-SfTestText 'run: |' 'run: >' } }
+        @{ What = 'a script in quotes'; Edit = { Edit-SfTestText "run: |`n$(Get-SfTestScript)" 'run: "exit 0"' } }
+        @{ What = 'another shell'; Edit = { Edit-SfTestText 'shell: pwsh' 'shell: bash' } }
+        @{ What = 'a shell of its own'; Edit = { Edit-SfTestText 'shell: pwsh' "shell: 'true {0}'" } }
+        @{ What = 'no shell'; Edit = { Edit-SfTestText "        shell: pwsh`n" '' } }
+        @{ What = 'another value of the variable'; Edit = { Edit-SfTestText '${{ toJSON(needs) }}' '${{ toJSON(needs.lint) }}' } }
+        @{ What = 'a fixed value of the variable'; Edit = { Edit-SfTestText '${{ toJSON(needs) }}' "'{`"a`":{`"result`":`"success`"}}'" } }
+        @{ What = 'no env'; Edit = { Edit-SfTestText "        env:`n          SF_NEEDS: `${{ toJSON(needs) }}`n" '' } }
+        @{ What = 'a second variable'; Edit = { Edit-SfTestText '          SF_NEEDS:' "          PATH: /tmp`n          SF_NEEDS:" } }
+        @{ What = 'a second variable with a good name'; Edit = { Edit-SfTestText '          SF_NEEDS:' "          SB_NEEDS: x`n          SF_NEEDS:" } }
+        @{ What = 'another name of the variable in env only'; Edit = { Edit-SfTestText '          SF_NEEDS:' '          SB_NEEDS:' } }
+        @{ What = 'another name of the variable in the script only'; Edit = { Edit-SfTestText '$env:SF_NEEDS' '$env:SB_NEEDS' } }
+        @{ What = 'a name of the variable in another form, in both places'; Edit = { $script:good.Replace('SF_NEEDS', 'PATH') } }
+        @{ What = 'a name of the variable in lower case, in both places'; Edit = { $script:good.Replace('SF_NEEDS', 'sf_NEEDS') } }
+        @{ What = 'a step before the check'; Edit = { Edit-SfTestText "    steps:`n      - name: Every" "    steps:`n      - run: sudo ln -sf /bin/true /usr/bin/pwsh`n      - name: Every" } }
+        @{ What = 'the check in a parallel group'; Edit = { Edit-SfTestText "    steps:`n      - name: Every job passed`n" "    steps:`n      - parallel:`n        - name: Every job passed`n" } }
+        @{ What = 'steps in one alias'; Edit = { (Edit-SfTestText "    steps:`n      - run: ./lint.sh" "    steps: &s`n      - run: ./lint.sh") -replace '(?s)    steps:\n      - name: Every.*$', "    steps: *s`n" } }
+        @{ What = 'no steps'; Edit = { $script:good -replace '(?s)    steps:\n      - name: Every.*$', '' } }
+        @{ What = 'an empty list of steps'; Edit = { $script:good -replace '(?s)    steps:\n      - name: Every.*$', "    steps: []`n" } }
+    ) {
+        Get-SfTestAnswer (& $Edit) | Should -BeExactly ($script:lead + $script:want.step)
+    }
+
+    It 'refuses the key <Key> on the check step' -ForEach @(
+        @{ Key = 'if'; Line = 'if: false' }
+        @{ Key = 'if with always()'; Line = 'if: always()' }
+        @{ Key = 'continue-on-error: false'; Line = 'continue-on-error: false' }
+        @{ Key = 'working-directory'; Line = 'working-directory: /tmp' }
+        @{ Key = 'background'; Line = 'background: true' }
+        @{ Key = 'wait'; Line = 'wait: x' }
+        @{ Key = 'wait-all'; Line = 'wait-all:' }
+        @{ Key = 'cancel'; Line = 'cancel: x' }
+        @{ Key = 'timeout-minutes'; Line = 'timeout-minutes: 1' }
+        @{ Key = 'id'; Line = 'id: x' }
+        @{ Key = 'uses'; Line = 'uses: contoso/x@v1' }
+        @{ Key = '<<'; Line = '<<: { if: false }' }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText '        shell: pwsh' "        $Line`n        shell: pwsh") | Should -BeExactly ($script:lead + $script:want.step)
+    }
+
+    It 'names the job that has continue-on-error when the check step has it' {
+        Get-SfTestAnswer (Edit-SfTestText '        shell: pwsh' "        continue-on-error: true`n        shell: pwsh") | Should -BeExactly 'refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: ci-result. Such a job can pass when a test in it fails.'
+    }
+}
+
+Describe 'the CI result job: a later step that can run after a failure refuses' {
+
+    It 'refuses a later step with <What>' -ForEach @(
+        @{ What = 'if: always()'; Lines = "- if: always()`n        run: ./x.sh" }
+        @{ What = 'an if: with no status check'; Lines = "- if: true`n        run: ./x.sh" }
+        @{ What = 'continue-on-error: false'; Lines = "- continue-on-error: false`n        run: ./x.sh" }
+        @{ What = 'uses, which can have a part that runs first'; Lines = '- uses: contoso/x@v1' }
+        @{ What = 'background'; Lines = "- background: true`n        run: ./x.sh" }
+        @{ What = 'a parallel group'; Lines = "- parallel:`n        - run: ./x.sh" }
+        @{ What = 'cancel, which always runs'; Lines = '- cancel: x' }
+        @{ What = 'wait-all, which always runs'; Lines = '- wait-all:' }
+        @{ What = 'an id'; Lines = "- id: x`n        run: ./x.sh" }
+        @{ What = 'a working directory'; Lines = "- working-directory: x`n        run: ./x.sh" }
+        @{ What = 'no run'; Lines = '- name: x' }
+        @{ What = 'only text'; Lines = '- x' }
+    ) {
+        Get-SfTestAnswer ($script:good + "      $Lines`n") | Should -BeExactly ($script:lead + $script:want.laterStep)
+        # Each later step is read, not only the second one.
+        Get-SfTestAnswer ($script:good + "      - run: ./ok.sh`n      $Lines`n") | Should -BeExactly ($script:lead + $script:want.laterStep)
+    }
+}
+
+Describe 'the CI result job: the keys of the job' {
+
+    It 'refuses the key <Key>' -ForEach @(
+        @{ Key = 'env'; Lines = "env:`n      PATH: /tmp" }
+        @{ Key = 'defaults'; Lines = "defaults:`n      run:`n        working-directory: /tmp" }
+        @{ Key = 'container'; Lines = 'container: contoso/image' }
+        @{ Key = 'services'; Lines = "services:`n      db:`n        image: contoso/db" }
+        @{ Key = 'strategy with an empty matrix'; Lines = "strategy:`n      matrix:`n        a: []" }
+        @{ Key = 'outputs'; Lines = "outputs:`n      a: b" }
+        @{ Key = 'concurrency'; Lines = 'concurrency: x' }
+        @{ Key = 'environment'; Lines = 'environment: x' }
+        @{ Key = 'continue-on-error: false'; Lines = 'continue-on-error: false' }
+        @{ Key = 'uses'; Lines = 'uses: ./.github/workflows/x.yml' }
+        @{ Key = 'a key that nobody knows'; Lines = 'new-key: x' }
+        @{ Key = 'a merge key'; Lines = '<<: { env: { A: b } }' }
+        @{ Key = 'permissions with a character that nobody sees'; Lines = "permissions$([char]0x200B): read-all" }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText '    timeout-minutes: 5' "    timeout-minutes: 5`n    $Lines") | Should -BeExactly ($script:lead + $script:want.jobKey)
+    }
+
+    It 'refuses runs-on: <Value>' -ForEach @(
+        @{ Value = 'self-hosted' }, @{ Value = '[self-hosted, ubuntu-latest]' }, @{ Value = '[ubuntu-latest]' }, @{ Value = '${{ vars.RUNNER }}' }
+        @{ Value = '{ group: x }' }, @{ Value = 'Ubuntu-latest' }, @{ Value = "ubuntu-latest$([char]0x200B)" }, @{ Value = 'windows-latest' }, @{ Value = '' }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText "runs-on: ubuntu-latest`n    timeout-minutes: 5" "runs-on: $Value`n    timeout-minutes: 5") | Should -BeExactly ($script:lead + $script:want.runsOn)
+    }
+
+    It 'refuses timeout-minutes: <Value>' -ForEach @(@{ Value = '0' }, @{ Value = '-1' }, @{ Value = '${{ 0 }}' }, @{ Value = '"5"' }, @{ Value = '1000' }, @{ Value = '0.1' }, @{ Value = '[5]' }, @{ Value = "5$([char]0x200B)" }) {
+        Get-SfTestAnswer (Edit-SfTestText 'timeout-minutes: 5' "timeout-minutes: $Value") | Should -BeExactly ($script:lead + $script:want.timeout)
+    }
+}
+
+Describe 'the CI result job: the workflow around it' {
+
+    It 'refuses env at the top: <What>' -ForEach @(@{ What = 'one variable'; Lines = "env:`n  NODE_ENV: test" }, @{ What = 'in braces'; Lines = 'env: { A: b }' }, @{ What = 'in quotes'; Lines = "`"env`":`n  A: b" }) {
+        Get-SfTestAnswer (Edit-SfTestText "jobs:`n" "$Lines`njobs:`n") | Should -BeExactly ($script:lead + $script:want.env)
+    }
+
+    It 'refuses defaults at the top with <What>' -ForEach @(
+        @{ What = 'a working directory'; Lines = "defaults:`n  run:`n    working-directory: app" }
+        @{ What = 'a shell and a working directory'; Lines = "defaults:`n  run:`n    shell: bash`n    working-directory: app" }
+        @{ What = 'another key beside run'; Lines = "defaults:`n  run:`n    shell: bash`n  more: x" }
+        @{ What = 'another key, with a shell in it'; Lines = "defaults:`n  more:`n    shell: x" }
+        @{ What = 'only text'; Lines = 'defaults: x' }
+        @{ What = 'run as text'; Lines = "defaults:`n  run: x" }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText "jobs:`n" "$Lines`njobs:`n") | Should -BeExactly ($script:lead + $script:want.defaults)
+    }
+
+    It 'refuses the key <Key> at the top' -ForEach @(@{ Key = 'new-key: x' }, @{ Key = '<<: { env: { A: b } }' }, @{ Key = 'Env: { A: b }' }, @{ Key = "env$([char]0x200B): { A: b }" }) {
+        Get-SfTestAnswer (Edit-SfTestText "jobs:`n" "$Key`njobs:`n") | Should -BeExactly ($script:lead + $script:want.topKey)
+    }
+
+    It 'gives every difference, each one time, in one reason' {
+        $text = Edit-SfTestText "jobs:`n" "env: { A: b }`njobs:`n"
+        $text = Edit-SfTestText '    timeout-minutes: 5' "    outputs: { a: b }`n    environment: x" $text
+        $text = (Edit-SfTestText 'shell: pwsh' 'shell: sh' $text) + "      - uses: contoso/x@v1`n      - uses: contoso/y@v1`n"
+        Get-SfTestAnswer $text | Should -BeExactly ($script:lead + ($script:want.env, $script:want.jobKey, $script:want.step, $script:want.laterStep -join ' '))
+    }
+}
+
+Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT-READ-TREE-1)' {
+
+    It 'names the job that is not needed when a value in braces shows other needs' {
+        $text = Edit-SfTestText '    needs: [lint, tests]' "    needs: [lint]`n    env: { A: 1,`n    needs: [lint, tests]`n    }"
+        (Get-SfTestField $text).missingNeeds | Should -Be @('tests')
+        Get-SfTestAnswer $text | Should -BeExactly 'refused: CI result: the CI result job on the head commit does not need these jobs: tests.'
+    }
+
+    It 'refuses when a value in braces shows another if' {
+        Get-SfTestAnswer (Edit-SfTestText '    if: ${{ always() }}' "    if: success()`n    env: { A: 1,`n    if: always()`n    }") | Should -BeExactly $script:noAlways
+    }
+
+    It 'does not count a name CI result that is only in a value' {
+        $text = Edit-SfTestText '    name: CI result' "    name: Other`n    env: { A: 1,`n    name: CI result`n    }"
+        Get-SfTestAnswer $text | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
+    }
+
+    It 'refuses if: <Value>' -ForEach @(
+        @{ Value = 'always() && false' }, @{ Value = '${{ always() && false }}' }, @{ Value = '${{ always() }} && false' }, @{ Value = '"!always()"' }, @{ Value = 'success()' }
+        @{ Value = "`"always() == false`"" }, @{ Value = "always()`n      && false" }, @{ Value = "|`n      always()" }, @{ Value = "always()$([char]0x200B)" }, @{ Value = '[always()]' }, @{ Value = '' }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText 'if: ${{ always() }}' "if: $Value") | Should -BeExactly $script:noAlways
+    }
+
+    It 'refuses when there is no if' {
+        Get-SfTestAnswer (Edit-SfTestText "    if: `${{ always() }}`n" '') | Should -BeExactly $script:noAlways
+    }
+
+    It 'names each job that is not needed: needs <What>' -ForEach @(
+        @{ What = 'is one name'; Lines = 'needs: lint'; Missing = 'tests' }
+        @{ What = 'is a list at the column of the key with one job'; Lines = "needs:`n    - lint"; Missing = 'tests' }
+        @{ What = 'is an empty list'; Lines = 'needs: []'; Missing = 'lint, tests' }
+        @{ What = 'is empty'; Lines = 'needs:'; Missing = 'lint, tests' }
+        @{ What = 'is not there'; Lines = '# none'; Missing = 'lint, tests' }
+        @{ What = 'has a name with a character that nobody sees'; Lines = "needs: [lint, tests$([char]0x200B)]"; Missing = 'tests' }
+        @{ What = 'has a name in another case'; Lines = 'needs: [lint, Tests]'; Missing = 'tests' }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText 'needs: [lint, tests]' $Lines) | Should -BeExactly "refused: CI result: the CI result job on the head commit does not need these jobs: $Missing."
+    }
+
+    It 'is Not known when <What>' -ForEach @(
+        @{ What = 'needs is an alias'; Edit = { (Edit-SfTestText "  lint:`n" "  lint:`n    env:`n      A: &n [lint, tests]`n").Replace('    needs: [lint, tests]', '    needs: *n') } }
+        @{ What = 'needs has a list in it'; Edit = { Edit-SfTestText 'needs: [lint, tests]' 'needs: [lint, [tests]]' } }
+        @{ What = 'the job has needs two times'; Edit = { Edit-SfTestText '    needs: [lint, tests]' "    needs: [lint, tests]`n    needs: []" } }
+        @{ What = 'the job has if two times, in another case'; Edit = { Edit-SfTestText '    needs: [lint, tests]' "    needs: [lint, tests]`n    IF: false" } }
+        @{ What = 'the check step has run two times'; Edit = { Edit-SfTestText '        shell: pwsh' "        run: exit 0`n        shell: pwsh" } }
+        @{ What = 'a later step has run two times'; Edit = { $script:good + "      - run: a`n        run: b`n" } }
+        @{ What = 'the workflow has a top key two times'; Edit = { Edit-SfTestText "jobs:`n" "name: CI`njobs:`n" } }
+        @{ What = 'the workflow has jobs two times'; Edit = { $script:good + "jobs:`n  x:`n    runs-on: x`n" } }
+        @{ What = 'two jobs have the name'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: CI result`n" } }
+        @{ What = 'the job is an alias'; Edit = { (Edit-SfTestText '  ci-result:' "  base:`n    env:`n      A: &j { name: CI result, needs: [lint, tests] }`n  ci-result:`n    *j`n  old:").Replace("    name: CI result`n", '') } }
+        @{ What = 'the name of the job has an escape'; Edit = { Edit-SfTestText 'name: CI result' 'name: "CI\x20result"' } }
+        @{ What = 'the name of another job has an escape'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: `"CI\x20result`"`n" } }
+        @{ What = 'the name of the job is a block text'; Edit = { Edit-SfTestText 'name: CI result' "name: |-`n      CI result" } }
+        @{ What = 'the name of another job is a list'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: [CI result]`n" } }
+        @{ What = 'another job has a name two times'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: a`n    Name: b`n" } }
+        @{ What = 'a job is one word'; Edit = { Edit-SfTestText "  tests:`n    runs-on: ubuntu-latest`n    steps:`n      - run: ./test.sh`n" "  tests:`n    word`n" } }
+        @{ What = 'the text has a tag'; Edit = { Edit-SfTestText 'name: CI result' 'name: !!str CI result' } }
+        @{ What = 'the lines cannot be read'; Edit = { "jobs:`n`tci-result:`n" } }
+        @{ What = 'the text is empty'; Edit = { '' } }
+    ) {
+        (ConvertTo-Json (Get-SfTestField (& $Edit)) -Compress) | Should -BeExactly '{"found":null}'
+        Get-SfTestAnswer (& $Edit) | Should -BeExactly $script:unclear
+    }
+
+    It 'reads the name of a job through an alias, and says no job when the name is only like it: <Name>' -ForEach @(
+        @{ Name = 'ci result' }, @{ Name = "CI$([char]0x200B) result" }, @{ Name = '"CI result "' }, @{ Name = "`${{ 'CI result' }}" }
+    ) {
+        Get-SfTestAnswer (Edit-SfTestText 'name: CI result' "name: $Name") | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
+        $alias = (Edit-SfTestText "  lint:`n" "  lint:`n    env:`n      A: &n CI result`n").Replace('    name: CI result', '    name: *n')
+        Get-SfTestAnswer $alias | Should -BeExactly 'allow'
+    }
+
+    It 'does not find the CI workflow on main by a name that is only in a value, and finds it by the tree' {
+        $path = InModuleScope SoftwareFactory -Parameters @{ g = $script:good } {
+            param($g)
+            $fake = "on: push`njobs:`n  a:`n    name: Other`n    env: { A: 1,`n    name: CI result`n    }`n    runs-on: x`n"
+            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake }, @{ path = 'ci.yml'; text = $g })
+            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake })
+            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'tag.yml'; text = "on: push`njobs:`n  a:`n    name: !!str x`n" }, @{ path = 'ci.yml'; text = $g })
+        }
+        @($path) | Should -Be @('ci.yml', $null, $null)
+    }
+}
+
+Describe 'the CI result job: the same rule and the same words for the guard, the install and the owner' {
+
+    It 'has one sentence for each code in the schema, and none for another code' {
+        $schema = ConvertFrom-Json -InputObject $script:proofSchema -AsHashtable
+        $codes = @($schema.properties.ciResultJob.oneOf[1].properties.differences.items.enum)
+        $codes.Count | Should -Be 8
+        InModuleScope SoftwareFactory -Parameters @{ codes = $codes } {
+            param($codes)
+            $texts = @($codes | ForEach-Object { Get-SfCiResultDifferenceText -Code $_ })
+            @($texts | Where-Object { $_ } | Sort-Object -Unique).Count | Should -Be 8
+            foreach ($bad in 'other', 'Step', "step$([char]0x200B)", '', $null, 1) { Get-SfCiResultDifferenceText -Code $bad | Should -BeNullOrEmpty }
+        }
+    }
+
+    It 'the agent guide shows the job as the bootstrap writes it' {
+        $guide = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/agent-guide.md')).Replace("`r`n", "`n")
+        $guide | Should -Match '(?m)^## The CI result job$'
+        $block = [regex]::Match($guide, '(?s)\n## The CI result job\n.*?```yaml\n(?<y>.*?)```')
+        $block.Success | Should -BeTrue
+        $old = "name: CI`non: [pull_request]`njobs:`n  lint:`n    runs-on: ubuntu-latest`n    steps:`n      - run: ./lint.sh`n  tests:`n    runs-on: ubuntu-latest`n    steps:`n      - run: ./test.sh`n"
+        $added = InModuleScope SoftwareFactory -Parameters @{ t = $old } { param($t) Add-SfCiResultJob -Read (Read-SfWorkflowJobs -Text $t) }
+        $block.Groups['y'].Value | Should -BeExactly $added.Substring($added.IndexOf('  ci-result:', [System.StringComparison]::Ordinal))
+        Get-SfTestAnswer ($old + $block.Groups['y'].Value) | Should -BeExactly 'allow'
+    }
+}

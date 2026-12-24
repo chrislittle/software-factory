@@ -4,8 +4,8 @@
 # The bootstrap adds ONE job named "CI result" to the target's CI: it needs
 # every other job, runs with if: always(), and passes only when every result
 # is success (AGENTS.md section 3, design section 5). If a job by that name is
-# already there, the bootstrap reads it and says whether it needs every other
-# job. It never writes over it.
+# already there, the bootstrap reads it and says whether the guard accepts it
+# (CiResultJob.ps1). It never writes over it.
 #
 # This is a reader of the YAML shapes a GitHub workflow uses, not a YAML
 # parser: no YAML module is part of the factory, and the change must keep
@@ -275,27 +275,21 @@ function Get-SfWorkflowContinueOnError {
         result job counts too) and Sentence (what the bootstrap says, or
         $null when there is nothing to say).
 
-        It reads the whole file as a tree (Read-SfWorkflowYaml), not the
-        lines that Read-SfWorkflowJobs reads. The two must agree on the jobs:
-        if they do not, one of them was fooled, and the answer is Not known.
+        It reads the whole file as a tree (Read-SfWorkflowTree), not the
+        lines that Read-SfWorkflowJobs reads. A caller that has the tree of
+        $Read gives it in -Tree.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter()][AllowNull()][object]$Tree)
     $notKnown = {
         param($why)
         [pscustomobject]@{ Known = $false; Reason = $why; Jobs = [string[]]@(); Sentence = "Not known: the factory cannot read if a job in $Path has continue-on-error: $why. The guard then refuses each merge." }
     }
-    $yaml = Read-SfWorkflowYaml -Text ($Read.Lines -join "`n")
-    if (-not $yaml.Readable) { return (& $notKnown $yaml.Reason) }
-    # The case of a key is ignored here on purpose: whether GitHub reads
-    # "Jobs" as "jobs" is not verified, so a second spelling is not known.
-    $jobsPairs = @($yaml.Root.Pairs | Where-Object { $_.Key -eq 'jobs' })
-    if ($jobsPairs.Count -ne 1 -or $jobsPairs[0].Value.Kind -cne 'map') { return (& $notKnown 'it does not have its jobs in one block') }
-    $jobPairs = @($jobsPairs[0].Value.Pairs)
-    if (($jobPairs.Key -join ',') -cne (@($Read.Jobs | ForEach-Object Id) -join ',')) { return (& $notKnown 'its list of jobs is not clear') }
+    if ($null -eq $Tree) { $Tree = Read-SfWorkflowTree -Read $Read }
+    if (-not $Tree.Known) { return (& $notKnown $Tree.Reason) }
     $budget = [pscustomobject]@{ Left = 100000 }
     $found = [System.Collections.Generic.List[object]]::new()
-    foreach ($pair in $jobPairs) {
+    foreach ($pair in $Tree.Jobs) {
         $has = Test-SfYamlContinueOnError -Node $pair.Value -Budget $budget
         if ($null -eq $has) { return (& $notKnown 'its aliases stand for too many lines') }
         if ($has) { $found.Add($pair.Key) }
@@ -407,36 +401,6 @@ function Get-SfWorkflowPlace {
     }
     if ($Place -ceq 'service' -and $Key -cmatch '^env\z') { return 'free' }
     'other'
-}
-
-function Get-SfCiResultJobState {
-    <#
-        What the bootstrap says about a job named "CI result" that is already
-        there: Complete (it needs every other job, runs with if: always(),
-        and no job of the workflow has continue-on-error), Missing (the ids
-        of the other jobs it does not need), HasAlways, ContinueOnError (the
-        ids of the jobs that have it, or $null when that is not known), and
-        one plain Sentence. It never changes the job. The merge proof reads
-        Missing, HasAlways and ContinueOnError too (SF-CI-RESULT-NEEDS-1,
-        SF-CI-CONTINUE-ON-ERROR-1): one rule for the bootstrap and the guard.
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter(Mandatory)]$Job)
-    $others = @($Read.Jobs | Where-Object { $_.Id -cne $Job.Id } | ForEach-Object Id)
-    $missing = @($others | Where-Object { @($Job.Needs) -cnotcontains $_ })
-    $sentences = [System.Collections.Generic.List[string]]::new()
-    if ($missing.Count) { $sentences.Add("The job CI result in $Path does not need these jobs: $($missing -join ', ').") }
-    else { $sentences.Add("The job CI result in $Path needs every other job.") }
-    if (-not $Job.HasAlways) { $sentences.Add('It has no if: always(), so it does not run when a job it needs fails.') }
-    $continue = Get-SfWorkflowContinueOnError -Path $Path -Read $Read
-    if ($continue.Sentence) { $sentences.Add($continue.Sentence) }
-    [pscustomobject]@{
-        Complete        = (-not $missing.Count -and $Job.HasAlways -and $continue.Known -and -not $continue.Jobs.Count)
-        Missing         = [string[]]$missing
-        HasAlways       = [bool]$Job.HasAlways
-        ContinueOnError = $(if ($continue.Known) { , $continue.Jobs } else { $null })
-        Sentence        = ($sentences -join ' ')
-    }
 }
 
 function Add-SfCiResultJob {

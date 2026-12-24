@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 6
+        $script:baseline.schemaVersion | Should -Be 7
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -490,25 +490,28 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $decision = Invoke-SfTestGuardOn $proof
         $decision.decision | Should -BeExactly 'refuse'
         @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly "CI result: these jobs of the CI workflow on the head commit have continue-on-error: $Want. Such a job can pass when a test in it fails."
-        # The word false changes nothing.
+        # The word false changes nothing on another job. On the CI result job
+        # it is a key that the factory's own job does not have.
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($bad -replace 'continue-on-error: .*', 'continue-on-error: false')
-        @((Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)).reasons | Where-Object check -EQ 'ciResult').Count | Should -Be 0
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResultJob.continueOnError).Count | Should -Be 0
+        @($proof.ciResultJob.differences) -join ', ' | Should -BeExactly $(if ($Want -ceq 'soft') { '' } else { 'jobKey' })
+        @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult').Count | Should -Be $(if ($Want -ceq 'soft') { 0 } else { 1 })
     }
 
-    It 'gives null, never an empty list, when the workflow at the head has a shape the reader does not read, and the guard says Not known' {
+    It 'gives found null when the workflow at the head has a shape the reader does not read, and the guard says Not known' {
         $answers = New-SfTestPassingAnswers
         $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
         $find = "    name: CI result`n"
         $text.Contains($find) | Should -BeTrue
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace($find, "$find    `"continue\x2don-error`": true`n"))
         $proof = Invoke-SfTestProof $answers
-        $proof.ciResultJob.found | Should -BeTrue
-        $proof.ciResultJob.Contains('continueOnError') | Should -BeTrue
-        $proof.ciResultJob.continueOnError | Should -BeNullOrEmpty
-        (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeLike '*"continueOnError":null*'
+        # Before SF-CI-RESULT-STEP-1 only continueOnError was null here. The
+        # job itself is now read from the same tree.
+        (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeExactly '{"found":null}'
         $reason = @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult')
         $reason.outcome | Should -BeExactly 'notKnown'
-        $reason.text | Should -BeExactly 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
+        $reason.text | Should -BeExactly 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'
     }
 
     It 'reads the CI result job at the head commit, never at main' {
@@ -533,7 +536,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":false}'
     }
 
-    It 'gives a null CI result job, never found false, when the text can hide the job: <Case>' -ForEach @(
+    It 'gives found null, never found false, when the text can hide the job: <Case>' -ForEach @(
         # The line reader sees no job with that name in these texts.
         @{ Case = 'a name with no end quote'; Name = 'name: "CI result' }
         @{ Case = 'a name with a tag'; Name = 'name: !!str CI result' }
@@ -543,8 +546,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $text.Contains('name: CI result') | Should -BeTrue -Because 'the planted name must apply'
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace('name: CI result', $Name))
         $proof = Invoke-SfTestProof $answers
-        $proof.Contains('ciResultJob') | Should -BeTrue
-        $proof.ciResultJob | Should -BeNullOrEmpty
+        (ConvertTo-Json $proof.ciResultJob -Compress) | Should -BeExactly '{"found":null}'
     }
 
     It 'gives a null CI result job, never found false, when the answers hold no read of the CI workflow at the head' {
@@ -561,20 +563,20 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $proof.ciResultJob | Should -BeNullOrEmpty
     }
 
-    It 'gives a null CI result job when the file at the head has two jobs named CI result' {
+    It 'gives found null when the file at the head has two jobs named CI result' {
         $answers = New-SfTestAnswers
         $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
         $find = "  ci-result:`n"
         $text.Contains($find) | Should -BeTrue -Because 'the planted job must apply'
         $twin = "  ci-result-two:`n    name: CI result`n    needs: [tests, lint, ci-result]`n    if: `${{ always() }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n`n"
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace($find, $twin + $find))
-        (Invoke-SfTestProof $answers).ciResultJob | Should -BeNullOrEmpty
+        (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":null}'
     }
 
-    It 'gives a null CI result job when the file at the head is not readable' {
+    It 'gives found null when the file at the head is not readable' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text "jobs:`n`tci-result:`n"
-        (Invoke-SfTestProof $answers).ciResultJob | Should -BeNullOrEmpty
+        (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":null}'
     }
 
     It 'gives a null CI workflow when <What>' -ForEach @(

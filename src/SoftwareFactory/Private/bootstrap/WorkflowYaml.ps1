@@ -26,7 +26,7 @@
 #
 # A node is one object with Kind: map (Pairs: each a Key text and a Value
 # node, in order, a repeated key kept), list (Items), alias (Name, Target), or
-# scalar (Value and Style: plain, quoted, block or empty). Pure.
+# scalar (Value and Style: plain, quoted, block (|), folded (>) or empty). Pure.
 
 function Read-SfWorkflowYaml {
     <#
@@ -219,7 +219,7 @@ function Read-SfYamlValue {
 
     if ($first -eq [char]'|' -or $first -eq [char]'>') {
         if ($text -cnotmatch '^[|>][+-]?( +#.*)?$') { throw (New-SfYamlError $row 'starts a block text in a form that the factory does not read') }
-        return (Read-SfYamlBlockText $State $Parent)
+        return (Read-SfYamlBlockText $State $Parent $(if ($first -eq [char]'|') { 'block' } else { 'folded' }))
     }
     if ($first -eq [char]'"' -or $first -eq [char]"'") {
         $quoted = Read-SfYamlQuoted $text 0 $row
@@ -297,9 +297,10 @@ function Read-SfYamlBlockText {
         content, or deeper. That indent is deeper than $Parent, the column of
         the key or the dash, so a line at the key's own column is never text.
         Value is the lines with that indent removed, one line break between
-        them (also for >), and no empty line at the end.
+        them (also for >), and no empty line at the end. $Style is block for |
+        and folded for >: GitHub reads another text than Value for a folded one.
     #>
-    param($State, [int]$Parent)
+    param($State, [int]$Parent, [string]$Style)
     $State.Row++
     $indent = -1
     $blank = 0
@@ -324,7 +325,7 @@ function Read-SfYamlBlockText {
         $body.Add($line.Substring($indent))
         $State.Row++
     }
-    New-SfYamlScalar (($body -join "`n").TrimEnd("`n")) 'block'
+    New-SfYamlScalar (($body -join "`n").TrimEnd("`n")) $Style
 }
 
 function Move-SfYamlFlow {

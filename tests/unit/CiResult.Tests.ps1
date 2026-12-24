@@ -213,12 +213,15 @@ Describe 'the shares of the tests job' {
     It 'the factory''s own reader finds that CI result needs every job' {
         . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'CiWorkflow.ps1')
         . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'WorkflowYaml.ps1')
+        . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'BootstrapPlan.ps1')
+        . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'CiResultJob.ps1')
         $read = Read-SfWorkflowJobs -Text ($script:lines -join "`n")
         $read.Readable | Should -BeTrue
         @($read.Jobs.Id) | Should -Be $script:jobIds
         $job = @($read.Jobs | Where-Object Name -CEQ 'CI result')
         $job.Count | Should -Be 1
-        (Get-SfCiResultJobState -Path 'ci.yml' -Read $read -Job $job[0]).Complete | Should -BeTrue
+        $state = Get-SfCiResultJobState -Path 'ci.yml' -Read $read
+        $state.Complete | Should -BeTrue -Because $state.Sentence
     }
 }
 
