@@ -359,6 +359,18 @@ Describe 'the bootstrap plan: a new repository' {
         $security | Should -Match ([regex]::Escape('The guard does not read this line. It reads the line of the reviewer.'))
     }
 
+    # SF-CI-CONTINUE-ON-ERROR-1: the guard sees continue-on-error in the CI
+    # workflow only. A called workflow, an action of the repository and a
+    # command that cannot fail are the security reviewer's to see.
+    It 'tells the security reviewer agent the two checks of the target''s CI' {
+        $text = (Get-SfPlanFile $script:plan '.claude/agents/factory-security-reviewer.md').text -replace '\s+', ' '
+        $at = $text.IndexOf('## Look for', [StringComparison]::Ordinal)
+        $at | Should -BeGreaterThan 0
+        $section = $text.Substring($at, $text.IndexOf(' ## ', $at + 5, [StringComparison]::Ordinal) - $at)
+        $section | Should -Match ([regex]::Escape('`continue-on-error` on a job that `CI result` needs, or on a step of it. Look also in each workflow and each action of this repository that the CI uses.'))
+        $section | Should -Match ([regex]::Escape('A test step that cannot fail: a command whose failure is ignored (`|| true`, `exit 0`), or a test script that runs no test.'))
+    }
+
     It 'tells the reviewer agent that a change which does not do what a sentence says is FIX FIRST' {
         $text = (Get-SfPlanFile $script:plan '.claude/agents/factory-reviewer.md').text
         $text | Should -Match ([regex]::Escape('If the change does not do what a sentence says, write a finding. The'))
@@ -658,6 +670,40 @@ Describe 'the bootstrap plan: a CI result job is already there' {
         $ci = $script:existingCi.TrimEnd() + "`n  r:`n    name: CI result`n    needs: $Needs$If`n    runs-on: ubuntu-latest`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be $Expect
+    }
+
+    # SF-CI-CONTINUE-ON-ERROR-1: the guard refuses each merge of a target
+    # whose CI has it, so the owner reads it at the install.
+    It 'names a job that has continue-on-error, and says what to do, when the CI result job is complete' {
+        $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: b`n        continue-on-error: true`n  r:`n    name: CI result`n    needs: a`n    if: always()`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'present-incomplete'
+        $want = 'These jobs in .github/workflows/ci.yml have continue-on-error, on the job or on a step: a.'
+        $plan.CiResult.Sentence | Should -Match ([regex]::Escape($want))
+        @($plan.YourActions | Where-Object { $_.Contains($want) }).Count | Should -Be 1
+        Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
+    }
+
+    It 'says Not known, never complete, when it cannot read if a job has continue-on-error' {
+        $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: 'b`n          c'`n  r:`n    name: CI result`n    needs: a`n    if: always()`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'present-not-known'
+        @($plan.YourActions | Where-Object { $_ -like '*Not known: the factory cannot read if a job in .github/workflows/ci.yml has continue-on-error: line 6 has a quoted text*' }).Count | Should -Be 1
+        # A job that is not needed is known to be wrong, so that comes first.
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci.Replace('needs: a', 'needs: []') })
+        $plan.CiResult.State | Should -Be 'present-incomplete'
+    }
+
+    It 'adds the CI result job to a CI that has continue-on-error, and names the job in Your actions' {
+        $ci = "on: [pull_request]`njobs:`n  a:`n    continue-on-error: true`n    runs-on: x`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'add'
+        $want = 'These jobs in .github/workflows/ci.yml have continue-on-error, on the job or on a step: a.'
+        $plan.CiResult.Sentence | Should -Match ([regex]::Escape($want))
+        @($plan.YourActions | Where-Object { $_.Contains($want) }).Count | Should -Be 1
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci.Replace('true', 'false') })
+        $plan.CiResult.Sentence | Should -BeExactly 'The bootstrap adds the job CI result to .github/workflows/ci.yml. It needs every other job.'
+        ($plan.YourActions -join ' ') | Should -Not -Match 'continue-on-error'
     }
 
     It 'reads needs written as one name' {
