@@ -63,6 +63,7 @@ function Get-SfGitHubWriteShape {
     "POST $repo/git/refs"                                                # git/refs#create-a-reference
     "POST $repo/actions/workflows/factory-merge\.yml/dispatches"         # actions/workflows#create-a-workflow-dispatch-event
     "POST $repo/actions/workflows/factory-test-record\.yml/dispatches"   # the same page
+    "POST $repo/actions/workflows/factory-decider\.yml/dispatches"       # the same page
     "PATCH $repo/issues/comments/$number"                                # issues/comments, read 2026-11-29 (CoordinatorGitHub.ps1)
     "DELETE $repo/issues/$number/labels/$label"                          # issues/labels, read 2026-11-29 (CoordinatorGitHub.ps1)
     "PUT $repo/pulls/$number/merge"                                      # pulls/pulls#merge-a-pull-request; only Invoke-SfGitHubMergeCall

@@ -61,6 +61,7 @@ hold a query string.
 | POST `git/trees`, `git/commits`, `git/refs` | `New-SfBootstrapPullRequest` |
 | POST `actions/workflows/factory-merge.yml/dispatches` | `Request-SfMergeWorkflowRun` |
 | POST `actions/workflows/factory-test-record.yml/dispatches` | `Send-SfTestRecordDispatch` |
+| POST `actions/workflows/factory-decider.yml/dispatches` | `Send-SfDeciderDispatch` |
 | PATCH `issues/comments/<id>` | `Set-SfCoordinatorStatusComment` |
 | DELETE `issues/<n>/labels/<name>` | `Set-SfCoordinatorLabels` |
 | PUT `pulls/<n>/merge` | `Invoke-SfGitHubMergeCall` (through `Invoke-SfGitHubCall`) |
@@ -119,3 +120,11 @@ SF-MERGE-ASYNC-1.
 
 **Limits.** The list holds the method and the path, not the body. A POST to
 `git/refs` can make a branch with any name that is not used.
+
+### After main was merged in (2026-12-24)
+
+SF-DECIDER-FIRE-1 came to main while this branch was open. It starts the
+decider workflow with a new POST. The test that reads every call failed on it.
+The list has the line now, with its test cases. **Mutation checks: 3 applied, 3
+caught:** the line removed; the dot of its file name; a line for any workflow
+file.

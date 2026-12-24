@@ -22,6 +22,7 @@ BeforeDiscovery {
         @{ Method = 'POST'; Path = 'repos/contoso/target/git/refs' }
         @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/factory-merge.yml/dispatches' }
         @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/factory-test-record.yml/dispatches' }
+        @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/factory-decider.yml/dispatches' }
         @{ Method = 'PATCH'; Path = 'repos/contoso/target/issues/comments/7248866297' }
         @{ Method = 'DELETE'; Path = 'repos/contoso/target/issues/7/labels/factory%3Aready' }
         @{ Method = 'PUT'; Path = 'repos/contoso/target/pulls/12/merge' }
@@ -63,6 +64,7 @@ BeforeDiscovery {
         @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/ci.yml/dispatches' }
         @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/factory-mergeXyml/dispatches' }
         @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/factory-test-recordXyml/dispatches' }
+        @{ Method = 'POST'; Path = 'repos/contoso/target/actions/workflows/factory-deciderXyml/dispatches' }
         @{ Method = 'POST'; Path = 'repos/contoso/target/dispatches' }
         @{ Method = 'POST'; Path = 'repos/contoso/target' }
         @{ Method = 'POST'; Path = 'repos/con.toso/target/issues' }

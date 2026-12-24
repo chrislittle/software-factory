@@ -6712,6 +6712,7 @@ SF-REST-POST-PATHS-1, from finding SR-11 of the security review:
 | POST | `git/trees`, `git/commits`, `git/refs` | make the branch of the bootstrap |
 | POST | `actions/workflows/factory-merge.yml/dispatches` | starts the merge workflow |
 | POST | `actions/workflows/factory-test-record.yml/dispatches` | starts the test record workflow |
+| POST | `actions/workflows/factory-decider.yml/dispatches` | starts the decider workflow |
 | PATCH | `issues/comments/<id>` | edits the status comment |
 | DELETE | `issues/<n>/labels/<name>` | removes a label |
 | PUT | `pulls/<n>/merge` | the merge call |
