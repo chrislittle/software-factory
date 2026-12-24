@@ -175,8 +175,8 @@ function New-SfCoordinatorPullRequest {
         are implemented"; 201 is created, 422 is validation failed). The page
         names no fine-grained permission for the call.
 
-        The path is exactly repos/<owner>/<repo>/pulls (SF-REST-POST-PATHS-1
-        lists the POST shapes the factory uses). Invoke-SfGitHubCall never
+        The path is exactly repos/<owner>/<repo>/pulls, one line of the list
+        of calls (Get-SfGitHubWriteShape). Invoke-SfGitHubCall never
         retries this POST (Test-SfGitHubCallRetrySafe; design section 14.1):
         an error after it can come after GitHub opened the pull request, so
         the caller reads the list of pull requests before it acts again.

@@ -293,7 +293,7 @@ It holds what is special to one target.
   - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run. Version 8 changed the default places of a complex job; an older file keeps the PC only;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads each version from 2 to the newest. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Rules.** The reader reads each version from 2 to the newest. It refuses a file with an unknown schema version or with a required setting that is not there. It refuses a path pattern that holds `!`, `{`, `}` or a comma: write one path pattern for each path (design section 9 says how to write a real path that holds one). It names each reason.
 - **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1).
 
 ### 3.8 The install, or bootstrap
@@ -441,6 +441,7 @@ So a run that stops at any point leaves a state that the next run can read, and 
 That is a hard rule (CLAUDE.md hard rule 2), and the `Boundary` gate fails on a call anywhere else.
 
 - `GitHubRest.ps1` holds `Invoke-SfGitHubRest`, the one general call to the GitHub REST interface through `gh api`.
+- Every call that is not a GET must be on one list, `Get-SfGitHubWriteShape`, with its method and the exact shape of its path. The boundary refuses any other call before `gh` runs ([design section 14.1](design.md#141-the-boundary-retries-safe-calls-and-a-failed-read-is-a-wait)).
 - It retries a safe call up to 3 times: a GET, a label add, a label remove and a comment edit ([design section 14.1](design.md#141-the-boundary-retries-safe-calls-and-a-failed-read-is-a-wait)).
 - It never retries a new comment, a new pull request or the merge call. An error after such a call is Not known.
 - Each part has its own boundary file in that folder, for example `CoordinatorGitHub.ps1` and `MergeProofGitHub.ps1`. `WorkerScriptRun.ps1` runs a worker script in a new `pwsh` process, with a time limit.
@@ -506,7 +507,6 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - On the GitHub Actions host, the coordinator cannot open the pull request with its `pull-requests: read` token: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md).
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
-- The general REST call takes a POST to any path: [SF-REST-POST-PATHS-1](backlog/sf-rest-post-paths-1-limit-post-to-the-paths-the-factory-uses.md).
 - Private vulnerability reporting was off on 2026-12-24. [SECURITY.md](../SECURITY.md) says how to report a defect while it is off. The owner switches it on ([owner action 18](owner-actions.md)).
 - The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 

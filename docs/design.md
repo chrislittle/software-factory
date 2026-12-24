@@ -4171,6 +4171,18 @@ each such job goes to a builder on the PC or in Anthropic's cloud. That is
 strict on purpose. The guard
 still reads the real changed files at the merge.
 
+**A pattern with `!`, `{`, `}` or a comma is refused (decided 2026-12-24 by
+the owner; SF-RISKY-GLOB-1).** The factory has no rule that removes a path
+(`!infra/**`) and no list in braces (`src/{a,b}/k.ps1`). It read each of
+these characters as plain text, so a negation or a list in braces protected
+no path that the owner meant. A plain name such as `infra,old` did protect a
+real folder of that name. The settings reader now refuses the pattern, names it, and says
+how to write it: one path pattern for each path (section 9). The other choice
+was to support lists in braces. The owner chose the refusal, because it is
+the safe choice. The refusal is for each list of path patterns in the
+settings file, and for a file of each schema version. Settings version 10 has
+the rule in its schema.
+
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` is risky: it
 goes to a builder on the PC or in Anthropic's cloud. The floor patterns that start with `**/` (`**/CLAUDE.md`,
@@ -5817,9 +5829,19 @@ Azure region.
 A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
-and says how to write one. One function answers "is this path risky" for the
-whole factory, from this file and the floor of risky paths (section 5,
-Merging).
+and says how to write one. The reader also refuses a pattern that holds `!`,
+`{`, `}` or a comma (settings version 10; section 7, When a Paths entry is
+risky). The factory reads these characters as plain text, so the pattern
+matches only a path that has the character in its name. The owner writes one
+path pattern for each path, such as `src/a/**` and `src/b/**`. If a real path
+holds one of these characters, the owner writes `?` in its place. A pattern
+with a `?` does not cover the paths under it. So a pattern for a file ends
+with the file name (`docs/a?b.md`), and a pattern for a folder must end with
+`/**` (`infra?old/**`). The rule is the same for the four lists:
+`risk.securityPassPaths`, `risk.layer2ScanPaths`,
+`testRecord.notNeededPaths` and `testRecord.testPaths`. One function answers
+"is this path risky" for the whole factory, from this file and the floor of
+risky paths (section 5, Merging).
 
 The reader fills a default only where this document names one:
 
@@ -6722,6 +6744,43 @@ no page says "not verified".
 ### 14.1 The boundary retries safe calls, and a failed read is a wait
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+**The list of calls.** A GET changes nothing, so it needs no list. Every other
+call must be on one list in the boundary, `Get-SfGitHubWriteShape`. Decided 2026-12-24 by
+SF-REST-POST-PATHS-1, from finding SR-11 of the security review:
+
+- Each line of the list is one method and one path shape. The whole call must
+  match the line, character by character: `post` is not `POST`. A path with a
+  query string, a `.` or `..` part, or a last line break does not match.
+- The calls on the list, each under `repos/<owner>/<repo>/`:
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `issues` | makes a job ticket, or the control issue |
+| POST | `issues/<n>/comments` | posts a comment |
+| POST | `issues/<n>/labels` | adds labels |
+| POST | `issues/<n>/assignees` | starts the Copilot cloud agent |
+| POST | `labels` | makes a label of the factory |
+| POST | `pulls` | opens a pull request |
+| POST | `git/trees`, `git/commits`, `git/refs` | make the branch of the bootstrap |
+| POST | `actions/workflows/factory-merge.yml/dispatches` | starts the merge workflow |
+| POST | `actions/workflows/factory-test-record.yml/dispatches` | starts the test record workflow |
+| POST | `actions/workflows/factory-decider.yml/dispatches` | starts the decider workflow |
+| PATCH | `issues/comments/<id>` | edits the status comment |
+| DELETE | `issues/<n>/labels/<name>` | removes a label |
+| PUT | `pulls/<n>/merge` | the merge call |
+
+- `Invoke-SfGitHubRest` and `Invoke-SfGitHubCall` both read the list. Each
+  refuses any other call before `gh` runs, and the refusal names the list.
+- `Invoke-SfGitHubRest` does not take PUT at all. Only the merge call sends it.
+- GitHub also has a POST that merges one branch into another
+  (`/repos/{owner}/{repo}/merges`). It is not on the list. GitHub's OpenAPI
+  description names it "Merge a branch"
+  (https://github.com/github/rest-api-description, commit 969698b, read
+  2026-12-24).
+- A new call adds one line to the list and one test case. A test fails when
+  the code makes a call that is not on the list. It also fails when a line of
+  the list has no call.
 
 **Retry.** The boundary's GitHub REST call retries only a call that is safe
 to make twice:

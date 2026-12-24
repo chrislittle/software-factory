@@ -1365,8 +1365,8 @@ function riskyJobPlace(runsOn) {
 function complexPlaceDefault(version) {
   if (!Number.isInteger(version)) { return null; }
   if (version >= 2 && version <= 7) { return ['pc']; }
-  // Version 9 (SF-MERGE-WORKFLOW-1) changed no default.
-  if (version === 8 || version === 9) { return COMPLEXITY_DEFAULTS.complex.runsOn.slice(); }
+  // Versions 9 (SF-MERGE-WORKFLOW-1) and 10 (SF-RISKY-GLOB-1) changed no default.
+  if (version >= 8 && version <= 10) { return COMPLEXITY_DEFAULTS.complex.runsOn.slice(); }
   return null;
 }
 
