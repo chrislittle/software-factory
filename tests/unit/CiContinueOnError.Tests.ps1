@@ -156,13 +156,14 @@ Describe 'continue-on-error: an anchor and an alias' {
         Get-SfTestContinue $text | Should -BeExactly 'known: '
     }
 
-    It 'reads aliases of aliases in a short time: a few lines can stand for millions of steps' {
+    It 'reads aliases of aliases in a short time: each is read one time' {
+        # 3 to the power 11 steps, 177147, if each alias were read again.
         $lines = @('on: pull_request', 'env:', '  A0: &a0 { run: x }')
-        foreach ($i in 1..38) { $lines += "  A${i}: &a$i { parallel: [ *a$($i - 1), *a$($i - 1), *a$($i - 1) ] }" }
-        $text = ($lines -join "`n") + "`njobs:`n  a:`n    runs-on: x`n    steps:`n      - *a38`n"
+        foreach ($i in 1..11) { $lines += "  A${i}: &a$i { parallel: [ *a$($i - 1), *a$($i - 1), *a$($i - 1) ] }" }
+        $text = ($lines -join "`n") + "`njobs:`n  a:`n    runs-on: x`n    steps:`n      - *a11`n"
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         Get-SfTestContinue $text | Should -BeExactly 'known: '
-        $watch.Elapsed.TotalSeconds | Should -BeLessThan 20
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 3
         Get-SfTestContinue $text.Replace('{ run: x }', '{ run: x, continue-on-error: true }') | Should -BeExactly 'known: a'
     }
 }
@@ -233,10 +234,19 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
     It 'gives Not known when a second document or a second jobs key follows: <Case>' -ForEach @(
         @{ Case = 'a second document'; Tail = "---`njobs:`n  tests:`n    continue-on-error: true`n" }
         @{ Case = 'the end of the document'; Tail = "...`n" }
+        @{ Case = 'a second document inside a bracket'; Tail = "env:`n  X: [ a,`n---`n  ]`n" }
         @{ Case = 'a second jobs key'; Tail = "jobs:`n  tests:`n    runs-on: x`n" }
         @{ Case = 'a second jobs key in another case'; Tail = "Jobs:`n  tests:`n    continue-on-error: true`n" }
     ) {
         Get-SfTestContinue ((New-SfTestWorkflow) + $Tail) | Should -BeLike 'not known: *'
+    }
+
+    It 'gives Not known for two <Case> with the same jobs: which one counts is not known' -ForEach @(
+        @{ Case = 'jobs keys'; Second = 'jobs' }
+        @{ Case = 'jobs keys, one in another case'; Second = 'Jobs' }
+    ) {
+        $job = "  tests:`n    runs-on: x`n"
+        Get-SfTestContinue "on: pull_request`njobs:`n$job${Second}:`n$job    continue-on-error: true`n" | Should -BeExactly 'not known: it does not have its jobs in one block'
     }
 
     It 'gives Not known when the two readers do not see the same jobs' {

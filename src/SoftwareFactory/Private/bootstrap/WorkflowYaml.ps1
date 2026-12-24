@@ -143,7 +143,6 @@ function Split-SfYamlKey {
 function Read-SfYamlMap {
     <# The block mapping whose keys are at column $Column. #>
     param($State, [int]$Column, [int]$Depth)
-    if ($Depth -gt 40) { throw (New-SfYamlError $State.Row 'is too deep') }
     $pairs = [System.Collections.Generic.List[object]]::new()
     while (Move-SfYamlToContent $State) {
         $line = $State.Lines[$State.Row]
@@ -160,7 +159,6 @@ function Read-SfYamlMap {
 function Read-SfYamlList {
     <# The block list whose dashes are at column $Column. #>
     param($State, [int]$Column, [int]$Depth)
-    if ($Depth -gt 40) { throw (New-SfYamlError $State.Row 'is too deep') }
     $items = [System.Collections.Generic.List[object]]::new()
     while (Move-SfYamlToContent $State) {
         $line = $State.Lines[$State.Row]
@@ -185,6 +183,9 @@ function Read-SfYamlList {
 function Read-SfYamlNode {
     <# The node that starts at column $At of the current line, in a parent at column $Parent. #>
     param($State, [int]$At, [int]$Parent, [int]$Depth)
+    # Each level of mappings and lists comes through here, so one limit holds
+    # them all: a text of ten thousand levels must not end the process.
+    if ($Depth -gt 40) { throw (New-SfYamlError $State.Row 'is too deep') }
     $rest = $State.Lines[$State.Row].Substring($At)
     if ($rest -cmatch '^-( |$)') { return (Read-SfYamlList $State $At $Depth) }
     if (Split-SfYamlKey $rest $State.Row) { return (Read-SfYamlMap $State $At $Depth) }
@@ -198,7 +199,6 @@ function Read-SfYamlValue {
         a key can have its dashes at the key's own column.
     #>
     param($State, [AllowEmptyString()][string]$Tail, [int]$Parent, [bool]$OfKey, [int]$Depth)
-    if ($Depth -gt 40) { throw (New-SfYamlError $State.Row 'is too deep') }
     $row = $State.Row
     if (Test-SfYamlBlank $Tail) {
         $State.Row++

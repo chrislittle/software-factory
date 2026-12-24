@@ -327,7 +327,9 @@ function Test-SfYamlContinueOnError {
         # -eq ignores case: whether GitHub reads Continue-On-Error is not
         # verified, and a wrong refusal costs less than a wrong allow.
         if ($pair.Key -eq 'continue-on-error') {
-            if ($pair.Value.Kind -cne 'scalar' -or $pair.Value.Style -cne 'plain' -or $pair.Value.Value -cne 'false') { return $true }
+            # Only a scalar node has a Style, so a list, a mapping and an
+            # alias are not plain.
+            if ($pair.Value.Style -cne 'plain' -or $pair.Value.Value -cne 'false') { return $true }
             continue
         }
         if ($pair.Key -cin 'env', 'with', 'outputs', 'strategy') { continue }
