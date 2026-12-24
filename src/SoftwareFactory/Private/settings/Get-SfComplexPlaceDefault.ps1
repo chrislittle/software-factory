@@ -10,8 +10,8 @@ function Get-SfComplexPlaceDefault {
         module must not move an old file's complex jobs to a new place
         (CLAUDE.md hard rule 1). Version 8 gives the default of the field
         table (Get-SfTargetSettingsField), which is the schema's default.
-        Version 9 (SF-MERGE-WORKFLOW-1) changed no default: it gives the
-        value of version 8.
+        Versions 9 (SF-MERGE-WORKFLOW-1) and 10 (SF-RISKY-GLOB-1) changed no
+        default: they give the value of version 8.
 
         A version the reader does not read has no default: the function
         stops and names it, and nothing is guessed (hard rule 13).
@@ -22,7 +22,7 @@ function Get-SfComplexPlaceDefault {
     [OutputType([string[]])]
     param([Parameter(Mandatory)][int]$SchemaVersion)
     if ($SchemaVersion -ge 2 -and $SchemaVersion -le 7) { return , [string[]]@('pc') }
-    if ($SchemaVersion -eq 8 -or $SchemaVersion -eq 9) {
+    if ($SchemaVersion -ge 8 -and $SchemaVersion -le 10) {
         $complexity = @(Get-SfTargetSettingsField | Where-Object { $_.Name -ceq 'complexity' })[0]
         $complex = @($complexity.Fields | Where-Object { $_.Name -ceq 'complex' })[0]
         $places = @($complex.Fields | Where-Object { $_.Name -ceq 'runsOn' })[0]
