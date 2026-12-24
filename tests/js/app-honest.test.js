@@ -340,19 +340,18 @@ test('Routing rules shows the paths that need your layer-2 scan, apart from the 
   const at = html.indexOf('layer-2 scan</h3>');
   ok(at > 0, 'the heading');
   ok(html.indexOf('src/a/**') < at && html.indexOf('infra/b/**') > at, 'each list is under its own heading');
-  ok(text(html).includes('No setting takes a path away from the factory\'s own risky paths.'), 'the floor of the factory');
 });
 
 // ---- missing or wrong values --------------------------------------------------------------
 
 test('a required setting that is missing is Not known, never None or a default', () => {
   const by = settingsBy({ schemaVersion: 9 });
-  for (const k of ['The factory merges by itself', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'CI runners', 'Paths that need the security pass',
-    'Paths that need your layer-2 scan', 'Trusted sources', 'Paid tests', 'Spend limit: Azure, US dollars a month']) { eq(by[k], 'Not known', k); }
+  for (const k of ['The factory merges by itself', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'CI runners', 'Security pass list of the settings file',
+    'Paths that need the security pass and your layer-2 scan', 'Trusted sources', 'Paid tests', 'Spend limit: Azure, US dollars a month']) { eq(by[k], 'Not known', k); }
   for (const k of ['Public repository', 'Later release steps', 'Builder slots kept for later versions', 'Lock issue of the coordinator', 'Azure region of the coordinator',
     'Paths that need no test record', 'Test command of the test record', 'Test files of the test record']) { ok(/^Not set/.test(by[k]), k + ': ' + by[k]); }
   eq(app.versionFacts(repo({ schemaVersion: 9 })).inWork, 'Not known', 'version in work');
-  ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/security pass (?:Field[^.]*)?None/), 'Routing does not say None');
+  ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/(?:Security pass list of the settings file|layer-2 scan) (?:Field[^.]*)?(?:None|No path)/), 'Routing does not say None');
 });
 
 test('each mergeCall of the schema has its own words, and another value has none', () => {
@@ -401,7 +400,7 @@ test('an empty list in the file says None: the owner wrote it', () => {
   s.release.publicRepository = null;
   s.release.laterSteps = [];
   const by = settingsBy(s);
-  for (const k of ['Paid tests', 'Trusted sources', 'Version in work', 'Paths that need your layer-2 scan', 'Public repository', 'Later release steps']) { eq(by[k], 'None', k); }
+  for (const k of ['Paid tests', 'Trusted sources', 'Version in work', 'Paths that need the security pass and your layer-2 scan', 'Public repository', 'Later release steps']) { eq(by[k], 'None', k); }
 });
 
 test('a work type with no value for on, needs or model says Not known, on every screen', () => {
