@@ -55,6 +55,13 @@ character.
   `[hashtable]::new([System.StringComparer]::Ordinal)`.
 - A `[string]` parameter turns `$null` into an empty string, so a compare with
   `$null` inside the function never matches. Use a null-safe check.
+- **`-ceq` IS NOT EXACT.** It compares by culture rules, and those ignore some
+  characters that nobody sees: `success` with U+200B or U+00AD in it `-ceq
+  'success'` is True. The same goes for `-cne`, `-cin`, `-ccontains`, `switch`,
+  `-eq ''` and `StartsWith('x')` with no comparison type (measured 2026-12-24,
+  PowerShell 7.5.4 on Linux). For text from outside, use `-cmatch '^word\z'`
+  (`\z`, because `$` also matches before a last line break), or give the .NET
+  method `[System.StringComparison]::Ordinal`.
 - `@(Get-Something).Count` counts one summary object as 1. When a function
   returns a summary, count its named collections.
 - **The error text of a child `pwsh` is cut into lines at the width of the

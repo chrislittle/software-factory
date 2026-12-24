@@ -167,7 +167,7 @@ An existing repository has its own files, and it can have its own CI and its own
 
 Do the steps of "Install into a new repository" from step 4. Tell the owner these facts with the plan:
 
-- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why.
+- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it.
 - **The backlog.** If the plan lists a backlog of issues or files, the owner approves the import. Nothing makes the import yet ([the item](backlog/sf-bootstrap-import-1-import-an-existing-backlog.md)).
 - **Factory files that are there.** A second run adds only what is missing. If the report asks for the removal of a branch, give the owner that line, with the commit that it names. The owner looks at the commit and deletes the branch. Then run the plan again.
 - **Branch protection.** Your actions has one line about the rules of the default branch. If a rule is missing, the owner changes it on GitHub.

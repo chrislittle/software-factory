@@ -902,12 +902,15 @@ function Get-SfCiPlan {
     <#
         What the bootstrap does to the target's CI. State is one of:
         present-complete, present-incomplete (a CI result job is there; it
-        is read, never changed), add (one workflow runs on pull requests and
+        is read, never changed), present-not-known (it is there, and the
+        factory cannot read if a job has continue-on-error;
+        SF-CI-CONTINUE-ON-ERROR-1), add (one workflow runs on pull requests and
         gets the job), new-workflow (none does), several-workflows (more than
         one does; the bootstrap changes none), not-known (a workflow it
         cannot read) and stop (an added job would fail on every pull request
         or not run on some, or no free name for a new workflow: the plan
-        stops). Also the CI runners its jobs use.
+        stops). Also the CI runners its jobs use, and for add the Action that
+        the owner must do in the workflow, or $null.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Target)
@@ -917,14 +920,16 @@ function Get-SfCiPlan {
     $runners = @($reads | Where-Object { $_.Read.Readable } | ForEach-Object { $_.Read.Jobs } | ForEach-Object RunsOn |
             Where-Object { $_ -and -not $_.StartsWith('${{') -and -not $_.StartsWith('[') } | Sort-Object -Unique)
     if (-not $runners.Count) { $runners = @('ubuntu-latest') }
-    $result = { param($state, $wf, $sentence, $file) [pscustomobject]@{ State = $state; Workflow = $wf; Sentence = $sentence; File = $file; Runners = $runners } }
+    $result = { param($state, $wf, $sentence, $file, $action) [pscustomobject]@{ State = $state; Workflow = $wf; Sentence = $sentence; File = $file; Runners = $runners; Action = $action } }
 
     foreach ($r in $reads) {
         if (-not $r.Read.Readable) { continue }
         $job = @($r.Read.Jobs | Where-Object { $_.Name -ceq 'CI result' } | Select-Object -First 1)
         if ($job.Count) {
             $state = Get-SfCiResultJobState -Path $r.Path -Read $r.Read -Job $job[0]
-            return (& $result $(if ($state.Complete) { 'present-complete' } else { 'present-incomplete' }) $r.Path $state.Sentence $null)
+            # What is known to be wrong comes before what is not known.
+            $name = if ($state.Complete) { 'present-complete' } elseif ($null -eq $state.ContinueOnError -and -not $state.Missing.Count -and $state.HasAlways) { 'present-not-known' } else { 'present-incomplete' }
+            return (& $result $name $r.Path $state.Sentence $null)
         }
     }
     $unreadable = @($reads | Where-Object { -not $_.Read.Readable })
@@ -961,7 +966,11 @@ function Get-SfCiPlan {
         }
         if ($why.Count) { return (& $result 'stop' $wf.Path ($why -join ' ') $null) }
         $text = Add-SfCiResultJob -Read $onPr[0].Read
-        return (& $result 'add' $onPr[0].Path "The bootstrap adds the job CI result to $($onPr[0].Path). It needs every other job." ([pscustomobject]@{ path = $onPr[0].Path; text = $text; change = 'change' }))
+        # The job goes in, and the guard then refuses each merge while a job
+        # has continue-on-error: the owner reads it now, not at the first job.
+        $continue = Get-SfWorkflowContinueOnError -Path $onPr[0].Path -Read $onPr[0].Read
+        $added = "The bootstrap adds the job CI result to $($onPr[0].Path). It needs every other job."
+        return (& $result 'add' $onPr[0].Path $(if ($continue.Sentence) { "$added $($continue.Sentence)" } else { $added }) ([pscustomobject]@{ path = $onPr[0].Path; text = $text; change = 'change' }) $continue.Sentence)
     }
     $free = @('.github/workflows/ci.yml', '.github/workflows/factory-ci.yml' | Where-Object { @($Target['paths']) -notcontains $_ })
     if (-not $free.Count) {
@@ -1332,7 +1341,9 @@ function New-SfBootstrapPlan {
         $actions.Add("Approve the import of $($import.Count) backlog $entryWord. One import pull request then writes one item file for each entry, with a link to its source.$issueNote")
     }
     switch ($ci.State) {
-        'present-incomplete' { $actions.Add("$($ci.Sentence) Change the job by hand. The bootstrap does not change it.") }
+        'present-incomplete' { $actions.Add("$($ci.Sentence) Change the workflow by hand. The bootstrap does not change it.") }
+        'present-not-known' { $actions.Add("$($ci.Sentence) Change the workflow by hand. The bootstrap does not change it.") }
+        'add' { if ($ci.Action) { $actions.Add($ci.Action) } }
         'several-workflows' { $actions.Add("$($ci.Sentence) Add a job named CI result that needs every other job, in one workflow.") }
         'not-known' { $actions.Add("$($ci.Sentence) Add a job named CI result that needs every other job.") }
         'new-workflow' { $actions.Add("The new workflow $($ci.Workflow) checks only the factory files. Add the tests of $repo as jobs in it. CI result must need each one.") }
