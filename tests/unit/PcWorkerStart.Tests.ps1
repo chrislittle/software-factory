@@ -167,6 +167,8 @@ BeforeAll {
         $script:hub = $Hub
         $script:workerRootCount++
         $env:SF_PC_WORKER_ROOT = Join-Path $script:workerRoots ([string]$script:workerRootCount)
+        # Each target has its own root: a folder of an earlier test would answer for this one.
+        if ([System.IO.Directory]::Exists($env:SF_PC_WORKER_ROOT)) { throw 'Two targets of the tests share one worker root.' }
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorTargetFile {
             $h = $script:hub
             Test-SfTestCall -Hub $h -What "the read of $Path"
