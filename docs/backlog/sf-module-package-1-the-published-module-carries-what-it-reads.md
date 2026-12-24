@@ -110,7 +110,7 @@ fails. One more test loads the module copy of a target.
 `tests/unit/ActionsBootstrap.Tests.ps1` now gives the module folder, because
 the check of the module copy moved.
 
-**Mutation checks: 58 applied, 58 caught.** The first run had 1 survivor of
+**Mutation checks (before the review): 58 applied, 58 caught.** The first run had 1 survivor of
 55: the check of the path itself. Its test passed because the file was not
 there. The test now asks for the refusal of the path. Not mutated: the checks
 of the exit codes of git in the tool.
@@ -162,5 +162,15 @@ The review said FIX FIRST. The security pass was CLEAN, with one note.
    refuses a commit that is not on `origin/main`.
 8. The review-traps skill has the two new kinds.
 
-**Tests.** `ModuleLayout` has 56 (39 before) and `ModulePackage` 40 (31
-before). The new tests use real git in small repositories. MUTLINE
+**Tests.** `ModuleLayout` has 59 (39 before) and `ModulePackage` 41 (31
+before). The new tests use real git in small repositories. The package of the
+tests now comes from a small clone with one commit of the files that are
+here: the tool reads a commit, so a package of this repository would not show
+a change that is not committed yet.
+
+**Mutation checks: 79 applied, 79 caught.** The first run had 7 survivors.
+Four had no test: the two folder names, the id under another name, and a link
+to a folder below a link. Each has a case now. Three changed a module file
+that was not committed, so the package did not hold the change. The small
+clone closes that. All 7 ran again. Not mutated: the checks of the exit codes
+of git, and the variables of git one by one.
