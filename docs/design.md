@@ -1456,11 +1456,31 @@ the label, and a status comment that does not show the wait:
 - If the head commit moved, the run writes nothing, and the next run asks
   again. If the coordinator cannot ask the guard, the step stops, and the
   status comment says so.
-- After that write the status comment shows the wait, so later runs do not
-  ask the guard for the job.
-- Two kinds of wait still lose their reason at this stop: a wait that comes
-  after an allow, and a missing script of a builder that a test record sends
-  the job back to (SF-OWNER-WAIT-ALLOW-1).
+- `needsOwner` true in the status comment ends the search for the reason, and
+  no later run asks the guard for the job. So a run writes it only with an
+  answer that no later run corrects. The table below says what each answer
+  writes. `needsOwner` false beside the label means: the reason is not found
+  yet. The app then says that the job waits for the owner and that the status
+  comment gives no reason.
+- A run writes the status comment only when it changes.
+
+| The step table's answer without the label | What the run writes |
+|---|---|
+| waits for the owner | its reason, `needsOwner` true |
+| a failed read (section 14.1) | the count of failed reads and its reason, as without the label: `needsOwner` false in runs 1 and 2, true in run 3. So a read that keeps failing reaches the owner with its reason, and one good read starts the search again |
+| ask the guard | nothing; the coordinator asks the guard. If the guard refuses only for this label: "The job waits for the owner.", `needsOwner` true |
+| ask for the scripts | nothing; the coordinator reads them. After the guard's answer: "The job waits for the owner.", `needsOwner` true |
+| a wait at Ready, Building, Review or CI (CI runs, a worker runs, no room, the pause) | "The job waits for the owner.", `needsOwner` false |
+| a wait after a refusal of the guard that a run, a worker or the next read ends | the same, `needsOwner` false: the next run for the job asks the guard again |
+| a wait after an allow, or after a refusal only for the pause, a release stop or a later version | the same words, `needsOwner` true: these can last for days, and no run asks the guard all that time |
+| a wait at To sort or Stopped | the same words, `needsOwner` true |
+| a start, a move, another ask, a merge or its record | the same words, `needsOwner` true: nothing does that step while the label is on, so the answer stays |
+| any answer at Merged | nothing: a status at Merged needs its merge record |
+
+- Some waits still lose their reason at this stop (SF-OWNER-WAIT-ALLOW-1): a
+  wait after an allow, a missing script of a builder that a test record sends
+  the job back to, and a wait whose first new answer is another settled one
+  (for example, the guard could not read a check in that one run).
 
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
@@ -1556,8 +1576,8 @@ step", the step table acts on the test record:
   the owner, when the step needs it.
 
 A stop between the needs-owner label and the status write keeps the label,
-and the next run for the job asks the guard again and writes the reason (A
-wait whose reason needs the guard, above).
+and a later run for the job asks the guard again and writes the reason (A
+wait whose reason needs the guard, above, with its limits).
 
 **The status comment** holds one fenced json block (schema `job-status`)
 between `<!-- software-factory:job-status -->` and

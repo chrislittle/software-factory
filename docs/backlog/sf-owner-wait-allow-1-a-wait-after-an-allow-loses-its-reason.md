@@ -1,15 +1,14 @@
-# SF-OWNER-WAIT-ALLOW-1: a run stopped before the status write loses the reason of a wait that is not a refusal of the guard
+# SF-OWNER-WAIT-ALLOW-1: a run stopped before the status write loses the reason of some waits at the guard step
 
 **OPEN.** Filed 2026-12-24 by SF-OWNER-WAIT-REASON-1. Kind: code.
 
-> **Open board** | Open work | 92 | **SF-OWNER-WAIT-ALLOW-1** | **After a stop at the guard step, two kinds of owner wait still show "The job waits for the owner." and not their reason** |
+> **Open board** | Open work | 92 | **SF-OWNER-WAIT-ALLOW-1** | **After a stop at the guard step, some owner waits still lose their first reason** |
 
 ## What it is
 
 SF-OWNER-WAIT-REASON-1 makes the next run ask the guard again when a run
 stopped between `factory:needs-owner` and the status comment. That gives back
-the reason of a refusal. Two kinds of wait at the same place are not the
-guard's refusal, and their reason is still lost:
+the reason of a refusal. These waits at the same place still lose it:
 
 1. **A wait after an allow.** The settings name the coordinator for the merge
    call (`mergeCall` `coordinator-routine`), or do not say who makes it. The
@@ -22,6 +21,15 @@ guard's refusal, and their reason is still lost:
    the guard's decision (SF-GUARD-SCRIPTS-LOOP-1), so the step table does not
    ask for the scripts here (`Get-SfNextStep`, the branch of a job that waits).
    Do this part after SF-GUARD-SCRIPTS-LOOP-1.
+3. **Another settled answer comes first.** The run after the stop writes
+   `needsOwner` true with the first answer that waits for the owner, or that
+   no later run changes by itself (design section 5, A wait whose reason needs
+   the guard). If that answer is about that one run only, the first reason is
+   lost. The known cases: the guard could not read a check in that run; the
+   coordinator could not ask the guard; CI failed in a new run on the same
+   commit, and passes later; the guard refuses only for the pause, a release
+   stop or a later version, and another refusal comes back after it. The words
+   are true for that run.
 
 The job state, the labels and the workers are right. Only the reason is lost.
 
@@ -33,5 +41,7 @@ The job state, the labels and the workers are right. Only the reason is lost.
   when no answer of the guard in that run said it.
 - A kill-resume test with a `FAILS ON HEAD` test record and a missing script
   of the builder: the same stop ends with the reason of the scripts check.
-- No merge call, no dispatch and no worker start in either test.
+- For each case of part 3: a test that ends with the first reason, or a
+  decision in `docs/design.md` that the later answer is good enough.
+- No merge call, no dispatch and no worker start in any test.
 - A mutation that drops each fix makes its test fail.

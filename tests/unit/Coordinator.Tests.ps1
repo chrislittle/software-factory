@@ -5184,7 +5184,11 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     run goes on. Ends when a run and the workers change
                     nothing; at most 12 runs, then it throws.
                 #>
-                param([int]$KillAt = 0, [int]$LoseAt = 0, [switch]$NoLock, [switch]$ProofAllows)
+                param([int]$KillAt = 0, [int]$LoseAt = 0, [switch]$NoLock, [switch]$ProofAllows, [scriptblock]$BeforeResume = $null)
+                # -BeforeResume (SF-OWNER-WAIT-REASON-1): called with the model
+                # and n before each run n (1, 2, ...) after the stopped run.
+                $resumed = 0
+                $script:flowTrace = [System.Collections.Generic.List[string]]::new()
                 # -ProofAllows (SF-COORDINATOR-GUARD-1): the merge proof writer
                 # gives a proof the guard allows for the head commit and the
                 # pull request asked; without it the real writer reads the
@@ -5197,7 +5201,10 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 $g.loseAnswerAt = $LoseAt
                 for ($i = 0; $i -lt 12; $i++) {
                     $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.issues['7'].comments.Count
+                    if ($resumed) { if ($BeforeResume) { & $BeforeResume $g $resumed }; $resumed++ }
                     if ($NoLock) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none } else { $null = Invoke-SfRun }
+                    if ($g.dead) { $resumed = 1 }
+                    elseif ($resumed) { $d = Get-SfStatusDoc $g; $script:flowTrace.Add("$($d.needsOwner)|$($d.failedReadRuns)|$($d.reason)") }
                     # The stopped run never counts as the run that settles.
                     $wasStopped = $g.dead
                     $g.dead = $false
@@ -5392,6 +5399,44 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             # at the guard step (SF-OWNER-WAIT-REASON-1).
             $got.Status | Should -BeExactly $want.Status
             $w.issues['1'].comments.Count | Should -Be 0
+        }
+
+        # SF-OWNER-WAIT-REASON-1, review round 1: the run after the stop does
+        # not see the state that gave the guard's reason. Its status write
+        # must not end the search for that reason.
+        It 'a stop before the status write at the guard step, then <What>, ends with the guard''s reason (no lock: <NoLock>)' -ForEach @(
+            foreach ($lock in $false, $true) {
+                @{ What = 'one run with a failed read'; NoLock = $lock; Trace = 'False|1|Not known: the coordinator could not read * This is run 1 of 3 in a row with a failed read.*'
+                    Before = { param($g, $n) $g.failOn = if ($n -eq 1) { { param($m, $u) $u -like '*/git/matching-refs/*' } } else { $null } } }
+                @{ What = 'one run with CI in progress again'; NoLock = $lock; Trace = 'False|0|The job waits for the owner.*'
+                    Before = {
+                        param($g, $n)
+                        foreach ($x in @($g.ciRuns[$script:head1]) + @($g.ciRuns[$script:head1] | ForEach-Object { $g.ciJobs[[string]$_.id] })) {
+                            $x.status = if ($n -eq 1) { 'in_progress' } else { 'completed' }
+                            $x.conclusion = if ($n -eq 1) { $null } else { 'success' }
+                        }
+                    } }
+            }
+        ) {
+            $w = Invoke-SfFlowLife -KillAt $(if ($NoLock) { 14 } else { 19 }) -NoLock:$NoLock -BeforeResume $Before
+            $script:flowTrace[0] | Should -BeLike $Trace -Because 'the run after the stop saw the other state'
+            $want = Get-SfFlowEnd $(if ($NoLock) { $script:flowCleanNoLock } else { $script:flowClean })
+            $got = Get-SfFlowEnd $w
+            $got.Status | Should -BeExactly $want.Status
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts
+            $got.Pulls | Should -Be 1
+            if (-not $NoLock) { $got.Lock | Should -BeExactly 'release job 7' }
+        }
+
+        It 'a stop before the status write at the guard step, then a read that keeps failing, ends with that read as the reason (no lock: <NoLock>)' -ForEach @(@{ NoLock = $false }, @{ NoLock = $true }) {
+            $w = Invoke-SfFlowLife -KillAt $(if ($NoLock) { 14 } else { 19 }) -NoLock:$NoLock -BeforeResume { param($g, $n) $g.failOn = { param($m, $u) $u -like '*/git/matching-refs/*' } }
+            $doc = Get-SfStatusDoc $w
+            $doc.needsOwner | Should -BeTrue
+            $doc.failedReadRuns | Should -Be 3
+            $doc.reason | Should -BeLike 'Not known: the coordinator could not read * in 3 runs in a row.*'
+            $w.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $script:flowTrace.Count | Should -Be 4 -Because 'three runs count, and the fourth writes nothing'
         }
 
         It 'a life whose POST of the pull request GitHub took, with the answer lost (write <K>), ends in the clean end state with one pull request and one POST' -ForEach @(@{ K = 16; NoLock = $false }, @{ K = 11; NoLock = $true }) {

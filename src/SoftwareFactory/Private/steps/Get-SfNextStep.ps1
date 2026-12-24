@@ -635,6 +635,28 @@ function Get-SfNextStep {
     #   and the coordinator runs this step again with it
     #   (SF-OWNER-WAIT-REASON-1). Only the status is ever written here, so no
     #   answer of the guard merges, starts or clears anything.
+    # needsOwner true in the status ends the search for the reason. So a
+    # status that a later run can correct says false. What each answer
+    # without the label (the inner answer) writes:
+    #   wait-for-owner        its reason, needsOwner true.
+    #   read-wait             the count of failed reads, as without the label:
+    #                         needsOwner false in runs 1 and 2, true in run 3.
+    #   ask-guard             nothing: the coordinator asks the guard. After a
+    #                         refusal for this label only: the general
+    #                         sentence, needsOwner true.
+    #   ask-scripts           nothing: the coordinator reads the scripts. After
+    #                         the guard's answer: the general sentence,
+    #                         needsOwner true (SF-OWNER-WAIT-ALLOW-1).
+    #   wait                  the general sentence. needsOwner false at Ready,
+    #                         Building, Review and CI. True at To sort and
+    #                         Stopped. True after the guard's answer, when it
+    #                         allows, or refuses only for the pause, a release
+    #                         stop or a later version: those can last for
+    #                         days, and no run may ask the guard all that time.
+    #   a start, a move, another ask, record-merge, merge
+    #                         the general sentence, needsOwner true: with this
+    #                         label nothing does that step, so the answer stays.
+    # At Merged the status needs its merge record, so nothing is written.
     if ($hasOwnerLabel) {
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
@@ -673,6 +695,14 @@ function Get-SfNextStep {
         # ask: the scripts step drops that answer, so the two questions would
         # follow each other to the step limit (SF-GUARD-SCRIPTS-LOOP-1).
         if ($inner.Step -ceq 'ask-scripts' -and $null -eq $guardSaid) { return $inner }
+        # A failed read: the coordinator handles it as every read wait (one
+        # count in a run, and nothing more when the write fails).
+        if ($inner.Step -ceq 'read-wait') {
+            return [pscustomobject]@{
+                Step = 'read-wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
+                Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
+            }
+        }
         if ($inner.NeedsOwner) {
             return [pscustomobject]@{
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
@@ -682,7 +712,11 @@ function Get-SfNextStep {
         if (-not $ctx.canWriteStatus) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
         }
-        $byHand = Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The job waits for the owner.'
+        $guardLeft = $without['guardDecision']
+        $longChecks = @('factoryPaused', 'releaseStop', 'version')
+        $canChange = ($inner.Step -ceq 'wait' -and $state -cin 'ready', 'building', 'review', 'ci' -and
+            ($null -eq $guardLeft -or @($guardLeft['reasons'] | Where-Object { $_['check'] -cnotin $longChecks }).Count))
+        $byHand = Build-SfNextStepResult -Context $ctx -Step $(if ($canChange) { 'wait' } else { 'wait-for-owner' }) -Reason 'The job waits for the owner.'
         return [pscustomobject]@{
             Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $byHand.Reason
             Actions = @($byHand.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $byHand.Status
