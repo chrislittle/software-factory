@@ -402,6 +402,18 @@ Describe 'Test-SfFactoryReady' {
         $t.files['.github/workflows/ci.yml'] = $wf -replace '(?m)^  factory-files:', "  extra:`n    runs-on: ubuntu-latest`n    steps:`n      - run: echo x`n  factory-files:"
         (Get-SfLine (Invoke-SfReady $t) 'CI result job').Result | Should -Be 'Missing'
     }
+
+    It 'says the CI result job is <Want> when a job of the CI <Case> (SF-CI-CONTINUE-ON-ERROR-1)' -ForEach @(
+        @{ Case = 'has continue-on-error'; Line = 'continue-on-error: true'; Want = 'Missing'; Detail = 'These jobs in .github/workflows/ci.yml have continue-on-error, on the job or on a step: factory-files.' }
+        @{ Case = 'has a shape the factory cannot read'; Line = '"continue\x2don-error": true'; Want = 'Not known'; Detail = 'Not known: the factory cannot read if a job in .github/workflows/ci.yml has continue-on-error: line ' }
+    ) {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $wf = $t.files['.github/workflows/ci.yml']
+        $t.files['.github/workflows/ci.yml'] = $wf -replace '(?m)^  factory-files:', "  factory-files:`n    $Line"
+        $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
+        $ready.Result | Should -BeExactly $Want
+        $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
+    }
 }
 
 Describe 'Get-SfIssueState: the control issue read' {
