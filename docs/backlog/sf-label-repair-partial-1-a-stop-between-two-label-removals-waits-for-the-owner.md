@@ -68,7 +68,17 @@ at each point of the repair; and two round labels with no stopped step. Also a
 job that already waits for the owner, and a removal that GitHub refuses. The
 pure tests of the repair have ten more mixes that it must leave alone.
 
-**Mutation checks.** MUTATIONS
+**Mutation checks.** 18 applied, 18 caught. The label writer (2): the caller's
+order, and the state label first. The proof (2): one state label is not
+repaired, and the move is not checked. The step that takes a round (7): any
+state, Review only, CI only, any target state, no limit at round 3, a limit at
+round 2, and no check of the step at all. The two round labels (3): no count of
+two, the round of the status comment not checked, and the next round not
+checked. The removal (4): the higher round goes, no round goes, no state goes,
+and the state label of the status comment always goes.
+
+**The full suite** on 2026-12-24, with main merged in: 6828 passed, 0 failed, 3
+skipped, and all 11 node test files passed.
 
 **Found on the way.** In a run, the step CI to Building after a test record
 never happens: the coordinator drops the guard's answer when it reads the
