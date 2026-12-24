@@ -85,3 +85,23 @@ commit of 2026-12-23. The addresses in the files come from the paths there.
 **Not verified yet.** GitHub shows the licence on the repository page only
 after the merge. The coordinating session reads it then with
 `gh repo view --json licenseInfo`.
+
+**The independent review (2026-12-24): FIX FIRST, each finding fixed.**
+
+- Must fix: owner action 18 and SF-PRIVATE-REPORTING-1 said that the owner
+  has no private place for the details while the setting is off. That was
+  false. The owner can open a draft security advisory and add the reporter
+  (GitHub's pages, read 2026-12-24, are cited there). Now both say that a
+  reporter cannot start a private report, and give the owner's route.
+- Note 1: a text on line 2 of `LICENSE` passed. Now the first three lines are
+  compared exactly, and the hash holds all the others.
+- Note 2: the contact address check now also finds a telephone number and a
+  web address outside `docs.github.com`. Its help says exactly what it finds.
+- Note 3: `SECURITY.md` tells the reporter to wait for the private place.
+- Note 4: owner action 18 names SF-PRIVATE-REPORTING-1.
+- The review-traps skill has two new kinds: an absolute negative concluded
+  from one setting, and a file held by a hash of only part of it.
+
+`tests/unit/SharingFiles.Tests.ps1` now has 16 tests. Three of them failed
+before the fixes. The licence check now has two rules, not three.
+Mutation checks of this round: @@N@@

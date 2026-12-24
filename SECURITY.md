@@ -23,9 +23,13 @@ The form is there only while the owner of this repository has private vulnerabil
 If you do not see **Report a vulnerability**, open an issue.
 Say only that you want to report a security defect in private.
 Give no details of the defect in the issue.
+Wait for the owner to give you a private place for the details. The owner can open a draft security advisory and add you to it.
+Send the details only there.
 
-GitHub's documentation gives both routes:
-[Privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately) (read 2026-12-24).
+GitHub's documentation gives these routes:
+[Privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately),
+[Creating a repository security advisory](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/create-repository-advisory) and
+[Adding a collaborator to a repository security advisory](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/add-collaborators) (each read 2026-12-24).
 
 ## What to put in the report
 

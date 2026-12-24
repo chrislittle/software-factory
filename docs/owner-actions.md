@@ -603,7 +603,7 @@ and what waits for it.
     - What waits: every start of the Copilot cloud agent with no PC, and the
       sandbox run of SF-COPILOT-AGENT-START-NO-PC-1.
 
-18. **Switch on private vulnerability reporting for software-factory** (SF-SHARING-FILES-1).
+18. **Switch on private vulnerability reporting for software-factory** (SF-PRIVATE-REPORTING-1).
     - Why: `SECURITY.md` tells a reporter to use GitHub's private report
       form. The form is there only while this setting is on.
     - What was measured: the setting was off on 2026-12-24 (GitHub's REST
@@ -614,8 +614,19 @@ and what waits for it.
       2. In the sidebar, click **Advanced Security**.
       3. Next to **Private vulnerability reporting**, click **Enable**.
     - This changes a repository setting, so the build session does not do it.
-    - What waits: the private report form. Until then, a reporter opens an
-      issue with no details, and you have no private place for the details.
+    - What waits: the private report form. While the setting is off, a
+      reporter cannot start a private report. The reporter opens an issue
+      with no details.
+    - If such an issue comes before then, open a draft security advisory for
+      the details (GitHub, Creating a repository security advisory, read
+      2026-12-24):
+      1. Open the repository. Click **Security and quality**.
+      2. In the left sidebar, click **Advisories**.
+      3. Click **New draft security advisory**. Fill in the form.
+      4. Click **Create draft security advisory**.
+      5. Open the advisory. Under **Collaborators**, type the GitHub name of
+         the reporter, and click the plus button (GitHub, Adding a
+         collaborator to a repository security advisory, read 2026-12-24).
 
 ## Done
 

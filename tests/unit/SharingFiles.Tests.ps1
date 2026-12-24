@@ -21,18 +21,26 @@ BeforeAll {
         <# What makes a licence text something other than the MIT text with the one copyright line. #>
         param([string]$Text)
         $lines = $Text -split "`n"
-        if ($lines[0] -cne 'MIT License') { 'The first line is not "MIT License".' }
-        $copyright = @($lines | Where-Object { $_ -match '^\s*Copyright\b' })
-        if ($copyright.Count -ne 1 -or $copyright[0] -cne $script:copyrightLine) { 'The copyright line is not the one line that names no person.' }
+        # Every line has a check: the first three here, all the others by the hash.
+        if ((@($lines | Select-Object -First 3) -join "`n") -cne "MIT License`n`n$script:copyrightLine") {
+            'The first three lines are not the title, an empty line and the copyright line that names no person.'
+        }
         $body = ($lines | Select-Object -Skip 3) -join "`n"
         $hash = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes($body)))
         if ($hash -ne $script:mitBodyHash) { 'The text after the copyright line is not the MIT text.' }
     }
 
     function Get-SfContactAddress {
-        <# Each email address and each GitHub handle in a text: these files hold no contact address of any kind, also not an example one. #>
+        <#
+            Finds these shapes in a text, also in an example: an email
+            address, an @ handle, mailto:, a telephone number of nine or more
+            characters, and a web address outside docs.github.com. A date such as
+            2026-12-24 is not a telephone number. It cannot find a person's name.
+        #>
         param([string]$Text)
         foreach ($m in [regex]::Matches($Text, '[A-Za-z0-9._%+-]*@[A-Za-z0-9][A-Za-z0-9.-]*|(?i)\bmailto:')) { $m.Value }
+        foreach ($m in [regex]::Matches($Text, '(?i)\bhttps?://(?!docs\.github\.com/)[^\s)]+')) { $m.Value }
+        foreach ($m in [regex]::Matches(($Text -replace '\b\d{4}-\d{2}-\d{2}\b', ''), '\+?\(?\d[\d ().-]{7,}\d')) { $m.Value }
     }
 
     function Get-SfBrokenLink {
@@ -58,6 +66,8 @@ Describe 'the licence' {
     It 'the check finds a planted problem: <What>' -ForEach @(
         @{ What = 'a person in the copyright line'; Old = 'the Software Factory contributors'; New = 'A. Person' }
         @{ What = 'a second copyright line'; Old = "contributors`n"; New = "contributors`nCopyright (c) 2026 A. Person`n" }
+        @{ What = 'text on the line under the title'; Old = "MIT License`n`n"; New = "MIT License`nA. Person owns this.`n" }
+        @{ What = 'text between the copyright line and the licence text'; Old = "contributors`n`n"; New = "contributors`nA. Person`n" }
         @{ What = 'one changed word'; Old = 'free of charge'; New = 'for a charge' }
         @{ What = 'another title'; Old = 'MIT License'; New = 'A License' }
     ) {
@@ -85,6 +95,10 @@ Describe 'the security policy and the contributor guide' {
     It 'the checks find a planted address and a planted broken link' {
         @(Get-SfContactAddress -Text ('Write to security@' + 'example.com.')).Count | Should -Be 1
         @(Get-SfContactAddress -Text 'Ask @octocat for help.').Count | Should -Be 1
+        @(Get-SfContactAddress -Text 'Call +1 (555) 010-0100 now.').Count | Should -Be 1
+        @(Get-SfContactAddress -Text 'Use https://example.com/contact for help.') | Should -Be @('https://example.com/contact')
+        # A date and a page of GitHub's documentation are not contact addresses.
+        @(Get-SfContactAddress -Text 'See https://docs.github.com/en/rest (read 2026-12-24).') | Should -BeNullOrEmpty
         @(Get-SfBrokenLink -Text 'Read [it](no-such-file.md).') | Should -Be @('no-such-file.md')
     }
 
@@ -92,6 +106,7 @@ Describe 'the security policy and the contributor guide' {
         $text = (Read-SfRootFile 'SECURITY.md') -replace '\s+', ' '
         $text | Should -Match '\*\*Report a vulnerability\*\*'
         $text | Should -Match 'If you do not see \*\*Report a vulnerability\*\*'
+        $text | Should -Match 'Wait for the owner to give you a private place'
         $text | Should -Match 'Never put a secret in an issue'
     }
 
