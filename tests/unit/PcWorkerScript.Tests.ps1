@@ -80,7 +80,7 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $r.Doc.workerId | Should -BeExactly 'process 4242'
         Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter {
             $FilePath -ceq '/example/bin/claude' -and $WorkingDirectory -ceq (Join-Path $folder 'clone') -and $Folder -ceq $folder -and $Arguments[0] -ceq '-p' -and
-            $Arguments[1].Contains('gh api repos/contoso/target/issues/comments/5001')
+            $Arguments[1].Contains('Get-SfWorkerJobText -Repository contoso/target -Issue 7 -StartRecord 5001)')
         }
         $saved = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json -AsHashtable
         $saved.id | Should -Be 4242
@@ -580,7 +580,7 @@ Describe 'the tool and the brief of a PC worker' {
         $brief | Should -Match '"end worker builder round 1 commit none result failed"'
         # The start record by its comment id only, as the cloud worker reads
         # it: a newer comment with the same first line is never the task.
-        $brief | Should -Match 'gh api repos/contoso/target/issues/comments/5001\.'
+        $brief | Should -Match 'Get-SfWorkerJobText -Repository contoso/target -Issue 12 -StartRecord 5001\)'
         $brief | Should -Not -Match 'newest'
         $brief | Should -Not -Match 'issues/12/comments'
         $brief | Should -Not -Match 'start worker '
@@ -593,7 +593,7 @@ Describe 'the tool and the brief of a PC worker' {
         $in = (New-SfTestInput -Kind $Kind -WorkType 'claude-reviewer') | ConvertFrom-Json -AsHashtable
         $in['startCommit'] = 'a' * 40
         $brief = InModuleScope SoftwareFactory -Parameters @{ i = $in } { param($i) Get-SfPcWorkerBrief -InputDocument $i -AgentFile '.claude/agents/factory-reviewer.md' -StartRecordId 5002 }
-        $brief | Should -Match 'gh api repos/contoso/target/issues/comments/5002\.'
+        $brief | Should -Match 'Get-SfWorkerJobText -Repository contoso/target -Issue [0-9]+ -StartRecord 5002\)'
         foreach ($w in $Words.Split('|')) { $brief | Should -Match ([regex]::Escape($w)) }
         $brief | Should -Match 'Record line:'
         $brief | Should -Match 'Post no end record after it\.'
