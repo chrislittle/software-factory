@@ -682,7 +682,7 @@ Describe 'the shares: one part of the test files for each CI job (SF-CI-SHARD-1)
 
     It 'the <Tool> stops on <What>' -ForEach @(
         foreach ($t in 'tool', 'runner') {
-            @{ Tool = $t; What = 'a share with no count'; More = @('-Shard', '1'); Want = 'Give -Shard and -ShardCount together' }
+            @{ Tool = $t; What = 'a share with no count'; More = @('-Shard', '1'); Want = 'Give -Shard and -ShardCount together'; OneFile = $true }
             @{ Tool = $t; What = 'a count with no share'; More = @('-ShardCount', '2'); Want = 'Give -Shard and -ShardCount together'; OneFile = $true }
             @{ Tool = $t; What = 'a share past the count'; More = @('-Shard', '3', '-ShardCount', '2'); Want = 'There is no share 3 of 2' }
             @{ Tool = $t; What = 'a report with no share'; More = @('-ShardReport', 'x'); Want = 'Give -ShardReport only with -Shard'; OneFile = $true }
