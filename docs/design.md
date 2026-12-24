@@ -3026,6 +3026,43 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
+expects (a defect, or a document that the code cannot take) stops one job. It
+never ends the run for the jobs after it. The rules:
+
+- An error in a step stops the job as a failed step does. The job waits for
+  the owner, and the status comment gives the reason. Then the run posts its
+  release and goes on to the next job.
+- The stop itself can throw: it reads the job and runs the step table again,
+  so the same error can come again. Then the run writes one thing more for
+  the job, the label `factory:needs-owner`. It writes no status comment,
+  because the read that names the status comment did not work. When the job
+  ticket has no status comment, the app says that the job waits for the
+  owner and that the reason is Not known. The run's line has both errors.
+  The hourly run then leaves the job alone, so the same error does not come
+  back each hour with no word to the owner.
+- The run's line says that the job waits for the owner only when the owner
+  label is on the job ticket: the run wrote it, or a read after a stop that
+  failed shows it. If not, the line says that the coordinator could not make
+  the job wait for the owner. This holds for each stop: after a failed step,
+  at the step limit and for the lock notes.
+- A lock read whose answer the code cannot take is Not known, as a lock read
+  that GitHub does not answer (above).
+- An error while a run reads whether the lock notes reach the owner also
+  makes the job wait for the owner. That wait follows the rule of the lock
+  notes: if the run cannot write all of it, or its stop throws, the run posts
+  no release. So the count of the notes stays, and the claim is stale after
+  the time limit.
+- The run also has one catch around each whole job, for an error in no rule
+  above. It writes nothing on GitHub: at that place the run does not know
+  whether it holds the lock. A claim that stays is stale after the time
+  limit. The run's line keeps what the rounds before the error did, and says
+  Not known. The run goes on to the next job.
+- The run's line names an error by its type, and by the file and the line of
+  the code. It never holds the message of the error: a message can hold text
+  from a job ticket, which any account can write on a public repository. The
+  status comment holds only the fixed sentence of the step.
+
 **The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
 cloud scheduled task's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
 this one entry point with the target and the issue number of the event, or
@@ -3101,7 +3138,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   status comment still shows it and the new one is a state the step table
   moves it to. A move to Merged is never repaired that way;
 - makes a job wait for the owner when a step fails, with the reason
-  ("The coordinator could not change the labels. The step stopped.").
+  ("The coordinator could not change the labels. The step stopped.");
+- goes on to the next job when one job throws (One job that throws, above).
 
 **How the coordinator reads a job** (SF-STEP-INPUT-1,
 `Read-SfCoordinatorJob`). Each read is a GET through the boundary, and
