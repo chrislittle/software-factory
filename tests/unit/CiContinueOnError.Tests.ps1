@@ -184,10 +184,10 @@ Describe 'continue-on-error: an anchor and an alias' {
 
     It 'reads an anchor again when its alias is at another place: <Case>' -ForEach @(
         # In a step, env holds free names. In defaults it does not.
-        @{ Case = 'the free place first'; First = "    steps:`n      - &x { env: { continue-on-error: 1 } }"; Then = '    defaults: *x' }
-        @{ Case = 'the free place last'; First = "    defaults: &x { env: { continue-on-error: 1 } }"; Then = "    steps:`n      - *x" }
+        @{ Case = 'the free place first'; First = "    steps:`n      - *x"; Then = '    defaults: *x' }
+        @{ Case = 'the free place last'; First = '    defaults: *x'; Then = "    steps:`n      - *x" }
     ) {
-        Get-SfTestContinue "on: pull_request`njobs:`n  tests:`n$First`n$Then`n" | Should -BeExactly 'known: tests'
+        Get-SfTestContinue "on: pull_request`nenv:`n  X: &x { env: { continue-on-error: 1 } }`njobs:`n  tests:`n$First`n$Then`n" | Should -BeExactly 'known: tests'
     }
 
     It 'finds a step whose anchor is in an env of the same job' {
