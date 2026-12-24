@@ -2029,6 +2029,125 @@ Describe 'Invoke-SfCoordinatorRun: kill and resume (hard rule 3)' {
     }
 }
 
+Describe 'Invoke-SfCoordinatorRun: a worker past its time limit (SF-WORKER-TIME-LIMIT-1, design section 14.3)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:lateWords = 'The builder wrote no end record in its time limit of 1440 minutes. It can still run, so the coordinator starts no other worker.'
+        function New-SfLateGitHub {
+            <#
+                Job 7 and job 8 at Building, each with a builder that wrote no
+                end record. The builder of job 7 started 10 hours before the
+                builder of job 8. The clock is 1 minute past the limit of the
+                first (1440 minutes), and inside the limit of the second.
+            #>
+            $g = New-SfFakeGitHub
+            Add-SfFakeIssue -Gh $g -Number 8 -Title 'SF-DEMO-2: a second item' -Labels @('factory:building', "worker:$script:pcBuilder", 'round:1')
+            $g.issues['7'].labels.Clear()
+            foreach ($l in 'factory:building', "worker:$script:pcBuilder", 'round:1') { $g.issues['7'].labels.Add($l) }
+            $began = $g.clock
+            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body "start worker builder round 1 commit none type $script:pcBuilder"
+            $g.clock = $began.AddHours(10)
+            $null = Add-SfFakeComment -Gh $g -Issue 8 -Body "start worker builder round 1 commit none type $script:pcBuilder"
+            $g.clock = $began.AddMinutes(1441)
+            Use-SfFakeGitHub $g
+            $g
+        }
+        function Remove-SfOwnerLabel { param($Gh) Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled }
+        function Add-SfLateEnd { param($Gh, [string]$Result) $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "end worker builder round 1 commit none result $Result" -App $null }
+    }
+
+    It 'two jobs with different start times against one clock: the one past its limit waits for the owner, the other waits for its builder' {
+        $g = New-SfLateGitHub
+        $null = Invoke-SfRun -Issue 7
+        $null = Invoke-SfRun -Issue 8
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $g 7).reason | Should -BeExactly $script:lateWords
+        $g.issues['8'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $g 8).reason | Should -BeExactly 'The builder runs for round 1 of 3.'
+        @(Get-SfStarts $g 7).Count | Should -Be 1
+        @(Get-SfStarts $g 8).Count | Should -Be 1
+    }
+
+    It 'the same job two minutes earlier, one minute inside its limit, is a plain wait' {
+        $g = New-SfLateGitHub
+        $g.clock = $g.clock.AddMinutes(-2)
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $g).reason | Should -BeExactly 'The builder runs for round 1 of 3.'
+    }
+
+    It 'the limit is the one of the work type in the registry of the target' {
+        $g = New-SfLateGitHub
+        $doc = $g.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+        @($doc.workTypes | Where-Object { $_['key'] -ceq $script:pcBuilder })[0]['timeLimitMinutes'] = 2000
+        $g.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'a start record with <Name> is Not known: the job waits for the owner' -ForEach @(
+        @{ Name = 'no time'; Time = $null; Want = 'Not known: the start record of the builder has no time that the factory can read.' }
+        @{ Name = 'a time after now'; Time = '2030-01-01T00:00:00Z'; Want = 'Not known: the start record of the builder has a time after the time of this run.' }
+    ) {
+        $g = New-SfLateGitHub
+        $g.issues['7'].comments[0]['created_at'] = $Time
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $g).reason | Should -BeExactly $Want
+        @(Get-SfStarts $g).Count | Should -Be 1
+    }
+
+    It 'late words of the worker, after the owner removed the label: <Name>' -ForEach @(
+        @{ Name = 'a push and no end record: the job still waits, and no second worker starts'; Push = $true; End = $null; Starts = 1; State = 'building'; Owner = $true }
+        @{ Name = 'a push and an end record finished: the reviewer starts'; Push = $true; End = 'finished'; Starts = 2; State = 'review'; Owner = $false }
+        @{ Name = 'an end record failed and no push: the job waits, as for any failed builder'; Push = $false; End = 'failed'; Starts = 1; State = 'building'; Owner = $true }
+    ) {
+        $g = New-SfLateGitHub
+        $null = Invoke-SfRun
+        Remove-SfOwnerLabel $g
+        if ($Push) { $g.refs['refs/heads/factory/job-7'] = 'b' * 40 }
+        if ($End) { Add-SfLateEnd $g $End }
+        $g.clock = $g.clock.AddMinutes(31)
+        $null = Invoke-SfRun
+        @(Get-SfStarts $g).Count | Should -Be $Starts
+        $g.issues['7'].labels | Should -Contain "factory:$State"
+        ($g.issues['7'].labels -ccontains 'factory:needs-owner') | Should -Be $Owner
+        if (-not $End) { (Get-SfStatusDoc $g).reason | Should -BeExactly $script:lateWords }
+    }
+
+    It 'a builder past its limit keeps its place: it can still run, so a new job gets no room until the job leaves Building' {
+        $g = New-SfLateGitHub
+        $doc = $g.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+        foreach ($e in @($doc.workTypes | Where-Object { $_['limit'] -and $_['limit']['group'] -ceq 'pc' })) { $e['limit']['max'] = 2 }
+        $g.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+        $null = Invoke-SfRun -Issue 7
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        Add-SfFakeIssue -Gh $g -Number 9 -Title 'SF-DEMO-3: a third item' -Labels @('factory:ready', "worker:$script:pcBuilder")
+        $null = Invoke-SfRun -Issue 9
+        @(Get-SfStarts $g 9).Count | Should -Be 0
+        (Get-SfStatusDoc $g 9).reason | Should -BeExactly 'No builder of this work type has room.'
+        [void]$g.issues['7'].labels.Remove('factory:building'); $g.issues['7'].labels.Add('factory:stopped')
+        $g.clock = $g.clock.AddMinutes(31)
+        $null = Invoke-SfRun -Issue 9
+        @(Get-SfStarts $g 9).Count | Should -Be 1
+    }
+
+    It 'kill and resume: a run stopped before write <K> ends, after later runs, in the clean end state with no second worker' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+        $clean = New-SfLateGitHub
+        $null = Invoke-SfRun
+        $clean.writes | Should -Be 4 -Because 'claim, label, status and release are the stop points'
+        $g = New-SfLateGitHub
+        $g.killAt = $K
+        $null = Invoke-SfRun
+        $g.dead = $false; $g.killAt = 0
+        foreach ($i in 1..3) { $g.clock = $g.clock.AddMinutes(31); $null = Invoke-SfRun }
+        Get-SfLabelsSorted $g | Should -BeExactly (Get-SfLabelsSorted $clean)
+        (Get-SfStatusDoc $g).reason | Should -BeExactly $script:lateWords
+        @(Get-SfStarts $g).Count | Should -Be 1
+    }
+}
+
 Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTIONS-HOST-1)' {
     # Design section 14.5: the workflow's concurrency group lets one run go at
     # a time, so the run takes no comment lock. The wrong lock for the host
@@ -6634,7 +6753,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
                 $src = @([ordered]@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
                 $start = @{ id = 5; body = (New-SfWorkerStartRecord -Issue 7 -Item 'SF-DEMO-1' -Kind builder -Round 1 -WorkType 'claude-cloud-builder' -StartScript '.factory/work-types/claude-cloud-builder/start.ps1')
                     user = @{ login = 'contoso-owner' }; performed_via_github_app = @{ slug = 'claude' }; created_at = '2026-12-04T10:00:00Z'; updated_at = '2026-12-04T10:00:00Z' }
-                $rd = @{ number = 7; sources = $src; trustedSources = $src; owners = @('contoso-owner'); registry = $registry; mergeCall = 'not-allowed'
+                $rd = @{ number = 7; sources = $src; trustedSources = $src; owners = @('contoso-owner'); registry = $registry; now = [DateTimeOffset]'2026-12-04T10:05:00Z'; mergeCall = 'not-allowed'
                     issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = 'factory:building' }, @{ name = 'worker:claude-cloud-builder' }, @{ name = 'round:1' }) }
                     comments = @($start); branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false }
                 $with = ConvertTo-SfCoordinatorJob -Read $rd

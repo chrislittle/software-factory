@@ -6,7 +6,7 @@
   "required": ["schemaVersion", "workTypes"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "The version of this schema. Version 3 took size-S, size-M and size-L out of canDo (SF-JOB-FACTS-1). The reader also reads a version 2 document, and a version 1 document, which has no needs, agentFile or measuredBy and no proof not-built. It takes each size out of canDo, and reads the result as version 3.", "const": 3 },
+    "schemaVersion": { "description": "The version of this schema. Version 5 added timeLimitMinutes (SF-WORKER-TIME-LIMIT-1). Version 3 took size-S, size-M and size-L out of canDo (SF-JOB-FACTS-1). The reader also reads a document of version 3, 2 or 1. A version 1 document has no needs, agentFile or measuredBy and no proof not-built. The reader takes each size out of canDo in a version 1 or 2 document. It gives each entry with a start record the default time limit of 1440 minutes, and reads the result as version 5. No version 4 is on the default branch of the factory, so the reader refuses it.", "const": 5 },
     "workTypes": {
       "description": "Every choice of every role. Adding or removing an entry changes nothing else (design rule 9).",
       "type": "array",
@@ -72,6 +72,12 @@
           "type": "integer",
           "minimum": 1
         },
+        "timeLimitMinutes": {
+          "description": "The time limit of one worker run, in minutes (design section 14.3). The time starts at the worker's start record on the job ticket. A worker past it with no end record reads as failed. Only a builder, a reviewer and a security reviewer have it: no other role gets a start record. At most 10080 minutes, 7 days.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10080
+        },
         "paidBy": { "description": "What pays for it.", "type": "string", "minLength": 1 },
         "on": { "description": "Off: it gets no new job, and its running jobs finish.", "type": "boolean" },
         "proof": {
@@ -117,7 +123,14 @@
       },
       "if": { "properties": { "roles": { "contains": { "const": "builder" } } } },
       "then": { "required": ["limit", "order", "canDo"] },
-      "else": { "allOf": [ { "not": { "required": ["limit"] } }, { "not": { "required": ["order"] } } ] }
+      "else": { "allOf": [ { "not": { "required": ["limit"] } }, { "not": { "required": ["order"] } } ] },
+      "allOf": [
+        {
+          "if": { "properties": { "roles": { "contains": { "enum": ["builder", "reviewer", "security-reviewer"] } } } },
+          "then": { "required": ["timeLimitMinutes"] },
+          "else": { "not": { "required": ["timeLimitMinutes"] } }
+        }
+      ]
     }
   }
 }

@@ -3195,6 +3195,117 @@ Describe 'a builder pushes a head whose tests fail (SF-CLOUD-TEST-TOOLS-1)' {
     }
 }
 
+Describe 'the step table: a worker past its time limit (SF-WORKER-TIME-LIMIT-1, design section 14.3)' {
+    BeforeAll {
+        # The reader gives a worker past its limit as failed with pastLimit,
+        # and one whose time is Not known as not-known with why.
+        function New-SfLateWorker {
+            param([string]$Kind = 'builder', [int]$Round = 1, $StartCommit = $null)
+            $w = New-SfWorker -Kind $Kind -Round $Round -StartCommit $StartCommit -State 'failed'
+            $w['pastLimit'] = $true
+            $w['limitMinutes'] = 1440
+            $w
+        }
+        $script:lateBuilderWords = 'The builder wrote no end record in its time limit of 1440 minutes. It can still run, so the coordinator starts no other worker.'
+        function Assert-SfOwnerWait {
+            param($Out, [string]$Reason)
+            $Out.Step | Should -BeExactly 'wait-for-owner'
+            $Out.NeedsOwner | Should -BeTrue
+            (Get-SfDo $Out 'start-worker').Count | Should -Be 0
+            $Out.Reason | Should -BeExactly $Reason
+            $Out.Status.reason | Should -BeExactly $Reason
+            $l = (Get-SfDo $Out 'labels')
+            @($l | ForEach-Object { $_.add }) | Should -Be @('factory:needs-owner')
+            @($l | ForEach-Object { $_.remove }).Count | Should -Be 0
+        }
+    }
+
+    It 'Building, <Name>: the job waits for the owner, and no worker starts' -ForEach @(
+        @{ Name = 'no push'; Head = $null; Ci = $null }
+        @{ Name = 'a late push'; Head = ('b' * 40); Ci = $null }
+        @{ Name = 'a late push whose CI result failed'; Head = ('b' * 40); Ci = 'failure' }
+        @{ Name = 'a late push whose CI result passed'; Head = ('b' * 40); Ci = 'success' }
+    ) {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $Head }; workers = @((New-SfLateWorker))
+            ciRuns = @(if ($Ci) { New-SfRun -Commit $Head -Conclusion $Ci }) }
+        Assert-SfOwnerWait (Get-SfStep $job) $script:lateBuilderWords
+    }
+
+    It 'a builder of an earlier round past its limit still blocks: the finished builder of this round starts no reviewer' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:2'); branch = @{ head = $script:B }
+            workers = @((New-SfLateWorker -Round 1), (New-SfWorker -Round 2 -StartCommit $script:A)) }
+        Assert-SfOwnerWait (Get-SfStep $job) $script:lateBuilderWords
+    }
+
+    It 'a builder past its limit blocks each worker start in every other state: <Name>' -ForEach @(
+        @{ Name = 'Ready'; Change = @{} }
+        @{ Name = 'Review, a new head'; Change = @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = ('b' * 40) } } }
+        @{ Name = 'Review, FIX FIRST'; Fix = $true; Change = @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = ('b' * 40) } } }
+        @{ Name = 'CI failed'; Ci = $true; Change = @{ labels = @('factory:ci', 'worker:pc-claude', 'round:1'); branch = @{ head = ('b' * 40) }; pullRequest = @{ number = 11; state = 'open'; head = ('b' * 40); mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } } }
+        @{ Name = 'Ready while the factory is paused'; Change = @{ paused = $true } }
+    ) {
+        $c = $Change.Clone()
+        if ($Fix) { $c['verdicts'] = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)) }
+        if ($Ci) { $c['ciRuns'] = @((New-SfRun -Commit $script:B -Conclusion 'failure')) }
+        # The same job with a builder that has its end record starts a worker,
+        # so the limit alone makes the difference.
+        $c['workers'] = @((New-SfWorker -State 'failed'))
+        if (-not $c.ContainsKey('paused')) { (Get-SfDo (Get-SfStep (New-SfJob $c)) 'start-worker').Count | Should -Be 1 }
+        $c['workers'] = @((New-SfLateWorker))
+        Assert-SfOwnerWait (Get-SfStep (New-SfJob $c)) $script:lateBuilderWords
+    }
+
+    It 'a late end record gives the step table its usual answer: finished with a push starts the reviewer, failed waits for the owner' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker)) }
+        (Get-SfStep $job).Step | Should -BeExactly 'start-reviewers'
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $null }; workers = @((New-SfWorker -State 'failed')) }
+        (Get-SfStep $job).Reason | Should -BeExactly 'The builder stopped with an error.'
+    }
+
+    It 'Review: a <Kind> past its limit on the head commit makes the job wait for the owner' -ForEach @(@{ Kind = 'reviewer'; Word = 'reviewer' }, @{ Kind = 'security-reviewer'; Word = 'security reviewer' }) {
+        $other = @('reviewer', 'security-reviewer') | Where-Object { $_ -ne $Kind }
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }
+            workers = @((New-SfLateWorker -Kind $Kind -StartCommit $script:B), (New-SfWorker -Kind $other -StartCommit $script:B)); verdicts = @((New-SfVerdict -Kind $other -Verdict $(if ($other -eq 'reviewer') { 'ship' } else { 'pass' }) -Commit $script:B)) }
+        Assert-SfOwnerWait (Get-SfStep $job) "The $Word wrote no verdict on the head commit in its time limit of 1440 minutes."
+    }
+
+    It 'Review: a late verdict counts as any verdict, and the job goes on' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)); verdicts = @((New-SfVerdict -Commit $script:B)) }
+        (Get-SfStep $job).Step | Should -BeExactly 'open-pull-request'
+    }
+
+    It 'Review: a reviewer past its limit on an older commit does not hold a new head: it pushes nothing, so a new reviewer starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfLateWorker -Kind 'reviewer' -StartCommit $script:A)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'start-reviewers'
+        (Get-SfDo $out 'start-worker')[0].startCommit | Should -BeExactly $script:B
+    }
+
+    It 'a worker whose time is Not known makes the job wait for the owner with the reason: <State>' -ForEach @(@{ State = 'ready' }, @{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }) {
+        $w = New-SfWorker -State 'not-known'
+        $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
+        $job = New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @($w) }
+        Assert-SfOwnerWait (Get-SfStep $job) $w['why']
+    }
+
+    It 'a job that is <State> stays as it is, whatever its workers say' -ForEach @(@{ State = 'stopped' }, @{ State = 'merged' }) {
+        $w = New-SfWorker -State 'not-known'
+        $w['why'] = 'Not known: x.'
+        $out = Get-SfStep (New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); workers = @($w, (New-SfLateWorker)) })
+        $out.NeedsOwner | Should -BeFalse
+        @($out.Actions).Count | Should -Be 0
+    }
+
+    It 'kill and resume: a run that stopped after the needs-owner label writes the same reason, once' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfLateWorker)) }
+        $out = Get-SfStep $job
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Status.reason | Should -BeExactly $script:lateBuilderWords
+        $job['statusComment'] = Write-SfBody $out.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+}
+
 Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRIPTS-GATE-1)' {
     # Design section 5, The scripts check before a worker start: every start
     # of a builder, a reviewer or a security reviewer reads the answer of the

@@ -285,11 +285,19 @@ function Get-SfPcWorkerJobPlan {
           status     a claim older than the grace time, and the job is not
                      stopped;
           stop       a claim, and the job is stopped;
+          past-limit a claim older than the grace time, the job is not
+                     stopped, and the worker is past the time limit of its
+                     work type (design section 14.3): the command stops it;
           starting   a claim younger than the grace time (or with a time
                      the reader cannot read): the worker can be starting;
           untrusted  no claim, and the PC's own comments would not count
                      for that kind;
-          nothing    no claim, and the job is stopped: nothing started.
+          nothing    no claim, and the job is stopped: nothing started. Or
+                     no claim, and the start record is past the time limit
+                     or its time is Not known: nothing starts.
+        Limit is the answer of Get-SfWorkerTimeLimitState. A worker with a
+        claim whose limit is Not known is never stopped for it: the status
+        script reads it, and the coordinator makes the job wait for the owner.
     #>
     [CmdletBinding()]
     param(
@@ -316,11 +324,12 @@ function Get-SfPcWorkerJobPlan {
         $claim = if ($list.Count) { $list[0] } else { $null }
         $action = $null
         $why = $null
+        $limit = Get-SfWorkerTimeLimitState -StartedAt $w['startedAt'] -Entry $entry -Now $Now -Kind ([string]$w['kind'])
         if ($null -ne $claim) {
             if ($stopped) { $action = 'stop' }
             else {
                 $at = ConvertTo-SfLockTime -Value $claim['created_at']
-                if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = 'status' }
+                if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = if ($limit.State -ceq 'past') { 'past-limit' } else { 'status' } }
                 else {
                     $action = 'starting'
                     $why = "The worker is starting. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
@@ -328,13 +337,17 @@ function Get-SfPcWorkerJobPlan {
             }
         }
         elseif ($stopped) { $action = 'nothing'; $why = 'The job is stopped, and no worker started on the PC.' }
+        elseif ($limit.State -cne 'inside') {
+            $action = 'nothing'
+            $why = "$($limit.Reason) The command starts no $(Get-SfPcWorkerKindWord -Kind ([string]$w['kind'])) for this start record."
+        }
         elseif (-not (Test-SfPcPosterCounts -Login $Login -Kind ([string]$w['kind']) -TrustedSources $TrustedSources -Owners $Owners)) {
             $action = 'untrusted'
             $kindWord = Get-SfPcWorkerKindWord -Kind ([string]$w['kind'])
             $why = "The PC posts as $Login with no GitHub App. The settings file does not trust that account for the $kindWord, so the command starts no $kindWord."
         }
         else { $action = 'start' }
-        [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why }
+        [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why; Limit = $limit }
     }
     [pscustomobject]@{ Known = $true; Items = @($items) }
 }

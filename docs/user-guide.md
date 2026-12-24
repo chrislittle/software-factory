@@ -267,6 +267,7 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 - **To prove** means that no probe measured the work type yet.
 - The factory does not use the product, the CI runners, who pays, or the probes of a work type yet.
 - Click **Details** to open the work type panel. It shows every field of that work type, for example what you need for it, its agent file and its scripts.
+- **Time limit** is the longest time for one run of a worker. The time starts when the coordinator writes the start record. A worker with no end record after that time reads as failed, and the job waits for the owner.
 - The page cannot change these values. The file `.factory/work-types.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ![The work type panel of the demo. It shows the key, the product, the model, where it runs, what it can take, who pays, the state and the limit of one work type.](images/guide/work-type-panel.png)
