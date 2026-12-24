@@ -1,8 +1,8 @@
 # SF-RUN-JOB-ISOLATION-1: one job that throws does not end the coordinator run for the jobs after it
 
-**OPEN.** Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 6). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-run-job-isolation-1-one-job-does-not-end-the-run. Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 6). Kind: code.
 
-> **Open board** | Stage 1: pieces | 69 | **SF-RUN-JOB-ISOLATION-1** | **One job that throws ends the coordinator run, so the jobs after it do not move in that run** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-RUN-JOB-ISOLATION-1** | 2026-12-24. **One job that throws waits for the owner, and the coordinator run steps the jobs after it** |
 
 ## What is wrong
 
@@ -36,3 +36,52 @@ never move, and nothing tells the owner.
   runs again; each job ends in one correct state.
 - Mutation checks: remove the try for each job, and remove the try of the
   stop path; a test fails for each.
+
+## Done (2026-12-24)
+
+The cause was as written, at newer lines. The step loop of a round had a
+catch. The stop after that catch had none, and nor did the loop over the
+jobs. So an error that came again in the stop ended the run, and with
+`-Lock comments` the claim of the job stayed on the lock issue.
+
+**What changed** (design section 5, One job that throws):
+
+- The stop has its own try (`Invoke-SfCoordinatorJobStop`). After an error in
+  the stop, the run writes one thing: the label `factory:needs-owner`. The
+  app then shows that the job waits for the owner. When the job ticket has no
+  status comment, the app says that the reason is Not known. The run posts
+  its release.
+- `Invoke-SfCoordinatorRun` steps each job in its own try. That catch writes
+  nothing on GitHub, because the run does not know there whether it holds the
+  lock. A claim that stays is stale after the time limit.
+- Two more places could throw while the run held a claim. A lock read whose
+  answer the code cannot take is now Not known. An error in the count of the
+  lock notes now stops the job, and the release comes.
+- The run's line names each error by its type, its file and its line
+  (`Get-SfCoordinatorErrorWords`). It never holds the message, because a
+  message can hold text from a job ticket. The status comment holds only the
+  fixed sentence.
+
+**Tests** (`Coordinator.Tests.ps1`, 30 new). Three jobs, the second throws,
+with `-Lock comments` and `-Lock none`: in a step, in the stop too, with a
+label that fails, and in the whole job. The lock read, the lock notes and the
+step limit have a test each. Kill and resume: 14 cases, before each write of
+the failed job and before the first write of the job after it. Before the
+code, each of the first tests failed on the planted error.
+
+**Mutation checks:** 17 applied, 17 caught.
+
+- M1 no try for each job. M2 no try for the stop.
+- M3 no owner label after a stop that throws.
+- M4 a lock answer that the code cannot take throws.
+- M5 no try for the count of the lock notes. M11 the round goes on after it.
+- M6 the first error is not in the line. M10 the second is not.
+- M7 the message of the error is in the line. M17 no file and line.
+- M8 a label that failed reads as a wait.
+- M9 a release after lock notes that the stop could not write. M15 a stop
+  that throws reads as written. M16 a stop that wrote less reads as written.
+- M12 the catch of the whole job writes to the job.
+- M13 the step limit stops with no try. M14 a failed step stops with no try.
+
+**Left out, filed:** SF-STOP-OLD-REASON-1 (a stop that writes only the label
+can show the reason of an older wait).
