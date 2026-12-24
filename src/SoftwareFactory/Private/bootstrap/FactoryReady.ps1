@@ -130,6 +130,7 @@ function Get-SfFactoryReadiness {
     switch ($ci.State) {
         'present-complete' { New-SfReadyLine -Check 'CI result job' -Result 'Passed' -Detail $ci.Sentence }
         'present-incomplete' { New-SfReadyLine -Check 'CI result job' -Result 'Missing' -Detail $ci.Sentence }
+        'present-not-known' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         'not-known' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         'stop' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         default { New-SfReadyLine -Check 'CI result job' -Result 'Missing' -Detail 'No workflow has a job named CI result.' }
