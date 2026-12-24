@@ -52,7 +52,30 @@ jobs:
     # Only the default branch: its workflow file and its module copy. A
     # schedule has no event payload, and GitHub runs it only on the default
     # branch.
-    if: github.event_name == 'schedule' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    #
+    # A comment, a new issue or a fork's pull request event of a stranger
+    # skips this job (SF-STRANGER-RUNS-1; design section 14.5, Who can start a
+    # run). The finished CI run of a fork's pull request does not skip it
+    # (SF-STRANGER-RUNS-2). A comment, and an issue that is opened, count from an
+    # account of the repository, from an account in the list (the owners and
+    # the trusted sources of the settings file), or from a bot. The run judges
+    # a bot that comments from the settings file (SF_COMMENT_BOT, below). A
+    # pull request counts only from a branch of this repository, not a fork.
+    # The bootstrap writes the list in both places. After a change of the
+    # owners or the trusted sources, change both.
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name != 'issue_comment' ||
+      github.event.comment.user.type == 'Bot' ||
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) ||
+      contains(fromJSON('["<trusted-login>"]'), github.event.comment.user.login)) &&
+      (github.event_name != 'issues' || github.event.action != 'opened' ||
+      github.event.issue.user.type == 'Bot' ||
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) ||
+      contains(fromJSON('["<trusted-login>"]'), github.event.issue.user.login)) &&
+      (github.event_name != 'pull_request_target' ||
+      github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -70,8 +93,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SF_REPOSITORY: ${{ github.repository }}
           SF_EVENT_ISSUE: ${{ github.event.issue.number || github.event.pull_request.number || inputs.issue || 'none' }}
+          SF_COMMENT_BOT: ${{ github.event.comment.user.type == 'Bot' && (github.event.comment.user.login || 'not known') || '' }}
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
-          $run = Invoke-SfCoordinatorRun -Repository $env:SF_REPOSITORY -Issue $env:SF_EVENT_ISSUE -Lock none
+          $run = Invoke-SfCoordinatorRun -Repository $env:SF_REPOSITORY -Issue $env:SF_EVENT_ISSUE -Lock none -CommentBot $env:SF_COMMENT_BOT
           $run.Summary
