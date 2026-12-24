@@ -244,7 +244,10 @@ Describe 'Start-SfApp -Demo: the rules of one request' {
         $demo.Repository | Should -BeNullOrEmpty
         $real = InModuleScope SoftwareFactory { New-SfAppServerSession -Port 50123 -Repository 'contoso/factory-sandbox' -AppRoot 'C:\app' }
         $real.Demo | Should -BeFalse
-        { InModuleScope SoftwareFactory { New-SfAppServerSession -Port 50123 -AppRoot 'C:\app' } } | Should -Throw
+        # Read, not called: a call with no -Repository asks for one
+        # (SF-TEST-ONE-FILE-PROMPT-1).
+        $repositorySet = InModuleScope SoftwareFactory { (Get-Command New-SfAppServerSession).ParameterSets } | Where-Object IsDefault
+        @($repositorySet.Parameters | Where-Object IsMandatory | ForEach-Object Name) | Should -Be @('Port', 'Repository', 'AppRoot')
     }
 
     It 'the launch address has ?demo only in the demo' {

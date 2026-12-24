@@ -23,8 +23,13 @@
     in its own pwsh process (tools/Invoke-SfPesterParallel.ps1), balanced on
     the measured seconds in tests/test-timings.json. The run fails when any
     group fails, and when any file is missing from the merged result. ONE
-    file runs in this process, as before, so a person who works on one file
-    sees Pester's own output.
+    file writes Pester's own output, so a person who works on one file sees it.
+
+    SF-TEST-ONE-FILE-PROMPT-1: ONE file runs in a pwsh process of its own too,
+    with -NonInteractive and an input that is empty. A call that would ask for
+    a value then fails with a message, and never waits for the keyboard. The
+    tests change nothing in the session that calls this runner, and they do
+    not see its variables or its breakpoints.
 
 .PARAMETER TestPath
     A folder or ONE test file. Default: tests/unit.
@@ -68,10 +73,37 @@ param(
     [Parameter()][switch]$ShowTimings,
     [Parameter()][ValidateRange(0, 32)][int]$Shard = 0,
     [Parameter()][ValidateRange(0, 32)][int]$ShardCount = 0,
-    [Parameter()][string]$ShardReport
+    [Parameter()][string]$ShardReport,
+    # Internal: the process id of the runner that started this one to run ONE
+    # test file. This script starts itself with it; a person never gives it.
+    [Parameter()][int]$OneFileParent = 0
 )
 
 $ErrorActionPreference = 'Stop'
+# The exit code of the process that ran one file, when the file passed. It is
+# not 0: a test can end its process with 0 before Pester gives a verdict.
+$oneFilePassed = 90
+if ($OneFileParent) {
+    # A runner that is killed (an agent's time limit) runs no finally, so this
+    # process would run on with no limit (AGENTS.md section 8). The groups of
+    # tools/Invoke-SfPesterParallel.ps1 have the same rule. A thread of its own
+    # watches the parent and then ends this process. It holds the parent from
+    # the start, so a new process that gets the same id is not read as it.
+    $watcher = [powershell]::Create()
+    $null = $watcher.AddScript({
+            param([int]$Id)
+            # Short waits, not WaitForExit: this process cannot end while a
+            # thread of it is in that call (measured). No finally: it runs
+            # when this process ends by itself, and the exit code is lost.
+            try {
+                $parent = [System.Diagnostics.Process]::GetProcessById($Id)
+                while (-not $parent.HasExited) { Start-Sleep -Seconds 1 }
+            }
+            catch { $null = $_ }
+            [System.Diagnostics.Process]::GetCurrentProcess().Kill()
+        }).AddArgument($OneFileParent)
+    $null = $watcher.BeginInvoke()
+}
 # The gates run once: with no share, or in share 1.
 $runGates = -not $TestsOnly -and $Shard -le 1
 $repoRoot = Split-Path $PSScriptRoot -Parent
@@ -143,6 +175,20 @@ try {
             -Shard $Shard -ShardCount $ShardCount -ShardReport $ShardReport -GatesRan:$runGates
         if ($LASTEXITCODE) { exit 1 }
     }
+    elseif (-not $OneFileParent) {
+        # SF-TEST-ONE-FILE-PROMPT-1: in the caller's own process, a call with a
+        # missing mandatory parameter asked for it and waited with no end.
+        # -NonInteractive makes each prompt of PowerShell an error. The empty
+        # input is for the rest (a read of the console, a program that a test
+        # starts), and it leaves the caller's own input alone. The output goes
+        # straight to the caller's console.
+        $null | & ([System.Environment]::ProcessPath) -NoProfile -NonInteractive -File $PSCommandPath -TestsOnly -TestPath $TestPath -PesterVersion $PesterVersion -OneFileParent $PID
+        if ($LASTEXITCODE -ne $oneFilePassed) {
+            # 1 is a failure that the process named itself.
+            if ($LASTEXITCODE -ne 1) { Write-Host "  The process of the test file ended with exit code $LASTEXITCODE and gave no verdict." -ForegroundColor Red }
+            exit 1
+        }
+    }
     else {
         Write-Host "Pester $PesterVersion on $TestPath..." -ForegroundColor Cyan
         $config = New-PesterConfiguration
@@ -163,6 +209,7 @@ try {
             exit 1
         }
         Write-Host ('  {0} passed, {1} skipped' -f $result.PassedCount, $result.SkippedCount) -ForegroundColor Green
+        exit $oneFilePassed
     }
 
     # ---- 3. the node tests ----------------------------------------------

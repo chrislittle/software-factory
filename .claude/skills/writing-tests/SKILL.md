@@ -22,6 +22,11 @@ suite once, mutation checks). This skill holds the traps.
   found no test is a failure.
 - One file: `./tools/Invoke-SfTests.ps1 -TestsOnly -TestPath tests/unit/<File>.Tests.ps1`.
   The node tests: `./tools/Invoke-SfJsTests.ps1`.
+- **A missing mandatory parameter asks for a value; it does not throw.**
+  `{ Get-SfX } | Should -Throw` waited for the keyboard with no end
+  (SF-TEST-ONE-FILE-PROMPT-1). The runner now gives every test
+  `-NonInteractive`, where the same call throws. Read the rule from
+  `(Get-Command Get-SfX).ParameterSets` instead of calling.
 
 ## The external-call guard
 
