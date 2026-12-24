@@ -116,7 +116,9 @@ of the exit codes of git in the tool.
 **Found by the full suite.** The gate that the coordinator never merges reads
 the resolver too, because the coordinator's readers call it. The resolver now
 uses only what the lists of that gate hold. The gate is not changed. The 13
-mutation checks of the resolver ran again after that change.
+mutation checks of the resolver ran again after that change. Two tests of
+`tests/unit/JsonListRead.Tests.ps1`, new on `main`, gave the field that
+SF-BOOTSTRAP-BRANCH-REUSE-1 replaced. They now give `bootstrapBranches`.
 
 **Not verified.** How the PowerShell Gallery treats the files, and an install
 with `Install-PSResource`: SF-GALLERY-PUBLISH-1 has both as proofs.
