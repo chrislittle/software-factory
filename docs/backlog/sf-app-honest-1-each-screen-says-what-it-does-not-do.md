@@ -126,6 +126,18 @@ sentence written without the reader's default.
 **Mutation checks of this round.** 41 applied, 41 caught. Three passed at
 first, because a test's status document was not read; the test is corrected.
 
+**The re-check: two more to fix. Each is fixed:**
+
+1. The user guide said that the factory uses the default of a field that is
+   "Not set". That is false for a field that nothing uses, such as a version
+   limit. The sentence is removed.
+2. The test's matcher missed the form `$item.Entry['<field>']`, which the
+   module uses. It now finds each form in the module. A second matcher
+   refuses a marked field that any code names in quotes or after a dot, so a
+   form that nobody listed fails the test.
+
+**Mutation checks of the re-check.** MCOUNT
+
 **Looked at** in Chromium with the demo, at 1280 and 600 pixels wide.
 
 **Left for other items:** SF-SCHEMA-DESCRIPTION-VERSION-1 (above),

@@ -158,7 +158,7 @@ On each screen, a box with grey lines is a part that the page cannot fill.
 
 A screen that shows a setting names the file and the field that hold it.
 **Not used by the factory yet** beside a value means that no part of the factory uses the value yet. The file must still keep its form: if a required value is missing or wrong, the factory refuses the whole file.
-**Not set** means that the file leaves out a field that it may leave out. If the field has a default, the factory uses the default.
+**Not set** means that the file leaves out a field that it may leave out.
 
 ### Live view
 

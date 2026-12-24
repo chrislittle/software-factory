@@ -96,22 +96,43 @@ test('each screen that shows a value of a file names the file, its fields and ho
 
 // ---- the model ------------------------------------------------------------------------
 
-/* The fields of a registry entry that the module reads: an index into a
- * variable that holds an entry, and no assignment. WorkTypeRegistry.ps1 checks
- * the form of a document; the bootstrap reads its own catalogue (HOLDERS). */
+/* Two matchers for a field of a registry entry, so that neither can hide a
+ * mistake of the other. WorkTypeRegistry.ps1 checks the form of a document,
+ * and the bootstrap reads its own catalogue (HOLDERS): neither is a use.
+ *
+ * typeReaders: a read from a variable that holds an entry ($entry['x'],
+ * $_['x'], $item.Entry['x'], $known[0]['x']). A field with no mark needs one.
+ *
+ * typeMentions: any code that names the field in quotes or after a dot,
+ * whatever holds the entry. A marked field may have none, so a read in a form
+ * that this file does not know fails the test. The status document of a job
+ * and the step table's context have a ciRunners of their own: taken out. */
+const REGISTRY_READER = 'WorkTypeRegistry.ps1';
 function typeReaders(field, files) {
-  const re = new RegExp("\\$(?:\\w*entry|_|chosen|other|old|new)(?:\\[0\\])?\\[['\"]" + field + "['\"]\\](?!\\s*=[^=])", 'i');
-  return files.filter(x => x.name !== 'WorkTypeRegistry.ps1' && re.test(x.code)).map(x => x.name);
+  const re = new RegExp("\\$(?:[\\w.]*entry|_|known|place|chosen|other|old|new)(?:\\[0\\])?(?:\\[['\"]" + field + "['\"]\\]|\\." + field + "\\b)(?!\\s*=[^=])", 'i');
+  return files.filter(x => x.name !== REGISTRY_READER && re.test(x.code)).map(x => x.name);
+}
+const OTHER_CI_RUNNERS = [/\$(?:Job|Existing)\['ciRunners'\]/g, /\$Context\.ciRunners\b/g, /'workType', 'ciRunners', 'review'/g, /'builderRoom', 'ciRunners', 'lock'/g];
+function typeMentions(field, files) {
+  const re = new RegExp("['\"]" + field + "['\"]|\\." + field + '\\b', 'i');
+  const rest = code => (field === 'ciRunners' ? OTHER_CI_RUNNERS.reduce((c, r) => c.replace(r, ''), code) : code);
+  return files.filter(x => x.name !== REGISTRY_READER && re.test(rest(x.code))).map(x => x.name);
 }
 
 test('a field of the registry is marked as not used exactly when no code of the module reads it', () => {
-  const planted = code => typeReaders('ciRunners', [{ name: 'x', code }]).length;
-  eq([planted("$entry['ciRunners']"), planted("$_['ciRunners'].Count"), planted("$entry[0]['ciRunners']")], [1, 1, 1], 'the matcher finds a read');
-  eq([planted("$entry['ciRunners'] = @()"), planted("$Job['ciRunners']")], [0, 0], 'an assignment and the status of a job are no read');
+  const read = code => typeReaders('product', [{ name: 'x', code }]).length;
+  const named = (code, field) => typeMentions(field || 'product', [{ name: 'x', code }]).length;
+  const reads = ["$entry['product']", "$_['product'].Count", "$entry[0]['product']", "$item.Entry['product']", "$p2.Item.Entry[\"product\"]", '$Entry.product', "$known[0]['product']", "$placeEntry['product']"];
+  eq(reads.map(read), reads.map(() => 1), 'typeReaders finds each form that the module uses');
+  eq([read("$entry['product'] = 'x'"), read("$Job['product']")], [0, 0], 'an assignment and another document are no read');
+  const odd = reads.concat("$b['product']", "$anything.Deep.Thing['product']", "foreach ($f in 'product') { $entry[$f] }", "$entry.Contains('product')", '$x.product');
+  eq(odd.map(c => named(c)), odd.map(() => 1), 'typeMentions finds every form');
+  eq([named("$Job['ciRunners']", 'ciRunners'), named("$item.Entry['ciRunners']", 'ciRunners')], [0, 1], 'the ciRunners of a job is another field');
   const files = moduleCode();
   const unread = TYPE_FIELDS.filter(f => !typeReaders(f, files).length);
   ok(unread.length > 0 && unread.length < 8, 'fields with no reader: ' + unread.join(', '));
   eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)), unread, 'the marks');
+  eq(unread.flatMap(f => typeMentions(f, files).map(n => f + ' in ' + n)), [], 'marked, but the module names the field');
   const panel = app.typeDrawerBody(typeRow(repo(), 'claude-code-pc-builder'));
   for (const f of unread) {
     const at = panel.indexOf('<span class="fld">' + f + '</span>');
