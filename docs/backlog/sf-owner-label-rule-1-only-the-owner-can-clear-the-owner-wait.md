@@ -72,6 +72,16 @@ version 7: the schema, the writer, the guard, the samples, the attack list
 (its passing proof, and each whole proof held as text),
 the tests and the entry in `docs/schema-changes.md`.
 
+**Meeting point with SF-READ-WAIT-TIME-1** (branch
+`fix/sf-read-wait-time-1-a-short-fault-clears-itself`). There the coordinator
+itself removes `factory:needs-owner` when a wait for failed reads ends. This
+rule does not count that removal: `ownerWait` is true, and the next run sets
+the label again. So with both on `main`, a wait for failed reads does not end
+by itself. The branch that merges second joins the two, with a test of a whole
+run. A join that lets the coordinator's removal give `ownerWait` false loosens
+a refusal of the guard. It needs its own rule in the design and the owner's
+branch scan.
+
 **Limits.** A worker on the owner's PC writes as the owner, and GitHub gives
 nothing that tells them apart (SF-WORKER-ADMIN-TOKEN-1). With a cloud
 scheduled task as the coordinator, a cloud worker has the same identity: it
@@ -82,8 +92,8 @@ can (SF-OWNER-LABEL-SANDBOX-1). On the GitHub
 Actions host each workflow of the target has the coordinator's identity
 (SF-ACTIONS-HOST-IDENTITY-1).
 
-**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (170 tests of the parser,
-the rules and the step table, after review round 2). `tests/unit/Coordinator.Tests.ps1` has a new
+**Tests.** New: `tests/unit/JobLabelRules.Tests.ps1` (181 tests of the parser,
+the rules and the step table, after review round 3). `tests/unit/Coordinator.Tests.ps1` has a new
 part with whole runs on a model of GitHub: a removed wait, a reset round, a
 changed work type, the owner's repair of each, a failed read, a late event,
 the coordinator's own work type write, and a run stopped before each write.
@@ -171,6 +181,28 @@ SF-CONTROL-LABEL-REMOVAL-1.
 Mutations of the round: 50 applied, 50 caught. The first pass left nine
 survivors. Eight were missing tests. One was a better rule than the code: a
 label that the run wrote and that is gone is Not known.
+
+**Review round 3** (commit 4870e9f, FIX FIRST). The finding was correct.
+
+1. The owner could follow the words and still not clear a wait. A label that
+   the events show as on, and that left the job ticket with no event, was Not
+   known in every run. Now an owner's labeled event settles each older label
+   of the kind that is gone. A label still on the job ticket is judged as
+   before, and so is a change after the owner's event.
+2. The test of the way out made the owner remove labels that were not on the
+   job ticket. Now each step comes only from the labels on the job ticket.
+   It runs for every sequence of up to 3 events and each set of labels, and
+   with one removal by the owner not listed for sequences of up to 2. For the
+   round, the next round of the coordinator must then count too.
+3. A round of the coordinator that does not follow, after its own removal of
+   the last round, is now Not known. It was a change that does not count.
+4. The words for each stop were followed step by step. The user guide now
+   says to close the list of labels between the removal and the addition, to
+   add a label also when there is none, and which round is correct before the
+   first builder.
+5. The trap is in the review-traps skill.
+
+Mutations of the round: @@MUT@@
 
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),

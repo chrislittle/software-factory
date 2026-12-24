@@ -452,9 +452,9 @@ Some frequent reasons:
 | GitHub did not answer 3 runs in a row. | Look at Connections. When the reads work again, remove the label. If GitHub still fails, the job waits again. |
 | The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
 | An account that is not an owner removed the label "Waits for the owner". | Read the reason after that sentence, and do its task. Then remove the label yourself on the GitHub page of the job ticket. |
-| A change of the round label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `round:` label. Add the correct one. Then remove the label `factory:needs-owner`. |
-| A change of the work type label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `worker:` label. Add the correct one. Then remove the label `factory:needs-owner`. |
-| The coordinator could not read who changed the labels of the job ticket, 3 runs in a row. | Do the same for the `round:` and `worker:` labels. If the job waits again, add an item, and close the job ticket. |
+| A change of the round label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `round:` label, and close the list of labels. Then open the list again, and add the correct one. If no builder has started, add `round:1`. Then remove the label `factory:needs-owner`. |
+| A change of the work type label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `worker:` label, and close the list of labels. Then open the list again, and add the correct one. Then remove the label `factory:needs-owner`. |
+| The coordinator could not read who changed the labels of the job ticket, 3 runs in a row. | Do the two tasks above, for the `round:` labels and for the `worker:` labels. Add one label of each kind, also if the job ticket has none now. Then remove the label `factory:needs-owner`. If the job waits again for this reason, add an item, and close the job ticket. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 

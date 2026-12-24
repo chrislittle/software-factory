@@ -181,6 +181,11 @@ reviewer reports it under NEW TRAP KINDS).
 
 ## A guard reaches less, or more, than its rule
 
+- A "way out" test gives the person an action that the real page does not
+  offer, such as the removal of a label that is not on the job ticket. The
+  test passes, and the person who follows the words stays stopped. Spot:
+  build each repair step only from what is on the screen in that state, and
+  run the steps of the words one by one, also with one event missing.
 - A guard reads the main object only, while later steps act on siblings: it
   checks the pull request but not that main is green, or the branch but not
   the version.

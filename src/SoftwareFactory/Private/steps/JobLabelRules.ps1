@@ -75,6 +75,9 @@ function Get-SfTrustedLabelProblem {
           removal of a label that no event shows as on, and the removal of a
           label that a Not known author set, because it can be the one that
           counted.
+        - a labeled event of an owner settles each other label of the kind from
+          before it that is gone from the job ticket with no event, so the way
+          out that the words give always works (review round 3).
         Then each label of the kind that is on the job ticket must count.
 
         Not known (Known $false): the labels, the events, the owners or the
@@ -113,15 +116,27 @@ function Get-SfTrustedLabelProblem {
     # $last: the label that counted last. $lost: why the events do not count
     # as they are: other (a change of another account), unknown, or
     # coordinator (its own change of the round is not listed whole yet).
+    # $settled: the labels with no event since an owner set another label of
+    # the kind. The owner chose then, so such a label may be gone with no event
+    # (deleted from the repository, for example), whoever set it. One that is
+    # still on the job ticket is judged by its author all the same.
     $on = @{}
+    $settled = @{}
     $last = $null
     $lost = $null
     foreach ($one in $list) {
         $label = $one.Label.ToLowerInvariant()
+        $settled[$label] = $false
         if ($one.By -ceq 'owner') {
             $lost = $null
-            if ($one.Kind -ceq 'labeled') { $on[$label] = 'trusted'; $last = $label }
+            if ($one.Kind -ceq 'labeled') {
+                foreach ($older in @($on.Keys)) { $settled[$older] = ($older -cne $label) }
+                $on[$label] = 'trusted'
+                $last = $label
+            }
             else {
+                # The owner took back the choice, so it settles nothing now.
+                if ($label -ceq $last) { $settled = @{} }
                 $on[$label] = $null
                 if ($null -eq $last -or $on[$last] -cne 'trusted') { $last = @($on.Keys | Where-Object { $on[$_] -ceq 'trusted' } | Sort-Object)[-1] }
             }
@@ -130,7 +145,7 @@ function Get-SfTrustedLabelProblem {
         if ($one.Kind -ceq 'labeled') {
             # A Not known part before this event: the label that counts is
             # not sure, so nobody can say what the coordinator may set now.
-            $doubt = $lost -ceq 'unknown' -or @($on.Keys | Where-Object { $_ -cne $label -and $on[$_] -ceq 'unknown' }).Count
+            $doubt = $lost -ceq 'unknown' -or @($on.Keys | Where-Object { $_ -cne $label -and $on[$_] -ceq 'unknown' -and -not $settled[$_] }).Count
             if ($on[$label] -ceq 'trusted' -and ($label -ceq $last -or $one.By -ceq 'other')) { continue }
             if ($one.By -ceq 'coordinator' -and (& $mayFollow $label $last) -and -not $doubt) {
                 $on[$label] = 'trusted'
@@ -139,8 +154,10 @@ function Get-SfTrustedLabelProblem {
             }
             elseif ($one.By -ceq 'coordinator' -and $on[$label] -ceq 'trusted') { continue }
             # Another account that sets the label of a Not known author again
-            # does not make that author clear.
-            elseif ($one.By -ceq 'unknown' -or $on[$label] -ceq 'unknown' -or ($doubt -and $one.By -ceq 'coordinator')) { $on[$label] = 'unknown' }
+            # does not make that author clear. A round that does not follow,
+            # after the coordinator removed the last one, says that an event is
+            # not listed.
+            elseif ($one.By -ceq 'unknown' -or $on[$label] -ceq 'unknown' -or ($one.By -ceq 'coordinator' -and ($doubt -or $lost -ceq 'coordinator'))) { $on[$label] = 'unknown' }
             else { $on[$label] = 'other' }
             continue
         }
@@ -168,9 +185,10 @@ function Get-SfTrustedLabelProblem {
     if ($lost -ceq 'other' -or @($now | Where-Object { $on[$_] -ceq 'other' }).Count) { return (& $answer $true (Get-SfTrustedLabelWords -Kind $Kind)) }
     if ($lost -or @($now | Where-Object { $on[$_] -cne 'trusted' }).Count) { return (& $answer $false $null) }
     # The events say that a label is on, and the job ticket does not have it.
-    # Only an older round that counted may be gone: the coordinator removes it
-    # last, and it decides nothing.
-    $gone = @($on.Keys | Where-Object { $null -ne $on[$_] -and $now -cnotcontains $_ -and -not ($Kind -ceq 'round' -and $on[$_] -ceq 'trusted' -and $_ -cne $last) })
+    # The label that counted last must be there. Of the others, two may be
+    # gone: a settled one, and an older round that counted (the coordinator
+    # removes it last, and it decides nothing).
+    $gone = @($on.Keys | Where-Object { $null -ne $on[$_] -and $now -cnotcontains $_ -and ($_ -ceq $last -or -not ($settled[$_] -or ($Kind -ceq 'round' -and $on[$_] -ceq 'trusted'))) })
     if ($gone.Count) { return (& $answer $false $null) }
     & $answer $true $null
 }

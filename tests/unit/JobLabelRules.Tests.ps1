@@ -148,6 +148,12 @@ Describe 'the round: only an owner lowers it, and the coordinator raises it by o
         @{ What = 'the coordinator went on from the round of an owner'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator +round:3', 'owner -round:3', 'owner -round:2', 'owner -round:1', 'owner +round:1', 'coordinator +round:2', 'coordinator -round:1') }
         @{ What = 'an owner removed the round, and the coordinator starts at 1'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'owner -round:2', 'coordinator +round:1') }
         @{ What = 'an owner put back what a worker changed'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'coordinator -round:1', 'worker -round:2', 'worker +round:1', 'owner -round:1', 'owner +round:2') }
+        # Review round 3: an owner's own event settles an older label that left
+        # the job ticket with no event, such as a label deleted from the
+        # repository.
+        @{ What = 'a worker set a round that is gone with no event, and an owner set the round'; Labels = @('round:2'); Lines = @('worker +round:3', 'owner +round:2') }
+        @{ What = 'a Not known author set a round that is gone with no event, and an owner set the round'; Labels = @('round:2'); Lines = @('noField +round:3', 'owner +round:2') }
+        @{ What = 'after that, the coordinator goes on to the next round'; Labels = @('round:3'); Lines = @('noField +round:1', 'owner +round:2', 'coordinator +round:3', 'coordinator -round:2') }
         @{ What = 'the coordinator removed the round and set the same one again'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'coordinator -round:1', 'coordinator +round:1') }
         @{ What = 'a worker set a round label and removed it'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker +round:3', 'worker -round:3') }
         @{ What = 'a Not known author set the label that was on'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'noField +round:1') }
@@ -190,6 +196,7 @@ Describe 'the work type: the coordinator sets it once, and only an owner replace
         @{ What = 'an owner set it before routing'; Labels = @('worker:a'); Lines = @('owner +worker:a') }
         @{ What = 'an owner replaced it'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner -worker:a', 'owner +worker:b') }
         @{ What = 'an owner added the new type and then removed the old one'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner +worker:b', 'owner -worker:a') }
+        @{ What = 'a type is gone with no event, and an owner set another one'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner +worker:b') }
         @{ What = 'an owner cleared the change of a worker with another label, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'worker -worker:a', 'worker +worker:a', 'owner -worker:c', 'coordinator +worker:b', 'worker -worker:a') }
         @{ What = 'an owner removed it, and the coordinator routed again'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'owner -worker:a', 'coordinator +worker:b') }
     ) {
@@ -204,6 +211,8 @@ Describe 'the work type: the coordinator sets it once, and only an owner replace
         @{ What = 'a worker replaced the type of the owner'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'worker -worker:a', 'worker +worker:b') }
         @{ What = 'the coordinator''s own identity replaced it'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'coordinator +worker:b', 'coordinator -worker:a') }
         @{ What = 'a worker removed it'; Labels = @(); Lines = @('coordinator +worker:a', 'worker -worker:a') }
+        @{ What = 'a worker set a type, and it is still on the job ticket after an owner set another one'; Labels = @('worker:a', 'worker:b'); Lines = @('worker +worker:a', 'owner +worker:b') }
+        @{ What = 'a worker set a second type after the owner'; Labels = @('worker:a', 'worker:b'); Lines = @('worker +worker:a', 'worker -worker:a', 'owner +worker:b', 'worker +worker:a') }
         @{ What = 'the coordinator''s own identity set a second type'; Labels = @('worker:a', 'worker:b'); Lines = @('coordinator +worker:a', 'coordinator +worker:b') }
         @{ What = 'the coordinator''s own identity removed it'; Labels = @(); Lines = @('coordinator +worker:a', 'coordinator -worker:a') }
         @{ What = 'the coordinator''s own identity removed it, and GitHub does not list the next type yet'; Labels = @('worker:b'); Lines = @('coordinator +worker:a', 'coordinator -worker:a') }
@@ -231,7 +240,13 @@ Describe 'the round and the work type: Not known is its own answer' {
         @{ What = 'a Not known author set a work type, and a worker removed it'; Labels = @(); Lines = @('noField +worker:a', 'worker -worker:a') }
         @{ What = 'a Not known author set a round, and it is gone with no event'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'noField +round:3') }
         @{ What = 'a worker set a round, and it is gone with no event'; Labels = @('round:1'); Lines = @('coordinator +round:1', 'worker +round:3') }
-        @{ What = 'an owner set two types, and the older one is gone with no event'; Labels = @('worker:b'); Lines = @('owner +worker:a', 'owner +worker:b') }
+        @{ What = 'an owner set the first type, the coordinator set it again, and it is gone with no event'; Labels = @(); Lines = @('owner +worker:a', 'coordinator +worker:a') }
+        # Review round 3: what an owner's event does not settle.
+        @{ What = 'an owner set a type, and that type is gone with no event'; Labels = @(); Lines = @('coordinator +worker:a', 'owner +worker:b') }
+        @{ What = 'an owner set a type and removed it, and the type before it is gone with no event'; Labels = @(); Lines = @('coordinator +worker:a', 'owner +worker:b', 'owner -worker:b') }
+        @{ What = 'an owner removed another label, and the newest round is gone with no event'; Labels = @(); Lines = @('coordinator +round:1', 'coordinator +round:2', 'owner -round:1') }
+        @{ What = 'a Not known author set a round after the owner did, and it is gone with no event'; Labels = @('round:2'); Lines = @('noField +round:3', 'owner +round:2', 'noField +round:3') }
+        @{ What = 'the event of an older round is missing, and the coordinator went on'; Labels = @('round:3'); Lines = @('coordinator +round:1', 'coordinator -round:1', 'coordinator +round:3', 'coordinator -round:2') }
         @{ What = 'a Not known author set the older round again'; Labels = @('round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'noField +round:1', 'worker -round:1') }
         @{ What = 'a Not known author removed the type, the coordinator routed, and an owner set the first type'; Labels = @('worker:a', 'worker:b'); Lines = @('coordinator +worker:a', 'noField -worker:a', 'coordinator +worker:b', 'owner +worker:a') }
         @{ What = 'a removal that does not fit, and then a change of the coordinator that does'; Labels = @('round:1', 'round:2'); Lines = @('coordinator +round:1', 'coordinator +round:2', 'worker -round:3', 'coordinator -round:2', 'coordinator +round:2') }
@@ -394,6 +409,8 @@ Describe 'every short sequence of label events' {
             $bad = [System.Collections.Generic.List[string]]::new()
             $pass = @{}
             $ask = { param($sequence, $labels) $script:sfSequence = $sequence; Get-SfTrustedLabelProblem -Kind $with.Kind -Labels $labels -Events @() -Owners @('contoso-owner') -CoordinatorSources @() }
+            $byKey = @{}
+            foreach ($l in $letters) { $byKey[$l.Key] = $l }
             $sets = @(@(), @($with.Low), @($with.High), @($with.Low, $with.High))
             foreach ($s in $all) {
                 foreach ($labels in $sets) {
@@ -406,9 +423,13 @@ Describe 'every short sequence of label events' {
                 # What GitHub's events say about each label, and what is wrong.
                 # $counted: set by an owner, or by the coordinator with no
                 # other label of the kind on. $counts: set by one of the two.
+                # $settled: an owner set another label after its last event.
+                $settled = @{}
                 $on = @{}; $counts = @{}; $counted = @{}; $misfit = $false; $taken = $false
                 foreach ($e in $s) {
                     if ($e.By -ceq 'owner') { $misfit = $false; $taken = $false }
+                    if ($e.By -ceq 'owner' -and $e.Kind -ceq 'labeled') { foreach ($l in @($on.Keys)) { $settled[$l] = $true } }
+                    $settled[$e.Label] = $false
                     if ($e.Kind -ceq 'labeled') {
                         if (-not $on[$e.Label]) { $on[$e.Label] = $true; $counts[$e.Label] = $false; $counted[$e.Label] = $false }
                         if ($e.By -ceq 'owner' -or ($e.By -ceq 'coordinator' -and @($on.Keys | Where-Object { $on[$_] }).Count -eq 1)) { $counted[$e.Label] = $true }
@@ -431,8 +452,9 @@ Describe 'every short sequence of label events' {
                         if (-not $on[$l]) { $bad.Add("$l is on with no event: $say") }
                         elseif (-not $counts[$l]) { $bad.Add("nobody who may set $l set it: $say") }
                     }
-                    # Off, and no event removed it. Only an older round may.
-                    $stay = @($on.Keys | Where-Object { $on[$_] -and $labels -cnotcontains $_ })
+                    # Off, and no event removed it. Only an older round may,
+                    # or a label from before an owner set another one.
+                    $stay = @($on.Keys | Where-Object { $on[$_] -and -not $settled[$_] -and $labels -cnotcontains $_ })
                     if ($stay.Count -and ($with.Kind -ceq 'workType' -or -not $labels.Count)) { $bad.Add("$($stay -join ', ') is off with no event: $say") }
                     # A Not known author is one of the three others. A pass
                     # must be a pass whoever each of them is.
@@ -446,10 +468,30 @@ Describe 'every short sequence of label events' {
                         if (-not $pass["$($keys -join ';')|$($labels -join ',')"]) { $bad.Add("not a pass when it is $($keys -join '; '): $say") }
                     }
                 }
-                # The way out that the words for the owner give.
-                $repair = @($letters | Where-Object { $_.By -ceq 'owner' -and $_.Kind -ceq 'unlabeled' }) + @($letters | Where-Object Key -CEQ "owner labeled $($with.Low)")
-                $a = & $ask (@($s) + $repair) @($with.Low)
-                if (-not $a.Known -or $a.Problem) { $bad.Add("the owner cannot clear: $key") }
+                # The way out that the words for the owner give, from every
+                # job ticket: the owner removes each label that is ON THE JOB
+                # TICKET (GitHub's page shows no other), then adds the correct
+                # one. A sequence with one event missing is a sequence of this
+                # list too. For the short ones, one removal by the owner is
+                # also not listed. Then the job must go on, and for a round
+                # the next round of the coordinator too.
+                foreach ($labels in $sets) {
+                    foreach ($correct in @(if ($s.Count -le 2) { $with.Low, $with.High } else { $with.Low })) {
+                        $removes = @(foreach ($l in $labels) { $byKey["owner unlabeled $l"] })
+                        $steps = @(, @($removes))
+                        if ($s.Count -le 2) { foreach ($r in $removes) { $steps += , @($removes | Where-Object { $_ -ne $r }) } }
+                        foreach ($step in $steps) {
+                            $history = @($s) + @($step) + $byKey["owner labeled $correct"]
+                            $say = "$key with [$($labels -join ', ')], then $(@($step.Key) -join '; '); owner labeled $correct"
+                            $a = & $ask $history @($correct)
+                            if (-not $a.Known -or $a.Problem) { $bad.Add("the owner cannot clear: $say") }
+                            if ($with.Kind -ceq 'round' -and $correct -ceq $with.Low) {
+                                $a = & $ask ($history + $byKey["coordinator labeled $($with.High)"] + $byKey["coordinator unlabeled $($with.Low)"]) @($with.High)
+                                if (-not $a.Known -or $a.Problem) { $bad.Add("the next round stops again: $say") }
+                            }
+                        }
+                    }
+                }
             }
             [pscustomobject]@{ Count = $pass.Count; Passes = @($pass.Values | Where-Object { $_ }).Count; Bad = @($bad) }
         }

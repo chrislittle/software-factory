@@ -1181,15 +1181,21 @@ Merged and Stopped are not checked: the step table moves nothing there.
   counted, the job waits for the owner. To clear it, an owner removes each
   label of that kind on the GitHub page of the job ticket, adds the correct
   one, and then removes `factory:needs-owner`. An owner's event starts the
-  rule again: it clears every earlier change of another account. The step
+  rule again: it clears every earlier change of another account. When an
+  owner adds a label of the kind, that also settles each older label of the
+  kind that is gone from the job ticket with no event (for example, a label
+  that somebody deleted from the repository). It does not settle a label that
+  is still on the job ticket, or a change after the owner's event. If the
+  owner removes the added label again, it settles nothing. The step
   table reads these two labels. The guard does not: neither is a proof of a
   merge.
 - **Not known.** A failed read of the events, an event of the label with no
   id, no time or no label name, or an event with a Not known author is never
   a pass. Labels and events that do not agree are also Not known: a label is
   on the job ticket and no event set it, or it is off and no event removed
-  it. One case is not a problem: an older round label that counted is off,
-  because it decides nothing. The events must also agree with each other: a removal of a round or a
+  it. Two cases are not a problem: an older round label that counted is off,
+  because it decides nothing, and an older label that an owner's event
+  settled. The events must also agree with each other: a removal of a round or a
   work type label that no event shows as on is Not known. So is the removal
   of a label that a Not known author set, because that label can be the one
   that counted. GitHub can list an event late (not verified). So each of these is a
@@ -1200,7 +1206,9 @@ Merged and Stopped are not checked: the step table moves nothing there.
   round label first, and then removes the old one. If the events show only the
   removal of the newest round, by the coordinator, then the event of the new
   label is not listed yet. This is Not known, and never a change of another
-  account: the next run reads again. The coordinator never removes a work type
+  account: the next run reads again. It is also Not known when the round that
+  the coordinator adds after that does not follow the last one: the event of a
+  round between them is not listed. The coordinator never removes a work type
   label, so such a removal does not count.
 - **The run's own label writes.** A label that the run itself wrote counts as
   the coordinator's, also when GitHub does not list its event yet. It never
