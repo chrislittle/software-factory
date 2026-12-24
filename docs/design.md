@@ -3187,7 +3187,7 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
 - writes a label change as one call that adds, then one call for each label
   that it removes, because GitHub has no single call that does all of it
   without replacing every label. If a run stops between two calls, the next
-  run repairs the labels (The label repair, below);
+  run repairs the labels (The label repair, above);
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.");
 - goes on to the next job when one job throws (One job that throws, above).
