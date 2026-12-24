@@ -555,6 +555,10 @@ It is Passed only when that environment lets only the default branch use it, and
 When it is Missing or Not known, the bootstrap does not write the workflow `factory-copilot-start.yml`. Your actions gives the steps for the token.
 The workflow also needs the module copy in `.factory/module/`. If the bootstrap cannot read the factory module and the target has no module copy, it does not write the workflow. Your actions then says why.
 You make the token and put it in the environment yourself. Never give it to the factory. [The owner's steps](owner-actions.md), action 17, give each click.
+Comment limit is Passed for a private target. For a public target, it is Passed only while GitHub lets only collaborators comment.
+In a public repository, any GitHub account can comment on a job ticket. To set the limit, open the Settings of the repository on GitHub, then Moderation options, then Interaction limits.
+GitHub keeps the limit for at most 6 months. The line names the day when the limit ends. Set the limit again before that day. The factory does not set it.
+Coordinator is also Missing when the workflow of the GitHub Actions coordinator does not name an owner or a trusted source of the settings file. When GitHub does not show the membership of that account, its comment or its new issue can fail to start a run.
 
 ---
 

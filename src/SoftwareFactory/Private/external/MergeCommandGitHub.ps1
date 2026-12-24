@@ -14,8 +14,9 @@
 # POST /repos/{owner}/{repo}/merges, with base and head (a branch name or a
 # commit SHA1), answering 201 with the merge commit
 # (docs.github.com/en/rest/branches/branches#merge-a-branch, read
-# 2026-11-29). The factory never sends it: the same test file fails on any
-# merges path in the code of src/.
+# 2026-11-29). The factory never sends it: it is not on the list of calls
+# (Get-SfGitHubWriteShape, GitHubRest.ps1), so the boundary refuses it before
+# gh runs, and the same test file fails on any merges path in the code of src/.
 #
 # The merge command writes the labels and the status comment of a job ticket
 # with the coordinator's writers, Set-SfCoordinatorLabels and
