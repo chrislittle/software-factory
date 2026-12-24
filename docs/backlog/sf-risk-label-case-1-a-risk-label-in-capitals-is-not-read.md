@@ -75,7 +75,14 @@ it does not find `RISK:`. So the rule compares character codes.
 app-job-facts. Two old tests said that a label in capitals is no risk label;
 they now say the new rule.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 16 applied, 16 caught. The rule: a compare with case; `-ilike`;
+no colon; the name anywhere in the text; no check that the entry is text.
+Each reader back to the old compare: routing, the step table, the branch risk
+step, the intake step. The check of the label that this run set: the exact
+name only; any label counts; the work type label in any case. The app: a
+compare with case; the name anywhere in the text; `toLowerCase` (it reads the
+Kelvin sign as k); `jobView` back to the old compare. The Coordinator ones ran
+on a copy of its test file that holds only the 4 `It` blocks of this check.
 
 **Filed.** SF-LABEL-CASE-PROBE-1 (how GitHub compares label names, and the
 other labels) and SF-CULTURE-COMPARE-1 (a risky path in capitals with the
