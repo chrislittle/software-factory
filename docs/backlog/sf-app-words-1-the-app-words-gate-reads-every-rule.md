@@ -123,6 +123,8 @@ for the 495 characters of a worker script reason. The sentence is shorter.
 **With SF-APP-SEARCH-NOT-KNOWN-1 merged in,** the gate refused one new sentence of
 the page, "The pull requests could not be read." It now says "The app could not
 read the pull requests."
+With SF-MODULE-PACKAGE-1 merged in, the module's gate refused "The factory file
+... cannot be found." It now says "The module cannot find the factory file ...".
 
 **Mutation checks.** 280 applied, 280 caught, in a copy of the repository: 86
 against the app's gate, 78 against the module's gate, and 116 that each take one
