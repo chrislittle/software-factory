@@ -129,11 +129,11 @@ is a defect of PSScriptAnalyzer 1.25.0 with PowerShell, not of our code.
 - The table of analyzer errors was empty when no terminal was there, so the
   run did not name the error. It now has a fixed width.
 
-**Tests.** `tests/unit/RunnerAnalyzer.Tests.ps1`, 16 tests. They run the runner
+**Tests.** `tests/unit/RunnerAnalyzer.Tests.ps1`, 17 tests. They run the runner
 itself in a child process, on a small repository, with a stand-in analyzer
 and with the real one.
 
-**Mutation checks.** 23 applied, 23 caught: the crash branch, each printed fact of the
+**Mutation checks.** 24 applied, 24 caught: the crash branch, each printed fact of the
 error, a written error, a warning, the missing files, each file extension, the
 folder in the compare, the list of `tools`, the silent end, each exit code, the
 code error, the table width, the verbose lines, and the name in the module.

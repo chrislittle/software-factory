@@ -154,7 +154,7 @@ try {
             Write-Host ('  Error: {0}: {1}' -f $analyzerStop.Exception.GetType().FullName, $analyzerStop.Exception.Message) -ForegroundColor Red
             Write-Host "  Error id: $($analyzerStop.FullyQualifiedErrorId)" -ForegroundColor Red
             if ($analyzerStop.TargetObject) { Write-Host "  Target: $($analyzerStop.TargetObject)" -ForegroundColor Red }
-            Write-Host "  Stack: $($analyzerStop.Exception.StackTrace)" -ForegroundColor Red
+            if ($analyzerStop.Exception.StackTrace) { Write-Host "  Stack: $($analyzerStop.Exception.StackTrace)" -ForegroundColor Red }
             Write-Host "  Script: $($analyzerStop.ScriptStackTrace)" -ForegroundColor Red
             exit 1
         }

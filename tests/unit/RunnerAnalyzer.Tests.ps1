@@ -114,8 +114,18 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
         $run.Text | Should -Match 'This is not an error that the analyzer found in the code'
         $run.Text | Should -Match 'System\.NullReferenceException'
         $run.Text | Should -Match 'Object reference not set: made for this test'
-        $run.Text | Should -Match '  Stack: +at '
+        # A PowerShell throw has no .NET stack, so there is no empty line for it.
+        $run.Text | Should -Not -Match '  Stack:'
         $run.Text | Should -Match '  Script: at Invoke-ScriptAnalyzer'
+    }
+
+    It 'prints the .NET stack of a crash inside the analyzer' {
+        # The stack names the code that failed: it showed the cause of this item.
+        $body = "        try { [int]::Parse('made') } catch { throw `$_.Exception.InnerException }"
+        $run = Invoke-SfRunner -Repo (New-SfRunnerRepo) -Body $body
+        Assert-SfOnlyMessage -Run $run -Want $script:crashed
+        $run.Text | Should -Match '  Error: System\.FormatException'
+        $run.Text | Should -Match '  Stack: +at System\.'
     }
 
     It 'prints the file and the error id of a <Kind> that does not end the analyzer, and says crash' -ForEach @(
