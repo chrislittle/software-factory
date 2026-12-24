@@ -829,6 +829,7 @@ Describe 'the shared PC limit' {
         @{ What = 'a removed PC builder type, with places free'; Known = 3; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $true; Starts = 0; Word = 'no builder starts, and the places are Not known'; Line = 'Not known: builders run on a work type that is not a builder in the registry\. The free places of the shared limit are not known\. Put the work type back and set it to off, or let those builders finish\. The command starts no builder\.' }
         @{ What = 'a removed PC builder type, with the limit full'; Known = 4; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $true; Starts = 0; Word = 'the worker waits for a place'; Line = 'The limit is 4 PC builders, and at least 4 run\.' }
         @{ What = 'a removed type, with no claim'; Known = 3; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $false; Starts = 1; Word = 'it never started, so a builder starts'; Line = 'the command started the worker' }
+        @{ What = 'a removed type, with its end record'; Known = 3; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $true; End = $true; Starts = 1; Word = 'it ended, so a builder starts'; Line = 'the command started the worker' }
         @{ What = 'a removed reviewer type'; Known = 3; Type = 'claude-reviewer'; Remove = $true; Kind = 'reviewer'; Claim = $true; Starts = 1; Word = 'a reviewer uses no place, so a builder starts'; Line = 'the command started the worker' }
         @{ What = 'a cloud builder type of the registry'; Known = 3; Type = 'claude-cloud-builder'; Remove = $false; Kind = 'builder'; Claim = $true; Starts = 1; Word = 'it uses no place of the shared limit, so a builder starts'; Line = 'the command started the worker' }
     ) {
@@ -854,6 +855,7 @@ Describe 'the shared PC limit' {
             }
             $null = Add-SfTestComment -Hub $script:h -Issue 30 -Body $body -At $script:start.AddMinutes(-20) @by
         }
+        if ($_['End']) { $null = Add-SfTestComment -Hub $script:h -Issue 30 -Body (New-SfTestEndBody) -App $null }
         # The known builders: another PC type of the shared group.
         for ($n = 1; $n -le $Known; $n++) {
             Add-SfTestIssue -Hub $script:h -Number (20 + $n) -Labels @('factory:building', "worker:$script:copilotBuilder", 'round:1')
