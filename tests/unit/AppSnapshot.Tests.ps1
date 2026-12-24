@@ -648,6 +648,20 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         @($doc.repositories[0].jobs.issue) | Should -Be @(42, 1)
     }
 
+    It 'says nothing of the control issue when it counts no job ticket: <What> (SF-CONTROL-ISSUE-JOBS-1)' -ForEach @(
+        @{ What = 'the issues were not read'; Answer = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }; Count = 'Not known' }
+        @{ What = 'there is no issue'; Answer = @{ code = 0; out = '[[]]' }; Count = '0' }
+    ) {
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $global:SfFakeGhAnswers['repos/contoso/target/issues?state=all&per_page=100'] = $Answer
+        $global:SfFakeGhAnswers['repos/contoso/target/contents/.factory/settings.json?ref=trunk'] = @{ code = 1; err = 'gh: Not Found (HTTP 404)' }
+        # With no issues read, the tool asks for the pull request's runs too.
+        try { $said = (& $script:tool -Repository 'contoso/target' -OutFile (Join-Path $TestDrive 'no-job.json') 6>&1) -join "`n" }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $said | Should -BeLike "*Job tickets: $Count.*"
+        $said | Should -Not -BeLike '*Control issue and lock issue*'
+    }
+
     It 'turns a failed gh call into Not known with its reason' {
         $job43 = $script:doc.repositories[0].jobs | Where-Object issue -eq 43
         $job43.status.result | Should -Be 'not-known'

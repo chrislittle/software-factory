@@ -79,13 +79,18 @@ The coordinator does nothing in that case, as before.
 settings file (`Read-SfCoordinatorPause`, the merge proof and the owner
 action). This change does not touch them.
 
-**Tests.** `tests/unit/AppSnapshot.Tests.ps1`: 10 new cases. The control and
+**Tests.** `tests/unit/AppSnapshot.Tests.ps1`: 12 new cases. The control and
 the lock issue have different numbers in them. `tests/js/app.test.js`: 1 new
 test. The first run failed each case that needs the new rule. The three
 cases with no known settings file, and the case that names no issue, passed
-before the change: they hold the rule that no job disappears.
+before the change: they hold the rule that no job disappears. The two cases
+where the export tool counts no job ticket came after the code.
 
-**Mutation checks.** @@MUT@@
+**Mutation checks.** 18 applied, 18 caught: the filter of the pick, of the
+entry and of the reads (3), the test for a `factory:` label, each of the two
+numbers (2), the pull request filter of the entry and of the reads (2), a
+refused file that is trusted, a settings file that is not known and hides
+every job, the line of the export tool (4) and the line of Problems (4).
 
 **Filed.** SF-INTAKE-CONTROL-ISSUE-1: intake and the count of running
 builders do not leave out the two issues. Only labels or text that a person

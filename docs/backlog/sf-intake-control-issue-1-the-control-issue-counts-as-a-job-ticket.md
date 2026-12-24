@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-CONTROL-ISSUE-JOBS-1. Kind: code.
 
-> **Open board** | Open work | 139 | **SF-INTAKE-CONTROL-ISSUE-1** | **An item file that the text of the control issue names gets no job ticket, and nothing says so** |
+> **Open board** | Open work | 146 | **SF-INTAKE-CONTROL-ISSUE-1** | **An item file that the text of the control issue names gets no job ticket, and nothing says so** |
 
 ## What is wrong
 
