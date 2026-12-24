@@ -26,11 +26,11 @@ BeforeAll {
     )
 
     function Find-SfOffender {
-        param([string]$Pattern, [scriptblock]$IsAllowed, [string]$Group = '0')
-        foreach ($f in $script:files) {
+        param([string]$Pattern, [scriptblock]$IsAllowed, [string]$Group = '0', [object[]]$Files = $script:files)
+        foreach ($f in $Files) {
             foreach ($m in [regex]::Matches($f.Text, $Pattern)) {
                 $value = $m.Groups[$Group].Value
-                if (-not (& $IsAllowed $value)) { "$($f.Rel) : $value" }
+                if (-not (& $IsAllowed $value $f.Rel)) { "$($f.Rel) : $value" }
             }
         }
     }
@@ -44,6 +44,19 @@ BeforeAll {
         '11111111-2222-3333-4444-555555555555'
         'aaaa0a0a-bb1b-cc2c-dd3d-eeeeee4e4e4e'
     )
+    # The one id that is not a placeholder (SF-MODULE-PACKAGE-1): the module's
+    # own id, a random value that the PowerShell Gallery needs. It names no
+    # person, tenant or App. It is allowed in the module manifest only, so it
+    # is written here in two parts.
+    $script:moduleIdFile = 'src/SoftwareFactory/SoftwareFactory.psd1'
+    $script:moduleId = '11361541-c575' + '-43e4-a35b-6fc7d1cd7fbd'
+    function Find-SfIdOffender {
+        param([object[]]$Files = $script:files)
+        Find-SfOffender -Files $Files -Pattern $script:guidPattern -IsAllowed {
+            param($v, $rel)
+            $script:allowedIds -contains $v.ToLowerInvariant() -or ($rel -ceq $script:moduleIdFile -and $v -ceq $script:moduleId)
+        }
+    }
 
     # RFC 2606 reserves example.* and .invalid; contoso is Microsoft's own
     # documentation company.
@@ -119,8 +132,25 @@ Describe 'no live identifiers: the scan reads something' {
 Describe 'no live identifiers: the repository' {
 
     It 'every id is a known placeholder' {
-        $found = @(Find-SfOffender -Pattern $script:guidPattern -IsAllowed { param($v) $script:allowedIds -contains $v.ToLowerInvariant() })
+        $found = @(Find-SfIdOffender)
         $found -join '; ' | Should -BeNullOrEmpty -Because 'a real tenant, subscription, App or installation id names where the factory runs'
+    }
+
+    It 'the module manifest has the one allowed module id' {
+        (Import-PowerShellDataFile -LiteralPath (Join-Path $script:repoRoot $script:moduleIdFile))['GUID'] | Should -BeExactly $script:moduleId
+    }
+
+    It 'the module id is allowed in the manifest only: <Case>' -ForEach @(
+        @{ Case = 'the id in the manifest'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; Id = 'module'; Bad = 0 }
+        @{ Case = 'a second id in the manifest'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; Id = 'module and other'; Bad = 1 }
+        @{ Case = 'another id in the manifest'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; Id = 'other'; Bad = 1 }
+        @{ Case = 'the module id in another file'; File = 'docs/design.md'; Id = 'module'; Bad = 1 }
+        @{ Case = 'the module id in another manifest of that name'; File = 'x/src/SoftwareFactory/SoftwareFactory.psd1'; Id = 'module'; Bad = 1 }
+        @{ Case = 'another id in another file'; File = 'docs/design.md'; Id = 'other'; Bad = 1 }
+    ) {
+        $other = '12345678-90ab' + '-cdef-1234-567890abcdef'
+        $text = switch ($Id) { 'module' { $script:moduleId } 'other' { $other } default { "$($script:moduleId) $other" } }
+        @(Find-SfIdOffender -Files @([pscustomobject]@{ Rel = $File; Text = "GUID = '$text'" })).Count | Should -Be $Bad
     }
 
     It 'every email address is at a documentation domain' {
