@@ -192,19 +192,15 @@ function Invoke-SfCoordinatorRun {
             $lines.Add("Job ${job}: the run reached its time limit first. The next run steps it.")
             continue
         }
-        # One job that throws never ends the run for the jobs after it
-        # (design section 5, One job that throws; SF-RUN-JOB-ISOLATION-1).
-        # Nothing is written here: the run does not know at this place
-        # whether it holds the lock of the job.
-        try {
-            if ($waiting -contains $job) {
-                $need = Get-SfWaitingJobNeed -Context $context -Job $job
-                if ($need.Line) { $lines.Add($need.Line) }
-                if (-not $need.Step) { continue }
-            }
-            $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job))
+        if ($waiting -contains $job) {
+            $need = Get-SfWaitingJobNeed -Context $context -Job $job
+            if ($need.Line) { $lines.Add($need.Line) }
+            if (-not $need.Step) { continue }
         }
-        catch { $lines.Add("Job ${job}: Not known: the coordinator stopped the job on an error. $(Get-SfCoordinatorErrorWords -ErrorRecord $_) The next run reads the job again.") }
+        # A job that throws gives a line too: Invoke-SfCoordinatorJob has the
+        # catch for each job, and Get-SfWaitingJobNeed has its own
+        # (SF-RUN-JOB-ISOLATION-1).
+        $lines.Add((Invoke-SfCoordinatorJob -Context $context -Job $job))
     }
     # Every job of the run waits for the owner, and no wait can end by itself.
     $stepped = if ($lines.Count) { $lines -join ' ' } else { 'No open job ticket needs a step.' }

@@ -2323,7 +2323,7 @@ Describe 'Invoke-SfCoordinatorRun: one job that throws does not end the run (SF-
             $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
             $gh.issues['8'].labels | Should -Contain 'factory:ready' -Because 'the state is not changed'
             $gh.issues['8'].comments.Count | Should -Be 0
-            $r.Jobs[1] | Should -Match "The step stopped\. $script:errorWords The run stopped after 0 steps\. The job waits for the owner\. The coordinator could not write the reason to the job ticket\. The stop of the job also failed\. $script:errorWords$"
+            $r.Jobs[1] | Should -Match "The step stopped\. $script:errorWords The run stopped after 0 steps\. The job waits for the owner\. The coordinator could not write that to the job ticket\. The stop of the job also failed\. $script:errorWords$"
             if ($Lock -eq 'comments') { (Get-SfLockLines $gh -Job 8)[-1] | Should -BeExactly 'release job 8' }
             Assert-SfNoPlantedText $gh $r
             # The hourly run leaves the job alone: the error does not repeat.
@@ -2403,9 +2403,87 @@ Describe 'Invoke-SfCoordinatorRun: one job that throws does not end the run (SF-
         $writes[($From - 1)..($From + $Want.Count - 2)] | Should -Be $Want
     }
 
-    It 'a lock read whose answer the code cannot take is Not known: the run does nothing for the job, and posts a lock note' {
+    It 'a stop that fails, <What>, -Lock <Lock>: the line says that the job waits only when the owner label is on the job ticket' -ForEach @(
+        foreach ($l in 'comments', 'none') {
+            foreach ($at in 'a step', 'the step limit') {
+                @{ Lock = $l; At = $at; What = "$at, the label is refused"; Fail = '/issues/8/labels'; Before = $false; Waits = $false }
+                @{ Lock = $l; At = $at; What = "$at, the status is refused after the label"; Fail = '/issues/8/comments'; Before = $false; Waits = $true }
+                @{ Lock = $l; At = $at; What = "$at, the label is refused and was there before"; Fail = '/issues/8/(labels|comments)'; Before = $true; Waits = $true }
+            }
+        }
+    ) {
         $gh = New-SfThreeJobs
-        Mock -ModuleName SoftwareFactory Get-SfLockDecision -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+        if ($Before) { $gh.issues['8'].labels.Add('factory:needs-owner') }
+        if ($At -eq 'a step') { Set-SfStepThrows }
+        else {
+            Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $Job['issue'] -eq 8 -and -not $Job.Contains('stopReason') } {
+                [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @(); Status = $null }
+            }
+        }
+        $script:failPath = $Fail
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -match $script:failPath }
+        $r = Invoke-SfLockRun $Lock '8'
+        $gh.issues['8'].labels.Contains('factory:needs-owner') | Should -Be $Waits -Because 'the line must say what is on the job ticket'
+        if ($Waits) { $r.Jobs[0] | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\.' }
+        else {
+            $r.Jobs[0] | Should -Match 'The coordinator could not make the job wait for the owner\.'
+            $r.Jobs[0] | Should -Not -Match 'The job waits for the owner'
+        }
+    }
+
+    It 'the label is written, the status is refused, and GitHub then answers no read of the job ticket: the line still says that the job waits' {
+        $gh = New-SfThreeJobs
+        Set-SfStepThrows
+        $gh.failOn = {
+            param($m, $p)
+            ($m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/8/comments') -or
+            ($m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/8' -and $script:gh.issues['8'].labels.Contains('factory:needs-owner'))
+        }
+        $r = Invoke-SfLockRun 'comments' '8'
+        $r.Jobs[0] | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\.'
+    }
+
+    It 'the stop throws, and the owner label was there before and is refused now: the line says that the job waits' {
+        $gh = New-SfThreeJobs
+        $gh.issues['8'].labels.Add('factory:needs-owner')
+        Set-SfStepThrows -Stop
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/8/labels' }
+        $r = Invoke-SfLockRun 'comments' '8'
+        $r.Jobs[0] | Should -Match "The job waits for the owner\. The coordinator could not write that to the job ticket\. The stop of the job also failed\. $script:errorWords$"
+    }
+
+    It 'a stop that writes nothing, because GitHub does not list a comment of this run: the line says that the coordinator could not make the job wait' {
+        # The start record is written and listed late; the status write after
+        # it is refused, so the step stops. The stop reads a list without the
+        # start record, and writes nothing. (Unread comments: the test 'a
+        # failed step whose stop cannot read the comment list'.)
+        $gh = New-SfThreeJobs
+        $gh.lagReads = 100
+        $script:posts = 0
+        $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments') { $script:posts++; return ($script:posts -gt 1) }; $false }
+        $r = Invoke-SfLockRun 'comments' '7'
+        $script:posts | Should -Be 2 -Because 'the stop writes no status comment'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $r.Jobs[0] | Should -Match 'The run stopped after 0 steps\. The coordinator could not make the job wait for the owner\.$'
+    }
+
+    It 'a round after the first throws: the line keeps what the first round did' {
+        $gh = New-SfThreeJobs
+        $script:rounds = 0
+        Mock -ModuleName SoftwareFactory Invoke-SfCoordinatorJobRound -ParameterFilter { $Job -eq 8 } {
+            $script:rounds++
+            if ($script:rounds -gt 1) { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+            [pscustomobject]@{ Line = 'The first round did a step.'; Released = [long]9000; SeenClaim = [long]1 }
+        }
+        Mock -ModuleName SoftwareFactory Test-SfLockClaimBetween { $true }
+        $r = Invoke-SfLockRun 'comments' '8'
+        $r.Jobs[0] | Should -Match "^Job 8: The first round did a step\. A claim came before the release\. The coordinator claims the job again\. Not known: the coordinator stopped the job on an error\. $script:errorWords The next run reads the job again\.$"
+        Assert-SfNoPlantedText $gh $r
+    }
+
+    It 'a lock read whose answer the code cannot take (<Part> throws) is Not known: the run does nothing for the job, and posts a lock note' -ForEach @(@{ Part = 'Get-SfLockDecision' }, @{ Part = 'Get-SfLockNotKnownCount' }) {
+        $gh = New-SfThreeJobs
+        Mock -ModuleName SoftwareFactory $Part -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
         $r = Invoke-SfLockRun 'comments'
         Assert-SfOthersMoved $gh
         $r.Jobs[1] | Should -Match 'Not known: the coordinator could not read the lock issue\. It did nothing\. It posted a lock note on the lock issue\.'
@@ -2427,6 +2505,22 @@ Describe 'Invoke-SfCoordinatorRun: one job that throws does not end the run (SF-
         Assert-SfNoPlantedText $gh $r
     }
 
+    It 'an error while the run counts the lock notes, and <What>: the run posts no release, so the notes stay' -ForEach @(
+        @{ What = 'the owner label is refused'; Fail = '/issues/8/labels'; Waits = $false }
+        @{ What = 'the status is refused after the label'; Fail = '/issues/8/comments'; Waits = $true }
+    ) {
+        $gh = New-SfThreeJobs
+        Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport -ParameterFilter { $Job -eq 8 } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+        $script:failPath = $Fail
+        $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -match $script:failPath }
+        $r = Invoke-SfLockRun 'comments'
+        Assert-SfOthersMoved $gh
+        @(Get-SfLockLines $gh -Job 8 | Where-Object { $_ -like 'release *' }).Count | Should -Be 0
+        $label = if ($Waits) { 'The job waits for the owner\. The coordinator could not write that to the job ticket\.' } else { 'The coordinator could not make the job wait for the owner\.' }
+        $r.Jobs[1] | Should -Match "The step stopped\. $script:errorWords $label It posted no release, so the next run that holds the lock tries again\.$"
+        Assert-SfNoPlantedText $gh $r
+    }
+
     It 'the lock notes stop the job and that stop throws: the job has the owner label, and the run posts no release, so the notes stay' {
         $gh = New-SfThreeJobs
         Set-SfStepThrows -Stop
@@ -2434,7 +2528,7 @@ Describe 'Invoke-SfCoordinatorRun: one job that throws does not end the run (SF-
         $r = Invoke-SfLockRun 'comments'
         Assert-SfOthersMoved $gh
         $gh.issues['8'].labels | Should -Contain 'factory:needs-owner'
-        $r.Jobs[1] | Should -Match "Lock: Not known\. The job waits for the owner\. The coordinator could not write the reason to the job ticket\. The stop of the job also failed\. $script:errorWords It posted no release"
+        $r.Jobs[1] | Should -Match "Lock: Not known\. The job waits for the owner\. The coordinator could not write that to the job ticket\. The stop of the job also failed\. $script:errorWords It posted no release"
         @(Get-SfLockLines $gh -Job 8 | Where-Object { $_ -like 'release *' }).Count | Should -Be 0
     }
 
@@ -2761,7 +2855,10 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
         $script:startFailed | Should -BeTrue
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
         $gh.issues['7'].comments.Count | Should -Be 0
-        $r.Summary | Should -Match 'could not write that to the job ticket'
+        # Changed on purpose by SF-RUN-JOB-ISOLATION-1 (review round 1): with
+        # no label the job does not wait, and the line says so.
+        $r.Summary | Should -Match 'The coordinator could not make the job wait for the owner\.'
+        $r.Summary | Should -Not -Match 'The job waits for the owner'
     }
     It 'two status comments and a failed read: the job waits for the owner at once, and the run line says only what was written (review finding 1)' {
         $gh = New-SfFakeGitHub
@@ -3084,6 +3181,17 @@ Describe 'Invoke-SfCoordinatorRun: the coordinator ends its own read wait, and n
         @(Get-SfStarts $gh -Issue 8).Count | Should -Be 1
     }
 
+    It 'an error in the look at a job that waits is of that job only: its line says so, and the next job is stepped' {
+        $gh = New-SfReadWait
+        Add-SfFakeIssue -Gh $gh -Number 8 -Title 'SF-DEMO-2: a second item' -Labels @('factory:ready', "worker:$script:pcBuilder")
+        Mock -ModuleName SoftwareFactory Test-SfReadWaitShown { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+        $r = Invoke-SfHostRun
+        Assert-SfStillWaits $gh
+        @($r.Jobs | Where-Object { $_ -like 'Job 7: Not known: the coordinator stopped the job on an error. Error: *The job waits for the owner.' }).Count | Should -Be 1
+        $r.Summary | Should -Not -Match 'PLANTED'
+        @($r.Jobs | Where-Object { $_ -like 'Job 8: *' }).Count | Should -Be 1
+    }
+
     It 'a write of the end fails (<What>): no stop and no new wait; the next run finishes' -ForEach @(
         @{ What = 'the label'; Method = 'DELETE' }
         @{ What = 'the status comment'; Method = 'PATCH' }
@@ -3275,7 +3383,10 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
         $gh.clock = $gh.clock.AddMinutes(31)
         $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/labels' }
         $r = Invoke-SfRun
-        $r.Summary | Should -Match 'The coordinator could not write that to the job ticket\. It posted no release, so the next run that holds the lock tries again\.'
+        # Changed on purpose by SF-RUN-JOB-ISOLATION-1 (review round 1): the
+        # label is refused, so the job does not wait for the owner.
+        $r.Summary | Should -Not -Match 'The job waits for the owner'
+        $r.Summary | Should -Match 'The coordinator could not make the job wait for the owner\. It posted no release, so the next run that holds the lock tries again\.'
         @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
 
@@ -3296,7 +3407,7 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
         $gh.clock = $gh.clock.AddMinutes(31)
         $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -eq 'repos/contoso/target/issues/7/comments' }
         $r = Invoke-SfRun
-        $r.Summary | Should -Match 'could not write that to the job ticket'
+        $r.Summary | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\. It posted no release'
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner' -Because 'the label write came before the status write'
         @(Get-SfLockLines $gh | Where-Object { $_ -eq 'release job 7' }).Count | Should -Be 0
         $gh.failOn = $null
