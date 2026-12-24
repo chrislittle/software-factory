@@ -14,6 +14,10 @@
 # Get-SfFactoryFilePath is the one way to such a file.
 # tests/unit/ModuleLayout.Tests.ps1 fails when another part of the module
 # makes a path that leaves the module folder. Pure: no call leaves the process.
+#
+# The coordinator's readers call these functions, so the gate of
+# tests/unit/CoordinatorNoMerge.Tests.ps1 reads them: they use only what its
+# allow-lists hold.
 
 function Get-SfPackageMarkName {
     <#
@@ -47,13 +51,14 @@ function Get-SfModuleLayout {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$ModuleFolder)
     $answer = { param($kind, $root) [pscustomobject]@{ Kind = $kind; Folder = $ModuleFolder; Root = $root } }
-    if ([System.IO.File]::Exists([System.IO.Path]::Combine($ModuleFolder, (Get-SfPackageMarkName)))) { return (& $answer 'package' $ModuleFolder) }
+    if (Test-Path -LiteralPath "$ModuleFolder/$(Get-SfPackageMarkName)") { return (& $answer 'package' $ModuleFolder) }
     # Both separators, so the check reads the same on Windows and Linux.
-    # Path.Combine asks for no drive, so a test on Linux can give a Windows path.
+    # A path made as text asks for no drive, so a test on Linux can give a
+    # Windows path.
     $parts = @($ModuleFolder -split '[\\/]' | Where-Object { $_ })
     if ($parts.Count -lt 3 -or $parts[-1] -ine 'SoftwareFactory' -or $parts[-2] -ine 'src') { return (& $answer 'unknown' $null) }
-    $root = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($ModuleFolder, '..', '..'))
-    if ($parts[-3] -ieq 'module' -and $parts.Count -ge 4 -and $parts[-4] -ieq '.factory') { return (& $answer 'module-copy' $root) }
+    $root = [System.IO.Path]::GetFullPath("$ModuleFolder/../..")
+    if ($parts.Count -ge 4 -and "$($parts[-4])/$($parts[-3])" -ieq '.factory/module') { return (& $answer 'module-copy' $root) }
     & $answer 'clone' $root
 }
 
@@ -72,7 +77,7 @@ function Get-SfFactoryFilePath {
         throw "The factory file $Path cannot be found. The module folder $($layout.Folder) is not a clone of the factory, a module copy of a target or an installed package."
     }
     $file = [System.IO.Path]::GetFullPath((Join-Path $layout.Root $Path))
-    if ([System.IO.File]::Exists($file)) { return $file }
+    if (Test-Path -LiteralPath $file) { return $file }
     $why = switch ($layout.Kind) {
         'package' { 'The installed module is not complete. Install the module again.' }
         'module-copy' { 'The module copy of a target holds only the module and its schemas.' }
