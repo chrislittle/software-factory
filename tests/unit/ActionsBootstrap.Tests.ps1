@@ -660,7 +660,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(
@@ -853,7 +853,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }

@@ -6099,6 +6099,9 @@ The steps:
    - An open pull request counts only when its branch is in the target. The
      bootstrap reads the full name of the head repository. When GitHub does
      not give it, the bootstrap stops as Not known.
+   - When GitHub gives the target another name than the owner typed, the
+     bootstrap stops and gives the new name. Letter case does not matter. An
+     old name would go into the files that the bootstrap writes.
    - The line that lets the owner delete a merged branch names the commit
      that was read. The owner deletes the branch only while GitHub shows
      that commit as its head.

@@ -22,7 +22,7 @@ BeforeAll {
             does not know throws, so a compare with another commit fails.
         #>
         param([hashtable]$Refs = @{}, [object[]]$Pulls = @(), [hashtable]$Compare = @{})
-        $state = @{ refs = $Refs; pulls = [System.Collections.Generic.List[object]]::new(); compare = $Compare; calls = [System.Collections.Generic.List[string]]::new(); onRefs = $null; nextPull = 20; files = @(); controlIssue = $false }
+        $state = @{ refs = $Refs; pulls = [System.Collections.Generic.List[object]]::new(); compare = $Compare; calls = [System.Collections.Generic.List[string]]::new(); onRefs = $null; nextPull = 20; files = @(); controlIssue = $false; fullName = 'contoso/app' }
         foreach ($one in $Pulls) { $state.pulls.Add($one) }
         InModuleScope SoftwareFactory -Parameters @{ s = $state } {
             param($s)
@@ -58,7 +58,7 @@ BeforeAll {
                 if ($Method -ne 'GET') { throw "The bootstrap sent $Method $Path." }
                 switch ($Path) {
                     'user' { return @{ login = 'contoso-owner' } }
-                    'repos/contoso/app' { return @{ default_branch = 'main'; private = $false } }
+                    'repos/contoso/app' { return @{ full_name = $g.fullName; default_branch = 'main'; private = $false } }
                 }
                 switch ($at) {
                     '/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
@@ -320,6 +320,30 @@ Describe 'an open pull request is found, whatever its branch, and never doubled'
         $r.Plan.Stop | Should -BeTrue
         ($r.Report -join "`n") | Should -Match 'Not known: GitHub did not say which repository holds the branch factory/bootstrap of the pull request #8'
         @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be 0
+    }
+
+    # A renamed target: with the old name, its own open pull request did not
+    # count, and the owner was told to delete its branch (re-check of round 1).
+    It 'stops with <Want> when GitHub names the repository <Name>' -ForEach @(
+        @{ Name = 'contoso/app-new'; Want = 'GitHub now gives contoso/app the name contoso/app-new\. Run this again with the name contoso/app-new' }
+        @{ Name = ''; Want = 'Not known: GitHub gave no full name for contoso/app' }
+    ) {
+        $g = New-SfFakeGitHub -Refs @{ 'factory/bootstrap' = 'f' * 40 } -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40; repo = @{ full_name = 'contoso/app-new' } })
+        $g.fullName = $Name
+        $r = Invoke-SfRun
+        $r.Plan.Stop | Should -BeTrue
+        $report = $r.Report -join "`n"
+        $report | Should -Match $Want
+        $report | Should -Not -Match 'Delete the branch'
+        @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be 0
+    }
+
+    It 'the letter case of the repository name does not matter' {
+        $g = New-SfFakeGitHub -Refs @{ 'factory/bootstrap' = 'f' * 40 } -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40; repo = @{ full_name = 'Contoso/App' } })
+        $g.fullName = 'Contoso/App'
+        $r = Invoke-SfRun -PlanOnly
+        ($r.Report -join "`n") | Should -Match '#8'
+        $r.Plan.PullRequest | Should -BeNullOrEmpty
     }
 
     It 'a pull request that opens between the two reads is found: the branches are read first' {

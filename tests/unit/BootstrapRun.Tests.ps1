@@ -103,7 +103,7 @@ Describe 'Read-SfBootstrapTarget' {
         $script:headId = 'b' * 40
         $script:treeId = '7' * 40
         $script:answers = @{
-            'repos/contoso/app'                                        = @{ default_branch = 'main' }
+            'repos/contoso/app'                                        = @{ full_name = 'contoso/app'; default_branch = 'main' }
             'repos/contoso/app/git/ref/heads/main'                     = @{ object = @{ sha = $script:headId } }
             "repos/contoso/app/git/commits/$($script:headId)"          = @{ tree = @{ sha = $script:treeId } }
             "repos/contoso/app/git/trees/$($script:treeId)"            = @{ truncated = $false; tree = @(
@@ -172,7 +172,7 @@ Describe 'Read-SfBootstrapTarget' {
             $script:cm = $c; $script:st = $s
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                     '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
@@ -198,7 +198,7 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory -Parameters @{ said = $_ } {
             param($said)
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { throw "GitHub answered $said for GET $Path." }
                 if ($Path -like '*/git/trees/main') { throw "GitHub answered HTTP 409 for GET $Path." }
                 @()
@@ -219,7 +219,7 @@ Describe 'Read-SfBootstrapTarget' {
             param($h, $tr)
             $script:headSaid = $h; $script:treeSaid = $tr
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { throw "GitHub answered $script:headSaid for GET $Path." }
                 if ($Path -like '*/git/trees/*') { if ($script:treeSaid) { throw "GitHub answered $script:treeSaid for GET $Path." }; return @{ truncated = $false; tree = @() } }
                 @()
@@ -263,7 +263,7 @@ Describe 'Read-SfBootstrapTarget' {
             param($tr)
             $script:treeAnswer = $tr
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return $script:treeAnswer }
@@ -277,7 +277,7 @@ Describe 'Read-SfBootstrapTarget' {
     It 'reads an empty file list as a commit with no files' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return (ConvertFrom-Json '{"truncated": false, "tree": []}' -AsHashtable) }
@@ -302,7 +302,7 @@ Describe 'Read-SfBootstrapTarget' {
             param($r, $c)
             $script:refAnswer = $r; $script:commitAnswer = $c
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return $script:refAnswer }
                 if ($Path -like '*/git/commits/*') { return $script:commitAnswer }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
@@ -317,7 +317,7 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory -Parameters @{ said = $_ } {
             param($said)
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { throw "GitHub answered $said for GET $Path." }
@@ -329,7 +329,7 @@ Describe 'Read-SfBootstrapTarget' {
     It 'throws Not known when the tree is cut short' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $true; tree = @() } }
@@ -342,7 +342,7 @@ Describe 'Read-SfBootstrapTarget' {
     It 'throws on any other failed read: a failed read is not an empty target' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
@@ -356,7 +356,7 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                     "*/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
                     "*/git/commits/$('d' * 40)" { return @{ tree = @{ sha = '6' * 40 } } }
@@ -406,7 +406,7 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
                 $script:f = @{ head = $h; listed = $l; new = $n; old = $o; newCut = $nc; oldCut = $oc; base = $b }
                 Mock Invoke-SfGitHubRest {
                     switch ($Path) {
-                        'repos/contoso/app' { return @{ default_branch = 'main' } }
+                        'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                         'user' { return @{ login = 'contoso-owner' } }
                         'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                         'repos/contoso/app/git/ref/heads/factory/bootstrap' { return @{} }
@@ -560,7 +560,7 @@ Describe 'Read-SfBootstrapFileText: a text that GitHub did not give is Not known
             $script:failRead = $f
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                     "*/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
                     "*/git/trees/$('5' * 40)" { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }, @{ path = '.factory/work-types.json'; mode = '100644'; type = 'blob'; sha = 's2' }) } }
@@ -981,7 +981,7 @@ Describe 'the default branch moves between the read and the write (SF-BOOTSTRAP-
                     return @{}
                 }
                 switch ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main'; private = $false } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main'; private = $false } }
                     'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = $script:mainHead } } }
                     "repos/contoso/app/git/commits/$('b' * 40)" { return @{ tree = @{ sha = '7' * 40 } } }
                     "repos/contoso/app/git/commits/$('e' * 40)" { return @{ tree = @{ sha = '8' * 40 } } }

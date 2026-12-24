@@ -102,3 +102,13 @@ from the review.
 
 The test file now has 45 tests. Mutation checks of this round: 7 applied, 7
 caught.
+
+**The re-check of round 1 (1 to fix, Medium; fixed).** The new check of the
+head repository compared it with the name that the owner typed. For a renamed
+target the open pull request then did not count, and the owner was told to
+delete its branch. Now the read stops when GitHub gives the target another
+name, and gives that name. A missing name is Not known. Letter case does not
+matter, and a test holds that. The test file has 48 tests. The 2 tests of
+the stop failed before the fix. Mutation checks: 4 applied, 4 caught (no
+compare of the name; a missing name accepted; each of the two compares made
+to see letter case). That GitHub answers to an old name is not verified.

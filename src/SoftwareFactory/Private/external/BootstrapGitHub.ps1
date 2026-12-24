@@ -240,6 +240,13 @@ function Read-SfBootstrapTarget {
     $repo = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository"
     $branch = [string]$repo['default_branch']
     if (-not $branch) { throw "Not known: GitHub gave no default branch for $Repository." }
+    # A renamed target can still answer to its old name (not verified). The old
+    # name would go into the files, and the target's own pull request would
+    # not count below, so the run stops and gives the new name
+    # (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    $fullName = $repo['full_name']
+    if ($fullName -isnot [string] -or -not $fullName) { throw "Not known: GitHub gave no full name for $Repository." }
+    if ($fullName -ne $Repository) { throw "GitHub now gives $Repository the name $fullName. Run this again with the name $fullName." }
 
     $head = Read-SfBootstrapHead -Repository $Repository -Branch $branch
     $hasCommits = $null -ne $head
