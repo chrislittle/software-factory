@@ -138,7 +138,9 @@ function ConvertFrom-SfStatusComment {
     if (-not $fence.Success) { return (& $notKnown 'the status comment has no status block.') }
     $json = $fence.Groups['json'].Value
 
-    try { $doc = $json | ConvertFrom-Json -AsHashtable -ErrorAction Stop }
+    # -NoEnumerate: a list with one object in it must stay a list, never
+    # read as that object (SF-JSON-LIST-READ-1).
+    try { $doc = $json | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop }
     catch { return (& $notKnown 'the status block is not valid JSON.') }
     if ($doc -isnot [System.Collections.IDictionary]) { return (& $notKnown 'the status block is not one JSON object.') }
 

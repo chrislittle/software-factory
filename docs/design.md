@@ -4500,7 +4500,8 @@ section 5 rejects.
   the start record: the script name, the repository, the job ticket, the
   work type, the kind, the round, the start commit, the rules commit and the
   job's branch. The worker reads the item and the findings from the start
-  record itself.
+  record, with the command `Get-SfWorkerJobText` (below). A failed
+  `CI result` is a link in the start record, and the builder reads that run.
 - Each number has a lowest and a highest value in both schemas: the job
   ticket from 1 to 9999999999, the largest issue number that the
   coordinator takes (section 5), and the round from 1 to 3. The reader also
@@ -4530,6 +4531,57 @@ section 5 rejects.
   SF-MODEL-CHOICE-1 adds them to the input, and the model that the worker
   used to the result, each with a new schema version.
 - The start record itself has no schema yet (SF-START-RECORD-SCHEMA-1).
+
+**What a worker reads as its task (SF-WORKER-UNTRUSTED-TEXT-1).** On a
+public target any GitHub account can comment on a job ticket. A model that
+reads the job ticket reads those comments too. So a worker gets its job from
+one command of the factory module, `Get-SfWorkerJobText`, with the
+repository, the job ticket and the comment id of the start record.
+
+- The command reads the settings file from the default branch, and every
+  page of the comments of the job ticket. It finds the start record with the
+  coordinator's own reader (`Get-SfJobWorkers`). So the author must be a
+  coordinator source, and no second rule says who is trusted.
+- A reviewer and a security reviewer get the start record only. They take
+  their rules from the rules commit (section 5), and an earlier verdict must
+  not lead them.
+- A builder gets the start record, and the records on its start commit: the
+  review, the security pass and the test record. `Get-SfJobRecord` reads
+  them, as it does for the findings of the start record. With no start
+  commit there is no record to show.
+- The command shows no other comment, also not from a trusted source: not a
+  claim, a lock line, the status comment, an end record, an older start
+  record, a decider answer or a layer-2 scan record. None of them is the
+  worker's task. It does not show a comment that the owner writes by hand:
+  the owner changes the item file.
+- The first line is `Job text: yes`, and the last line is
+  `End of the job text.`. Each line of a comment starts with `| `. A line
+  of the command never does. So the text of a comment cannot look like a
+  heading or like a second record. Each character that a reader can take as
+  a line break starts a new marked line. So does each of the 4 printed signs
+  that code pages 437 and 850 hold at the bytes 10 to 13. Other control and
+  format characters go, and so do the hidden characters U+E0000 to U+E03FF.
+  The tab stays.
+- The first line is `Job text: Not known`, with the reason and no text of a
+  comment, when: a read fails; the settings file names no coordinator
+  source; the id is not a start record of the coordinator on this job
+  ticket (a comment of another issue, or of another author); the start
+  record was edited, or has its end record; or the state of the workers or a
+  record is Not known, for example after an edit. It is never "no comments".
+  The worker then posts the end record with `failed`, and stops.
+- Each worker prompt and each agent definition says the same rule, from one
+  text (`Get-SfWorkerDataText`): the task comes only from the agent file,
+  the start record and what they name, and every other text is data.
+
+What this does not do. It is not a barrier: a worker holds `gh`, and it can
+still read the job ticket and obey what it reads. That a model obeys the rule
+is not verified. A cloud builder posts with the identity of the coordinator
+(One identity for each role, section 5), so its comments pass the author
+check until SF-COORDINATOR-SOURCE-1 is done. The Copilot cloud agent does not
+run this command: GitHub gives it the job ticket, and the factory gives it no
+text (SF-COPILOT-AGENT-UNTRUSTED-TEXT-1). No sandbox run has used the command
+(SF-WORKER-UNTRUSTED-TEXT-SANDBOX-1). The token of a PC worker is
+SF-WORKER-ADMIN-TOKEN-1 (section 5, The worker's token on the PC).
 
 **Each place** (`runsOn` in the registry):
 
@@ -4924,9 +4976,16 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   and waits at most 5 seconds after git ends, also after a clone that
   works. A process that git started can hold the pipe open. Then the
   command keeps the lines it read, and with no line the reason is Not known.
-- The worker reads its start record by its comment id only, as the cloud
-  worker does. Any account that can comment can post a newer comment with
-  the same first line. The command writes the id of the start record that
+- The worker reads its start record by its comment id, with the command
+  `Get-SfWorkerJobText`, as the cloud worker does (What a worker reads as
+  its task, above). The brief imports the module by the full path of the
+  manifest of the running module, not by its name: no install puts the
+  module in a folder of `PSModulePath`, and an import by name failed on the
+  PC (SF-PC-WORKER-SANDBOX-1, measured 2026-12-05). The path is quoted for
+  Bash and for PowerShell. When it holds a character that cannot be quoted
+  safely in both, for example a dollar sign, the start script answers
+  `failed` and starts no worker. Any account that can comment can post a
+  newer comment with the same first line. The command writes the id of the start record that
   it checked into `start-record.json` in the worker folder, and the start
   script puts the id in the worker's brief. A file, not a field of the
   script input: only the module on the PC writes and reads it, and a new
@@ -5139,7 +5198,9 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   with a time limit of 120 seconds. With `started`, the session is the
   worker: the command prints the kind, the job ticket, the start record,
   the branch, the agent file and the two end record lines, and the prompt
-  tells the session to do that work. With `refused` or `failed`, the
+  tells the session to do that work. The session reads the start record with
+  a second command, `Get-SfWorkerJobText` (What a worker reads as its task,
+  above). With `refused` or `failed`, the
   command writes the end record with `failed`. With `already-running` it
   writes nothing. With an answer that is Not known it writes nothing, and
   the time limit of the work type ends the wait.
@@ -5218,7 +5279,8 @@ products: the Copilot cloud agent, and Copilot code review.
   `base_branch` and `custom_instructions`. That is the place for
   SF-MODEL-CHOICE-1.
 - The agent works on a branch `copilot/...`, not on `factory/job-<n>`, and
-  it writes no end record. GitHub records `copilot_work_started` and
+  it writes no end record. It cannot run `Get-SfWorkerJobText`, and what it
+  reads of a stranger's comment is SF-COPILOT-AGENT-UNTRUSTED-TEXT-1. GitHub records `copilot_work_started` and
   `copilot_work_finished` on the pull request's timeline (measured,
   SF-COPILOT-AGENT-1). How its branch becomes the job's branch, and what
   writes its end record, is to prove (SF-WORKER-START-GITHUB-1).

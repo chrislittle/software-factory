@@ -64,6 +64,13 @@ test('a snapshot with no repository list, or a bad entry, is Not known', () => {
   eq(data.checkSnapshot({ schemaVersion: 1, repositories: [] }).ok, true, 'an empty list is a list');
 });
 
+// SF-JSON-LIST-READ-1: a list with one snapshot in it is not that snapshot.
+test('a list with one snapshot in it is Not known', async () => {
+  const src = await data.snapshotSourceFromText('[' + SAMPLE_TEXT + ']');
+  eq(await src.listRepositories(), { result: 'not-known', reason: 'The snapshot file is not one JSON object.', repositories: [] }, 'list');
+  eq((await src.readRepository('contoso/target')).result, 'not-known', 'a read too');
+});
+
 test('a fetch that fails is Not known with the HTTP status', async () => {
   const src = await data.openSnapshotSource('snapshot.json', async () => ({ ok: false, status: 404, text: async () => '' }));
   const list = await src.listRepositories();
