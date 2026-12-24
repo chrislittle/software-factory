@@ -25,12 +25,14 @@ BeforeAll {
     }
     function Get-SfState {
         <# Both rules as Read-SfDeciderAsk runs them: who ended the wait, then what to do. #>
-        param([object[]]$Questions = @(), [object]$Events = @(), [AllowNull()][object]$WaitAgo = $null, [string[]]$Owners = @('contoso-owner'), [object[]]$Runs = @(), [bool]$Found = $true, [long]$Job = 7, [switch]$OwnLabel)
+        param([object[]]$Questions = @(), [object]$Events = @(), [AllowNull()][object]$WaitAgo = $null, [string[]]$Owners = @('contoso-owner'), [object[]]$Runs = @(), [bool]$Found = $true, [long]$Job = 7, [switch]$OwnLabel, [AllowNull()][object]$NoWaitAgo = 0)
+        # -NoWaitAgo: when the status comment last showed no wait of the owner.
+        $noWait = if ($null -eq $NoWaitAgo) { $null } else { $script:now.AddMinutes(-$NoWaitAgo) }
         $wait = if ($null -eq $WaitAgo) { $null } else { $script:now.AddMinutes(-$WaitAgo) }
-        InModuleScope SoftwareFactory -Parameters @{ q = $Questions; e = $Events; o = $Owners; w = $wait; n = $script:now; wf = [pscustomobject]@{ Found = $Found; Runs = $Runs }; j = $Job; own = [bool]$OwnLabel } {
-            param($q, $e, $o, $w, $n, $wf, $j, $own)
+        InModuleScope SoftwareFactory -Parameters @{ q = $Questions; e = $Events; o = $Owners; w = $wait; n = $script:now; wf = [pscustomobject]@{ Found = $Found; Runs = $Runs }; j = $Job; own = [bool]$OwnLabel; nw = $noWait } {
+            param($q, $e, $o, $w, $n, $wf, $j, $own, $nw)
             $sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'factory-app' })
-            $series = Get-SfDeciderSeries -LabelEvents $e -Owners $o -OwnerWaitAt $w -Sources $sources -ReadWaitLabel:$own
+            $series = Get-SfDeciderSeries -LabelEvents $e -Owners $o -OwnerWaitAt $w -Sources $sources -ReadWaitLabel:$own -NoWaitAt $nw
             if ($series.State -cne 'open') { return [pscustomobject]@{ Do = $series.State; Question = $null; Cause = $series.Cause } }
             Get-SfDeciderAskPlan -Questions $q -After $series.After -Workflow $wf -Job $j -Now $n
         }
@@ -132,6 +134,19 @@ Describe 'which question to the decider counts (Get-SfDeciderSeries, Get-SfDecid
     It 'a pair of the coordinator, and the status shows another wait for the owner: no question counts' {
         $e = @((New-SfLabelEvent 1 20 'labeled' -App 'factory-app'), (New-SfLabelEvent 2 10 -App 'factory-app'))
         (Get-SfState -Events $e -WaitAgo 5).Do | Should -BeExactly 'none'
+    }
+
+    # Review round 3: a stop that throws sets only the label, and a worker with
+    # the coordinator's login and GitHub App can remove it. A read wait leaves
+    # its mark, or a status that was written after the removal.
+    It 'a pair of the coordinator, removed 10 minutes ago, and <Status>: <Do>' -ForEach @(
+        @{ Status = 'no status comment that can be read'; Ago = $null; Do = 'none' }
+        @{ Status = 'the status is older than the removal'; Ago = 11; Do = 'none' }
+        @{ Status = 'the status was written in the second of the removal'; Ago = 10; Do = 'ask' }
+        @{ Status = 'the status is newer than the removal'; Ago = 9; Do = 'ask' }
+    ) {
+        $e = @((New-SfLabelEvent 1 20 'labeled' -App 'factory-app'), (New-SfLabelEvent 2 10 -App 'factory-app'))
+        (Get-SfState -Events $e -NoWaitAgo $Ago).Do | Should -BeExactly $Do
     }
 
     It 'the label of a read wait is on the job ticket: ask when it is the read wait''s own, else Not known' {
