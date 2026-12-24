@@ -316,10 +316,12 @@ function Test-SfYamlContinueOnError {
         in quotes, an alias and an empty value all count: only false is known
         to change nothing. $null when $Budget ends first: not known.
 
-        A key at any depth counts, so a step in a parallel group and a step
-        that comes through an alias count too. Only the places where the
-        workflow's writer chooses the names are left out: env, with, outputs
-        and strategy (its matrix). GitHub reads no step there.
+        $Node is the value of one job. A key at any depth counts, so a step
+        in a parallel group and a step that comes through an alias count too.
+        Only the names that the workflow's writer chooses are left out, and
+        only at the place where GitHub lets him choose them
+        (Get-SfWorkflowPlace): the same word at another place leaves nothing
+        out.
 
         It holds its own list of nodes to read, and does not call itself. An
         alias is one line, and a chain of aliases can be as long as the file,
@@ -333,43 +335,78 @@ function Test-SfYamlContinueOnError {
         # together. Many jobs can each have an alias of one long list.
         [Parameter(Mandatory)]$Budget
     )
-    # The anchors that were read already, by name: the reader gives each name
-    # one node. A few lines of aliases can stand for millions of nodes; each
-    # is read one time.
+    # The anchors that were read already, by name and place: the reader gives
+    # each name one node. A few lines of aliases can stand for millions of
+    # nodes; each is read one time for each place.
     $seen = [System.Collections.Generic.HashSet[string]]::new()
     $open = [System.Collections.Generic.Stack[object]]::new()
-    $open.Push($Node)
+    $open.Push([pscustomobject]@{ Node = $Node; Place = 'job' })
     while ($open.Count) {
         $next = $open.Pop()
-        if ($next.Kind -ceq 'alias') {
+        $here = $next.Node
+        $place = $next.Place
+        if ($here.Kind -ceq 'alias') {
             # The target can be an alias too, so it goes back on the list.
-            if ($seen.Add($next.Name)) { $open.Push($next.Target) }
+            if ($seen.Add("$place $($here.Name)")) { $open.Push([pscustomobject]@{ Node = $here.Target; Place = $place }) }
             continue
         }
-        if ($next.Kind -ceq 'scalar') { continue }
-        $inside = if ($next.Kind -ceq 'list') { $next.Items } else { $next.Pairs }
+        if ($here.Kind -ceq 'scalar') { continue }
+        $inside = if ($here.Kind -ceq 'list') { $here.Items } else { $here.Pairs }
         $Budget.Left -= $inside.Count
         if ($Budget.Left -lt 0) { return $null }
-        if ($next.Kind -ceq 'list') {
-            foreach ($item in $inside) { $open.Push($item) }
+        if ($here.Kind -ceq 'list') {
+            # Only the steps are a list whose items have a place of their own.
+            $itemPlace = if ($place -ceq 'step') { 'step' } else { 'other' }
+            foreach ($item in $inside) { $open.Push([pscustomobject]@{ Node = $item; Place = $itemPlace }) }
             continue
         }
         foreach ($pair in $inside) {
             # -eq ignores case, and characters that nobody sees: whether
             # GitHub reads Continue-On-Error is not verified, and a wrong
-            # refusal costs less than a wrong allow.
-            if ($pair.Key -eq 'continue-on-error') {
+            # refusal costs less than a wrong allow. A service can have the
+            # name as its id: the id is no key, but its value is read.
+            if ($place -cne 'services' -and $pair.Key -eq 'continue-on-error') {
                 # Only a scalar node has a Style, so a list, a mapping and an
                 # alias are not plain. -cmatch, and not -ceq, because -ceq
                 # says that false with U+200B in it is false.
                 if ($pair.Value.Style -cne 'plain' -or $pair.Value.Value -cnotmatch '^false\z') { return $true }
                 continue
             }
-            if ($pair.Key -cmatch '^(env|with|outputs|strategy)\z') { continue }
-            $open.Push($pair.Value)
+            $valuePlace = Get-SfWorkflowPlace -Place $place -Key $pair.Key
+            if ($valuePlace -cne 'free') { $open.Push([pscustomobject]@{ Node = $pair.Value; Place = $valuePlace }) }
         }
     }
     $false
+}
+
+function Get-SfWorkflowPlace {
+    <#
+        The place of the value of $Key in a mapping at $Place: job, step (the
+        steps list, and each step), services (its keys are the ids), service
+        (one service, or the container), other, or free (every name in it is
+        the writer's own, and GitHub reads no step there).
+
+        From GitHub's Workflow syntax page (read 2026-12-24, design section
+        5). Every place that is not named here is other, and nothing in it is
+        left out. The words are compared with -cmatch and \z: -ceq says that
+        env with U+200B in it is env.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Place, [Parameter(Mandatory)][AllowEmptyString()][string]$Key)
+    if ($Place -ceq 'services') { return 'service' }
+    if ($Place -ceq 'job') {
+        if ($Key -cmatch '^(env|with|secrets|outputs|strategy)\z') { return 'free' }
+        if ($Key -cmatch '^steps\z') { return 'step' }
+        if ($Key -cmatch '^services\z') { return 'services' }
+        if ($Key -cmatch '^container\z') { return 'service' }
+    }
+    if ($Place -ceq 'step') {
+        if ($Key -cmatch '^(env|with)\z') { return 'free' }
+        if ($Key -cmatch '^parallel\z') { return 'step' }
+    }
+    if ($Place -ceq 'service' -and $Key -cmatch '^env\z') { return 'free' }
+    'other'
 }
 
 function Get-SfCiResultJobState {

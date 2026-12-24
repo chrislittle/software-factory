@@ -31,6 +31,9 @@ job `tests` too. If `tests` fails, `CI result` can pass. The same form fakes
 `needs` is one key of the job, and the other is in `env`. Today the two
 readers are compared on the job ids only.
 
+The search for the CI workflow on main (`Get-SfMergeProofCiWorkflowPath`) uses
+the line reader's `name` too.
+
 Read `name`, `needs` and `if` of the job from the tree. If the tree reader
 does not read the text, the answer is Not known. The bootstrap still needs
 the line reader for the place of a new job.

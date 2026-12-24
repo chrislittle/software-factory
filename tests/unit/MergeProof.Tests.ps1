@@ -533,6 +533,20 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":false}'
     }
 
+    It 'gives a null CI result job, never found false, when the text can hide the job: <Case>' -ForEach @(
+        # The line reader sees no job with that name in these texts.
+        @{ Case = 'a name with no end quote'; Name = 'name: "CI result' }
+        @{ Case = 'a name with a tag'; Name = 'name: !!str CI result' }
+    ) {
+        $answers = New-SfTestAnswers
+        $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
+        $text.Contains('name: CI result') | Should -BeTrue -Because 'the planted name must apply'
+        $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace('name: CI result', $Name))
+        $proof = Invoke-SfTestProof $answers
+        $proof.Contains('ciResultJob') | Should -BeTrue
+        $proof.ciResultJob | Should -BeNullOrEmpty
+    }
+
     It 'gives a null CI result job, never found false, when the answers hold no read of the CI workflow at the head' {
         # The boundary reads every workflow file of main at the head, so this
         # shape reaches the writer only from another caller: the writer must

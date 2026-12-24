@@ -184,7 +184,12 @@ function Get-SfMergeProofCiResultJob {
     if ($File['text'] -isnot [string]) { return $null }
     $inFile = Get-SfMergeProofCiResultJobInFile -Text $File['text']
     if (-not $inFile.Readable) { return $null }
-    if ($inFile.Jobs.Count -eq 0) { return [ordered]@{ found = $false } }
+    if ($inFile.Jobs.Count -eq 0) {
+        # The line reader reads no job with that name. A text that is not YAML
+        # to the tree reader can hide the job, so then it is not known.
+        if (-not (Get-SfWorkflowContinueOnError -Path $Path -Read $inFile.Read).Known) { return $null }
+        return [ordered]@{ found = $false }
+    }
     if ($inFile.Jobs.Count -gt 1) { return $null }
     $state = Get-SfCiResultJobState -Path $Path -Read $inFile.Read -Job $inFile.Jobs[0]
     [ordered]@{ found = $true; missingNeeds = @($state.Missing); hasAlways = [bool]$state.HasAlways; continueOnError = $state.ContinueOnError }

@@ -1709,8 +1709,15 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     `-cmatch` and `\z`. The other exact comparisons of the proof and the
     guard do not do this yet (SF-ORDINAL-COMPARE-1).
   - The key counts at any depth in a job, so a step in a `parallel` group
-    counts. It does not count under `env`, `with`, `outputs` and `strategy`:
-    the workflow's writer chooses the names there.
+    counts. It does not count where GitHub lets the workflow's writer choose
+    the names (the page Workflow syntax, above): under `env`, `with`,
+    `secrets`, `outputs` and `strategy` of a job, under `env` and `with` of a
+    step, under `env` of a container or a service, and as the id of a service.
+    The rule is the place, not the word: `env` at another place leaves
+    nothing out. The value of each service is read.
+  - If the older line reader finds no job named `CI result`, the proof says
+    so only when the tree reader reads the file too. If not, it is Not known:
+    a broken name can hide the job.
   - The tree and the older line reader (`Read-SfWorkflowJobs`) must give the
     same jobs. If they do not, the answer is Not known.
 - **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on

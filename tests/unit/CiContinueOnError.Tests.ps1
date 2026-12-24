@@ -126,10 +126,31 @@ Describe 'continue-on-error: the job that has it is named' {
         Get-SfTestContinue (New-SfTestWorkflow -Step $Step) | Should -BeExactly 'known: tests'
     }
 
-    It 'reads a key that looks like <Key> but has a character that PowerShell does not see' -ForEach @(
-        @{ Key = 'env' }, @{ Key = 'with' }, @{ Key = 'outputs' }, @{ Key = 'strategy' }
+    It 'counts the key under <Key> with a character that PowerShell does not see' -ForEach @(
+        @{ Key = 'env' }, @{ Key = 'with' }, @{ Key = 'outputs' }, @{ Key = 'strategy' }, @{ Key = 'secrets' }, @{ Key = 'services' }
     ) {
-        Get-SfTestContinue (New-SfTestWorkflow -Step "        ${Key}$([char]0x200B):`n          continue-on-error: true") | Should -BeExactly 'known: tests'
+        Get-SfTestContinue (New-SfTestWorkflow -Job "    ${Key}$([char]0x200B):`n      continue-on-error: true") | Should -BeExactly 'known: tests'
+        if ($Key -in 'env', 'with') { Get-SfTestContinue (New-SfTestWorkflow -Step "        ${Key}$([char]0x200B):`n          continue-on-error: true") | Should -BeExactly 'known: tests' }
+    }
+
+    # A name is free only at the place where GitHub lets the writer choose the
+    # names (review round 1). At another place the same word leaves nothing out.
+    It 'counts the key in <Case>' -ForEach @(
+        @{ Case = 'a service, beside its image'; Job = "    services:`n      db:`n        image: x`n        continue-on-error: true" }
+        @{ Case = 'a service whose id is the key'; Job = "    services:`n      continue-on-error:`n        continue-on-error: true" }
+        @{ Case = 'a list under services'; Job = "    services:`n      - continue-on-error: true" }
+        @{ Case = 'the credentials of a service'; Job = "    services:`n      db:`n        credentials:`n          continue-on-error: true" }
+        @{ Case = 'the container'; Job = "    container:`n      image: x`n      continue-on-error: true" }
+        @{ Case = 'a services block in another key'; Job = "    defaults:`n      services:`n        continue-on-error: true" }
+        @{ Case = 'an env block in another key'; Job = "    defaults:`n      env:`n        continue-on-error: true" }
+        @{ Case = 'services in a step'; Step = "        services:`n          continue-on-error: true" }
+        @{ Case = 'outputs in a step'; Step = "        outputs:`n          continue-on-error: true" }
+        @{ Case = 'strategy in a step'; Step = "        strategy:`n          continue-on-error: true" }
+        @{ Case = 'secrets in a step'; Step = "        secrets:`n          continue-on-error: true" }
+        @{ Case = 'with in a service'; Job = "    services:`n      db:`n        with:`n          continue-on-error: true" }
+        @{ Case = 'the steps of a merge key'; Job = "    <<:`n      steps:`n        - run: x`n          continue-on-error: true" }
+    ) {
+        Get-SfTestContinue (New-SfTestWorkflow -Job "$Job" -Step "$Step") | Should -BeExactly 'known: tests'
     }
 
     It 'finds it with the steps at the column of the key steps' {
@@ -159,6 +180,19 @@ Describe 'continue-on-error: an anchor and an alias' {
         @{ Case = 'an alias as the value, also of false'; Env = '  X: &soft false'; Step = "      - run: ./a.sh`n        continue-on-error: *soft" }
     ) {
         Get-SfTestContinue (New-SfTestWorkflow -Top "env:`n$Env" -Step $Step) | Should -BeExactly 'known: tests'
+    }
+
+    It 'reads an anchor again when its alias is at another place: <Case>' -ForEach @(
+        # In a step, env holds free names. In defaults it does not.
+        @{ Case = 'the free place first'; First = "    steps:`n      - &x { env: { continue-on-error: 1 } }"; Then = '    defaults: *x' }
+        @{ Case = 'the free place last'; First = "    defaults: &x { env: { continue-on-error: 1 } }"; Then = "    steps:`n      - *x" }
+    ) {
+        Get-SfTestContinue "on: pull_request`njobs:`n  tests:`n$First`n$Then`n" | Should -BeExactly 'known: tests'
+    }
+
+    It 'finds a step whose anchor is in an env of the same job' {
+        $text = "on: pull_request`njobs:`n  tests:`n    env:`n      X: &soft`n        run: ./a.sh`n        continue-on-error: true`n    steps:`n      - *soft`n"
+        Get-SfTestContinue $text | Should -BeExactly 'known: tests'
     }
 
     It 'reads anchors and aliases that bring no such key' {
@@ -242,6 +276,23 @@ Describe 'continue-on-error: the words in another place do not count' {
 
     It 'does not name a job for a matrix variable or an output with that name' {
         Get-SfTestContinue (New-SfTestWorkflow -Job "    strategy:`n      matrix:`n        continue-on-error: [true, false]`n    outputs:`n      continue-on-error: x") | Should -BeExactly 'known: '
+    }
+
+    It 'does not name a job for <Case> with that name' -ForEach @(
+        @{ Case = 'a service'; Job = "    services:`n      continue-on-error:`n        image: x`n        ports: [ 1 ]" }
+        @{ Case = 'a variable of a service'; Job = "    services:`n      db:`n        env:`n          continue-on-error: 1" }
+        @{ Case = 'a variable of the container'; Job = "    container:`n      image: x`n      env:`n        continue-on-error: 1" }
+        @{ Case = 'a variable of the job'; Job = "    env:`n      continue-on-error: 1" }
+        @{ Case = 'an input of a called workflow'; Job = "    with:`n      continue-on-error: 1" }
+        @{ Case = 'a secret of a called workflow'; Job = "    secrets:`n      continue-on-error: 1" }
+        @{ Case = 'an input of a step in a parallel group'; Job = "    steps:`n      - parallel:`n          - uses: a/b@v1`n            with:`n              continue-on-error: 1" }
+    ) {
+        Get-SfTestContinue "on: pull_request`njobs:`n  tests:`n    runs-on: x`n$Job`n" | Should -BeExactly 'known: '
+    }
+
+    It 'does not name a job for a job with that name, and names it when it has the key' {
+        Get-SfTestContinue "on: pull_request`njobs:`n  continue-on-error:`n    runs-on: x`n" | Should -BeExactly 'known: '
+        Get-SfTestContinue "on: pull_request`njobs:`n  continue-on-error:`n    continue-on-error: true`n" | Should -BeExactly 'known: continue-on-error'
     }
 
     It 'does not name a job for the key outside the jobs' {

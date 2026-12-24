@@ -64,7 +64,7 @@ conclusion `success`, and that the key on a job lets the workflow run pass.
 They do not say what `needs.<job_id>.result` is for a failed job with the key
 on the job. That is **not verified**. The refusal does not depend on it.
 
-**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 132 cases): the
+**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 158 cases): the
 values, the forms of the key, anchors and aliases, the same words in a place
 that does not count, the shapes that are Not known, and real workflows. New
 cases in `Guard`, `GuardAttacks`, `MergeProof`, `Bootstrap`, `FactoryReady`
@@ -112,8 +112,23 @@ could reach it.
 5. Filed: SF-ORDINAL-COMPARE-1.
 6. The review-traps skill has the three new kinds, and the powershell-traps
    skill has the comparison.
+7. A service with the id `continue-on-error` made the guard refuse each merge.
+   The walk left out key names at any depth. Now it leaves out a name only at
+   the place where GitHub lets the writer choose the names. Each heading of
+   GitHub's page Workflow syntax was checked for such a place. `secrets` of a
+   job had the same defect. The old rule was also too wide: it left out `env`
+   under `defaults`, `outputs` and `strategy` in a step, and `with` in a
+   service. The value of each service is read.
+8. A CI result job with a broken name, for example with no end quote, gave "no
+   CI result job". It is Not known now, when the tree reader does not read the
+   file. The merge proof's search for the CI workflow on main still uses the
+   line reader alone (SF-CI-RESULT-READ-TREE-1).
 
-Tests of the round: 12 new cases, 11 of them seen to fail on the old code.
-Mutation checks of the round: 14 new rules, 14 caught. The whole list ran again on
-the final code: 87 applied, 87 caught. The change that stops the copy of the
-text for each job has no test: it changes the time only.
+Tests of the round: 38 new cases in `CiContinueOnError` and 2 in `MergeProof`.
+The new cases of each finding were seen to fail on the old code. 25000 more
+random changes, with the rule by place in both other readers: no job missed
+and no wrong job. Mutation checks of the round: @@R@@
+
+The first full run of the round failed on two tests. `CiResult.Tests.ps1`,
+which came with main, loads `CiWorkflow.ps1` alone, and now loads
+`WorkflowYaml.ps1` too. The other is SF-PC-SESSION-VARIABLE-FLAKE-1.
