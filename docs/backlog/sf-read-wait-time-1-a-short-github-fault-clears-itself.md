@@ -70,6 +70,9 @@ it.
 of time, clear every wait (with no look at who set the label, and with no
 look at the mark), and each rule of the proof.
 
+**Full suite.** 6292 passed, 0 failed, 3 skipped, and the 10 node test files
+passed, on the merge of main at 38bcce6.
+
 **Found on the way.** The settings file can name a coordinator with no GitHub
 App. The label of the owner then looks like the coordinator's, so such a
 label is never proof.
