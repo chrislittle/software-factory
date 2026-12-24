@@ -79,6 +79,16 @@ too. No test can check that a page says what a cell says.
 5. The Claude cells left out the third-party providers. Each cell whose page
    names them has them now.
 
+**The re-check of the review found one more.** Four private-target cells (the
+decider workflow with each model, the Copilot cloud agent, and the
+environment secret) gave the paid plans the date 2026-12-15. That read
+records only that GitHub Free is not enough. The paid plans come from the read of the
+same page on 2026-11-29 (`docs/reviews/2026-11-29-architecture-review.md`).
+Each fact now has its own link and date. All four use an environment secret,
+so one record holds for all four. The short answer now says "with no PC" for
+the start of the Copilot cloud agent. No test can know which read said what,
+so the test is not changed: it checks that each link has a date.
+
 The review-traps skill has two new entries: a rule told as a thing the
 factory does, and a sourcing rule that a builder loosens in its own test.
 
