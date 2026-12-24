@@ -936,7 +936,8 @@ function Get-SfCiPlan {
         if ($withJob.Count -gt 1) { $sentences += "These workflows each have a job CI result: $(@($withJob | ForEach-Object Path) -join ', '). The guard then refuses each merge. Keep that job in one workflow." }
         $s = $first.State
         # What is known to be wrong comes before what is not known.
-        $wrong = $withJob.Count -gt 1 -or $s.Count -gt 1 -or ($s.Known -and ($s.Missing.Count -or -not $s.HasAlways -or $s.Differences.Count -or ($null -ne $s.ContinueOnError -and $s.ContinueOnError.Count)))
+        # With two jobs of that name in the file, HasAlways is false.
+        $wrong = $withJob.Count -gt 1 -or ($s.Known -and ($s.Missing.Count -or -not $s.HasAlways -or $s.Differences.Count -or ($null -ne $s.ContinueOnError -and $s.ContinueOnError.Count)))
         $name = if ($wrong) { 'present-incomplete' } elseif ($unclear.Count -or -not $s.Complete) { 'present-not-known' } else { 'present-complete' }
         return (& $result $name $first.Path ($sentences -join ' ') $null)
     }
