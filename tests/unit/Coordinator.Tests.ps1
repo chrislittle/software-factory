@@ -6139,6 +6139,46 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 }
             }
 
+            # Review of SF-INTAKE-READY-1: the owner's end of a wait accepts the
+            # doubt of the answer that was there, never of a later answer. The
+            # status still shows the old wait, because the run that asked again
+            # never wrote it.
+            It 'a new answer has the same doubt, the first answer said <First>, and <Stop>: the old end of the wait accepts nothing, and the next one does' -ForEach @(
+                foreach ($f in 'eligible', 'not-sure') { foreach ($s in 'the run stopped before its status', 'GitHub did not confirm the start of the decider') { @{ First = $f; Stop = $s } } }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure'; intake = $First }) -NotPaused
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                # The way of design section 4 to get a new answer.
+                $old = @($gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })
+                $old.Count | Should -Be 1
+                $null = $gh.issues['7'].comments.Remove($old[0])
+                Set-SfOwnerWait $gh unlabeled
+                $shown = Get-SfStatusBody $gh
+                if ($Stop -like 'the run*') { $gh.writes = 0; $gh.killAt = 4 }
+                else { $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/dispatches' } }
+                $null = Invoke-SfIntakeRun $gh
+                $gh.dead = $false; $gh.killAt = 0; $gh.failOn = $null
+                @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+                Get-SfStatusBody $gh | Should -BeExactly $shown -Because 'the old wait is still shown'
+                $gh.clock = $gh.clock.AddMinutes(5)
+                $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = 'not-sure' })) -Login $script:deciderLogin -App $script:deciderApp
+                $null = Invoke-SfIntakeRun $gh 31
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                @(Get-SfStarts $gh).Count | Should -Be 0
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*To accept a normal risk*'
+                # The owner now ends the wait of this answer.
+                Add-SfFakeLabelEvent -Gh $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
             It 'with every fact on a label before the answer, the job waits for the owner: the doubt is never dropped in silence' {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -Labels 'scope:one-job', 'complexity:simple'
                 Use-SfFakeGitHub $gh

@@ -59,8 +59,9 @@ can do.
 - The answer still counts after a change of the item file. An owner who
   deletes the answer comment and removes the label gets a new answer.
 - The decider is not sure of the risk only, and the rules say normal: an
-  owner accepts a normal risk by ending the wait that names this doubt. The
-  end of another wait accepts nothing.
+  owner accepts a normal risk by ending the wait that names this doubt, after
+  the answer that the job has now came. The end of another wait, or of the
+  wait of an older answer, accepts nothing.
 - The label repair finishes a move from To sort to Ready that a stop cut in
   two.
 
@@ -102,6 +103,13 @@ the same run, and a job with each fact on a label is now asked.
 
 Eight survived at first. Seven had no test, and each has one now. The
 eighth was a condition that could change nothing, and it is removed.
+
+**Independent review.** FIX FIRST on the first commit. The end of an old wait
+accepted the same doubt of a new answer, when the run that asked again never
+wrote its status. The removal must now come after the answer, with four tests
+of the coordinator and the rule tests. The sentences that said that only a job
+with a missing job fact waits now say each new job. A failed read makes the
+owner accept the risk again: SF-RISK-ACCEPT-FAILED-READ-1.
 
 **Not measured.** No model gave an intake answer, and no sandbox run moved a
 job. SF-DECIDER-SANDBOX-1 now names both.

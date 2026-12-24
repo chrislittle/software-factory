@@ -265,6 +265,15 @@ Describe 'Get-SfJobFactsAnswer: only a trusted decider answer counts' {
         ($r.Text | ConvertFrom-Json -AsHashtable).scope.reason | Should -BeExactly 'Later words.'
     }
 
+    # Review of SF-INTAKE-READY-1: an owner accepts the doubt of one answer,
+    # so the reader says when that answer came.
+    It 'the time of the answer is the time of the newest comment; with no answer there is none' {
+        $old = New-SfComment -Id 20 -Body (New-SfAnswerBody) -Made $script:now.AddMinutes(-9) -Changed $script:now.AddMinutes(-9)
+        $new = New-SfComment -Id 30 -Body (New-SfAnswerBody) -Made $script:now.AddMinutes(-2) -Changed $script:now.AddMinutes(-2)
+        (Read-SfFactsAnswer -Comments @($new, $old)).At | Should -Be $script:now.AddMinutes(-2)
+        (Read-SfFactsAnswer -Comments @()).At | Should -BeNullOrEmpty
+    }
+
     It 'two trusted answers that do not agree on <What>: Not known' -ForEach @(
         @{ What = 'the scope'; Doc = @{ Scope = 'feature' } }
         @{ What = 'the complexity'; Doc = @{ Complexity = 'complex' } }

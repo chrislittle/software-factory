@@ -995,10 +995,17 @@ each run that steps the job:
   does (section 6). The status comment must show a wait for the owner whose
   reason names this doubt, and an owner must have removed
   `factory:needs-owner` after that status. So an owner who ended another wait
-  (a failed read, a step that stopped) accepted nothing. A removal by another
+  (a failed read, a step that stopped) accepted nothing. The removal must also
+  come after the comment of the answer that the job has now. The status can
+  still show the wait of an older answer, when the run that asked the decider
+  again stopped before it wrote the status. So an owner accepts the doubt of
+  one answer, never of a later one. A removal by another
   account does not count. If the read of the issue events fails, it is a
-  failed read. So the reason stays the same after a stop, and a job with
-  such an answer never goes to Ready in silence (SF-INTAKE-OWNER-REASON-1).
+  failed read. That read
+  replaces the reason in the status, so the owner must accept the risk one
+  time more (SF-RISK-ACCEPT-FAILED-READ-1). So the reason stays the same
+  after a stop, and a job with such an answer never goes to Ready in silence
+  (SF-INTAKE-OWNER-REASON-1).
 - **Not sure.** No answer, an answer outside the fixed set, a document that
   the schema refuses, or a document for another job ticket or item is "not
   sure" for each fact. For a fact with a not sure answer, the coordinator
@@ -5017,8 +5024,8 @@ in the catalogue is in the starter set, and every other entry is off.
 - The merge call of the first run is the owner's merge command (section
   12). The merge workflow comes after the first run.
 - The decider workflow is not built, so the bootstrap sets it off. A
-  missing decider does not stop the bootstrap: each job with a missing job
-  fact waits for the owner (section 13, step 3).
+  missing decider does not stop the bootstrap: each new job waits for the
+  owner, also with all its job facts on labels (section 13, step 3).
 - The two Claude cloud reviewers have no script templates yet. The
   bootstrap writes no script for them, and Your actions names their
   scripts and says that the factory has no templates of them. A reviewer
@@ -6716,7 +6723,8 @@ The steps:
    - Read the line about the decider (SF-DECIDER-SOURCE-1; section 5, The
      decider's identity). The bootstrap writes no decider source. So the
      line says that no comment counts as an answer of the decider, and that
-     each new job with a missing job fact waits for the owner. When the
+     each new job waits for the owner, also with all its job facts on
+     labels. When the
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.

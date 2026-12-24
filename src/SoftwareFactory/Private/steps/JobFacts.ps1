@@ -135,7 +135,11 @@ function Get-SfRiskAccepted {
         -ShownReason: the reason of the wait for the owner that the status
         comment shows, or $null when it shows none. -Series:
         Get-SfDeciderSeries for that wait. True only when the reason names
-        this doubt, so the owner could read it, and an owner ended the wait.
+        this doubt, so the owner could read it, and an owner ended the wait
+        after the answer that the job has now came (-AnswerAt, its time or
+        $null). The status can still show the wait of an older answer: a run
+        that asked the decider again can stop before it writes the status.
+        So the end of that wait accepts nothing for the new answer.
         An owner who ended another wait (a failed read, a step that stopped)
         accepted nothing. Everything else is false: the job waits for the
         owner with the reason.
@@ -144,10 +148,11 @@ function Get-SfRiskAccepted {
     [OutputType([bool])]
     param(
         [Parameter()][AllowNull()][object]$ShownReason,
-        [Parameter()][AllowNull()][object]$Series
+        [Parameter()][AllowNull()][object]$Series,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$AnswerAt
     )
     if ($ShownReason -isnot [string] -or -not $ShownReason.Contains((Get-SfRiskNotSureWords)) -or $null -eq $Series) { return $false }
-    $Series.State -ceq 'open' -and $null -ne $Series.After
+    $Series.State -ceq 'open' -and $null -ne $Series.After -and $null -ne $AnswerAt -and $Series.After -gt $AnswerAt
 }
 
 function Get-SfRiskNotSureWords {

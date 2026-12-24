@@ -463,9 +463,16 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         @{ What = 'no wait shown'; Reason = $null; State = 'open'; After = $true; Want = $false }
         @{ What = 'a wait that no owner ended'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'none'; After = $true; Want = $false }
         @{ What = 'no removal at all'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $false; Want = $false }
+        # The removal must come after the answer that the job has now (review
+        # of SF-INTAKE-READY-1).
+        @{ What = 'an answer from after the removal'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $true; AnswerAt = 1; Want = $false }
+        @{ What = 'an answer from the second of the removal'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $true; AnswerAt = 0; Want = $false }
+        @{ What = 'an answer with no time'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $true; AnswerAt = $null; Want = $false }
     ) {
         $series = [pscustomobject]@{ State = $State; After = $(if ($After) { [DateTimeOffset]::UnixEpoch } else { $null }); Cause = $null }
-        InModuleScope SoftwareFactory -Parameters @{ r = $Reason; s = $series } { param($r, $s) Get-SfRiskAccepted -ShownReason $r -Series $s } | Should -Be $Want
+        $seconds = if ($_.ContainsKey('AnswerAt')) { $_.AnswerAt } else { -1 }
+        $answerAt = if ($null -eq $seconds) { $null } else { [DateTimeOffset]::UnixEpoch.AddSeconds($seconds) }
+        InModuleScope SoftwareFactory -Parameters @{ r = $Reason; s = $series; a = $answerAt } { param($r, $s, $a) Get-SfRiskAccepted -ShownReason $r -Series $s -AnswerAt $a } | Should -Be $Want
     }
 
     It 'the longest reasons fit in the status comment (1000 characters)' {

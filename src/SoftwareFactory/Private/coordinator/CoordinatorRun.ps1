@@ -313,7 +313,7 @@ function Read-SfRiskAccepted {
     catch { return (& $out $false $true) }
     $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
     if ($series.State -ceq 'not-known') { return (& $out $false $true) }
-    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series) $false
+    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At) $false
 }
 
 function Read-SfDeciderAsk {

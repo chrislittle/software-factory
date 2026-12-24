@@ -122,8 +122,9 @@ function Get-SfJobFactsAnswer {
         trusted sources (the question record counts only from them). A
         question record that was changed after it was made counts for
         nothing. -Now: the time of the run.
-        Returns Result, Text, Questions and Cause (one plain sentence for the
-        owner). Questions is the list of the question records that count (Id
+        Returns Result, Text, At, Questions and Cause (one plain sentence for
+        the owner). At is when GitHub got the comment of Text, or $null when
+        there is no answer or its time cannot be read. Questions is the list of the question records that count (Id
         and At), only with the results waits and none, else $null. The
         coordinator then applies its own rule for the 30 minutes and for a
         new question (Get-SfDeciderAskPlan; SF-DECIDER-FIRE-1). The
@@ -154,7 +155,7 @@ function Get-SfJobFactsAnswer {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][object]$Now
     )
-    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; Cause = $cause; Questions = $null } }
+    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; Cause = $cause; Questions = $null; At = $null } }
     $all = @($Comments)
     foreach ($c in $all) { if ($c -isnot [System.Collections.IDictionary]) { throw 'A comment of the job ticket is not a GitHub comment.' } }
     if ($null -eq $TrustedSources -or $null -eq $Owners) { return (& $out 'not-known' 'The coordinator could not read the trusted sources and the owners of the settings file.') }
@@ -200,14 +201,16 @@ function Get-SfJobFactsAnswer {
         if ($doc -isnot [System.Collections.IDictionary]) { return (& $out 'not-known' $badForm) }
         $part = { param($name) if ($doc[$name] -is [System.Collections.IDictionary]) { $doc[$name]['answer'] } else { $null } }
         $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'intake'), (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'))
-        $answers.Add([pscustomobject]@{ Id = [long]$id; Json = $json; Key = $key })
+        $answers.Add([pscustomobject]@{ Id = [long]$id; At = (ConvertTo-SfLockTime -Value $made); Json = $json; Key = $key })
     }
     if ($answers.Count) {
         if (@($answers | ForEach-Object { $_.Key } | Sort-Object -CaseSensitive -Unique).Count -gt 1) {
             return (& $out 'not-known' 'The decider gave two answers that do not agree.')
         }
         $newest = @($answers | Sort-Object Id)[-1]
-        return (& $out 'answer' $null $newest.Json)
+        $answered = & $out 'answer' $null $newest.Json
+        $answered.At = $newest.At
+        return $answered
     }
 
     # No answer: the coordinator's newest question for this job and its item
