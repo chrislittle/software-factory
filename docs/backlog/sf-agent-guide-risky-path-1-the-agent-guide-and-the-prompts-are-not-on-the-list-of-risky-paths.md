@@ -98,8 +98,8 @@ The review and the security pass read for these.
 
 - Three rules could leave the guide with every test green: no edit in the
   factory folder, and the two about a token. The test holds them now. It also
-  compares its list with the guide, so it found 4 more rules that nobody
-  listed: the key of the decider's App, action 14, the sign-in of `gh`, and
+  compares its list with the guide. A read for that check gave 4 more rules
+  for the list: the key of the decider's App, action 14, the sign-in of `gh`, and
   the owner's answer of an update.
 - The order check did not need the step that shows the plan. It does now.
 - "Use only the target that the owner named" and the heading of the
