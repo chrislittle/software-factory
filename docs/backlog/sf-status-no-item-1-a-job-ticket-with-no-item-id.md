@@ -86,3 +86,6 @@ The independent review said FIX FIRST: 1 to fix and 4 notes. All are fixed.
 
 **Mutation checks of round 1.** All were run again, with the new rules: 42
 applied, 42 caught (32 in the module, 10 in the app).
+
+**Full suite of round 1** (2026-12-24, with main merged in): 8338 passed, 0
+failed, 3 skipped, and all 14 node test files passed.
