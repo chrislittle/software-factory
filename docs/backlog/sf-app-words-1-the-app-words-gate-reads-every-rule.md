@@ -1,8 +1,8 @@
 # SF-APP-WORDS-1: the app's words gate checks the instruction limit and the other ASD-STE100 rules
 
-**OPEN.** Filed 2026-11-29 by SF-APP-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-app-words-1-the-words-gate-reads-every-rule. Filed 2026-11-29 by SF-APP-1. Kind: code.
 
-> **Open board** | Open work | 32 | **SF-APP-WORDS-1** | **The app's words gate checks only banned words and the 25-word limit** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-WORDS-1** | 2026-12-24. **Two gates check each sentence of the app and of the module: an instruction has at most 20 words, no passive, no -ing word** |
 
 ## What it is
 
@@ -35,3 +35,62 @@ It does not check:
 - The gate reads the reasons the module writes (the status comment reasons,
   the readers' reasons), or a separate gate does.
 - Each new rule has a mutation check.
+
+## Done (2026-12-24)
+
+**The rules.** `tests/fixtures/sentence-rules.json` holds them once, with 21
+cases. Both gates run every case.
+
+- **An instruction** has at most 20 words, and a description 25. A sentence is
+  an instruction when it starts with a verb of the list, also after a condition
+  or a label. In the app, each sentence on a button or a link is one too.
+- **No passive.** A form of "be" and a past participle. Nine words are states
+  and pass after "is" or "are", but not before "by": known, merged, closed,
+  stopped, paused, set, built, trusted, signed. Each has its reason.
+- **No -ing word.** Eleven exceptions, each with its reason. Two of them
+  (Waiting and Running) pass only when the word is the whole text.
+
+**The app's gate** (`tests/js/app-words.test.js`) reads the painted screens as
+before, and now every string literal of the page's script and of
+`src/app/external/data.js` (`tests/js/_literals.js`). It read 2789 and 114
+literals. The acorn parser, run one time by hand, counted the same. The gate
+fails below 2300 and 90, and when the scan loses its place.
+
+**The module's gate** (`tests/unit/ModuleWords.Tests.ps1`) is new. It reads every
+string with a space in the module's scripts through the PowerShell parser. It
+fails below 80 files and 1300 texts. It leaves out `Private/bootstrap` and the
+templates.
+
+**The text.** Each sentence that broke a rule has new words: 20 in the page, and
+about 50 in the module. No check, refusal or outcome changed, only words. Two
+reasons of the guard have new words: "Merges stopped for a release. They start
+again after the Release press.", and the Not known reason of the same check. The
+tests, `docs/design.md`, the user guide, the samples, the starter registry and
+the demo data that hold a changed sentence follow it. The page now says
+"Building now" for "Running now", and "In work" for "Working on" and "Being
+worked on".
+
+**What the gates do not reach.**
+
+- An instruction whose verb is not in the list and is not on a control.
+- A passive with no form of "be" ("the file changed by the builder").
+- A sentence that the module joins at run time with `-join`: each part is read
+  alone, so the word limit counts the part.
+- The title of an issue or a pull request: it is the target's text. Only the
+  refused words are checked there.
+- The words of GitHub's own answers, and of a model.
+
+**Found on the way.** The full suite caught one new sentence that was too long
+for the 495 characters of a worker script reason. The sentence is shorter.
+
+**Mutation checks.** 67 applied, 67 caught: 42 against the app's gate and 25
+against the module's gate, in a copy of the repository. Ten of them change the
+shared fixture, and each gate caught each one. Four passed at first: a value
+as one word, the parts of a tag, a slash in a class of a regular expression,
+and a word in a path. Each got a case.
+
+**Looked at** in Chromium with the demo: the Live view and the Versions screen.
+
+**Left for other items:** SF-MODULE-WORDS-1 (new: the words of the bootstrap, of
+the starter registry, of the demo data and of the tools), and
+SF-GUIDE-IMAGES-1 (the pictures of the user guide show the old words).

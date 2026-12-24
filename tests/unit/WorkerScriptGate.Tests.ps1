@@ -217,7 +217,7 @@ Describe 'the answer for one kind of worker (Get-SfWorkerScriptAnswer)' {
             $entry = New-SfLongEntry -Shape 'out', 'in', 'in'
             $start = [string]$entry['scripts']['start']
             $a = Get-SfGateAnswer -Entry $entry -Found (New-SfGateFound $entry -Missing @(Get-SfGatePaths $entry))
-            $a.reason | Should -BeExactly "The coordinator starts no builder. The start script of the work type $script:cutName ($($start.Substring(0, 77))...) is not a .ps1 file under .factory/. The default branch does not have 2 more scripts of the work type. Add each script that is not there to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
+            $a.reason | Should -BeExactly "The coordinator starts no builder. The start script of the work type $script:cutName ($($start.Substring(0, 77))...) is not a .ps1 file under .factory/. The default branch lacks 2 more scripts. Add each script that is not there to the default branch. Write each script path in the registry as a .ps1 file under .factory/."
         }
 
         It 'keeps each mix of missing scripts and paths outside .factory/ within 495 characters, and two kinds within 1000' {

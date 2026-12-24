@@ -670,7 +670,7 @@ Describe 'routing a ready job: a fact that cannot be read is Not known' {
     It 'a running count that was not read: Not known, never 0' {
         $r = Get-SfRoute -Running @{ $script:pcClaude = $null }
         $r.result | Should -Be 'not-known'
-        $r.reason | Should -BeLike '*running jobs*'
+        $r.reason | Should -BeLike '*could not read how many jobs run*'
     }
 }
 

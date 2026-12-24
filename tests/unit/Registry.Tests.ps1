@@ -648,7 +648,7 @@ Describe 'work-type registry: routing (design section 7)' {
             @{ What = 'a job with no PC tool answer'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsLocalSuite = $false }; Running = @{}; Want = '*tool that only the PC has*' }
             @{ What = 'a job with no local suite answer'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsPcTool = $false }; Running = @{}; Want = '*local suite*' }
             @{ What = 'a risk answer that is text'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = 'no'; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*risky*' }
-            @{ What = 'a running count that could not be read'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'claude-code-pc-builder' = $null }; Want = '*running jobs*' }
+            @{ What = 'a running count that could not be read'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'claude-code-pc-builder' = $null }; Want = '*could not read how many jobs run*' }
             @{ What = 'running jobs of a type the registry does not hold'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'old-builder' = 1 }; Want = '*not in the registry*' }
         ) {
             $r = Select-SfType (New-SfRegistry) $Job $Running

@@ -1183,14 +1183,14 @@ Describe 'the lines of a run' {
         Use-SfTestHub $script:h
         $null = Add-SfTestStartRecord -Hub $script:h
         $r = Invoke-SfTestRun
-        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 running, 0 ended, 0 stopped.'
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 still run, 0 ended, 0 stopped.'
     }
 
     It 'a run with no PC worker says so' {
         $script:h = New-SfTestHub
         Use-SfTestHub $script:h
         $r = Invoke-SfTestRun
-        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 running, 0 ended, 0 stopped.'
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 still run, 0 ended, 0 stopped.'
         $r.Report[1] | Should -BeExactly 'No job ticket has a start record for a PC work type.'
     }
 }

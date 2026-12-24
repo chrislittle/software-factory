@@ -123,7 +123,7 @@ function Get-SfWorkerScriptAnswer {
     else { $short.Add("The $($first.Script) script of the work type $name ($(& $shortPath $first)) is not a .ps1 file under .factory/.") }
     $moreMissing = @($missingAll | Where-Object { $_ -ne $first }).Count
     $moreOutside = @($outsideAll | Where-Object { $_ -ne $first }).Count
-    if ($moreMissing) { $short.Add("The default branch does not have $moreMissing more $(if ($moreMissing -eq 1) { 'script' } else { 'scripts' }) of the work type.") }
+    if ($moreMissing) { $short.Add("The default branch lacks $moreMissing more $(if ($moreMissing -eq 1) { 'script' } else { 'scripts' }).") }
     if ($moreOutside) { $short.Add("The work type has $moreOutside more $(if ($moreOutside -eq 1) { 'script path that is' } else { 'script paths that are' }) not a .ps1 file under .factory/.") }
     foreach ($line in $ending) { $short.Add($line) }
     [ordered]@{ result = 'missing'; reason = ($short -join ' ') }

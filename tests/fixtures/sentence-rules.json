@@ -61,6 +61,6 @@
     { "text": "Nothing waits during the pause. Each setting has a name.", "kinds": [], "why": "exceptions" },
     { "text": "Running", "kinds": [], "why": "a status word that is the whole text" },
     { "text": "Running jobs: 3", "kinds": ["ing"], "why": "the same word inside a text" },
-    { "text": "Get-SfRecordFinding read git/matching-refs/heads and docs/testing.md.", "kinds": [], "why": "a cmdlet name, a path and a file name" }
+    { "text": "Get-SfRecordFinding read git/matching-refs/heads, docs/testing and docs/testing.md.", "kinds": [], "why": "a cmdlet name, a path and a file name" }
   ]
 }

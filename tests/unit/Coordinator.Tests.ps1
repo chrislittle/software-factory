@@ -4506,7 +4506,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $null = Invoke-SfRun
             (Get-SfPullPosts $gh).Count | Should -Be 0
             Get-SfLabelsSorted $gh | Should -BeExactly "factory:review,round:1,worker:$script:pcBuilder"
-            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the pull request. This is run 1 of 3*'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the pull request. Run 1 of 3 in a row*'
         }
 
         It 'a POST answered with HTTP <S> and a list read that does not show a pull request: Not known, never "could not open", and no second POST' -ForEach @(@{ S = 500 }, @{ S = 502 }) {
@@ -4867,7 +4867,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,round:1,worker:$script:pcBuilder"
-        (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the CI result. This is run 1 of 3*'
+        (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the CI result. Run 1 of 3 in a row*'
     }
 
     It 'a worker the run started is in the next read of the same run: the run starts it once and then stops for that job' {

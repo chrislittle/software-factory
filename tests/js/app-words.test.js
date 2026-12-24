@@ -271,12 +271,16 @@ test('the scan of the literals finds a planted sentence that no screen paints', 
     ['const x = `Now: ${y ? "The label was removed." : ""}.`;', 'a literal inside a template literal'],
     ['const x = `The label ${name} was removed.`;', 'a value in a template literal'],
     [`const re = /["'\`]/g; const x = '${bad}';`, 'after a regular expression with quote marks'],
+    [`const re = /[/"]/; const x = '${bad}';`, 'after a regular expression with a slash and a quote mark in a class'],
     [`/* it's */ const y = 4 / 2; // don't\nconst x = '${bad}';`, 'after comments and a division'],
     [`const x = '<p class="note">${bad}</p>';`, 'HTML'],
     [`const x = '" class="note">${bad}<b class="';`, 'HTML that starts and ends inside a tag'],
     [`const x = '<p title="${bad}">';`, 'an attribute'],
   ];
   for (const [js, what] of planted) { eq(wordProblems(literalSegments(js).segs).length, 1, what); }
+  eq(literalSegments(`const x = '" class="note">${bad}<b class="';`).segs, [bad], 'the parts of a tag are no text');
+  const near = n => `const x = 'The ${'word '.repeat(n)}' + name + '.';`;
+  eq([wordProblems(literalSegments(near(23)).segs).length, wordProblems(literalSegments(near(24)).segs).length], [0, 1], 'a value is one word of a sentence');
   eq(literalSegments("// 'The label was removed.'\n/* 'It was removed.' */ const x = /a 'was removed' b/;").segs, [], 'a comment and a regular expression are not text');
   eq(literalSegments("f('loading', 'data-b', 'Waiting'); const s = 'It\\'s \\u0041.';").segs, ['Waiting', "It's A."], 'a key is no text, and an escape is its character');
 });
