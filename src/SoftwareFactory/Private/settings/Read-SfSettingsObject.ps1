@@ -213,7 +213,7 @@ function Read-SfSettingsValue {
                 }
             }
             if ($plainText) {
-                $Refusals.Add('A path pattern cannot hold an exclamation mark (!), a brace ({ or }) or a comma (,). The factory reads each one as plain text, not as a rule. Write one path pattern for each path, such as src/a/** and src/b/**. A path pattern never removes a path from a list. If a real path holds one of these characters, write ? in its place.')
+                $Refusals.Add('A path pattern cannot hold an exclamation mark (!), a brace ({ or }) or a comma (,). The factory reads each one as plain text, not as a rule. Write one path pattern for each path, such as src/a/** and src/b/**. A path pattern never removes a path from a list. If a real path holds one of these characters, write ? in its place. A pattern for a file ends with the file name, such as docs/a?b.md. A pattern for a folder must end with /**, such as infra?old/**.')
             }
             if ($noMatch) {
                 $Refusals.Add('Write each path pattern from the root of the repository, with / between folders. For a folder, write infra/**. A pattern has no ./ or / at the start, no / at the end and no space at either end. A pattern has no backslash and no empty folder name. Use ** only as a whole folder name.')

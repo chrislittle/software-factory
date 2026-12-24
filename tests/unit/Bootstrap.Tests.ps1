@@ -1084,6 +1084,24 @@ Describe 'the bootstrap plan: stops on what it cannot read' {
         ($plan.StopReasons -join ' ') | Should -Match 'settings file is refused'
         ($plan.StopReasons -join ' ') | Should -Match 'has schema version 1\. The bootstrap moves it to version 10, but the reader refuses the result'
     }
+
+    # SF-RISKY-GLOB-1: the bootstrap never writes a pattern again for the
+    # owner, because it cannot know which paths the owner meant.
+    It 'stops when a version <Version> settings file holds a path pattern with a comma, names the pattern, and writes no settings file' -ForEach @(
+        @{ Version = 9 }, @{ Version = 10 }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.minimal.json')) | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 20
+        $doc['schemaVersion'] = $Version
+        $good = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = (ConvertTo-Json -InputObject $doc -Depth 20) })
+        $good.Stop | Should -BeFalse -Because 'the same file with no such pattern is read'
+
+        $doc['risk']['securityPassPaths'] = @('infra,old')
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.factory/settings.json' = (ConvertTo-Json -InputObject $doc -Depth 20) })
+        $plan.Stop | Should -BeTrue
+        ($plan.StopReasons -join ' ') | Should -Match ([regex]::Escape('The path pattern "infra,old" in the paths that need the security pass (risk.securityPassPaths[0]) holds a character that a path pattern cannot hold.'))
+        Get-SfPlanFile $plan '.factory/settings.json' | Should -BeNullOrEmpty
+        $plan.PullRequest | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'the bootstrap plan: an existing backlog of issues' {

@@ -38,7 +38,8 @@ each pattern: 'The path pattern "src/{a,b}/k.ps1" in the paths that need the
 security pass (risk.securityPassPaths[0]) holds a character that a path
 pattern cannot hold.' Then it says once for the list how to write it: one
 path pattern for each path, and `?` in the place of the character when a real
-path holds it. A pattern that also cannot match a path gets both sentences. A
+path holds it. A pattern for a folder must then end with `/**` (the fix round
+below). A pattern that also cannot match a path gets both sentences. A
 file of version 2 to 9 with such a pattern is refused too. The list of the
 characters is in one place, `$globRefused` in `Get-SfTargetSettingsField`:
 the rule and the sentence use it.
@@ -102,3 +103,39 @@ reader mutations of that code ran again on the last form.
 
 **Filed.** SF-RISKY-GLOB-2: square brackets, round brackets and `|` have the
 same defect, and a real path can hold them, so the owner decides.
+
+### Fix round (2026-12-24)
+
+The review of commit 60dae70 said FIX FIRST.
+
+- **MUST FIX: the advice of the refusal could remove the protection of a
+  folder.** A pattern with no `*` and no `?` covers every path under it, and
+  a pattern with a `?` does not. So `infra,old` protected
+  `infra,old/main.bicep`, the refusal said to write `?`, and `infra?old` did
+  not protect it. The refusal now says that a pattern for a file ends with
+  the file name, and that a pattern for a folder must end with `/**`. Design
+  section 9, `docs/schema-changes.md` and SF-RISKY-GLOB-2 say the same. A
+  test takes the refusal for six forms that worked before, writes each one
+  again as the refusal says, and proves that each path stays protected.
+- **"Protects nothing" was not true for a plain name.** `infra,old` did
+  protect a real folder of that name. Corrected in design sections 7 and 9,
+  `docs/schema-changes.md`, SF-RISKY-GLOB-2 and the code comments.
+- **The bootstrap had no test with such a file.** New: a version 9 and a
+  version 10 file with `infra,old`. The bootstrap stops, names the pattern
+  and writes no settings file.
+- **The guard case held three of the characters together.** It holds a comma
+  alone now.
+- **Old version numbers** in SF-SETTINGS-FREEZE-1 and SF-ARCH-SCHEMA-TABLE-1:
+  corrected.
+- **The help of the move to version 10** said "he" for the owner: "they" now.
+- **The review-traps skill** has the new kind of trap.
+
+One limit stays: `infra?old/**` covers the paths under the folder, not the
+path `infra,old` itself. That path is in a pull request only when it is not
+a folder, for example a submodule or a file.
+
+MUTATIONS
+
+**Filed.** SF-DESIGN-SETTINGS-VERSIONS-1: the design says that the settings
+reader and its moves stop at version 4. SF-PATTERN-UNICODE-SPACE-1: the
+reader and the schema disagree on a Unicode space at an end of a pattern.

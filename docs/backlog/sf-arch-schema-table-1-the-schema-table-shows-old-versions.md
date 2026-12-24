@@ -8,7 +8,7 @@
 
 The table in `docs/architecture.md`, section 3.11 The schemas, gives
 version 4 for `target-settings`, 2 for `work-types` and 4 for
-`merge-proof`. The schemas say 9, 3 and 5. Other lines of the same
+`merge-proof`. The schemas say 10, 3 and 5. Other lines of the same
 document already say `work-types` v3 and `merge-proof` v5. The table has
 no row for `test-run-result`. No test holds the table to the schemas.
 

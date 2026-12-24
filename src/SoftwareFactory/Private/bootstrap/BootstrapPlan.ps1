@@ -676,7 +676,7 @@ function ConvertTo-SfSettingsVersion10 {
         such a pattern, because it cannot know which paths the owner meant:
         Read-SfTargetSettings refuses the moved file, and names the pattern.
 
-        Every field stays as the owner wrote it, in the order he wrote it,
+        Every field stays as the owner wrote it, in the order they wrote it,
         and two runs give the same text, as ConvertTo-SfSettingsVersion7. A
         text that is not of version 9 is refused: the move never guesses.
     #>

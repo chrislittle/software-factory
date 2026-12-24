@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-RISKY-GLOB-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 42 | **SF-RISKY-GLOB-2** | **A path pattern with a list in square brackets protects nothing, and the settings file accepts it** |
+> **Open board** | Stage 1: pieces | 42 | **SF-RISKY-GLOB-2** | **A path pattern with a list in square brackets matches only a path with that real name, and the settings file accepts it** |
 
 ## What is wrong
 
@@ -22,7 +22,9 @@ These characters are not the same case as the four that are refused. A real
 path can hold them: `src/app[1]/x.js` is a test case of the guard today
 (`tests/unit/Guard.Tests.ps1`, "a pattern with brackets means the brackets").
 A refusal changes that rule. The owner can write `?` in the place of the
-character.
+character. A pattern for a folder must then end with `/**`: `app[1]` covers
+every path under it, `app?1?` does not, and `app?1?/**` does (the hint in
+`Read-SfSettingsObject`).
 
 ## What it must prove
 

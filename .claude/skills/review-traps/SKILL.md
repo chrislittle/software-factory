@@ -179,3 +179,6 @@ The plain-language rules do not read a string the code builds at run time.
 - One message chosen by state alone for a state with several causes.
 - A reason text written for the values a set had when it was made, not changed
   when a value was added.
+- A refusal tells the owner how to rewrite a value, and the rewritten value is
+  accepted but means less. Spot: apply the advice to each form of the value
+  that worked before, and compare the results.

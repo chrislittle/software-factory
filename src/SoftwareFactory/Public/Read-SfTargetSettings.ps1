@@ -52,7 +52,8 @@ function Read-SfTargetSettings {
           once how to write a pattern);
         - a path pattern that holds !, {, } or a comma, in a file of any
           version (SF-RISKY-GLOB-1): the factory reads each one as plain
-          text, so the pattern protects nothing. Version 10 changed this rule
+          text, not as a rule, so the pattern matches only a path with that
+          character in its name. Version 10 changed this rule
           only. A version 9 file with no such pattern is read as version 10;
         - a later release step in the public repository with no public
           repository, and two paid tests with one name.

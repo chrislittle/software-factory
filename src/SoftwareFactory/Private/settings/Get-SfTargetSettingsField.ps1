@@ -29,8 +29,8 @@ function Get-SfTargetSettingsField {
     # A control character (a tab, a line break) is refused inside a name too.
     # !, {, } and a comma are refused since version 10 (SF-RISKY-GLOB-1;
     # design section 7, When a Paths entry is risky): ConvertFrom-SfPathGlob
-    # reads each one as plain text, so !infra/** and src/{a,b}/k.ps1 protected
-    # nothing. The rule is built from this one list, and the reader names the
+    # reads each one as plain text, so !infra/** and src/{a,b}/k.ps1 matched
+    # no path that the owner meant. The rule is built from this one list, and the reader names the
     # same characters in its refusal (RefusedCharacters).
     $globRefused = '!{},'
     $globSegment = '(?:\*\*|(?!\.{1,2}(?:/|$))(?:[^/\\*' + $globRefused + '\x00-\x1F\x7F]|\*(?!\*))+)'

@@ -9,9 +9,10 @@
 #   lists of path patterns, in one plain sentence that names the pattern, and
 #   says once for each list how to write it.
 # - The schema refuses the same patterns: every case here runs through both.
-# - A file of an older version that holds such a pattern is refused too: it
-#   protects nothing there either.
-# - The hint is true: ? stands for the character in a path.
+# - A file of an older version that holds such a pattern is refused too:
+#   the factory reads the character as plain text there too.
+# - The hint is true: ? stands for the character in a path. A pattern that
+#   worked before and is written again by the hint protects every path it did.
 # - The patterns the factory itself holds (the floor, the samples, the file
 #   the bootstrap writes) have none of the four.
 BeforeDiscovery {
@@ -42,7 +43,7 @@ BeforeAll {
     $script:schemaText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json'))
     $script:schema = $script:schemaText | ConvertFrom-Json -AsHashtable
     $script:minimalText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.minimal.json'))
-    $script:hint = 'A path pattern cannot hold an exclamation mark (!), a brace ({ or }) or a comma (,). The factory reads each one as plain text, not as a rule. Write one path pattern for each path, such as src/a/** and src/b/**. A path pattern never removes a path from a list. If a real path holds one of these characters, write ? in its place.'
+    $script:hint = 'A path pattern cannot hold an exclamation mark (!), a brace ({ or }) or a comma (,). The factory reads each one as plain text, not as a rule. Write one path pattern for each path, such as src/a/** and src/b/**. A path pattern never removes a path from a list. If a real path holds one of these characters, write ? in its place. A pattern for a file ends with the file name, such as docs/a?b.md. A pattern for a folder must end with /**, such as infra?old/**.'
 
     function New-SfPatternText {
         <# The minimal sample with these patterns in one list, at the given version. #>
@@ -146,6 +147,41 @@ Describe 'settings version 10: a path pattern with !, {, } or a comma is refused
         Test-SfRiskyPath -Settings $s -Path 'src/a/k.ps1' | Should -BeTrue
         Test-SfRiskyPath -Settings $s -Path 'src/b/k.ps1' | Should -BeTrue
         Test-SfRiskyPath -Settings $s -Path 'src/c/k.ps1' | Should -BeFalse
+    }
+
+    # A plain pattern (no * and no ?) covers every path under it, and a pattern
+    # with a ? does not. So infra,old protected infra,old/main.bicep before
+    # version 10, and infra?old alone does not. The owner follows the hint of
+    # the refusal, so this test does too: it adds /** only when the refusal
+    # says so.
+    It 'a pattern that worked before (<Form>) and is written again by the hint protects every path it did' -ForEach @(
+        @{ Form = 'a file'; Old = 'docs/a,b.md'; Folder = $false; Paths = @('docs/a,b.md') }
+        @{ Form = 'a file in a folder that has the character'; Old = 'src/a{1}/k.ps1'; Folder = $false; Paths = @('src/a{1}/k.ps1') }
+        @{ Form = 'a plain folder'; Old = 'infra,old'; Folder = $true; Paths = @('infra,old/main.bicep', 'infra,old/net/hub.bicep') }
+        @{ Form = 'a folder deeper down'; Old = 'src/app/!keys'; Folder = $true; Paths = @('src/app/!keys/read.ps1', 'src/app/!keys/a/b.ps1') }
+        @{ Form = 'a folder with no such character in a folder that has one'; Old = 'src/{old}/api'; Folder = $true; Paths = @('src/{old}/api/get.ps1') }
+        @{ Form = 'a pattern that ends in /**'; Old = 'src/a,b/**'; Folder = $true; Paths = @('src/a,b/k.ps1', 'src/a,b/c/d.ps1') }
+    ) {
+        $refusal = Get-SfRefusal (New-SfPatternText -List 'risk.securityPassPaths' -Patterns $Old)
+        $new = $Old
+        if ($refusal -cmatch 'write \? in its place\.') { $new = $new -creplace '[!{},]', '?' }
+        if ($Folder -and $refusal -cmatch 'A pattern for a folder must end with /\*\*' -and -not $new.EndsWith('/**')) { $new = "$new/**" }
+
+        $settings = Read-SfTargetSettings -Json (New-SfPatternText -List 'risk.securityPassPaths' -Patterns $new)
+        $oldRule = InModuleScope SoftwareFactory -Parameters @{ Old = $Old } { param($Old) ConvertFrom-SfPathGlob $Old }
+        foreach ($one in $Paths) {
+            $one | Should -Match $oldRule -Because "the pattern $Old protected $one before version 10"
+            Test-SfRiskyPath -Settings $settings -Path $one | Should -BeTrue -Because "$new is written in the place of $Old"
+        }
+    }
+
+    It 'each example of the hint is a pattern that the reader takes, and it protects what the hint says' {
+        $s = Read-SfTargetSettings -Json (New-SfPatternText -List 'risk.securityPassPaths' -Patterns 'docs/a?b.md', 'infra?old/**')
+        Test-SfRiskyPath -Settings $s -Path 'docs/a,b.md' | Should -BeTrue
+        Test-SfRiskyPath -Settings $s -Path 'infra,old/net/hub.bicep' | Should -BeTrue
+        # The defect that the hint must prevent: the ? alone loses the folder.
+        $lost = Read-SfTargetSettings -Json (New-SfPatternText -List 'risk.securityPassPaths' -Patterns 'infra?old')
+        Test-SfRiskyPath -Settings $lost -Path 'infra,old/main.bicep' | Should -BeFalse
     }
 }
 
