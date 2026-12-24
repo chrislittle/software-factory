@@ -79,6 +79,14 @@ function Get-SfCoordinatorActionWords {
         $labelWords = Get-SfStartLabelFailedWords -Kind ([string]$Action['kind'])
         if ($Failure.StartsWith($labelWords)) { return "$labelWords The step stopped." }
     }
+    # GitHub refused the question to the decider, or the dispatch of its
+    # workflow (SF-DECIDER-FIRE-1): the owner reads which.
+    if ([string]$Action['do'] -ceq 'ask-decider' -and $Failure) {
+        foreach ($write in 'question', 'dispatch') {
+            $refusedWords = Get-SfDeciderRefusedWords -Write $write
+            if ($Failure.StartsWith($refusedWords)) { return "$refusedWords The step stopped." }
+        }
+    }
     $what = switch ([string]$Action['do']) {
         'labels' { 'change the labels' }
         'repair' { 'change the labels' }
@@ -89,6 +97,7 @@ function Get-SfCoordinatorActionWords {
         'ask-scripts' { 'check the scripts of the work type' }
         'ask-test-run' { 'ask for the test record run' }
         'ask-merge-run' { 'ask the merge workflow for the merge call' }
+        'ask-decider' { 'ask the decider' }
         'merge' { 'make the merge call' }
         default { 'do a step' }
     }
@@ -252,6 +261,83 @@ function Read-SfCoordinatorPause {
     [pscustomobject]@{ Paused = (Get-SfControlLabelState -Labels $labels -Events $events -Owners $owners -Name 'factory:paused'); Failed = $false }
 }
 
+function Read-SfDeciderAsk {
+    <#
+    .SYNOPSIS
+        For a job at To sort with a missing fact and no answer of the
+        decider: reads what says whether the coordinator asks, starts or
+        waits (design section 6, How the coordinator asks the decider;
+        SF-DECIDER-FIRE-1).
+    .DESCRIPTION
+        -Answer is what Get-SfJobFactsAnswer read from -Comments. It comes
+        back as it was, with no read, when the decider is not needed, when
+        there is an answer, when the settings file names no decider source,
+        when a result is Not known, or when the job ticket has the label
+        factory:needs-owner (nothing moves then). When the registry has no
+        decider workflow that may get work, a question counts for nothing.
+        Else the reads: the issue events of the job ticket; when no wait for
+        the owner is open, the runs of the decider workflow; and before
+        an ask or a start, the pause.
+        Returns Answer (waits then has Ask: do, question, branch), Failed
+        (the plain name of a read that failed, or $null), Paused and
+        PauseFailed.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Context,
+        [Parameter(Mandatory)][long]$Job,
+        [Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels,
+        [Parameter(Mandatory)][object]$Answer,
+        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments
+    )
+    $out = { param($a, $failed) [pscustomobject]@{ Answer = $a; Failed = $failed; Paused = $null; PauseFailed = $false } }
+    $none = { param($cause) & $out ([pscustomobject]@{ Result = 'none'; Text = $null; Cause = $cause; Questions = $null }) $null }
+    if ($Answer.Result -cnotin 'none', 'waits' -or $null -eq $Answer.Questions) { return (& $out $Answer $null) }
+    if (-not (Test-SfJobFactsNeedDecider -Labels $Labels) -or $Labels -ccontains 'factory:needs-owner') { return (& $out $Answer $null) }
+    if (-not (Test-SfDeciderWorkflowOn -Registry $Context.Registry)) { return (& $none 'The decider gave no answer.') }
+
+    # When the status comment shows a wait for the owner: the time of its
+    # last change. A time that cannot be read is now, so the wait stays.
+    $now = Get-SfCoordinatorClock
+    $waitAt = $null
+    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Context.Sources
+    if ($status.Result -eq 'one') {
+        $shown = ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body'])
+        if ($shown.Result -eq 'ok' -and $shown.Status['needsOwner'] -eq $true) {
+            $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
+            if ($null -eq $waitAt) { $waitAt = $now }
+        }
+    }
+    $eventsName = 'the issue events of the job ticket'
+    # A plain assignment keeps the list a list.
+    try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
+    catch { return (& $out $Answer $eventsName) }
+    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt
+    if ($series.State -ceq 'not-known') { return (& $out $Answer $eventsName) }
+    if ($series.State -ceq 'none') { return (& $none $series.Cause) }
+
+    $runsName = 'the runs of the decider workflow'
+    try {
+        $mainName = Read-SfCoordinatorDefaultBranch -Repository $Context.Repository
+        $workflow = Read-SfDeciderWorkflowRuns -Repository $Context.Repository -Branch $mainName
+    }
+    catch { return (& $out $Answer $runsName) }
+    $plan = Get-SfDeciderAskPlan -Questions $Answer.Questions -After $series.After -Workflow $workflow -Job $Job -Now $now
+    if ($plan.Do -ceq 'not-known') { return (& $out $Answer $runsName) }
+    if ($plan.Do -ceq 'none') { return (& $none $plan.Cause) }
+    $ask = [ordered]@{ do = $plan.Do; question = $(if ($plan.Do -ceq 'start') { [long]$plan.Question.Id } else { $null }); branch = [string]$mainName }
+    # For too-new the step says its own words and writes no status.
+    $result = & $out ([pscustomobject]@{ Result = 'waits'; Text = $null; Cause = (Get-SfDeciderWaitWords); Questions = $null; Ask = $ask }) $null
+    if ($plan.Do -cin 'ask', 'start') {
+        # The decider spends Claude use, so the pause stops it as it stops a
+        # worker start (design section 14.2).
+        $pause = Read-SfCoordinatorPause -Context $Context
+        $result.Paused = $pause.Paused
+        $result.PauseFailed = $pause.Failed
+    }
+    $result
+}
+
 function Read-SfCoordinatorJob {
     <#
         Reads one job fresh from GitHub through the boundary, and builds the
@@ -373,6 +459,15 @@ function Read-SfCoordinatorJob {
             # and the coordinator's own question record (SF-DECIDER-1).
             try { $read['factsAnswer'] = Get-SfJobFactsAnswer -Comments @($read['comments']) -Job $Job -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -TrustedSources $trusted -Owners $owners -CoordinatorSources @($Context.Sources) -Now (Get-SfCoordinatorClock) }
             catch { $read['factsAnswerError'] = $true }
+            # What the coordinator does about a missing answer: ask, start or
+            # wait (SF-DECIDER-FIRE-1).
+            if (-not $read['factsAnswerError']) {
+                $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Comments @($read['comments'])
+                $read['factsAnswer'] = $asking.Answer
+                $read['deciderAskError'] = $asking.Failed
+                $read['paused'] = $asking.Paused
+                $read['pauseError'] = $asking.PauseFailed
+            }
         }
     }
     # The pause, before every step of a job the step table moves: a step can
@@ -652,6 +747,42 @@ function Invoke-SfCoordinatorAction {
                 }
                 default { throw 'Not known: the coordinator could not read the runs of the merge workflow.' }
             }
+        }
+        'ask-decider' {
+            # SF-DECIDER-FIRE-1 (design section 6, How the coordinator asks
+            # the decider): the question record, then one dispatch of the
+            # decider workflow, whose run has the id of the question in its
+            # name. With a question id the record is there already, and only
+            # the dispatch goes. Each POST is sent once. GitHub's 4xx answer
+            # is a refusal: the step stops, and the job waits for the owner.
+            # Any other failure is Not known: GitHub may have taken the POST,
+            # so the job waits, and a later run reads the comments and the
+            # runs first. Context.DeciderAsk tells the run loop what
+            # happened: asked or not-known.
+            $Context['DeciderAsk'] = 'not-known'
+            $question = $Action['question']
+            if ($null -eq $question) {
+                $askBody = New-SfDeciderAskRecord -Issue $Job -Item ([string]$Read.Job['item'])
+                try { $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body $askBody }
+                catch {
+                    $postError = $_.Exception.Message
+                    # An answer with no comment id is Not known too: GitHub
+                    # took the POST.
+                    if ($postError -cmatch '^GitHub did not answer |^GitHub answered HTTP 5[0-9][0-9] |^Not known: ') { return }
+                    if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "$(Get-SfDeciderRefusedWords -Write question) $postError" }
+                    throw
+                }
+                Add-SfPostedComment -Context $Context -Job $Job -Comment $made
+                $question = if ($made -is [System.Collections.IDictionary]) { $made['id'] } else { $null }
+                if ($question -isnot [int] -and $question -isnot [long]) { return }
+            }
+            try { Send-SfDeciderDispatch -Repository $repo -Branch ([string]$Action['branch']) -Job $Job -Question ([long]$question) }
+            catch {
+                $sendError = $_.Exception.Message
+                if ($sendError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "$(Get-SfDeciderRefusedWords -Write dispatch) $sendError" }
+                return
+            }
+            $Context['DeciderAsk'] = 'asked'
         }
         # The coordinator never makes the merge call (SF-COORDINATOR-GUARD-1;
         # design section 5, How the coordinator asks the guard): no setting
@@ -1088,6 +1219,12 @@ function Invoke-SfCoordinatorJobRound {
             if ($a.do -eq 'start-worker') { $started = $true }
             if ($a.do -eq 'ask-test-run') { $asked = 'The next run reads the test record run.' }
             if ($a.do -eq 'ask-merge-run') { $asked = Get-SfMergeAskRunWords -Ask ([string]$Context['MergeAsk']) -Commit ([string]$a.commit) }
+            if ($a.do -eq 'ask-decider') {
+                # Not confirmed: the status does not say that the coordinator
+                # asked. A later run reads what GitHub has.
+                $asked = Get-SfDeciderAskRunWords -Ask ([string]$Context['DeciderAsk'])
+                if ($Context['DeciderAsk'] -cne 'asked') { break }
+            }
             # A status write is skipped when the status comment is not known.
             if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
         }
@@ -1123,7 +1260,7 @@ function Invoke-SfCoordinatorJobRound {
             # The ask for a merge run stops in the same way (SF-MERGE-WORKFLOW-1).
             # Its words say what the ask did, not the step table's reason
             # (review round 1, note 7).
-            $outcome = if ($a.do -eq 'ask-merge-run') { $asked } else { "$($next.Reason) $asked" }
+            $outcome = if ($a.do -eq 'ask-merge-run' -or $next.Step -ceq 'ask-decider') { $asked } else { "$($next.Reason) $asked" }
             break
         }
       }
