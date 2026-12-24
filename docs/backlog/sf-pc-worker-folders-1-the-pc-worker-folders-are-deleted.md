@@ -110,7 +110,9 @@ Mutation checks of the fix round, over all the rules: 91 applied, 91 caught. Two
 not caught at first: the last read of the delete through a new link, and the
 refusal of a link whose kind PowerShell does not name. Each got a test.
 
-Full suite on Linux after main was merged in: not yet run.
+Full suite on Linux after main was merged in: 8257 passed, 0 failed, 4
+skipped, and the node tests passed. A run before it failed one test, a word
+in a new item.
 
 Known limits:
 
