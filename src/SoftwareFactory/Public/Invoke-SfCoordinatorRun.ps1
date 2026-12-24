@@ -40,6 +40,12 @@ function Invoke-SfCoordinatorRun {
           moves with the hour (Get-SfSweepOrder). So a job ticket that intake
           made in this run is stepped at To sort in this run, when GitHub
           lists it.
+        -CommentBot is the login of the bot whose comment is the event, or
+        empty for every other event. The GitHub Actions workflow gives it
+        (design section 14.5, Who can start a run; SF-STRANGER-RUNS-1). When
+        no trusted source of the settings file has that login, the run steps
+        no job. The workflow itself judges a person.
+
         With -Lock comments each job runs under its own lock
         (Invoke-SfCoordinatorJob), claimed only when a read of the job before
         the claim gives an action. Jobs left
@@ -56,7 +62,8 @@ function Invoke-SfCoordinatorRun {
     param(
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
         [Parameter(Mandatory)][ValidatePattern('^(none|[1-9][0-9]{0,9})$')][string]$Issue,
-        [Parameter()][ValidateSet('comments', 'none', IgnoreCase = $false)][string]$Lock = 'comments'
+        [Parameter()][ValidateSet('comments', 'none', IgnoreCase = $false)][string]$Lock = 'comments',
+        [Parameter()][AllowEmptyString()][string]$CommentBot = ''
     )
     $done = { param([string]$text, [string[]]$jobs = @()) [pscustomobject]@{ Summary = $text; Jobs = @($jobs) } }
     $limits = Get-SfCoordinatorLimits
@@ -67,6 +74,9 @@ function Invoke-SfCoordinatorRun {
     catch { return (& $done 'Not known: the coordinator could not read the settings file (.factory/settings.json). It did nothing.') }
     try { $settings = Read-SfTargetSettings -Json $settingsText }
     catch { return (& $done "Not known: $($_.Exception.Message) The coordinator did nothing.") }
+    if ($CommentBot -and @(@($settings.trustedSources) | ForEach-Object { [string]$_['login'] }) -cnotcontains $CommentBot) {
+        return (& $done 'The comment is from a bot that is not a trusted source of the settings file. Nothing to do.')
+    }
     $coordinatorKey = if ($Lock -ceq 'none') { 'github-actions-coordinator' } else { 'routines-coordinator' }
     $problems = @(Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator $coordinatorKey)
     if ($problems.Count) { return (& $done ("Not known: $($problems -join ' ') The coordinator did nothing.")) }

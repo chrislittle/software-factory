@@ -6276,7 +6276,7 @@ Content-Security-Policy. These things are different:
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
-| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
+| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. The job is a matrix of 3 shares of the test files, as the Linux job is. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions environment `factory-copilot-start`, which allows only the default branch, never a repository secret (the security pass of review round 1, 2026-12-15); a private target on GitHub Free has no environment secrets, so there the agent cannot start with no PC. The factory warns before the token expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
@@ -6408,8 +6408,58 @@ The steps:
      environment writes none of them.
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
-   commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit. While that pull request is open, the bootstrap opens no second
+   one. The branch can stay after its pull request merges
+   (SF-BOOTSTRAP-BRANCH-REUSE-1). So the names are a fixed list:
+   `factory/bootstrap`, then `factory/bootstrap-2` to `factory/bootstrap-9`.
+   The bootstrap reads every name on the list, and the open pull requests of
+   each branch that is there. When no pull request is open, it asks GitHub
+   to compare the head commit of each branch with the commit that step 1
+   read. The answers are:
+
+   | The default branch has the head commit of the branch | What the bootstrap does |
+   |---|---|
+   | yes, for every branch | It takes the first free name on the list. When no name is free, it asks the owner to delete the merged branches |
+   | no, for one branch | It writes no file and no pull request. Your actions names the branch and its commit, and says when to delete it |
+   | Not known, for one branch | It writes no file and no pull request. Your actions says Not known, with what GitHub answered |
+
+   - The answer is yes only when the status is `ahead` or `identical` and the
+     merge base is the head commit of the branch. It is no only when the
+     status is `behind` or `diverged` and the merge base is another commit.
+     Each other answer, and a failed read, is Not known. The four status
+     words and the merge base are in GitHub's OpenAPI description, "Compare
+     two commits" (github/rest-api-description at commit 969698b, read
+     2026-12-24).
+   - A squash merge or a rebase merge makes new commits, so the default
+     branch does not have the commit of the branch. The bootstrap cannot see
+     that merge in the history. The answer is no, and the owner deletes the
+     branch.
+   - The bootstrap compares with the commit that it read, not with the
+     branch name. A merge that comes after that read is not in the files of
+     the plan, so it does not count.
+   - Two runs at one time take the same name. The call that makes a branch
+     is a POST to `git/refs`, which moves no branch. The second run gets a
+     refused write, and opens no pull request. This holds only while no
+     bootstrap branch is deleted between the reads of the two runs. After
+     such a deletion, the two runs can take two names and open two pull
+     requests. The next run finds both and stops.
+   - An open pull request counts only when its branch is in the target. The
+     bootstrap reads the full name of the head repository. When GitHub does
+     not give it, the bootstrap stops as Not known.
+   - When GitHub gives the target another name than the owner typed, the
+     bootstrap stops and gives the new name. Letter case does not matter. An
+     old name would go into the files that the bootstrap writes.
+   - The line that lets the owner delete a merged branch names the commit
+     that was read. The owner deletes the branch only while GitHub shows
+     that commit as its head.
+   - The bootstrap never moves or deletes a branch, so it loses no commit.
+   - When more than one bootstrap pull request is open, the bootstrap stops
+     and names each one.
+
+   The branch names and the history answers have no sandbox run yet
+   (SF-BOOTSTRAP-REUSE-SANDBOX-1).
+
+   The bootstrap builds its commit on the
    commit that step 1 read, and does not read the head again. So a push to
    the default branch during the run is not in the plan, and it is not in the
    bootstrap's commit. Two cases follow:
@@ -6421,11 +6471,19 @@ The steps:
      pull request then brings the removed commits back into the default
      branch.
 
-   In both cases, the owner closes the pull request, deletes the branch
-   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   In both cases, the owner closes the pull request, deletes its branch
+   and runs the bootstrap again. The run that opened the
    pull request does not see either case. A second run stops in the second
    case, because the commit does not start from a commit of the default
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
+
+   When its pull request is open from an earlier run, the bootstrap vouches
+   for it only when it is unchanged. The author, the branch it merges into
+   (the default branch), the one commit, its parent and its files must be what
+   the plan makes. The parent, the file lists and
+   the texts are read by the id of the head commit, never by the number of the
+   pull request. If the commit list does not give that id, the commit is Not
+   known, and the bootstrap vouches for nothing (SF-BOOTSTRAP-VOUCH-2).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -6494,8 +6552,19 @@ The steps:
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.
+   - On a public target: limit comments to collaborators, and set the limit
+     again before it ends (The comment limit, below; SF-STRANGER-RUNS-1).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
+     The line names the full id of the commit that the bootstrap checked, or
+     that this run made. It says to merge only when GitHub shows that commit
+     as the head. A run with `-PlanOnly` made no commit, so its line names
+     none (SF-BOOTSTRAP-VOUCH-2).
+
+   Every line of the report, and the text of the pull request, goes through
+   one filter. A line break in a name becomes a space, and other control and
+   format characters go out. So a name from GitHub, such as a path, cannot
+   change the terminal or add a line (SF-BOOTSTRAP-VOUCH-2).
 
 **An existing backlog in another format.** The bootstrap lists its entries:
 the issues or the files it found in step 1. The owner approves the import in
@@ -6658,7 +6727,7 @@ The owner publishes it with his own key; no build session publishes it
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
   decider identity, the merge identity, the Copilot start, the merge
-  environment and the worker
+  environment, the comment limit and the worker
   admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
@@ -6677,7 +6746,10 @@ The owner publishes it with his own key; no build session publishes it
   list, `Get-SfDeciderRefusedLogin`); it is Passed otherwise. The bootstrap
   writes no decider source, so this line is Missing after an install. The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
-  coordinator is Missing without its workflow or `factory-commit.txt`.
+  coordinator is Missing without its workflow or `factory-commit.txt`. It is
+  also Missing when the workflow does not name an account of the settings
+  file, or when the target is not private and the workflow has no rule about
+  who can start a run with a comment (section 14.5, Who can start a run).
   The merge identity (SF-MERGE-IDENTITY-BYPASS-1; section 5, The merge
   identity) reads the same two answers as branch protection:
   - Passed when a ruleset rule of type `update` applies to the default
@@ -6757,6 +6829,38 @@ The owner publishes it with his own key; no build session publishes it
   repository secret of the same name, with the same rule as the Copilot
   start (`Get-SfEnvironmentKeyDecision`): Passed, Missing with each reason
   (it sends the owner to docs/owner-actions.md, action 14), or Not known.
+- **The comment limit** (SF-STRANGER-RUNS-1). On a public target, any GitHub
+  account can comment on a job ticket. GitHub can limit who comments, opens
+  issues and opens pull requests in a public repository (Settings, Moderation
+  options, Interaction limits;
+  https://docs.github.com/en/communities/moderating-comments-and-conversations/limiting-interactions-in-your-repository,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). The limit covers each coordinator host. GitHub's two pages do
+  not say the same about "collaborators only": this page says that it limits
+  users without write access, and the REST page below says users who are not
+  collaborators. Which one is true for a collaborator who can only read is
+  not verified.
+  - **It ends.** GitHub keeps a limit for one day, three days, one week, one
+    month or six months at most. Then every account can comment again. The
+    owner sets it again. The REST page below says that every limit ends.
+  - **The factory only reads it.** The readiness line Comment limit, after
+    the merge environment, reads `GET repos/<o>/<r>/interaction-limits`
+    (GitHub's REST description, npm `@octokit/openapi-types` 30.0.0, read
+    2026-12-24; https://docs.github.com/en/rest/interactions/repos, read 2026-12-24 by another
+    session of this work; not opened from this container). The answer has `limit` and `expires_at`, or it is empty when
+    there is no limit.
+  - Passed: the target is private (no read), or the limit is
+    `collaborators_only` and it has not ended. The line names the day when
+    it ends.
+  - Missing: no limit, a limit that lets more accounts comment
+    (`existing_users`, `contributors_only`), or a limit that ended.
+  - Not known: a failed read, an answer the factory cannot read, or a target
+    that GitHub does not call public or private.
+  - Not verified: that the limit lets the GitHub Apps of the factory comment
+    (the decider, the reviewer, `claude`, the Copilot cloud agent), and the
+    permission that the read needs: the REST page states none
+    (SF-STRANGER-RUNS-SANDBOX-1). Your actions says the first one to the
+    owner.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -7207,7 +7311,15 @@ holds:
   when it cannot name one CI workflow (none has a `name:` line, more than one
   runs on pull requests, or one cannot be read), or when the name could leave
   its quotes in the YAML. A workflow file the target has already is never
-  changed; when its text is not the template's, Your actions says so.
+  changed; when its text is not the template's, Your actions says so. The
+  workflow gives the run the parameter `-CommentBot`, and not every module
+  copy takes it. The bootstrap knows that a copy takes it only when the copy
+  is new, current or updated in this pull request. A copy that is changed,
+  newer than the factory clone, not in its history or not known is not
+  proven to take it. So when the target has no workflow and has such a copy,
+  the bootstrap does not write the workflow. Your actions says that the
+  bootstrap cannot tell, and its line about the module copy says what the
+  bootstrap found (SF-STRANGER-RUNS-1).
 - `.github/workflows/factory-merge.yml`, the merge workflow, from the
   template `Templates/bootstrap/factory-merge.yml` with no change
   (SF-MERGE-WORKFLOW-1; section 5, The merge identity). It runs the merge
@@ -7291,8 +7403,9 @@ source only when the GitHub Actions coordinator is on.
   file will be deleted"
   (https://docs.github.com/en/rest/git/trees#create-a-tree, read
   2026-11-29). The same rule as every bootstrap pull request applies: one
-  branch, `factory/bootstrap`, and no second pull request while it is open
-  or the branch is there.
+  new branch, no second pull request while one is open, and none while a
+  bootstrap branch has a commit that the default branch does not have
+  (section 13, step 5).
 - The copy is unchanged, and its commit is newer than the clone's, or not in
   its history: the bootstrap never writes over it, and Your actions says
   which. A different commit is not always a newer one.
@@ -7354,7 +7467,8 @@ and its write, the pull request stays on the commit that was read (section
   pull request number, or `none`, to the coordinator, which takes only a
   number or `none`.
 - It runs `Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue
-  <number or none> -Lock none`.
+  <number or none> -Lock none -CommentBot <login or empty>`. The login is
+  there only for a comment of a bot (Who can start a run, below).
 - A `workflow_dispatch` run takes the branch that the caller chooses as its
   `GITHUB_REF`, and the checkout with no `ref` follows it. Any account with
   write access can run it on a job branch. Then the run would use that
@@ -7366,6 +7480,80 @@ and its write, the pull request stays on the commit that was read (section
   schedule only on the default branch (events page above). Not measured in
   the sandbox: that the condition lets every other event through
   (SF-ACTIONS-HOST-EVENTS-1).
+- **Who can start a run** (SF-STRANGER-RUNS-1; review finding SR-04). On a
+  public target, any GitHub account can comment, open an issue and open a
+  pull request. The same condition skips the job for a stranger in three
+  cases, and in no other (What stays open, below):
+  - A comment (`issue_comment`): the job runs when the author association of
+    the comment is `OWNER`, `MEMBER` or `COLLABORATOR`, when the login is in
+    the list of accounts of the workflow, or when the author is a bot.
+  - An issue that is opened (`issues`, `opened`): the same rule, for the
+    author of the issue. Every other issue event starts the job.
+  - A pull request (`pull_request_target`): the job runs only when the head
+    branch is in the target itself. The guard takes no pull request from a
+    fork as the pull request of a job (section 5, Merging).
+- **The list of accounts** has each login of `owners` and of
+  `trustedSources` in the settings file that is not a bot. The bootstrap
+  writes it. Why a list: GitHub hides a private organization membership from
+  the author association, and such a member can show as `CONTRIBUTOR`
+  (reported by users of GitHub for pull request events and for a comment,
+  issue 34381 of the Apache Arrow project, a search extract read
+  2026-12-24; not measured here). The cloud builder and the cloud reviewers
+  comment as the owner. Without the list, all their comments could be lost.
+- **The list is a copy, and the settings file can change.** Test-SfFactoryReady
+  compares the two. Its line Coordinator is Missing when a login of the
+  settings file is not in the list. A later bootstrap run says the same in
+  Your actions. The bootstrap does not change a workflow that the target
+  has (SF-ACTIONS-WORKFLOW-UPDATE-1).
+- **A bot is judged in the run, from the settings file of that moment.** The
+  owner adds the decider GitHub App and the reviewer GitHub App after the
+  install (docs/owner-actions.md, actions 11 and 16). A list in the workflow
+  would drop their comments. So the condition lets a bot through, and
+  the workflow gives its login to `Invoke-SfCoordinatorRun -CommentBot`.
+  The run steps no job when no trusted source has that login. This check
+  only decides if a run steps a job. Each reader of a comment still checks
+  the login and the GitHub App (section 5).
+- **Who comments, and what lets each one through:**
+
+  | Who | Posts as | Lets it through |
+  |---|---|---|
+  | The owner, a PC worker, the merge command | an owner's login | the association, or the list |
+  | The Claude cloud builder and reviewers | an owner's login, through the GitHub App `claude` | the association, or the list |
+  | The reviewer or decider GitHub App | `<app>[bot]` | the trusted sources, in the run |
+  | The coordinator (`github-actions[bot]`) | `GITHUB_TOKEN` | nothing: GitHub starts no run (above) |
+  | The Copilot cloud agent | a bot that is no trusted source | nothing: no reader counts its comments. Its pull request and its commits start runs, from a branch in the target |
+  | A collaborator | their login | the association |
+
+- What the fields mean, and their source. `comment.author_association`,
+  `comment.user.login`, `comment.user.type`, `issue.author_association`,
+  `pull_request.head.repo` (null when the fork is deleted) are in GitHub's
+  published webhook description (the npm packages
+  `@octokit/openapi-webhooks-types` 12.2.1 and `@octokit/webhooks-types`
+  7.6.1, read 2026-12-24). `==` and `contains` on an array ignore case
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). `user.type` is optional in the first package. A comment of a
+  bot with no type is judged as a person's comment, so it can be skipped.
+- What stays open:
+  - No sandbox run measured the condition (SF-STRANGER-RUNS-SANDBOX-1).
+  - A comment of a stranger still makes a workflow run whose job is skipped.
+    That such a run takes no place in the queue of 100 waiting runs is not
+    verified. GitHub cancels a run over that number
+    (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
+    read 2026-12-24 by another
+    session of this work; not opened from this container).
+    So if skipped runs take places, a flood of comments can cancel real
+    events (the same item).
+  - An organization member counts as trusted here. GitHub's page says that
+    `MEMBER` is a member of the organization that owns the repository. It
+    does not state write access
+    (https://docs.github.com/en/graphql/reference/issues, read 2026-12-24 by another
+    session of this work; not opened from this container). Such a comment only starts a run.
+  - Other ways of a stranger to start a run are in SF-STRANGER-RUNS-2: a
+    finished CI run of a fork's pull request, the close of an own issue, an
+    issue that a bot opens, an issue from an issue template that sets a
+    label, and each comment on a target whose coordinator or decider is a
+    cloud scheduled task.
 - The condition guards only a branch whose workflow file is unchanged. The
   events page does not say which workflow file a dispatch on a branch runs;
   if it is the branch's file, a branch that changes the file can remove the
