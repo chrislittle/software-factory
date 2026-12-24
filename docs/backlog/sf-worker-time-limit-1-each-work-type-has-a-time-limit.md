@@ -74,6 +74,11 @@ the schema, 3 in the job reader, 6 in the step table, 8 in the PC command, 2 in
 the cloud start and 1 in the app. The compare from past to not past is one of
 them.
 
+**Full suite** with main merged in: 8225 passed, 0 failed, 3 skipped, and 11 node
+test files passed. A first run had 6 failures in `JsonListRead.Tests.ps1`: that
+test makes the older registries from the sample, and it now takes the field of
+version 5 out.
+
 **Not measured.** No sandbox run used the time limit. The default of one day
 is a choice.
 
