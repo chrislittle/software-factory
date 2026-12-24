@@ -351,7 +351,7 @@ function Get-SfMergeCommandPlan {
             -NotKnownText 'not known' -NoneText 'none' -NotPassText 'not SHIP' -NotTrustedText 'not trusted' `
             -OtherRoleLogins $otherRoles -SharedText 'shared'
         if ($ciProblem -or $reviewProblem) {
-            return (& $notKnown "Not known: pull request #$PullRequest is merged, and its head commit lacks the review or the CI result.")
+            return (& $notKnown "Not known: pull request #$PullRequest is merged, and its head commit lacks the proof of the review or of the CI result.")
         }
         $add = @(if ($labelNames -cnotcontains 'factory:merged') { 'factory:merged' })
         $remove = @(if ($labelNames -ccontains 'factory:ci') { 'factory:ci' })

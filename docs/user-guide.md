@@ -206,7 +206,7 @@ The Backlog shows each job ticket that the factory made, by its state.
 
 ### Versions
 
-Versions shows the released version, the version that the factory works on, and the planned versions.
+The Versions screen is for the released version, the version in work, and the planned versions.
 
 ![The Versions screen of the demo. Released is Not known yet. In work is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
 

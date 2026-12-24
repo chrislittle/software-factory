@@ -312,7 +312,7 @@ test('the status bar names the source, and offers Pause only when Start-SfApp se
 test('Connections names the server source', () => {
   const entry = JSON.parse(SAMPLE_TEXT).repositories[0];
   const rows = app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z'));
-  eq(rows[0], { name: 'Start-SfApp on this PC', state: 'Read', detail: 'The newest read of GitHub was at 2026-11-28 12:00 UTC, 30 minutes ago.' }, 'first row');
+  eq(rows[0], { name: 'Start-SfApp on this PC', state: 'Read', detail: 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.' }, 'first row');
   const failed = app.connectionsOf('server', { result: 'not-known', reason: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.', repositories: [] }, null, Date.now());
   eq(failed[0], { name: 'Start-SfApp on this PC', state: 'Not known', detail: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.' }, 'Not known');
 });

@@ -248,18 +248,18 @@ test('Connections in the demo says that the app read nothing from GitHub', () =>
   eq(CLAIMS_GITHUB.filter(re => re.test(screen)).map(String), [], 'the Connections screen claims no GitHub read');
   ok(screen.includes(global.DEMO.connectionsNote), 'the demo note of Connections');
   const real = app.connectionsOf('snapshot', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
-  ok(/^The newest read of GitHub was at/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
+  ok(/^The read of GitHub started at/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
   ok(app.screenHTML('connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read again'), 'outside the demo, the old note');
 });
 
 /* Each sentence shape that says the app read GitHub, or that something
  * writes to it or acts there. SF-APP-DEMO-1 review: none may show in the
  * demo, on a screen or in any part that opens. Each is planted below. */
-const CLAIMS_GITHUB = [/read of GitHub was/i, /what GitHub said/i, /read again/i, /\bRead at \d/, /Start-SfApp writes/i, /Act on GitHub/i,
+const CLAIMS_GITHUB = [/read of GitHub started/i, /what GitHub said/i, /read again/i, /\bRead at \d/, /Start-SfApp writes/i, /Act on GitHub/i,
   /href="https:/i, /Open (?:it|the [a-z ]+) on GitHub<\/a>/i];
 
 test('every claim shape finds its planted sentence', () => {
-  const planted = ['The newest read of GitHub was at noon.', 'The app shows what GitHub said at the read time.', 'Reload the page to read again.', 'Read at 2026-11-28 12:00 UTC.',
+  const planted = ['The read of GitHub started at noon.', 'The app shows what GitHub said at the read time.', 'Reload the page to read again.', 'Read at 2026-11-28 12:00 UTC.',
     'Start-SfApp writes to GitHub.', 'Act on GitHub.', '<a href="https://github.com/contoso/x">', 'Open the job ticket on GitHub</a>'];
   eq(CLAIMS_GITHUB.map((re, i) => re.test(planted[i])), CLAIMS_GITHUB.map(() => true), 'each shape matches its plant');
 });

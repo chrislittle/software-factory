@@ -381,7 +381,7 @@ Describe 'the work of the scripts of the Copilot cloud agent (Invoke-SfCopilotAg
         $s.Read.Document['reason'] | Should -BeExactly 'The factory does not read the events of the Copilot cloud agent yet.'
         $t = Invoke-SfTestScript -Script stop -InputJson (New-SfTestInputJson -Script stop)
         $t.Read.Document['result'] | Should -BeExactly 'failed'
-        $t.Read.Document['reason'] | Should -BeExactly 'No probe verified a call that stops the Copilot cloud agent. The script stopped nothing.'
+        $t.Read.Document['reason'] | Should -BeExactly 'The factory has no verified call that stops the Copilot cloud agent. The script stopped nothing.'
         $script:assignCalls | Should -Be 0
     }
 

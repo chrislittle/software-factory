@@ -564,7 +564,7 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     It 'SHIP only on an older commit: Not known, no merge, even with an allow for the head' {
         $out = Get-SfStep (New-SfCiJob @{ verdicts = @((New-SfVerdict -Commit $script:B)); guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -Be 'Not known: the head commit has no review verdict.'
+        $out.Reason | Should -Be 'Not known: the head commit has no SHIP verdict.'
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 

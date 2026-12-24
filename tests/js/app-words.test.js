@@ -18,7 +18,9 @@
  *
  * WHAT THIS CANNOT CATCH: an instruction whose verb is not in the list and is
  * not on a button or a link; a passive with no form of be ("the file changed by
- * the builder"); a sentence that the page joins from parts that are not one sum
+ * the builder"); an irregular participle that is not in the fixture's list; a
+ * participle that a ternary or a call gives (the gate sees a value there); an
+ * instruction after a condition with commas that start no new part; a sentence that the page joins from parts that are not one sum
  * of strings and that no painted screen shows; and an invented word that is
  * not in the list. The title of an issue or a pull request is the target's
  * text, so only the refused words are checked in it. The reasons that the module writes have their own gate,
@@ -68,7 +70,7 @@ function segments(html) {
 function sentences(text) { return text.split(/(?<=[.!?])\s+/).filter(Boolean); }
 function wordCount(sentence) { return sentence.split(/\s+/).filter(w => /[A-Za-z0-9]/.test(w) || w.includes(VALUE)).length; }
 
-const INSTRUCTION = new RegExp(RULES.instruction.leadIn + '(?:' + RULES.instruction.verbs.join('|') + ')(?![\\w-])', 'i');
+const INSTRUCTION = new RegExp(RULES.instruction.leadIn + '(?!(?:' + RULES.instruction.names.join('|') + ')\\b)(?:' + RULES.instruction.verbs.join('|') + ')(?![\\w-])', 'i');
 const PASSIVE = new RegExp('\\b(' + RULES.passive.be + ')((?:\\s+(?:' + RULES.passive.adverb + ')){0,3})\\s+(' + RULES.passive.participle + ')\\b(\\s+by\\b)?', 'gi');
 const ING = new RegExp(RULES.ing.pattern, 'gi');
 

@@ -840,7 +840,7 @@ Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'not-known'
         $script:writes.Count | Should -Be 0
-        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and its head commit lacks the review or the CI result.'
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and its head commit lacks the proof of the review or of the CI result.'
     }
 
     It 'a pull request merged by another hand, with the factory merging by itself and a SHIP from the owner''s login, is Not known (SF-VERDICT-SOURCE-1)' {
@@ -857,7 +857,7 @@ Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'not-known'
         $script:writes.Count | Should -Be 0
-        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and its head commit lacks the review or the CI result.'
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and its head commit lacks the proof of the review or of the CI result.'
     }
 
     It 'a pull request merged by another hand, with a failed CI result on its head, is Not known: no label moves' {

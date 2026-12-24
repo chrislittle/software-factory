@@ -7,7 +7,7 @@
  * - Text from GitHub never reaches the page unescaped, on any screen.
  * - The message after the pause answer has Close and Escape (hard rule 10).
  * - The job panel says only what was read about pull requests.
- * - Stations: Building now and the limit line; the filter bar: View, Builder,
+ * - Stations: Jobs at Build and the limit line; the filter bar: View, Builder,
  *   Version; the job panel: Where, Builder, CI runners and the Backlog file
  *   tab; the status bar: main and connections.
  */
@@ -165,7 +165,7 @@ test('a Build station says how many run now, and its limit from the registry', (
   eq(st.running, 1, 'one open job builds');
   eq(st.limit, 'At most 4 at once, shared by the group pc. Each PC builder runs the full suite on the owner\'s PC. At most 2 suites run at once.', 'the limit line');
   eq(st.pips, { max: 4, used: 1 }, 'the shared slots: 1 of 4 in use across the group');
-  ok(app.stationHTML(st).includes('Building now: 1'), 'on screen');
+  ok(app.stationHTML(st).includes('Jobs at Build: 1'), 'on screen');
   const cli = stationOf(stages, 'building:copilot-cli-pc-builder');
   eq(cli.pips, { max: 4, used: 1 }, 'the other builder of the group shows the same shared slots');
   eq(cli.running, 0, 'but runs nothing itself');

@@ -321,7 +321,7 @@ test('a source that read nothing is a problem; no repository chosen yet is not',
   const why = 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.';
   eq(app.problemsOf(app.boardOf(null, why), null), [{ text: why, link: null }], 'a read that failed');
   eq(app.problemsOf(app.boardOf(null), null), [], 'nothing chosen');
-  eq(app.boardOf(null).why, 'You did not choose a repository.', 'the Live view still says why it is empty');
+  eq(app.boardOf(null).why, 'The app has no chosen repository.', 'the Live view still says why it is empty');
 });
 
 test('the tab counts say Not known when the jobs could not be read', () => {
@@ -349,12 +349,12 @@ test('Connections gives each read its time, and Not known for a failed read', ()
   const rows = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z'));
   const by = Object.fromEntries(rows.map(r => [r.name, r]));
   eq(by['Snapshot file'].state, 'Read', 'snapshot');
-  eq(by['Snapshot file'].detail, 'The newest read of GitHub was at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
+  eq(by['Snapshot file'].detail, 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
   eq(by['Issues'].state, 'Read', 'issues');
   eq(by['Work-type registry'].state, 'Not known', 'registry');
   eq(by['Work-type registry'].detail, 'GitHub answered HTTP 502 for the work-type registry.', 'registry detail');
   eq(by['Coordinator'].state, 'Wrote in the last hour', 'coordinator');
-  eq(by['Coordinator'].detail, 'The newest status comment is from 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
+  eq(by['Coordinator'].detail, 'The newest write of a status comment was at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
 });
 
 test('the coordinator with no write in the last hour says so', () => {

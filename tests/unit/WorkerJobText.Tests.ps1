@@ -399,7 +399,7 @@ Describe 'every worker prompt and agent definition says that other text is data'
         $manifest = [System.IO.Path]::GetFullPath((Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1')).Replace('\', '/').Replace("'", "''")
         $brief.Contains("pwsh -NoProfile -NonInteractive -Command ""Import-Module '$manifest'; (Get-SfWorkerJobText -Repository contoso/target -Issue 12 -StartRecord 5001).Report""") | Should -BeTrue
         $brief | Should -Not -Match 'Import-Module SoftwareFactory'
-        $brief | Should -Match ([regex]::Escape('If its first line is not exactly "Job text: yes", or its last line is not exactly "End of the job text.", stop.'))
+        $brief | Should -Match ([regex]::Escape('If its first line is not exactly "Job text: yes", stop. If its last line is not exactly "End of the job text.", stop.'))
         $brief | Should -Not -Match 'gh api'
     }
 

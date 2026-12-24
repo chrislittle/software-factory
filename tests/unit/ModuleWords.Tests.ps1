@@ -13,7 +13,11 @@
 # - a string that the code joins at run time from parts the parser does not see
 #   as one sum (-join, a loop): each part is read alone, so a sentence limit
 #   counts the part;
-# - an instruction whose verb is not in the list of the fixture;
+# - an instruction whose verb is not in the list of the fixture, or that comes
+#   after a condition with commas that start no new part;
+# - an irregular participle that is not in the list of the fixture, and a
+#   participle that a value gives ($(if ($x) { 'added' })): the gate sees a
+#   value there;
 # - the text a model or GitHub writes, which the module only passes on;
 # - src/SoftwareFactory/Private/bootstrap, whose text goes to the console and
 #   the report of the person who installs, not to the app (SF-MODULE-WORDS-1),
@@ -34,7 +38,7 @@ BeforeAll {
 
     $ignore = [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
     $r = $script:rules
-    $script:instructionRx = [regex]::new($r.instruction.leadIn + '(?:' + ($r.instruction.verbs -join '|') + ')(?![\w-])', $ignore)
+    $script:instructionRx = [regex]::new($r.instruction.leadIn + '(?!(?:' + ($r.instruction.names -join '|') + ')\b)(?:' + ($r.instruction.verbs -join '|') + ')(?![\w-])', $ignore)
     $script:passiveRx = [regex]::new('\b(' + $r.passive.be + ')((?:\s+(?:' + $r.passive.adverb + ')){0,3})\s+(' + $r.passive.participle + ')\b(\s+by\b)?', $ignore)
     $script:ingRx = [regex]::new($r.ing.pattern, $ignore)
 
@@ -164,14 +168,21 @@ Describe 'The words the module writes' {
     }
 
     It 'passes a text that waits for its item only as that exact text, in that file' {
-        @($script:rules.exactTexts).Count | Should -Be 2
-        foreach ($e in $script:rules.exactTexts) {
-            $inCode = { param($text) '$reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text ''' + $text + '''))' }
-            @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name $e.file).Count | Should -Be 0
-            @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name 'Private/guard/GuardHelpers.ps1').Count | Should -Be 1
-            @(Get-SfModuleWordProblem -Source (& $inCode ($e.text + ' It waits.')) -Name $e.file).Count | Should -Be 1
-            @(Get-SfModuleWordProblem -Source (& $inCode $e.text.ToUpperInvariant()) -Name $e.file).Count | Should -Be 1
+        # The planted text keeps the proof when the list is empty (SF-GUARD-WORDS-1).
+        $listed = @($script:rules.exactTexts)
+        $planted = [pscustomobject]@{ file = 'Private/guard/Get-SfGuardDecision.ps1'; text = 'Merging of the planted text stopped.' }
+        $inCode = { param($text) '$reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text ''' + $text + '''))' }
+        @(Get-SfModuleWordProblem -Source (& $inCode $planted.text) -Name $planted.file).Count | Should -Be 1 -Because 'it is not in the list yet'
+        try {
+            $script:rules.exactTexts = @($listed) + $planted
+            foreach ($e in $script:rules.exactTexts) {
+                @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name $e.file).Count | Should -Be 0
+                @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name 'Private/guard/GuardHelpers.ps1').Count | Should -Be 1
+                @(Get-SfModuleWordProblem -Source (& $inCode ($e.text + ' It waits.')) -Name $e.file).Count | Should -Be 1
+                @(Get-SfModuleWordProblem -Source (& $inCode $e.text.ToUpperInvariant()) -Name $e.file).Count | Should -Be 1
+            }
         }
+        finally { $script:rules.exactTexts = $listed }
         # A new sentence of the guard that breaks a rule still fails.
         foreach ($text in 'The merge was refused.', 'Merging stopped for the pause.', 'The label could not be read.') {
             @(Get-SfModuleWordProblem -Source (& $inCode $text) -Name 'Private/guard/Get-SfGuardDecision.ps1').Count | Should -Be 1 -Because $text

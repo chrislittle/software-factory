@@ -129,7 +129,7 @@ function Get-SfCopilotAgentScriptAnswer {
     $res = { param($r, $why) [pscustomobject]@{ Result = $r; Reason = $why } }
     switch -CaseSensitive ($Script) {
         'status' { return (& $res 'not-known' 'The factory does not read the events of the Copilot cloud agent yet.') }
-        'stop' { return (& $res 'failed' 'No probe verified a call that stops the Copilot cloud agent. The script stopped nothing.') }
+        'stop' { return (& $res 'failed' 'The factory has no verified call that stops the Copilot cloud agent. The script stopped nothing.') }
     }
     if ([string]$InputDocument['workType'] -cne $WorkType) { return (& $res 'refused' "This script starts only the work type $WorkType.") }
     if ([string]$InputDocument['kind'] -cne 'builder') { return (& $res 'refused' 'This script starts only a builder.') }
