@@ -572,10 +572,12 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
     }
 
     It 'a guard answer that is not allow or refuse (<What>): Not known, waits for the owner' -ForEach @(
-        @{ What = 'another word'; Change = { param($g) $g.decision = 'yes' } }
-        @{ What = 'no decision'; Change = { param($g) $g.Remove('decision') } }
+        @{ What = 'another word'; From = 'refuse'; Change = { param($g) $g.decision = 'yes' } }
+        # From an allow: with no decision, the schema applies its rule for an
+        # allow, so a reason would be a second fault.
+        @{ What = 'no decision'; From = 'allow'; Change = { param($g) $g.Remove('decision') } }
     ) {
-        $g = New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('Main is not green.')
+        $g = New-SfGuard -Decision $From -Commit $script:C -Reasons @(if ($From -ceq 'refuse') { 'Main is not green.' })
         Test-SfGuardSchema $g | Should -BeTrue -Because 'the document has no fault before the change'
         & $Change $g
         Test-SfGuardSchema $g | Should -BeFalse
