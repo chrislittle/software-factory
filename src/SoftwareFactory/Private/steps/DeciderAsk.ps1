@@ -224,16 +224,20 @@ function Get-SfDeciderAskStep {
           stops it, as it stops a worker start (Build-SfNextStepResult).
         - wait: the status, only when its text differs. A run that stopped
           after the dispatch left the old status.
-        - too-new: a string, the caller's wait that writes no status. Nothing
-          confirmed a start, so the status must not say that the coordinator
-          asked.
+        - too-new: a wait with no action at all. Nothing confirmed a start,
+          so the status must not say that the coordinator asked. It is not
+          the caller's wait: that one writes the count of failed reads as 0.
+          The write gives the status a new time, and Get-SfDeciderSeries
+          reads that time as a wait for the owner after the owner's answer.
         $null for any other shape: the caller says Not known.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][object]$Ask, [Parameter(Mandatory)][string]$Reason)
     if ($Ask -isnot [System.Collections.IDictionary]) { return $null }
     if ($Ask['do'] -ceq 'wait') { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason $Reason) }
-    if ($Ask['do'] -ceq 'too-new') { return (Get-SfDeciderTooNewWords) }
+    if ($Ask['do'] -ceq 'too-new') {
+        return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = (Get-SfDeciderTooNewWords); Actions = @(); Status = $null }
+    }
     $question = $Ask['question']
     $goodQuestion = switch -CaseSensitive ($Ask['do']) {
         'ask' { $null -eq $question }

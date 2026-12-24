@@ -5631,6 +5631,34 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
         }
 
+        It 'three failed reads, the owner ends the wait, and the dispatch gets HTTP 502: a run 1 minute later keeps the owner''s answer, and the next one sends the dispatch' {
+            $gh = New-SfDeciderGitHub -ActionsHost
+            $gh.failStatus = 502
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+            Use-SfFakeGitHub $gh
+            $after = { param([double]$Minutes) $gh.clock = $gh.clock.AddMinutes($Minutes); $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock none }
+            1..3 | ForEach-Object { & $after 1 }
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 3
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            Add-SfOwnerWaitEvent $gh
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Remove-SfOwnerWait $gh
+            $script:failed = $false
+            $gh.failOn = { param($m, $p) if ($m -eq 'POST' -and $p -like '*/dispatches' -and -not $script:failed) { $script:failed = $true; return $true }; $false }
+            & $after 1
+            $script:failed | Should -BeTrue
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $before = Get-SfStatusBody $gh
+            & $after 1
+            Get-SfStatusBody $gh | Should -BeExactly $before
+            & $after 3
+            $gh.deciderDispatches.Count | Should -Be 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+        }
+
         It 'the question gets an answer with no comment id: Not known, no second question, and no wait for the owner' {
             $gh = New-SfDeciderGitHub
             Use-SfFakeGitHub $gh

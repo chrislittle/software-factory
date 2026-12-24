@@ -179,3 +179,11 @@ the list of the decider's runs too.
    GitHub refused the question. Found beside it: a question with no comment id
    in GitHub's answer stopped the job. It is Not known now.
 7. Two new trap kinds are in the review-traps skill.
+
+**Review, round 2** (of e586fc8): one finding, from the fix of round 1. The
+step for a question less than 2 minutes old used the shared wait of the step
+table. That wait writes the count of failed reads as 0. The write gave the
+status a new time, so the next run did not accept the owner's answer. Fixed:
+the step has no action at all. Two tests, one of the step and one of the
+whole sequence, failed before the fix. The new trap kind is in the
+review-traps skill.

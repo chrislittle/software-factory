@@ -3654,7 +3654,9 @@ The judgement steps all have a fixed set of answers:
   - **A question less than 2 minutes old, and no run on the list.** GitHub
     can list a new run late (not measured), so nobody can say yet if the
     decider started. The coordinator sends no dispatch and writes no
-    status. The run line says Not known.
+    status, also not the count of failed reads. That write gives the status
+    a new time, and the next run reads the time as a new wait for the owner.
+    The run line says Not known.
   - **With the comment lock,** the claim of a stopped run is stale only
     after 30 minutes (section 5). So a job that stopped after its question
     goes to the owner. The GitHub Actions host has no comment lock, and its

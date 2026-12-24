@@ -175,6 +175,9 @@ reviewer reports it under NEW TRAP KINDS).
 - A limit, or a "once", counted from comments that others can delete or edit:
   removing the record resets the limit. Spot: delete one record, run again,
   and count the starts.
+- A path that must write nothing goes through a shared helper with a write of
+  its own (a reset of a counter). The write moves a time that another rule
+  reads as evidence. Spot: run each "no write" path with every counter above 0.
 
 ## A guard reaches less, or more, than its rule
 
