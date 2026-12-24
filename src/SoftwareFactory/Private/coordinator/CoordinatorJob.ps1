@@ -733,15 +733,19 @@ function Get-SfLabelRepair {
         The labels to remove after a run stopped inside a label change.
     .DESCRIPTION
         Set-SfCoordinatorLabels adds the new labels, then removes the old
-        ones: GitHub has no single call that does both without replacing
-        every label. A run that stops between the two calls leaves the old
-        state label beside the new one, and the step table reads two state
-        labels as Not known. The status comment is written after the labels,
-        so it still shows the state the step started from. When the job has
-        exactly two state labels, one of them is that state (Ready when the
-        job has no status comment yet: no step ran), and the other is a state
-        the step table moves it to, the old one goes. A round label the same
-        step replaced (round n beside round n + 1) goes with it.
+        ones one by one, the state label last: GitHub has no single call that
+        does all of it without replacing every label. The status comment is
+        written after the labels, so it still shows the state and the round
+        the step started from. It is the proof of the stopped step: the new
+        state must be one that the step table moves that state to (Ready when
+        the job has no status comment yet: no step ran). Two cases:
+        - Two state labels, the old one and the new one: the old one goes.
+        - One state label, the new one: an older version removed the state
+          label first (SF-LABEL-REPAIR-PARTIAL-1). Only a round can be left.
+        In both cases a round label goes only when the step takes the next
+        round (Review or CI to Building), and the two round labels are
+        exactly the round of the status comment and the next one, at most 3.
+        The lower one goes: a repair never lowers a round.
         A move to Merged is never repaired: the merge is never taken from a
         label. Any other mix repairs nothing, and the job waits for the owner.
     #>
@@ -750,7 +754,7 @@ function Get-SfLabelRepair {
     param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Labels, [Parameter()][AllowNull()][AllowEmptyString()][string]$StatusBody)
     $all = @($Labels | ForEach-Object { [string]$_ })
     $states = @($all | Where-Object { $_ -clike 'factory:*' -and $_ -cne 'factory:needs-owner' })
-    if ($states.Count -ne 2) { return , @() }
+    if ($states.Count -notin 1, 2) { return , @() }
     $from = 'ready'
     $fromRound = 1
     if ($null -ne $StatusBody -and $StatusBody -ne '') {
@@ -761,13 +765,14 @@ function Get-SfLabelRepair {
     }
     $moves = @{ 'ready' = @('building'); 'building' = @('review'); 'review' = @('building', 'ci'); 'ci' = @('building') }
     $names = @($states | ForEach-Object { $_.Substring('factory:'.Length) })
-    if ($names -cnotcontains $from -or -not $moves.ContainsKey($from)) { return , @() }
     $to = @($names | Where-Object { $_ -cne $from })
-    if ($to.Count -ne 1 -or $moves[$from] -cnotcontains $to[0]) { return , @() }
+    if ($to.Count -ne 1 -or -not $moves.ContainsKey($from) -or $moves[$from] -cnotcontains $to[0]) { return , @() }
     $remove = [System.Collections.Generic.List[string]]::new()
-    $remove.Add("factory:$from")
     $rounds = @($all | Where-Object { $_ -clike 'round:*' })
-    if ($rounds.Count -eq 2 -and $rounds -ccontains "round:$fromRound" -and $rounds -ccontains "round:$($fromRound + 1)") { $remove.Add("round:$fromRound") }
+    $nextRound = $fromRound + 1
+    $takesNextRound = ($from -cin 'review', 'ci' -and $to[0] -ceq 'building' -and $nextRound -le 3)
+    if ($takesNextRound -and $rounds.Count -eq 2 -and $rounds -ccontains "round:$fromRound" -and $rounds -ccontains "round:$nextRound") { $remove.Add("round:$fromRound") }
+    if ($names -ccontains $from) { $remove.Add("factory:$from") }
     , $remove.ToArray()
 }
 
@@ -802,28 +807,40 @@ function Get-SfRunningBuilderCount {
 }
 
 function Test-SfBuilderRoom {
+    <# The Room of Get-SfBuilderRoom alone: $true, $false, or $null when not known. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][AllowEmptyString()][string]$WorkType, [Parameter()][AllowNull()][System.Collections.IDictionary]$Running)
+    (Get-SfBuilderRoom -Registry $Registry -WorkType $WorkType -Running $Running).Room
+}
+
+function Get-SfBuilderRoom {
     <#
-        Whether a builder of one work type has room for one more job: $true,
+        Room: whether a builder of one work type has room for one more job: $true,
         $false, or $null when not known (no registry the reader accepted, a
-        work type that is not a builder in it, or a running count that was
-        not read). A type that may get no new work (off, or not proven and
-        not accepted) has no room. The limit is the one Select-SfWorkType
-        uses (Get-SfWorkTypeInUse).
+        work type that is not a builder in it, a running count that was
+        not read, or a shared limit while jobs run on a type that is not a
+        builder in it). A type that may get no new work (off, or not proven
+        and not accepted) has no room. The limit is the one Select-SfWorkType
+        uses (Get-SfWorkTypeRoom).
+        Why: the reason for the owner when jobs on a type that is not a
+        builder in the registry make the room not known, else $null
+        (SF-REGISTRY-REMOVE-1).
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][AllowEmptyString()][string]$WorkType, [Parameter()][AllowNull()][System.Collections.IDictionary]$Running)
-    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) { return $null }
-    if (-not $WorkType -or $null -eq $Running) { return $null }
+    $answer = { param($room, $why) [pscustomobject]@{ Room = $room; Why = $why } }
+    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) { return (& $answer $null $null) }
+    if (-not $WorkType -or $null -eq $Running) { return (& $answer $null $null) }
     $entry = @($Registry['workTypes'] | Where-Object { $_['key'] -ceq $WorkType -and @($_['roles']) -contains 'builder' })
-    if ($entry.Count -ne 1) { return $null }
+    if ($entry.Count -ne 1) { return (& $answer $null $null) }
     foreach ($k in @($Running.Keys)) {
         $v = $Running[$k]
-        if (($v -isnot [int] -and $v -isnot [long]) -or $v -lt 0) { return $null }
+        if (($v -isnot [int] -and $v -isnot [long]) -or $v -lt 0) { return (& $answer $null $null) }
     }
-    if (-not (Test-SfWorkTypeUsable -Entry $entry[0])) { return $false }
-    $inUse = Get-SfWorkTypeInUse -Registry $Registry -Entry $entry[0] -Running $Running
-    if ($null -eq $inUse) { return $true }
-    $inUse -lt [long]$entry[0]['limit']['max']
+    if (-not (Test-SfWorkTypeUsable -Entry $entry[0])) { return (& $answer $false $null) }
+    $room = Get-SfWorkTypeRoom -Registry $Registry -Entry $entry[0] -Running $Running
+    if ($room.Result -ceq 'not-known') { return (& $answer $null (Get-SfRoomNotKnownText)) }
+    & $answer ($room.Result -ceq 'room') $null
 }
 
 function Get-SfStartWorkType {
@@ -1108,6 +1125,9 @@ function ConvertTo-SfCoordinatorJob {
     if ($Read.Contains('registry')) {
         $jobWorkType = if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null }
         $job['modelFamilies'] = Get-SfJobModelFamily -Registry $Read['registry'] -JobWorkType $jobWorkType
+        # Why the builder room is not known, when the reader knows the cause
+        # (SF-REGISTRY-REMOVE-1): the step table says it to the owner.
+        $job['builderRoomWhy'] = (Get-SfBuilderRoom -Registry $Read['registry'] -WorkType $jobWorkType -Running $Read['running']).Why
         # Where the builder of the job's work type runs: the step table
         # reads it at each builder start of a risky job (design section 7;
         # SF-ROUTE-RISK-LABEL-1). The entry that starts the builder

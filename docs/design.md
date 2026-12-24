@@ -1642,6 +1642,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
+  The app shows the floor on its Settings and Routing rules screens. One
+  fixture holds the module and the app to the same list
+  (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
   branch, not from the branch under review (Where a reviewer's rules come
   from, below). Not proven yet: no start script makes the reviewer start in
@@ -3139,6 +3142,38 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**The label repair** (SF-LABEL-REPAIR-PARTIAL-1, decided 2026-12-24;
+`Set-SfCoordinatorLabels`, `Get-SfLabelRepair`). Two steps remove two labels,
+the state and the round: Review to Building after a FIX FIRST, and CI to
+Building after a test record. A run can stop after each call. The rules:
+
+- **The order.** The new labels come first, in one call. Then the old labels
+  go, and the state label goes last. So the job has two state labels until
+  the last call, and one half-done state covers each stop. The label writer
+  holds this order, so each caller has it, also the repair itself.
+- **The proof.** The step writes the status comment after the labels. So the
+  status comment still shows the state and the round that the step started
+  from. The repair acts only when the step table moves that state to the new
+  state label. With no status comment, no step ran, and that state is Ready.
+- **The state.** The job has the old and the new state label: the old one
+  goes. A move to Merged is never repaired this way.
+- **The round.** The old round label goes only when all of these are true:
+  the step takes the next round (Review or CI to Building), the job has
+  exactly two round labels, and they are the round of the status comment and
+  the round after it. The repair removes the lower one. So a repair never
+  lowers a round, and it never gives a round after round 3.
+- **A stop from an older version.** Before 2026-12-24 the state label went
+  first. Such a stop leaves one state label, Building, and two round labels.
+  The same proof repairs it. If the job already waits for the owner, the
+  repair keeps `factory:needs-owner`. The owner removes only that label.
+- **All else waits for the owner:** two round labels that this proof does not
+  explain, three round labels, or a status comment that the coordinator
+  cannot read.
+
+A second round label that another account adds after CI goes back to Building
+in the same round looks the same as a stopped step. The repair then keeps the
+higher round. The job loses a round, and it never gets one more.
+
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It
 never ends the run for the jobs after it. The rules:
@@ -3245,11 +3280,10 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   does nothing on it;
 - does no more steps for a job in this run after a step that started a
   worker; the next run reads the worker;
-- writes a label change as two calls (add, then remove), because GitHub has
-  no single call that does both without replacing every label. If a run
-  stops between them, the next run removes the old state label when the
-  status comment still shows it and the new one is a state the step table
-  moves it to. A move to Merged is never repaired that way;
+- writes a label change as one call that adds, then one call for each label
+  that it removes, because GitHub has no single call that does all of it
+  without replacing every label. If a run stops between two calls, the next
+  run repairs the labels (The label repair, above);
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.");
 - goes on to the next job when one job throws (One job that throws, above).
@@ -4009,12 +4043,55 @@ usable type can take a job and one that can needs the owner's acceptance, the
 job waits for the owner. If each one only needs to be set on, the job waits
 until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
-The running jobs of a type that is off still count against its limit. Jobs
+The running jobs of a type that is off still count against its limit. A type
+that is taken out of the registry can leave the places of a shared limit Not
+known (A work type taken out of the registry, below). Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
 work type of one job with its `worker:<type>` label on GitHub. A change in
 the app is not built (SF-APP-ACTIONS-1).
+
+**A work type taken out of the registry while its jobs run** (decided
+2026-12-24 by the build session of SF-REGISTRY-REMOVE-1; the owner can
+reverse it). To stop a work type, set it to off: the registry then keeps its
+limit. If the owner takes the entry out, or takes the role builder out of
+it, the factory cannot know which limit its running jobs use. The factory
+stores no old limit. One function, `Get-SfWorkTypeRoom`, gives the answer
+for the limit of one builder:
+
+- A limit for each job, or a limit of the type alone: jobs on another type
+  use no place of it. So the removed type changes nothing.
+- A shared limit that the counted jobs already fill: no room. The job waits.
+- A shared limit with free places, while a job runs on a type that is not a
+  builder in the registry: Not known. No builder starts on that limit. The
+  job waits for the owner, and the reason says why.
+
+The owner has two ways out. Put the entry back and set it to off, or let the
+jobs finish. Then the owner removes `factory:needs-owner` from the job
+ticket: the job does not go on without that. The rule holds in each place
+that counts running builders:
+
+- routing (`Select-SfWorkType`);
+- the builder room of a job that has its work type label
+  (`Test-SfBuilderRoom`);
+- the PC command (`Invoke-SfPcWorkerRun`). It counts each running builder
+  with a claim, also when the type is not a PC work type in the registry;
+- the slots of a builder in the Live view of the app. The app shows Not
+  known in place of the slots.
+
+One fixture holds the module and the app to this rule
+(`tests/fixtures/shared-limit-room.json`). A reviewer has no limit, so a
+removed reviewer type holds no builder back. The PC command does not read or
+stop a worker whose type is not in the registry (SF-REGISTRY-REMOVE-2).
+
+The coordinator and the PC command count different records. The coordinator
+counts the job tickets with the label `factory:building`. The PC command
+counts the start records with a claim and no end record, also on a stopped
+job. So the coordinator can move a job to Building while the PC command
+answers Not known and starts nothing. The limit holds, but the job stays at
+Building, and nothing on the job says why. Only the report of the PC command
+says it (SF-REGISTRY-REMOVE-2).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -5185,8 +5262,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Any other value of `needs`, or an entry with no `needs`, names no tool on
     the PC: the command checks nothing for it.
 - At most 4 PC workers run at one time, from the shared group `pc` of the
-  registry (`Get-SfWorkTypeInUse`). The command counts the workers it
-  starts in the same run.
+  registry (`Get-SfWorkTypeRoom`). The command counts the workers it
+  starts in the same run. While a builder with a claim runs on a type that
+  is not in the registry, the free places are Not known, and the command
+  starts no builder on the shared limit (SF-REGISTRY-REMOVE-1).
 - The start: the command reads the script from the default branch through
   the GitHub REST interface. It makes a new clone of the default branch in
   a folder of its own for each worker, and runs the start script there
@@ -6052,6 +6131,10 @@ The first view has no hatch and no colour, and it never says "Not known".
 - When a read fails, the page shows Not known with the read that failed.
 - When the page stops with an error before it shows a read, it shows Not
   known. It never keeps the first view.
+- After a read failed, the search shows what it found in the reads that
+  worked. It shows Not known, with why, for each read that failed
+  (SF-APP-SEARCH-NOT-KNOWN-1). It says that nothing matches only of a read
+  that worked. It also counts the job tickets whose item is Not known.
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
@@ -6305,6 +6388,7 @@ Content-Security-Policy. These things are different:
 | Layer-2 scans for factory jobs that change a role, a permission, sign-in or the install | keep a scan on each such branch |
 | A licence, and whether the factory's repository goes public (section 14.6) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1, SF-SHARING-FILES-1): the MIT licence. The repository is already public (read 2026-12-10). |
 | Whether a change to the agent guide or to a prompt gets a security pass (section 16; SF-AGENT-GUIDE-RISKY-PATH-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): yes. The agent guide and the prompts go on the list of risky paths in AGENTS.md section 5. |
+| Whether a change to the rule files of the factory's own repository gets the review and the security pass (SF-OWN-RULES-RISKY-PATH-1) | Decided 2026-12-24 by the owner: yes. `CLAUDE.md`, `AGENTS.md` and `.claude/` go on the list of risky paths in AGENTS.md section 5. How the list applies it to a small edit and to a work item file is the text of AGENTS.md, not a part of the owner's answer. |
 | Who approves a change to a trust path of the factory (SF-TRUST-PATH-APPROVAL-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no person. The owner cannot read code, and no money pays a person who can. Four checks take the place of the approval: attack tests that the guard must refuse (SF-GUARD-ATTACK-TESTS-1), a lock on those tests (SF-GUARD-ATTACK-TESTS-LOCK-1), targets that run releases only (SF-FACTORY-PIN-1), and SHIP from reviewers of two model families (SF-TRUST-CROSS-FAMILY-REVIEW-1). These checks are weaker than a person who reads code. The owner's words: "yes this is good". |
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
@@ -8444,7 +8528,7 @@ repository has no settings file and no coordinator workflow (section 10).
 | Inner loop | The builder agent `sf-builder` builds one item in its own worktree. It writes the tests first, and it makes a mutation check of each new rule (AGENTS.md section 5). | |
 | Seam | The reviewer agent `sf-reviewer` reads the branch with no sight of the build. The agent `sf-security-reviewer` reads each risky path. CI ends with `CI result`. The ruleset of `main` asks for a pull request and a passed `CI result` (`docs/owner-actions.md`, Done). | An approval by a person for the trust paths waits for the owner (SF-TRUST-PATH-APPROVAL-1). |
 | Outer loop | The feedback sources are the sandbox runs (section 10), the owner's words, and an issue in the factory repository. Each finding becomes an item file on the same day (AGENTS.md section 3). | A refusal that a target shows after an update is not sent to the factory repository (SF-FACTORY-OWN-TARGET-1). |
-| Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
+| Memory loop | A reviewer reports each new kind of defect. The kind goes into the review-traps skill, and a rule goes into CLAUDE.md, AGENTS.md or a skill. Where a check can hold the rule, a gate test holds it (AGENTS.md section 6). Each change to these rule files gets the review and the security pass (AGENTS.md section 5). | No agent puts the findings into groups and proposes rules (SF-MEMORY-LOOP-1). |
 
 Two more rules hold for the factory's own changes:
 
