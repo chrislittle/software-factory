@@ -136,3 +136,19 @@ test: it changes the time only.
 The first full run of the round failed on two tests. `CiResult.Tests.ps1`,
 which came with main, loads `CiWorkflow.ps1` alone, and now loads
 `WorkflowYaml.ps1` too. The other is SF-PC-SESSION-VARIABLE-FLAKE-1.
+
+**After review round 2** (SHIP on 2e6d3eca).
+
+1. The review found that a `needs` list with its dashes at the column of
+   `needs:` reads as empty. This was so before this item. It is a case of
+   SF-CI-RESULT-READ-TREE-1 now.
+2. CI failed on the pull request at 1fbea770, and the local suite had passed.
+   CI tests the branch merged with main. SF-STRANGER-RUNS-1 had made two
+   parameters of `Get-SfCoordinatorWorkflowPlan` mandatory, and one test of
+   this item called it the old way. Main is merged in and the test is
+   corrected.
+3. A second reviewer found no way past the check at 1fbea770, and one LOW
+   finding. The reader took any escape in a double-quoted text, also one that
+   YAML does not have ("\q"). It now takes only the escapes of YAML 1.2.2. Any
+   other one is Not known. There are 6 new cases that are Not known, and 3
+   that still read.

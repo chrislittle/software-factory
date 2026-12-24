@@ -1696,8 +1696,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations,
     read 2026-12-24 from the same source).
   - It does not read, on purpose: a quoted value over more than one line, a
-    key with an escape in it, a key written with `?`, a tag, a tab outside a
-    block text, an unusual line break, a number after `|` or `>`, an anchor
+    key with an escape in it, an escape that YAML 1.2.2 does not have, a key
+    written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
     name used two times, and a second document. The proof then says null, and
     the guard refuses as Not known. The guard's reason says how to write the
     workflow. The bootstrap names the line.
