@@ -246,3 +246,6 @@ The plain-language rules do not read a string the code builds at run time.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A guide names a button by its name in the code, not by its text on the
+  screen. Spot: search the page for the exact words of each button that a
+  guide names.

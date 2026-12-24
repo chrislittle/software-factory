@@ -147,7 +147,8 @@ In the demo, it says the date of the example data.
 So the pause shows Not known until you click Pause and choose an action.
 While the action runs, the pause shows Not known. Then it shows the answer.
 If you close the dialog before the answer, the pause stays Not known.
-If you click Apply in the repository picker, the pause shows Not known again.
+If you click **Show this repository** in the repository picker,
+the pause shows Not known again.
 [Coming](backlog/sf-app-pause-state-1-the-app-shows-the-pause.md): the page shows the pause when it opens.
 
 ---

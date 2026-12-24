@@ -127,6 +127,11 @@ was done:
 
 The 13 of the first round ran again on the new code: 13 applied, 13 caught.
 
+**Independent review of commit 517babe: FIX FIRST, one sentence.** The user
+guide named a button "Apply" that is not on the screen. It now names the
+button "Show this repository". The new kind of defect is in the review-traps
+skill. The code had no finding.
+
 ## What waits, and why
 
 Decided 2026-12-24 by the session that coordinates the work, from the scope
