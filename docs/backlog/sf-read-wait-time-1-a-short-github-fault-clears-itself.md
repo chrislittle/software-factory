@@ -100,8 +100,7 @@ first and failed for its reason before the fix.
    comment counts failed reads, the run now reads the scripts before the claim
    too. Three hourly runs make no write.
 3. Design section 15 had old versions for the readers of the status comment,
-   the registry and the settings file, and the architecture document for the
-   settings file: corrected.
+   the registry and the settings file: corrected.
 4. When the stop of a job itself throws, its label could stand beside a mark
    whose own label was never set. The run now takes the mark away first
    (`Clear-SfReadWaitMark`). It sets no label if that write fails or the mark
@@ -110,6 +109,10 @@ first and failed for its reason before the fix.
 5. Notes: the gap of an owner's tool with the coordinator's login and GitHub
    App is in the design and in SF-READ-WAIT-EVENT-PROBE-1. The sentence about
    the scripts now says what happens when no worker starts.
+
+The first full suite of the round had 3 failures: a test that came with main
+(`JsonListRead.Tests.ps1`) built older status comments with fields of version
+4. It now takes them out, and it reads version 4 too.
 
 Mutations of the round: 13 applied, 13 caught. One survived the first pass
 (the scripts read before the claim for every job) and showed a missing test,

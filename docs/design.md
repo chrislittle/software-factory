@@ -129,7 +129,7 @@ proven yet. A dashed ring is not built yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/readme/factory-loops-dark.svg">
-  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no workflow runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 ## 1. What it is
@@ -5746,17 +5746,21 @@ The Claude artifact stays a second home. Both show the same page from the
 same code.
 
 Window title: "Software Factory · <repository>". The app reads GitHub and the
-coordinator, writes the owner's actions to GitHub (approve, decide, pause,
-set a version, send back), and shows notifications.
+coordinator, and writes the owner's actions to GitHub. Today it writes two:
+pause, and remove the pause (Owner actions, below). The other actions
+(approve, decide, set a version, send back) are not built
+(SF-APP-ACTIONS-1). Until then, the owner does them on GitHub. The app shows
+no notification yet (SF-APP-NOTIFY-1).
 
 Your actions is the one place where the owner does the three things of
 section 3b: he says what "done" means when the decider is not sure, he says
 yes or no to a proposed rule, and he answers a judgement question. Each one
 is in plain words. A judgement question has plain choices and a
 recommendation. The app shows no code and no diff to approve. These three
-are not built (SF-DONE-MEANS-1, SF-MEMORY-LOOP-1, SF-JUDGEMENT-QUESTIONS-1).
+are not built (SF-DONE-MEANS-OWNER-1, SF-MEMORY-LOOP-1,
+SF-JUDGEMENT-QUESTIONS-1).
 
-Today the app is a Claude artifact, so it needs Claude. That an artifact
+The Claude artifact needs Claude. That an artifact
 installs as a desktop app is not verified (SF-ARCH-REVIEW-1). The factory
 runs the same without the app (design rule 1): the owner can act on GitHub
 directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
