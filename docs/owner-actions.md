@@ -606,6 +606,28 @@ and what waits for it.
       and one security pass for each such change.
     - What waits: nothing. Until you decide, the list stays as it is.
 
+20. **Limit comments to collaborators in each public target, and set the limit
+    again before it ends** (SF-STRANGER-RUNS-1, design section 13, The
+    comment limit).
+    - Why: in a public repository, any GitHub account can comment on a job
+      ticket. A comment can start a coordinator run.
+    - Do this, first in `factory-sandbox-public`:
+      1. Open the **Settings** of the repository on GitHub.
+      2. Open **Moderation options**, then **Interaction limits**.
+      3. Select the limit to repository collaborators, for 6 months.
+      4. Run `Test-SfFactoryReady -Repository <owner>/<repo>`. The line
+         Comment limit names the day when the limit ends.
+      5. Put that day in your calendar. GitHub keeps the limit for at most 6
+         months. Then every account can comment again. Set it again before
+         that day.
+    - The limit also stops new issues and new pull requests of other
+      accounts.
+    - The factory only reads the limit. It never sets it.
+    - Not known: whether the GitHub Apps of the factory can still comment
+      under the limit. Nobody measured it. The exact words of the page on
+      GitHub are not verified.
+    - What waits: SF-STRANGER-RUNS-SANDBOX-1.
+
 ## Done
 
 - 2026-12-24: private vulnerability reporting is on for software-factory
