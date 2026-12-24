@@ -1696,7 +1696,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         @{ What = 'CI result did not finish on main'; Owner = $false; Wait = 'waits at CI'; Has = 'CI result on main*did not finish.'; Change = { param($p) foreach ($r in $p.mainCiResult.runs) { $r.status = 'in_progress'; $r.conclusion = $null } } }
         @{ What = 'main not merged in'; Owner = $false; Wait = 'waits at CI'; Has = 'Main merged in: the branch does not contain*'; Change = { param($p) $p.mergeBaseCommit = ('9' * 40); $p.testRecord.baseCommit = ('9' * 40) } }
         @{ What = 'the factory paused'; Owner = $false; Wait = 'waits at CI'; Has = 'The factory is paused.'; Change = { param($p) $p.factoryPaused = $true } }
-        @{ What = 'merging stopped for a release'; Owner = $false; Wait = 'waits at CI'; Has = 'Merges stopped for a release*'; Change = { param($p) $p.mergingStoppedForRelease = $true } }
+        @{ What = 'merging stopped for a release'; Owner = $false; Wait = 'waits at CI'; Has = 'Merging stopped for a release*'; Change = { param($p) $p.mergingStoppedForRelease = $true } }
         @{ What = 'the review not SHIP'; Owner = $true; Wait = 'waits for the owner'; Has = 'Review: the verdict is not SHIP.'; Change = { param($p) $p.review.verdict = 'FIX FIRST' } }
         @{ What = 'a risky path with no security pass and no security reviewer (SR-06)'; Owner = $true; Wait = 'waits for the owner'; Has = 'Security pass: the branch changes a risky path, and no security pass is on record.'; Change = { param($p) $p.securityPass = @{ found = $false } } }
         @{ What = 'the review Not known'; Owner = $true; Wait = 'waits for the owner'; Has = 'Review: Not known.*'; Change = { param($p) $p.review = $null } }

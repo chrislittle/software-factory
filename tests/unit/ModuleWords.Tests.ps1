@@ -111,7 +111,9 @@ BeforeAll {
             foreach ($line in ($t.Text -split '\r?\n')) {
                 # A text with no space is a name, a key or a path, not a sentence.
                 if ($line.Trim() -notmatch '\s') { continue }
-                foreach ($found in @(Get-SfSentenceProblem -Text $line) + @(Get-SfBannedWord -Text $line)) { "${Name}:$($t.Line) $($found.Text)" }
+                # A text that waits for its own item: this exact text, in this file only.
+                $waits = @($script:rules.exactTexts | Where-Object { $_.file -ceq $Name -and $_.text -ceq $line }).Count -gt 0
+                foreach ($found in @(if (-not $waits) { Get-SfSentenceProblem -Text $line }) + @(Get-SfBannedWord -Text $line)) { "${Name}:$($t.Line) $($found.Text)" }
             }
         }
     }
@@ -159,6 +161,33 @@ Describe 'The words the module writes' {
         $source = '$x = "The ' + ('word ' * 23) + '$name."'
         @(Get-SfModuleWordProblem -Source $source).Count | Should -Be 0
         @(Get-SfModuleWordProblem -Source $source.Replace('$name', '$name $name')).Count | Should -Be 1
+    }
+
+    It 'passes a text that waits for its item only as that exact text, in that file' {
+        @($script:rules.exactTexts).Count | Should -Be 2
+        foreach ($e in $script:rules.exactTexts) {
+            $inCode = { param($text) '$reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text ''' + $text + '''))' }
+            @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name $e.file).Count | Should -Be 0
+            @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name 'Private/guard/GuardHelpers.ps1').Count | Should -Be 1
+            @(Get-SfModuleWordProblem -Source (& $inCode ($e.text + ' It waits.')) -Name $e.file).Count | Should -Be 1
+            @(Get-SfModuleWordProblem -Source (& $inCode $e.text.ToUpperInvariant()) -Name $e.file).Count | Should -Be 1
+        }
+        # A new sentence of the guard that breaks a rule still fails.
+        foreach ($text in 'The merge was refused.', 'Merging stopped for the pause.', 'The label could not be read.') {
+            @(Get-SfModuleWordProblem -Source (& $inCode $text) -Name 'Private/guard/Get-SfGuardDecision.ps1').Count | Should -Be 1 -Because $text
+        }
+    }
+
+    It 'has no text that waits and is not in its file, or whose item is not open' {
+        foreach ($e in $script:rules.exactTexts) {
+            $file = @($script:files | Where-Object { $_.Rel -ceq $e.file })
+            $file.Count | Should -Be 1
+            @(Get-SfModuleString -Source $file[0].Text).Text | Should -Contain $e.text
+            $e.reason | Should -Match '^.{20,}\.$'
+            $item = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'docs' 'backlog') -Filter "$($e.item.ToLowerInvariant())-*.md")
+            $item.Count | Should -Be 1
+            [System.IO.File]::ReadAllText($item[0].FullName) | Should -Match '(?m)^\*\*OPEN\.\*\*'
+        }
     }
 
     It 'reads the whole module' {

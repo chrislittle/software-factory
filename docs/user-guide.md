@@ -488,7 +488,7 @@ The guard can refuse for these reasons:
 | `CI result on main:` | `main` itself is not green. Fix `main` first. |
 | `The job waits for the owner.` | Do the task in Your actions first. |
 | `The factory is paused.` | Remove the pause, or wait. |
-| `Merges stopped for a release.` | Wait for the release. |
+| `Merging stopped for a release.` | Wait for the release. |
 | `Version:` | The item is for another version than the version in work. Wait for that version, or change the version of the item. |
 | A check name, then `Not known.` | The guard could not read a proof. Read the line. Fix the read, then run the command again. |
 | `A commit came after the guard checked.` | Nothing merged. Wait for the CI result on the new head. Then run the command again. |

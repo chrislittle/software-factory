@@ -275,10 +275,10 @@ function Get-SfGuardDecision {
         # ---- 10. merging is not stopped for a release ----
         $releaseStop = $Proof['mergingStoppedForRelease']
         if ($releaseStop -isnot [bool]) {
-            $reasons.Add((New-SfGuardReason -Check releaseStop -Outcome notKnown -Text 'Release stop: Not known. The guard could not read if the merges stopped for a release.'))
+            $reasons.Add((New-SfGuardReason -Check releaseStop -Outcome notKnown -Text 'Release stop: Not known. The guard could not read if merging stopped for a release.'))
         }
         elseif ($releaseStop) {
-            $reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text 'Merges stopped for a release. They start again after the Release press.'))
+            $reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text 'Merging stopped for a release. It starts again after the Release press.'))
         }
     }
     catch {

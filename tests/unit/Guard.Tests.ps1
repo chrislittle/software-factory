@@ -495,9 +495,9 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.gaming = 'solves the problem' } }
 
         # ---- merging stopped for a release ----
-        @{ What = 'merging stopped for a release'; Want = 'releaseStop:refused'; Text = 'Merges stopped for a release. They start again after the Release press.'; Owner = $false
+        @{ What = 'merging stopped for a release'; Want = 'releaseStop:refused'; Text = 'Merging stopped for a release. It starts again after the Release press.'; Owner = $false
            Change = { param($pr) $pr.mergingStoppedForRelease = $true } }
-        @{ What = 'the release stop is not readable'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if the merges stopped for a release.'; Owner = $true
+        @{ What = 'the release stop is not readable'; Want = 'releaseStop:notKnown'; Text = 'Release stop: Not known. The guard could not read if merging stopped for a release.'; Owner = $true
            Change = { param($pr) $pr.mergingStoppedForRelease = $null } }
     ) {
         $proof = New-SfTestProof

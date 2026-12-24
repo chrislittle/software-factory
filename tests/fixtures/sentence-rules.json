@@ -1,5 +1,5 @@
 {
-  "about": "SF-APP-WORDS-1. The sentence rules of ASD-STE100 that a machine can check, once for two gates (AGENTS.md section 1, item 7): tests/js/app-words.test.js reads the app's page, and tests/unit/ModuleWords.Tests.ps1 reads the module's strings. Each pattern is a regular expression that .NET and JavaScript read the same way, with no difference between upper and lower case. Both gates run every entry of cases. An exception names one word and its reason: fix the sentence before you add one.",
+  "about": "SF-APP-WORDS-1. The sentence rules of ASD-STE100 that a machine can check, once for two gates (AGENTS.md section 1, item 7): tests/js/app-words.test.js reads the app's page, and tests/unit/ModuleWords.Tests.ps1 reads the module's strings. Each pattern is a regular expression that .NET and JavaScript read the same way, with no difference between upper and lower case. Both gates run every entry of cases. An exception names one word and its reason: fix the sentence before you add one. exactTexts holds whole texts of one module file that wait for an open item: the module's gate passes that exact text in that file only.",
   "maxWords": { "description": 25, "instruction": 20 },
   "instruction": {
     "about": "A sentence is an instruction when it starts with one of these verbs, after a condition or a label that ends in a colon. A verb that is not in the list makes the sentence a description.",
@@ -40,6 +40,10 @@
       { "word": "running", "whole": true, "reason": "The status word of one check of a job, beside Passed and Failed." }
     ]
   },
+  "exactTexts": [
+    { "file": "Private/guard/Get-SfGuardDecision.ps1", "text": "Merging stopped for a release. It starts again after the Release press.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." },
+    { "file": "Private/guard/Get-SfGuardDecision.ps1", "text": "Release stop: Not known. The guard could not read if merging stopped for a release.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." }
+  ],
   "cases": [
     { "text": "If CI fails, open the run on GitHub and read the log of each job that failed, then fix it today.", "kinds": ["instruction"], "why": "an instruction of 21 words after a condition" },
     { "text": "If CI fails, open the run on GitHub and read the log of each job that failed, then fix it.", "kinds": [], "why": "the same instruction with 20 words" },

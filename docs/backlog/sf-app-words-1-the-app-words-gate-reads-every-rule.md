@@ -62,9 +62,11 @@ fails below 80 files and 1300 texts. It leaves out `Private/bootstrap` and the
 templates.
 
 **The text.** Each sentence that broke a rule has new words: about 25 in the page, and
-about 50 in the module. No check, refusal or outcome changed, only words. Two
-reasons of the guard have new words: "Merges stopped for a release. They start
-again after the Release press.", and the Not known reason of the same check. The
+about 50 in the module. No check, refusal or outcome changed, only words. No
+word of the guard changed: its two releaseStop reasons break the -ing rule, and
+the words of a guard refusal change only with the owner's scan. The fixture
+names those two exact texts, in that one file, with SF-GUARD-WORDS-1. The gate
+still refuses each other sentence of the guard that breaks a rule. The
 tests, `docs/design.md`, the user guide, the samples, the starter registry and
 the demo data that hold a changed sentence follow it. The page now says
 "Building now" for "Running now", and "In work" for "Working on" and "Being
@@ -91,7 +93,8 @@ and a word in a path. Each got a case.
 
 **Looked at** in Chromium with the demo: the Live view and the Versions screen.
 
-**Left for other items:** SF-MODULE-WORDS-1 (new: the words of the bootstrap, of
+**Left for other items:** SF-GUARD-WORDS-1 (new: the words of the two
+releaseStop reasons), SF-MODULE-WORDS-1 (new: the words of the bootstrap, of
 the starter registry, of the demo data and of the tools), and
 SF-GUIDE-IMAGES-1 (the pictures of the user guide show the old words).
 
