@@ -387,7 +387,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 - `main` has a ruleset. Each change needs a pull request and a passing `CI result`.
 - GitHub runs the workflows of a pull request from an outside fork only after the owner approves the run.
 
-[Coming](docs/backlog/sf-sharing-files-1-licence-security-and-contributing.md): a CONTRIBUTING.md and a SECURITY.md.
+[CONTRIBUTING.md](CONTRIBUTING.md) is the short guide for a contributor. [SECURITY.md](SECURITY.md) says how to report a security defect.
 
 ---
 
@@ -402,6 +402,5 @@ A target cannot name a factory version yet: each target runs the commit that its
 
 ## Licence
 
-This repository has no licence yet.
-You can read it, but you have no right to use it.
-[Coming](docs/backlog/sf-sharing-files-1-licence-security-and-contributing.md): a licence, which the owner chooses.
+This repository has the [MIT licence](LICENSE).
+You can use, copy, change and share the factory. Keep the copyright line and the licence text in each copy.
