@@ -6742,10 +6742,27 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $gh.failOn = $null
                 Remove-SfOwnerWait $gh -Login $Login -App $App
                 Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind labeled -Login $Login -App $App
+                $gh.calls.Clear()
                 foreach ($n in 1..3) { $null = Invoke-SfRunAfter $gh 61 }
                 $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
                 @(Get-SfFakeQuestions $gh).Count | Should -Be 0
                 $gh.deciderDispatches.Count | Should -Be 0
+                @($gh.calls | Where-Object { $_ -like '*factory-decider*' }).Count | Should -Be 0 -Because 'a job that waits for the owner reads nothing for the decider'
+            }
+
+            It 'who set the label is Not known (an event with no time): the wait stays as it was, with its mark; a later run with good events ends it' {
+                $gh = New-SfSortReadWait
+                $gh.failOn = $null
+                $before = Get-SfStatusBody $gh
+                $last = @($gh.issues['7'].events)[-1]
+                $good = $last['created_at']
+                $last['created_at'] = 'x'
+                $null = Invoke-SfRun
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                Get-SfStatusBody $gh | Should -BeExactly $before
+                $last['created_at'] = $good
+                $null = Invoke-SfRunAfter $gh 61
+                Assert-SfAskedOnce $gh
             }
 
             It 'after the end, 30 minutes with no answer: the job waits for the owner, and no later run ends that wait or asks again' {
