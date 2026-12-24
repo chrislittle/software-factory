@@ -118,17 +118,6 @@ and what waits for it.
    - What waits: SF-GALLERY-PUBLISH-1, then SF-INSTALL-CLEAN-PC-1. Until
      then, the factory runs from a clone of its repository.
 
-9. **Decide the spend for a Windows CI job** (SF-CI-WINDOWS-1).
-   - What was found: the factory's CI tests on Linux only. The owner and most
-     builders use Windows.
-   - The cost: a Windows runner is $0.010 a minute, and a Linux runner
-     $0.006 (https://docs.github.com/en/billing/concepts/product-billing/github-actions,
-     read 2026-11-29).
-   - Do this: say yes or no to one `windows-latest` job that `CI result`
-     needs.
-   - Answer in the build session.
-   - What waits: SF-CI-WINDOWS-1 only.
-
 10. **Read the decisions of the architecture review** (SF-ARCH-REVIEW-1,
     design section 14).
     - The build session made nine decisions on 2026-11-29, by your direction
@@ -612,6 +601,9 @@ and what waits for it.
 
 ## Done
 
+- 2026-12-10: the owner said yes to a Windows CI job (old action 9). It costs
+  no money, because the repository is public (SF-OWNER-DECISIONS-1).
+  SF-CI-WINDOWS-1 builds it.
 - 2026-11-29: the owner made software-factory public. Measured after: the
   coordinator cloud scheduled task could be made and cloned both
   repositories (before, claude.ai answered HTTP 403). This closes the old

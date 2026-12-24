@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # The versions tools/Invoke-SfTests.ps1 pins. Change both together.
+      # The versions tools/Invoke-SfTests.ps1 pins. Change every copy together.
       - name: Install Pester and PSScriptAnalyzer at the pinned versions
         shell: pwsh
         run: |
@@ -62,6 +62,45 @@ jobs:
           SF_SHARD_COUNT: ${{ strategy.job-total }}
         run: ./tools/Invoke-SfTests.ps1 -NoJs -Shard $env:SF_SHARD -ShardCount $env:SF_SHARD_COUNT -ShardReport $env:GITHUB_OUTPUT
 
+  # SF-CI-WINDOWS-1: the same checks on Windows, where the owner and most
+  # builders work. Share 1 also runs the gates and the node tests.
+  windows:
+    name: Gates and tests on Windows (${{ matrix.shard }} of ${{ strategy.job-total }})
+    # The same rules as the tests job above: to change the count, change this
+    # list and the outputs below together.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    outputs:
+      share_1: ${{ steps.pester.outputs.share_1 }}
+      share_2: ${{ steps.pester.outputs.share_2 }}
+      share_3: ${{ steps.pester.outputs.share_3 }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The versions tools/Invoke-SfTests.ps1 pins. Change every copy together.
+      - name: Install Pester and PSScriptAnalyzer at the pinned versions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          foreach ($m in @(@{ Name = 'Pester'; Version = '5.9.1' }, @{ Name = 'PSScriptAnalyzer'; Version = '1.25.0' })) {
+            if (-not (Get-Module $m.Name -ListAvailable | Where-Object { $_.Version -eq [version]$m.Version })) {
+              Install-Module $m.Name -RequiredVersion $m.Version -Force -Scope CurrentUser -SkipPublisherCheck
+            }
+          }
+
+      - name: Gates, Pester tests and node tests
+        id: pester
+        shell: pwsh
+        env:
+          SF_SHARD: ${{ matrix.shard }}
+          SF_SHARD_COUNT: ${{ strategy.job-total }}
+        run: ./tools/Invoke-SfTests.ps1 -Shard $env:SF_SHARD -ShardCount $env:SF_SHARD_COUNT -ShardReport $env:GITHUB_OUTPUT
+
   js:
     name: Node tests
     runs-on: ubuntu-latest
@@ -75,7 +114,7 @@ jobs:
 
   ci-result:
     name: CI result
-    needs: [tests, js]
+    needs: [tests, windows, js]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -110,41 +149,57 @@ jobs:
       - name: Every share made the same split
         shell: pwsh
         env:
-          SF_REPORTS: ${{ toJSON(needs.tests.outputs) }}
+          SF_REPORTS_LINUX: ${{ toJSON(needs.tests.outputs) }}
+          SF_REPORTS_WINDOWS: ${{ toJSON(needs.windows.outputs) }}
         run: |
-          $reports = $env:SF_REPORTS | ConvertFrom-Json -AsHashtable
-          if (-not $reports -or $reports.Count -eq 0) {
-            Write-Host '::error::No share reported its split.'
-            exit 1
-          }
           $problems = @()
-          $shares = @{}
-          foreach ($name in @($reports.Keys | Sort-Object)) {
-            Write-Host "${name}: $($reports[$name])"
-            if ([string]$reports[$name] -cnotmatch '\Ashare (?<n>[1-9][0-9]{0,3}) of (?<of>[1-9][0-9]{0,3}), split (?<id>[0-9a-f]{12}), files (?<files>[0-9]{1,6}) of (?<all>[0-9]{1,6})\z' -or $name -cne "share_$($Matches['n'])") {
-              $problems += "The report $name cannot be read."
+          $files = [ordered]@{}
+          foreach ($system in 'Linux', 'Windows') {
+            $reports = $null
+            $reports = [Environment]::GetEnvironmentVariable("SF_REPORTS_$($system.ToUpperInvariant())") | ConvertFrom-Json -AsHashtable
+            if (-not $reports -or $reports.Count -eq 0) {
+              $problems += "${system}: No share reported its split."
               continue
             }
-            $shares[[int]$Matches['n']] = @{ Of = [int]$Matches['of']; Id = $Matches['id']; Files = [int]$Matches['files']; All = [int]$Matches['all'] }
+            $found = @()
+            $shares = @{}
+            foreach ($name in @($reports.Keys | Sort-Object)) {
+              Write-Host "$system ${name}: $($reports[$name])"
+              if ([string]$reports[$name] -cnotmatch '\Ashare (?<n>[1-9][0-9]{0,3}) of (?<of>[1-9][0-9]{0,3}), split (?<id>[0-9a-f]{12}), files (?<files>[0-9]{1,6}) of (?<all>[0-9]{1,6})\z' -or $name -cne "share_$($Matches['n'])") {
+                $found += "The report $name cannot be read."
+                continue
+              }
+              $shares[[int]$Matches['n']] = @{ Of = [int]$Matches['of']; Id = $Matches['id']; Files = [int]$Matches['files']; All = [int]$Matches['all'] }
+            }
+            $counts = @($shares.Values | ForEach-Object { $_.Of } | Sort-Object -Unique)
+            $ids = @($shares.Values | ForEach-Object { $_.Id } | Sort-Object -Unique)
+            $all = @($shares.Values | ForEach-Object { $_.All } | Sort-Object -Unique)
+            if ($counts.Count -ne 1) { $found += "The shares do not agree on the count of shares: $($counts -join ', ')." }
+            if ($ids.Count -ne 1) { $found += "The shares made different splits: $($ids -join ', ')." }
+            if ($all.Count -ne 1) { $found += "The shares do not agree on the count of test files: $($all -join ', ')." }
+            if (-not $found.Count) {
+              $wanted = @(1..[Math]::Max(1, $counts[0]))
+              $missing = @($wanted | Where-Object { -not $shares.ContainsKey($_) })
+              $extra = @($shares.Keys | Where-Object { $wanted -notcontains $_ })
+              if ($missing.Count) { $found += "These shares did not report: $($missing -join ', ')." }
+              if ($extra.Count) { $found += "These shares are not in the split: $($extra -join ', ')." }
+              $sum = 0
+              foreach ($share in $shares.Values) { $sum += $share.Files }
+              if ($sum -ne $all[0] -or $sum -eq 0) { $found += "The shares ran $sum test files, and there are $($all[0])." }
+            }
+            if ($found.Count) {
+              $problems += @($found | ForEach-Object { "${system}: $_" })
+              continue
+            }
+            $files[$system] = $all[0]
+            Write-Host "${system}: Every share made the split $($ids[0]), and the shares ran all $($all[0]) test files."
           }
-          $counts = @($shares.Values | ForEach-Object { $_.Of } | Sort-Object -Unique)
-          $ids = @($shares.Values | ForEach-Object { $_.Id } | Sort-Object -Unique)
-          $all = @($shares.Values | ForEach-Object { $_.All } | Sort-Object -Unique)
-          if ($counts.Count -ne 1) { $problems += "The shares do not agree on the count of shares: $($counts -join ', ')." }
-          if ($ids.Count -ne 1) { $problems += "The shares made different splits: $($ids -join ', ')." }
-          if ($all.Count -ne 1) { $problems += "The shares do not agree on the count of test files: $($all -join ', ')." }
-          if (-not $problems.Count) {
-            $wanted = @(1..[Math]::Max(1, $counts[0]))
-            $missing = @($wanted | Where-Object { -not $shares.ContainsKey($_) })
-            $extra = @($shares.Keys | Where-Object { $wanted -notcontains $_ })
-            if ($missing.Count) { $problems += "These shares did not report: $($missing -join ', ')." }
-            if ($extra.Count) { $problems += "These shares are not in the split: $($extra -join ', ')." }
-            $sum = 0
-            foreach ($share in $shares.Values) { $sum += $share.Files }
-            if ($sum -ne $all[0] -or $sum -eq 0) { $problems += "The shares ran $sum test files, and there are $($all[0])." }
+          # SF-CI-WINDOWS-1: each system can add up and still have another
+          # list of test files than the other one.
+          if ($files.Count -eq 2 -and $files['Linux'] -ne $files['Windows']) {
+            $problems += "Linux and Windows do not agree on the count of test files: $($files['Linux']), $($files['Windows'])."
           }
           if ($problems.Count) {
             foreach ($problem in $problems) { Write-Host "::error::$problem" }
             exit 1
           }
-          Write-Host "Every share made the split $($ids[0]), and the shares ran all $($all[0]) test files."
