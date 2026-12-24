@@ -174,4 +174,5 @@ During the build, one mutation run had failures that its mutation does not
 explain. The same mutation did not give them again. The cause is not known;
 SF-TEST-PWSH-PROFILE-1 records a failure of the same kind.
 
-@@FULL@@
+The full `./tools/Invoke-SfTests.ps1` after round 1: 71 files, 6128 passed, 0
+failed, 3 skipped in 541 s, and the node tests passed.
