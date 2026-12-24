@@ -801,6 +801,23 @@ Describe 'a PC worker that ended, or a stopped job' {
         $null = $claim
     }
 
+    It 'a stopped job whose builder ran and ended with no end record: the line says that the worker was not running' {
+        $script:h.realScripts = $true
+        $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestPcClaim -Hub $script:h -At $script:start.AddMinutes(-30)
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        [System.IO.File]::WriteAllText((Join-Path $folder 'run-worker.ps1'), '# the wrapper')
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), '{ "id": 4242, "startTicks": 639003000000000000 }')
+        [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), '{ "exitCode": 0 }')
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+        Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { 'not-running' }
+        $r = Invoke-SfTestRun
+        $r.Stopped | Should -Be 1
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The worker was not running. The command wrote the end record with failed.'
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+    }
+
     It 'a stop script that failed writes no end record' {
         $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
         $null = Add-SfTestStartRecord -Hub $script:h
@@ -1412,7 +1429,7 @@ Describe 'a run that stopped between the claim and the start still recovers (SF-
         $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
         $r = Invoke-SfTestRun
         $r.Stopped | Should -Be 1
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The worker did not run. The command wrote the end record with failed.'
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The worker was not running. The command wrote the end record with failed.'
         Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
     }
 
@@ -1492,13 +1509,57 @@ Describe 'a worker folder that is a link (SF-PC-WORKER-FOLDER-MOVE-1, review of 
             @([System.IO.Directory]::GetFileSystemEntries($Folder, '*', [System.IO.SearchOption]::AllDirectories) | ForEach-Object { $_.Substring($Folder.Length + 1).Replace('\', '/') } | Sort-Object)
         }
         $script:kept = @('deep', 'deep/keep.txt', 'keep.txt', 'run-worker.ps1')
-        $script:linkWords = 'Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder itself is the link, remove that link.'
     }
     BeforeEach {
         $script:h = New-SfTestHub
         Add-SfTestIssue -Hub $script:h -Number 7
         Use-SfTestHub $script:h
         $script:outside = New-SfTestOutside
+        # The two last names of the path, never the full path.
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        $script:shortName = "$([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($folder)))/$([System.IO.Path]::GetFileName($folder))"
+        $script:linkWords = "Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder $script:shortName itself is the link, remove that link."
+        $script:unreadWords = "Not known: the command could not read a folder in the path of the worker folder. Make sure that your account can read the worker folder $script:shortName and each folder above it."
+    }
+
+    It 'a path that it cannot read at <Where> posts no claim, and the line names no link' -ForEach @(
+        @{ Where = 'the worker folder' }, @{ Where = 'the job folder' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        $script:unread = if ($Where -ceq 'the worker folder') { $folder } else { [System.IO.Path]::GetDirectoryName($folder) }
+        $null = [System.IO.Directory]::CreateDirectory($script:unread)
+        [System.IO.File]::WriteAllText((Join-Path $script:unread 'keep.txt'), 'keep')
+        Mock -ModuleName SoftwareFactory Test-SfPcLink {
+            if ($Path -ceq $script:unread) { throw [System.UnauthorizedAccessException]::new('Access is denied.') }
+            ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+        }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: $script:unreadWords The command posted no claim."
+        Get-SfTestNames -Folder $script:unread | Should -Be @('keep.txt')
+    }
+
+    It 'a path that it cannot read after the claim is not cleared, and gets no clone' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:unread = $null
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        Mock -ModuleName SoftwareFactory Test-SfPcLink {
+            if ($script:unread -and $Path -ceq $script:unread) { throw [System.UnauthorizedAccessException]::new('Access is denied.') }
+            ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
+        }
+        $script:h.onWait = {
+            $script:unread = Get-SfTestWorkerFolder -Hub $script:h
+            [System.IO.File]::WriteAllText((Join-Path $script:unread 'keep.txt'), 'keep')
+        }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        $script:h.clones.Count | Should -Be 0
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: $script:unreadWords The command cleared nothing and wrote no end record."
+        [System.IO.File]::Exists((Join-Path $folder 'keep.txt')) | Should -BeTrue
     }
 
     It 'a link as <Where> posts no claim, and the target keeps its files and gets none' -ForEach @(

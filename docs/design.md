@@ -5286,6 +5286,9 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     posts no claim. A clear, a claim file or a clone would act where the
     link points. The line says to set `SF_PC_WORKER_ROOT` to the full path
     with no link, or to remove a link that is the worker folder itself.
+    A path that the command cannot read is refused in the same way, and the
+    line says to make sure that the account can read it. Both lines name the
+    worker folder by its last two names, never by the full path.
     This is the rule of SF-PC-WORKER-FOLDERS-1 for a delete, also for a
     root that the owner made a link. The command checks before it writes
     the claim file, and again just before the clear. The check and the list

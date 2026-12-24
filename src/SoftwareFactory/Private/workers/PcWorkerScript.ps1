@@ -118,6 +118,20 @@ function Write-SfPcWorkerFolderFile {
     [System.IO.File]::WriteAllText((Join-Path $Folder 'worker-folder.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
 }
 
+function Get-SfPcFolderLinkWords {
+    <#
+        The report words for a reason of Get-SfPcFolderLinkProblem, with what
+        the owner can do about that reason. They name the worker folder by its
+        last two names, never by the full path, which can hold a person's name.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Problem, [Parameter(Mandatory)][string]$Folder)
+    $name = "$([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)))/$([System.IO.Path]::GetFileName($Folder))"
+    if ($Problem -clike '* is a link.*') { return "$Problem If the worker folder $name itself is the link, remove that link." }
+    "$Problem Make sure that your account can read the worker folder $name and each folder above it."
+}
+
 function Write-SfPcWorkerClaimFile {
     <#
         Makes the worker folder when it is not there, and writes the file
@@ -144,12 +158,14 @@ function Write-SfPcWorkerClaimFile {
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
     # The check comes before the folder is made, so nothing is made behind a
     # link. It begins at the first part of the path that is there. A link
-    # whose target is gone is there too (GetAttributes reads the link).
+    # whose target is gone is there too (the read is of the link). A part
+    # that cannot be read ends the walk: the check below gives its reason.
     $there = $Folder
     while ($there) {
-        try { $null = [System.IO.File]::GetAttributes($there); break }
+        try { $null = Test-SfPcLink -Path $there; break }
         catch [System.IO.FileNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
         catch [System.IO.DirectoryNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
+        catch { break }
     }
     if (-not $there) { throw 'No part of the path of the worker folder is there.' }
     $problem = Get-SfPcFolderLinkProblem -Path $there
