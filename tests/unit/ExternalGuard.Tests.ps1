@@ -77,6 +77,38 @@ Describe 'the external-call guard' {
         { git $words 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git ls-remote' reached a real remote*"
     }
 
+    It 'blocks a remote verb that comes after <What>' -ForEach @(
+        # SF-GATES-2, the review: PowerShell drops a $null word, so real git
+        # reads the verb after it. The first shared rule read $null as a verb
+        # that it does not know, and it let these calls through.
+        @{ What = 'a $null word';                    Words = { param($repo) , @($null, 'ls-remote', 'origin') } }
+        @{ What = 'an option value and a $null word'; Words = { param($repo) , @('-C', $repo, $null, 'ls-remote', 'origin') } }
+        @{ What = 'a list with a $null word in it';  Words = { param($repo) , @('-C', $repo, @($null, 'ls-remote'), 'origin') } }
+        @{ What = 'an empty list';                   Words = { param($repo) , @(@(), 'ls-remote', 'origin') } }
+        # git refuses an empty word, but a PowerShell that passes arguments in
+        # the old way (PSNativeCommandArgumentPassing Legacy) drops it.
+        @{ What = 'an empty word';                   Words = { param($repo) , @('', 'ls-remote', 'origin') } }
+        # And -C with an empty value is a real option of git.
+        @{ What = 'an option with an empty value';   Words = { param($repo) , @('-C', '', 'ls-remote', 'origin') } }
+        @{ What = '--attr-source and its value';     Words = { param($repo) , @('--attr-source', 'HEAD', 'ls-remote', 'origin') } }
+        @{ What = '--shallow-file and its value';    Words = { param($repo) , @('--shallow-file', 'x', 'ls-remote', 'origin') } }
+    ) {
+        $gone = Join-Path $TestDrive 'no-such-remote'
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        git init -q $repo
+        git -C $repo remote add origin $gone
+        $callArgs = & $Words $repo
+        Push-Location $repo
+        try { { git @callArgs 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git ls-remote' reached a real remote*" }
+        finally { Pop-Location }
+    }
+
+    It 'blocks git $null ls-remote, written out' {
+        $gone = Join-Path $TestDrive 'no-such-remote'
+        { git $null ls-remote $gone 2>$null } | Should -Throw -ExpectedMessage "*EXTERNAL-GUARD: 'git ls-remote' reached a real remote*"
+        git $null -C $PSScriptRoot $null rev-parse --is-inside-work-tree | Should -Be 'true'
+    }
+
     It 'runs the local git commands that share a word with a blocked one' {
         $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
         git init -q $repo

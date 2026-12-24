@@ -66,14 +66,14 @@ Describe 'source hygiene: no control character survives an edit' {
 
     It 'no source file holds a control character' {
         $bad = @(Find-SfControlCharacter -File $script:sourceFiles)
-        $bad -join '; ' | Should -BeNullOrEmpty -Because 'a control character in source is always an accident, and it is invisible in a diff'
+        $bad -join '; ' | Should -BeNullOrEmpty -Because 'a control character in source is always an accident, and it is invisible in a diff. For a new kind of picture or font, add its extension to .gitattributes as binary'
     }
 
     It 'skips only pictures' {
         # A text file that .gitattributes calls binary would pass unread.
         $skipped = @(& git -C $script:repoRoot -c core.quotePath=false ls-files --cached --others --exclude-standard -- ':(attr:binary)')
         $skipped.Count | Should -BeGreaterThan 0
-        @($skipped | Where-Object { $_ -notmatch '\.(png|jpg)$' }) | Should -BeNullOrEmpty
+        @($skipped | Where-Object { $_ -notmatch '\.(png|jpg)$' }) | Should -BeNullOrEmpty -Because '.gitattributes calls each of these files binary, so this gate does not read them. For a new kind of picture or font, add its extension to the list in this test'
     }
 
     It 'finds a planted control character in <Name>' -ForEach @(

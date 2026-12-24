@@ -7,7 +7,7 @@
 ## What it is
 
 `tools/Update-SfCopilotInstructions.ps1` writes two files for GitHub Copilot.
-The reasons for the two files are three facts that are not verified:
+Three facts behind them are not verified:
 
 - Copilot reads the skills in `.claude/skills`.
 - Copilot code review reads a skill folder named `code-review`.
@@ -16,6 +16,12 @@ The reasons for the two files are three facts that are not verified:
 SF-GATES-2 tried one page of docs.github.com on 2026-12-24 from a cloud
 session. The network settings of that session refuse docs.github.com, so
 nobody read a page. The tool's help now says "not verified" for each fact.
+
+`.github/copilot-instructions.md` needs none of the three to be true: each
+rule that every task needs is written out in it.
+`.github/skills/code-review/SKILL.md` needs the second one. If it is false,
+that copy has no reader, and Copilot code review does not get the review rules
+from it.
 
 ## What to do
 

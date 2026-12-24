@@ -6,12 +6,13 @@
 
 ## What it is
 
-`tests/unit/Boundary.Tests.ps1` finds a `src` or an `href` of a page
-(`.html`) that names another host (SF-GATES-2). It does not find these forms
+`tests/unit/Boundary.Tests.ps1` finds a tag of a page (`.html`) that names
+another host in `src`, `href`, `action`, `formaction`, `background`, `poster` or
+`data`, and a refresh in a `meta` tag (SF-GATES-2). It does not find these forms
 outside `src/app/external/`:
 
 - `url(https://...)` and `@import` in a `<style>` or in a `.css` file;
-- `srcset`, `poster`, the `data` of an `<object>`, and the `action` of a form;
+- `srcset`, and the `ping` of a link;
 - `import` from an address in a script (`import('https://...')`);
 - an address that a script sets (`tag.src = 'https://...'`,
   `location = '...'`), and a `src` that holds a run-time value;

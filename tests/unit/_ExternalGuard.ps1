@@ -46,7 +46,7 @@ function Get-SfGitRemoteVerb {
         run. The last ones are the parts that git push and git fetch use.
     #>
     @(
-        'push', 'fetch', 'pull', 'clone', 'ls-remote', 'request-pull', 'send-email', 'imap-send',
+        'push', 'fetch', 'pull', 'clone', 'ls-remote', 'request-pull', 'send-email', 'imap-send', 'svn', 'p4',
         'fetch-pack', 'send-pack', 'http-fetch', 'http-push', 'remote-http', 'remote-https', 'remote-ftp', 'remote-ftps', 'remote-ext', 'remote-fd'
     )
 }
@@ -61,6 +61,12 @@ function Get-SfGitRemoteCall {
     .PARAMETER Words
         The words after git, in order. $null stands for a word whose value is
         not known: it is never a verb, and it can be the value of an option.
+        Only the scan has unknown words. The guard drops each $null before it
+        asks, as PowerShell does before it runs git.
+    .NOTES
+        A doubt counts as a remote call, because a false alarm is the safe
+        direction: "git archive HEAD -- --remote" and "git remote add -tfoo"
+        are local, and they count.
     #>
     param([Parameter(Mandatory)][AllowEmptyCollection()][AllowNull()][AllowEmptyString()][object[]]$Words)
 
@@ -73,7 +79,7 @@ function Get-SfGitRemoteCall {
     for ($i = 0; $i -lt $Words.Count; $i++) {
         $word = $Words[$i]
         if ($skipNext) { $skipNext = $false; continue }
-        if ($word -cin '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env') { $skipNext = $true; continue }
+        if ($word -cin '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--attr-source', '--shallow-file') { $skipNext = $true; continue }
         if ($word -like '-*') { continue }
         # An unknown word becomes the empty text: no verb.
         $verb = [string]$word
@@ -85,15 +91,25 @@ function Get-SfGitRemoteCall {
     if (-not $verb) { return }
     if ($verb -in (Get-SfGitRemoteVerb)) { return $verb }
 
-    # Three commands reach a remote only with some second word or option.
+    # These commands reach a remote only with some second word or option.
     $plain = @($after | Where-Object { $_ -notlike '-*' })
     $second = $plain[0]
     if ($verb -eq 'archive') {
         if (@($after -cmatch '^--remote(=|$)').Count) { return 'archive --remote' }
     }
-    elseif ($verb -eq 'submodule') {
+    elseif ($verb -in 'submodule', 'submodule--helper') {
         # update clones a submodule that is not there, also without --remote.
-        if ($second -in 'update', 'add') { return "submodule $second" }
+        if ($second -in 'update', 'add', 'clone') { return "$verb $second" }
+    }
+    elseif ($verb -eq 'lfs') {
+        if ($second -in 'pull', 'push', 'fetch', 'clone', 'lock', 'unlock', 'locks') { return "lfs $second" }
+    }
+    elseif ($verb -eq 'subtree') {
+        if ($second -in 'push', 'pull', 'add') { return "subtree $second" }
+    }
+    elseif ($verb -eq 'maintenance') {
+        # The prefetch task fetches from each remote. A schedule runs it.
+        if ($second -eq 'start' -or @($after -match 'prefetch|^--schedule').Count) { return "maintenance $second" }
     }
     elseif ($verb -eq 'remote') {
         $reaches = switch ($second) {
@@ -123,8 +139,13 @@ function Get-SfExternalGuardBody {
         # global scope, and not the functions of the test file.
         $rule = 'Get-SfGitRemoteVerb', 'Get-SfGitRemoteCall' | ForEach-Object { "function $_ {$((Get-Command $_ -CommandType Function).Definition)}" }
         return [scriptblock]::Create(($rule -join "`n") + "`n" + {
-            # PowerShell gives git each item of a list as its own word.
-            $verb = Get-SfGitRemoteCall -Words @($args | ForEach-Object { $_ })
+            # As PowerShell gives them to git: each item of a list is its own
+            # word, and a $null word is dropped (measured 2026-12-24, 7.5.4).
+            $words = @($args | ForEach-Object { $_ } | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
+            $verb = Get-SfGitRemoteCall -Words $words
+            # An empty word: git gets it, or PowerShell drops it, by the
+            # setting PSNativeCommandArgumentPassing. Both readings count.
+            if (-not $verb) { $verb = Get-SfGitRemoteCall -Words @($words | Where-Object { $_ }) }
             if ($verb) {
                 throw "EXTERNAL-GUARD: 'git $verb' reached a real remote. Unit tests never call GitHub (CLAUDE.md hard rule 2) - mock the boundary function in src/SoftwareFactory/Private/external/."
             }

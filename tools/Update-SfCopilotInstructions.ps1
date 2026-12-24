@@ -28,8 +28,10 @@
       - Copilot reads the skills in .claude/skills;
       - Copilot code review reads a skill folder named code-review;
       - Copilot follows no link in its instructions.
-    The files written here need none of the three to be true: each rule that
-    every task needs is in .github/copilot-instructions.md.
+    .github/copilot-instructions.md needs none of the three to be true: each
+    rule that every task needs is written out in it.
+    .github/skills/code-review/SKILL.md needs the second one: if it is false,
+    that copy has no reader.
 
     Run it after you change the essentials block, a hard rule's title or
     summary, a skill's name or description, or the review-rules skill.

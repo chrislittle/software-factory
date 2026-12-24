@@ -29,8 +29,10 @@ still pass:
   (`$run = { 1 }; $b = { & $run }; $b`): it runs later, where `$run` can be a
   variable of the caller;
 - the words of git when they are run-time values (`git $verb`,
-  `git remote $verb`), and a git command that starts another one (an alias of
-  git, `git submodule foreach`). `tests/unit/_ExternalGuard.ps1` holds the
+  `git remote $verb`, `git ('push', $name)`, `git @words`), a git command that
+  starts another one (an alias of git, `git submodule foreach`,
+  `git for-each-repo`, `git rebase --exec`, `git bisect run`), and a git command
+  that another tool adds and the rule does not name (it names `git lfs`). `tests/unit/_ExternalGuard.ps1` holds the
   one rule, `Get-SfGitRemoteCall`, for the scan and for the external-call guard.
 
 SF-GATE-LIMITS-1 is the same kind of list for another gate, the one that
