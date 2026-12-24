@@ -5481,7 +5481,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
     field or event for a denied tool call (`copilot --help`, `copilot help
     permissions`, read 2026-12-08). So the call of Copilot CLI does not
-    change, and its status says nothing about denials.
+    change, and the factory reads no denial from its `worker.log`. When a
+    Copilot CLI builder ended, the reason of its status script says that the
+    permission denials are Not known, and why. Silence would read as "no
+    denials" (SF-PC-COPILOT-DENIALS-1, which stays open for the probe).
 - Measured on Windows 11 in `factory-sandbox` on 2026-12-05
   (SF-PC-WORKER-SANDBOX-1, job ticket 41). The command claimed a start
   record, cloned, and started the Claude Code builder. A second run read it
