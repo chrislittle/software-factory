@@ -57,13 +57,11 @@ function Start-SfApp {
         [Parameter()][ValidateRange(1, 480)][int]$Minutes = 60,
         [Parameter()][switch]$NoBrowser
     )
-    # src/app in the same clone as the module.
-    $appRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' 'app'))
+    # src/app of the factory. A file of the list that is not there stops the
+    # start, and the error names it (SF-MODULE-PACKAGE-1).
+    $appRoot = [System.IO.Path]::GetDirectoryName((Get-SfFactoryFilePath -Path 'src/app/index.html'))
     $map = Get-SfAppServerFileMap -Demo:$Demo
-    foreach ($key in $map.Keys) {
-        $filePath = Join-Path $appRoot $map[$key].File
-        if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) { throw "Start-SfApp cannot find the app file $filePath." }
-    }
+    foreach ($key in $map.Keys) { $null = Get-SfFactoryFilePath -Path "src/app/$($map[$key].File)" }
     # One splat for each mode, so the demo never carries a repository and a
     # run for a repository never carries the demo.
     $mode = if ($Demo) { @{ Demo = $true } } else { @{ Repository = $Repository } }
