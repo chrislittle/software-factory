@@ -303,8 +303,8 @@ function Read-SfDeciderAsk {
     if ($plan.Do -ceq 'not-known') { return (& $out $Answer $runsName) }
     if ($plan.Do -ceq 'none') { return (& $none $plan.Cause) }
     $ask = [ordered]@{ do = $plan.Do; question = $(if ($plan.Do -ceq 'start') { [long]$plan.Question.Id } else { $null }); branch = [string]$mainName }
-    $words = if ($plan.Do -ceq 'too-new') { Get-SfDeciderTooNewWords } else { Get-SfDeciderWaitWords }
-    $result = & $out ([pscustomobject]@{ Result = 'waits'; Text = $null; Cause = $words; Questions = $null; Ask = $ask }) $null
+    # For too-new the step says its own words and writes no status.
+    $result = & $out ([pscustomobject]@{ Result = 'waits'; Text = $null; Cause = (Get-SfDeciderWaitWords); Questions = $null; Ask = $ask }) $null
     if ($plan.Do -cin 'ask', 'start') {
         # The decider spends Claude use, so the pause stops it as it stops a
         # worker start (design section 14.2).

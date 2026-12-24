@@ -5646,6 +5646,15 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh.deciderDispatches.Count | Should -Be 1
         }
 
+        It 'a failure that is no answer of GitHub (gh is not there): the job waits for the owner, and the reason names the step' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            Mock -ModuleName SoftwareFactory Add-SfCoordinatorComment -ParameterFilter { $Issue -eq 7 -and $Body -like '*decider-ask*' } { throw 'gh is not installed.' }
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not ask the decider. The step stopped.'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+        }
+
         It 'a second round of one run, and GitHub lists neither the question nor the run yet: no second question and no second dispatch' {
             # The status comment is there already (the pause wrote it), so the
             # question is the only new comment. A claim before the release
