@@ -55,5 +55,8 @@ when each is there already, the trusted author, the mark, the count and its
 10 minutes, each row of the step table, the empty title, the 4xx answer, the
 lost answer, the second POST in one run, and the rule of the app.
 
+**Full suite** (2026-12-24, with main merged in): 7895 passed, 0 failed, 3
+skipped, and all 11 node test files passed.
+
 **Left out.** No sandbox run was made. SF-NO-ITEM-SANDBOX-1 holds the facts
 about GitHub that are not verified.
