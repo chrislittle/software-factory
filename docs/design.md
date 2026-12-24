@@ -129,7 +129,7 @@ proven yet. A dashed ring is not built yet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/readme/factory-loops-dark.svg">
-  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no workflow runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 ## 1. What it is
@@ -3163,6 +3163,43 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
+expects (a defect, or a document that the code cannot take) stops one job. It
+never ends the run for the jobs after it. The rules:
+
+- An error in a step stops the job as a failed step does. The job waits for
+  the owner, and the status comment gives the reason. Then the run posts its
+  release and goes on to the next job.
+- The stop itself can throw: it reads the job and runs the step table again,
+  so the same error can come again. Then the run writes one thing more for
+  the job, the label `factory:needs-owner`. It writes no status comment,
+  because the read that names the status comment did not work. When the job
+  ticket has no status comment, the app says that the job waits for the
+  owner and that the reason is Not known. The run's line has both errors.
+  The hourly run then leaves the job alone, so the same error does not come
+  back each hour with no word to the owner.
+- The run's line says that the job waits for the owner only when the owner
+  label is on the job ticket: the run wrote it, or a read after a stop that
+  failed shows it. If not, the line says that the coordinator could not make
+  the job wait for the owner. This holds for each stop: after a failed step,
+  at the step limit and for the lock notes.
+- A lock read whose answer the code cannot take is Not known, as a lock read
+  that GitHub does not answer (above).
+- An error while a run reads whether the lock notes reach the owner also
+  makes the job wait for the owner. That wait follows the rule of the lock
+  notes: if the run cannot write all of it, or its stop throws, the run posts
+  no release. So the count of the notes stays, and the claim is stale after
+  the time limit.
+- The run also has one catch around each whole job, for an error in no rule
+  above. It writes nothing on GitHub: at that place the run does not know
+  whether it holds the lock. A claim that stays is stale after the time
+  limit. The run's line keeps what the rounds before the error did, and says
+  Not known. The run goes on to the next job.
+- The run's line names an error by its type, and by the file and the line of
+  the code. It never holds the message of the error: a message can hold text
+  from a job ticket, which any account can write on a public repository. The
+  status comment holds only the fixed sentence of the step.
+
 **The coordinator run** (SF-COORDINATOR-1, `Invoke-SfCoordinatorRun`). The
 cloud scheduled task's prompt is fixed (`src/routines/coordinator.prompt.md`): it runs
 this one entry point with the target and the issue number of the event, or
@@ -3238,7 +3275,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   status comment still shows it and the new one is a state the step table
   moves it to. A move to Merged is never repaired that way;
 - makes a job wait for the owner when a step fails, with the reason
-  ("The coordinator could not change the labels. The step stopped.").
+  ("The coordinator could not change the labels. The step stopped.");
+- goes on to the next job when one job throws (One job that throws, above).
 
 **How the coordinator reads a job** (SF-STEP-INPUT-1,
 `Read-SfCoordinatorJob`). Each read is a GET through the boundary, and
@@ -5845,17 +5883,21 @@ The Claude artifact stays a second home. Both show the same page from the
 same code.
 
 Window title: "Software Factory · <repository>". The app reads GitHub and the
-coordinator, writes the owner's actions to GitHub (approve, decide, pause,
-set a version, send back), and shows notifications.
+coordinator, and writes the owner's actions to GitHub. Today it writes two:
+pause, and remove the pause (Owner actions, below). The other actions
+(approve, decide, set a version, send back) are not built
+(SF-APP-ACTIONS-1). Until then, the owner does them on GitHub. The app shows
+no notification yet (SF-APP-NOTIFY-1).
 
 Your actions is the one place where the owner does the three things of
 section 3b: he says what "done" means when the decider is not sure, he says
 yes or no to a proposed rule, and he answers a judgement question. Each one
 is in plain words. A judgement question has plain choices and a
 recommendation. The app shows no code and no diff to approve. These three
-are not built (SF-DONE-MEANS-1, SF-MEMORY-LOOP-1, SF-JUDGEMENT-QUESTIONS-1).
+are not built (SF-DONE-MEANS-OWNER-1, SF-MEMORY-LOOP-1,
+SF-JUDGEMENT-QUESTIONS-1).
 
-Today the app is a Claude artifact, so it needs Claude. That an artifact
+The Claude artifact needs Claude. That an artifact
 installs as a desktop app is not verified (SF-ARCH-REVIEW-1). The factory
 runs the same without the app (design rule 1): the owner can act on GitHub
 directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
