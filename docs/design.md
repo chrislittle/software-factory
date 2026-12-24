@@ -3299,10 +3299,11 @@ Building after a test record. A run can stop after each call. The rules:
   only when the rules find no change of another account, know every part of
   the answer, and say that the higher round counted last. If they refuse a
   change, both round labels stay and the job waits for the owner. If they are
-  Not known, the run counts a failed read and removes no label. One case is
-  different: the labels are Not known, and another account also removed the
-  owner wait. Then the run sets the wait again, removes only the old state
-  label, and keeps both round labels. If an owner
+  Not known, the run counts a failed read and removes no label. But if the job
+  already waits for the owner, or another account removed that wait or changed
+  the work type, the job waits for the owner at once. Then the run counts no
+  failed read. It removes only the old state label, and keeps both round
+  labels. If an owner
   set the lower round last, the repair does not take it away.
   The repair never removes `factory:needs-owner`.
 - **A stop from an older version.** Before 2026-12-24 the state label went
