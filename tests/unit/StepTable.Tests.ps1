@@ -881,17 +881,29 @@ Describe 'the step table: Ready' {
         @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0 -Because 'the work type label stays: the owner replaces it'
     }
 
+    It 'the type of the label is only off or not built: a plain wait with that reason, no owner label and no start' {
+        $why = 'The work type label of the job ticket names a type. That work type is off. To start the job, set it on.'
+        $out = Get-SfStep (New-SfJob @{ workTypeAnswer = [ordered]@{ result = 'waits'; reason = $why } })
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly $why
+        $out.Status.reason | Should -BeExactly $why
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
     It 'no answer that the step table can read (<What>): Not known, and no builder starts' -ForEach @(
         @{ What = 'no key'; Answer = '<missing>' }
         @{ What = 'null'; Answer = $null }
         @{ What = 'a result outside the set'; Answer = @{ result = 'CAN'; reason = $null } }
         @{ What = 'cannot with no reason'; Answer = @{ result = 'cannot'; reason = $null } }
+        @{ What = 'waits with no reason'; Answer = @{ result = 'waits'; reason = '' } }
     ) {
         $job = New-SfJob @{ workTypeAnswer = $Answer }
         if ($Answer -is [string]) { $job.Remove('workTypeAnswer') }
         $out = Get-SfStep $job
         $out.Step | Should -BeExactly 'wait-for-owner'
-        $out.Reason | Should -BeExactly 'Not known: the coordinator did not read whether the work type of the job can take the job.'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator did not read whether the work type of the job can take the job. Remove the label factory:needs-owner from the job ticket, and the coordinator reads it again. The job waits for the owner.'
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
