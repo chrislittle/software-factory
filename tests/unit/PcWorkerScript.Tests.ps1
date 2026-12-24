@@ -15,6 +15,7 @@ BeforeAll {
     $script:manifest = Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1'
     Import-Module $script:manifest -Force
     Block-SfExternalCalls
+    . (Join-Path $PSScriptRoot '_WorkerExit.ps1')
 
     $script:pwsh = [System.Environment]::ProcessPath
     $script:templates = Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types'
@@ -539,7 +540,7 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh; t = $tool } {
                 param($f, $x, $t) Start-SfPcWorkerProcess -Folder $f -FilePath $x -Arguments @('-NoProfile', '-NonInteractive', '-Command', $t) -WorkingDirectory (Join-Path $f 'clone')
             }
-            Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+            Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
             $until = [DateTime]::UtcNow.AddSeconds(30)
             while ((InModuleScope SoftwareFactory -Parameters @{ i = $proc.Id; s = $proc.StartTicks } { param($i, $s) Test-SfPcWorkerProcess -Id $i -StartTicks $s }) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
             [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), (@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = 'claude-code' } | ConvertTo-Json))
@@ -618,8 +619,7 @@ Describe 'the worker process on this PC (real local processes)' {
             param($f, $p) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-NoProfile', '-NonInteractive', '-Command', 'Write-Output worker-ran; exit 3') -WorkingDirectory (Join-Path $f 'clone')
         }
         $proc.Id | Should -BeGreaterThan 0
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
-        ([System.IO.File]::ReadAllText((Join-Path $folder 'exit.json')) | ConvertFrom-Json -AsHashtable).exitCode | Should -Be 3
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 3
         [System.IO.File]::ReadAllText((Join-Path $folder 'worker.log')) | Should -Match 'worker-ran'
         # The wrapper ends after the tool.
         $until = [DateTime]::UtcNow.AddSeconds(30)
@@ -788,7 +788,9 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         $inputJson = New-SfTestInput
         $r = Invoke-SfTestOnPath -Dir $dir -Action { Invoke-SfTestScript -Folder $folder -InputJson $inputJson }
         $r.Doc.result | Should -BeExactly 'started'
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        # worker.json holds the id and the start time of the worker.
+        $proc = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse -Because 'the batch file must never get the brief'
         $argsFile = Join-Path $dir 'ps1-args.json'
         [System.IO.File]::Exists($argsFile) | Should -BeTrue -Because 'the worker runs claude.ps1'
@@ -809,10 +811,10 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         $brief = "line one`nline two with `"double`" and 'single' quotes & an ampersand`nline three: the end"
         $resolved = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
         $resolved.Kind | Should -BeExactly 'script'
-        $null = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
+        $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
             param($f, $p, $b) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-p', $b, '--permission-mode', 'acceptEdits') -WorkingDirectory (Join-Path $f 'clone')
         }
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         $got = [string[]]([System.IO.File]::ReadAllText((Join-Path $dir 'ps1-args.json')) | ConvertFrom-Json)
         $got | Should -Be @('-p', $brief, '--permission-mode', 'acceptEdits')
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
