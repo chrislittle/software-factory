@@ -104,6 +104,7 @@ function Invoke-SfPcWorkerRun {
             (Test-SfPcWorkerJobLabels -Labels ([string[]](Get-SfAppLabelName -Issue $_)))
         } | Sort-Object { [long]$_['number'] })
     $plans = [System.Collections.Generic.List[object]]::new()
+    $runningOf = @{}
     $allRead = $true
     foreach ($issue in $jobs) {
         $job = [long]$issue['number']
@@ -122,10 +123,12 @@ function Invoke-SfPcWorkerRun {
             continue
         }
         foreach ($item in $plan.Items) { $plans.Add([pscustomobject]@{ Job = $job; Item = $item }) }
+        # A builder on a type that is no PC builder in the registry can still
+        # use a place of the shared limit (SF-REGISTRY-REMOVE-1).
+        foreach ($type in $plan.OtherBuilders) { $runningOf[$type] = 1 + $(if ($runningOf.ContainsKey($type)) { $runningOf[$type] } else { 0 }) }
     }
 
     # The PC builders that run now, by work type: each worker with a claim.
-    $runningOf = @{}
     foreach ($p2 in $plans) {
         if ($p2.Item.Claimed -and [string]$p2.Item.Worker['kind'] -ceq 'builder') {
             $key = [string]$p2.Item.Entry['key']
@@ -249,9 +252,13 @@ function Invoke-SfPcWorkerRun {
                 $lines.Add("${head}: Not known: the command could not read every job ticket, so it cannot count the PC builders. It starts no builder.")
                 continue
             }
-            $inUse = Get-SfWorkTypeInUse -Registry $registry -Entry $entry -Running $runningOf
-            if ($null -ne $inUse -and $inUse -ge [long]$entry['limit']['max']) {
-                $lines.Add("${head}: The limit is $($entry['limit']['max']) PC builders, and $inUse run. The worker waits for the next run.")
+            $room = Get-SfWorkTypeRoom -Registry $registry -Entry $entry -Running $runningOf
+            if ($room.Result -ceq 'full') {
+                $lines.Add("${head}: The limit is $($entry['limit']['max']) PC builders, and $($room.InUseText) run. The worker waits for the next run.")
+                continue
+            }
+            if ($room.Result -cne 'room') {
+                $lines.Add("${head}: Not known: builders run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those builders finish. The command starts no builder.")
                 continue
             }
         }
