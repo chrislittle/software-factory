@@ -412,13 +412,18 @@ Describe 'Read-SfBootstrapFileText: a text that GitHub did not give is Not known
         }
     }
 
-    It 'the target read stops when the text of <Case> is missing' -ForEach @(
-        @{ Case = 'a file of the default branch'; NoText = '.factory/settings.json' }
-        @{ Case = 'a file of the open bootstrap pull request'; NoText = '.factory/work-types.json' }
+    # The default branch: the run stops. The open pull request: $null, which
+    # the plan refuses as not the bootstrap's own, and the rest of the target
+    # is still read (re-check of SF-BOOTSTRAP-BASE-RACE-1). A failed read stops.
+    It '<Case>: <Want>' -ForEach @(
+        @{ Case = 'no text for a file of the default branch'; NoText = '.factory/settings.json'; Fail = $false; Want = 'stops' }
+        @{ Case = 'no text for a file of the open pull request'; NoText = '.factory/work-types.json'; Fail = $false; Want = 'gives no text for that file only' }
+        @{ Case = 'a failed read of a file of the open pull request'; NoText = '.factory/work-types.json'; Fail = $true; Want = 'stops' }
     ) {
-        InModuleScope SoftwareFactory -Parameters @{ n = $NoText } {
-            param($n)
+        InModuleScope SoftwareFactory -Parameters @{ n = $NoText; f = $Fail; w = $Want } {
+            param($n, $f, $w)
             $script:noText = $n
+            $script:failRead = $f
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
                     'repos/contoso/app' { return @{ default_branch = 'main' } }
@@ -430,12 +435,24 @@ Describe 'Read-SfBootstrapFileText: a text that GitHub did not give is Not known
                     '*/pulls/9/commits' { return @(@{ sha = 'h'; parents = @(@{ sha = 'p1' }) }) }
                     '*/compare/*' { return @{ status = 'ahead' } }
                     '*/pulls/9/files' { return @(@{ filename = '.factory/work-types.json'; status = 'added' }) }
-                    '*/contents/*' { if ($Path.EndsWith($script:noText)) { return @{ size = 5 } }; return @{ size = 2; content = 'e30=' } }
+                    '*/contents/*' { if ($Path.EndsWith($script:noText)) { if ($script:failRead) { throw "GitHub answered HTTP 502 for $Path." }; return @{ size = 5 } }; return @{ size = 2; content = 'e30=' } }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
                     default { return @() }
                 }
             }
-            { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw "*Not known*$n*"
+            if ($w -eq 'stops') {
+                { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw "*$n*"
+                return
+            }
+            $t = Read-SfBootstrapTarget -Repository 'contoso/app'
+            $t.files['.factory/settings.json'] | Should -BeExactly '{}'
+            $file = @($t.openBootstrapPullRequest.files)[0]
+            $file.path | Should -BeExactly $n
+            $null -eq $file.text | Should -BeTrue
+            # An empty planned text does not match a text that is not known.
+            $own = Test-SfBootstrapPullRequestOwn -Open $t.openBootstrapPullRequest -Login 'contoso-owner' -Files @([pscustomobject]@{ path = $n; text = ''; change = 'add' })
+            $own.Own | Should -BeFalse
+            $own.Reasons | Should -Be @("The text of $n in it is not the text the bootstrap plans.")
         }
     }
 }

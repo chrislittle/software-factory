@@ -122,3 +122,11 @@ an empty file; an empty file refused; a text read at no commit; the text of
 the pull request, and of the default branch, read at another commit; the
 refused commit named as a read; the report does not know a check; the report
 says that GitHub said it.
+
+**The re-check of round 1** said SHIP, with one note. A file with no text in
+the open bootstrap pull request stopped the whole read, so the owner lost
+the line "The bootstrap did not make it, or it changed", and the readiness
+check lost the target. Fixed: that file alone has no text, and the plan
+refuses the pull request as before. A failed read still stops. Mutation
+checks: 3 applied, 3 caught (the stop back for that file; a failed read taken
+as no text; an empty text in place of no text).

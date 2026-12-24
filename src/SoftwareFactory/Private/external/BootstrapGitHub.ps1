@@ -98,14 +98,18 @@ function Read-SfBootstrapFileText {
         The text of one file at one commit. An answer with no content is Not
         known, never an empty text. An empty content is an empty file only
         when the answer also says size 0 (review of SF-BOOTSTRAP-BASE-RACE-1).
+        With -AllowNoText, a file with no text gives $null in place of the
+        stop: the caller must read $null as Not known. A failed read still
+        throws.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Commit)
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Commit, [switch]$AllowNoText)
     $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/contents/$(ConvertTo-SfRestPath $Path)" -Query @{ ref = $Commit }
     $content = if ($answer -is [System.Collections.IDictionary]) { $answer['content'] } else { $null }
     $base64 = if ($content -is [string]) { $content -replace '\s', '' } else { '' }
     if (-not $base64 -and ($content -isnot [string] -or $answer['size'] -ne 0)) {
+        if ($AllowNoText) { return $null }
         throw "Not known: GitHub gave no text for the file $Path at the commit $Commit in $Repository."
     }
     [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($base64))
@@ -208,7 +212,10 @@ function Read-SfBootstrapTarget {
                 }
                 $text = $null
                 if ($status -in 'added', 'modified') {
-                    $text = Read-SfBootstrapFileText -Repository $Repository -Path $path -Commit $headSha
+                    # A file with no text is $null here: the plan then says
+                    # that the bootstrap did not make the pull request, and the
+                    # rest of the target is still read.
+                    $text = Read-SfBootstrapFileText -Repository $Repository -Path $path -Commit $headSha -AllowNoText
                 }
                 @{ path = $path; status = $status; text = $text }
             })
