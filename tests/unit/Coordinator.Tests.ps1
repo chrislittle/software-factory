@@ -5902,7 +5902,9 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh unlabeled
-                $gh.failOn = $null
+                # The wait shown names no doubt, so the issue events are not
+                # needed: a read of them that fails changes nothing.
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
                 $null = Invoke-SfIntakeRun $gh
                 Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
                 $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
@@ -5920,6 +5922,63 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
                 (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
                 (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the issue events of the job ticket*'
+            }
+
+            It 'an issue event that cannot be read after the owner ended the wait: a failed read, and nothing moves' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $gh.issues['7'].events[-1].created_at = 'not a time'
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            }
+
+            It 'the wait label is on the job ticket: the issue events are not read, and the reason stays' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $gh.clock = $gh.clock.AddMinutes(1)
+                # The owner puts the label back: the job waits.
+                Set-SfOwnerWait $gh labeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+            }
+
+            It '<What>: the owner''s end of the wait needs no read of the issue events, and the job goes to Ready' -ForEach @(
+                @{ What = 'the owner wrote the risk label'; Risk = 'not-sure'; Label = 'risk:risky' }
+                @{ What = 'a new answer says normal'; Risk = 'normal'; Label = $null }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                if ($Label) { $gh.issues['7'].labels.Add($Label) }
+                $answer = @($gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })
+                $answer.Count | Should -Be 1
+                $null = $gh.issues['7'].comments.Remove($answer[0])
+                $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = $Risk })) -Login $script:deciderLogin -App $script:deciderApp
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
+            It 'the decider is not sure of the intake too: the end of the wait accepts nothing, and the reason stays whole' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure'; intake = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*Intake: Not known. The decider is not sure.*'
             }
 
             It 'a run stopped after the label call and before the status: the later run gives the reason that names the risk' {

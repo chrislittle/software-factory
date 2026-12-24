@@ -1054,7 +1054,7 @@ function ConvertTo-SfCoordinatorJob {
         if ($Read['factsAnswerError']) { $failedReads.Add('the answer of the decider') }
         if ($Read['deciderAskError']) { $failedReads.Add([string]$Read['deciderAskError']) }
         if ($Read['riskAcceptedError']) { $failedReads.Add('the issue events of the job ticket') }
-        if (-not $Read['itemError'] -and -not $Read['factsAnswerError'] -and -not $Read['deciderAskError'] -and -not $Read['riskAcceptedError']) {
+        if (-not $Read['itemError'] -and -not $Read['factsAnswerError'] -and -not $Read['deciderAskError']) {
             $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
             # The read of the decider (Get-SfJobFactsAnswer; SF-DECIDER-1). A
             # read that -Read does not hold is not sure for each fact that
