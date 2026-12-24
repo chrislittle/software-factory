@@ -178,6 +178,7 @@ Describe 'the CI result job: a check step that is not the factory''s refuses' {
         @{ What = 'no env'; Edit = { Edit-SfTestText "        env:`n          SF_NEEDS: `${{ toJSON(needs) }}`n" '' } }
         @{ What = 'a second variable'; Edit = { Edit-SfTestText '          SF_NEEDS:' "          PATH: /tmp`n          SF_NEEDS:" } }
         @{ What = 'a second variable with a good name'; Edit = { Edit-SfTestText '          SF_NEEDS:' "          SB_NEEDS: x`n          SF_NEEDS:" } }
+        @{ What = 'a second variable after the good one'; Edit = { Edit-SfTestText "toJSON(needs) }}`n" "toJSON(needs) }}`n          PATH: /tmp`n" } }
         @{ What = 'another name of the variable in env only'; Edit = { Edit-SfTestText '          SF_NEEDS:' '          SB_NEEDS:' } }
         @{ What = 'another name of the variable in the script only'; Edit = { Edit-SfTestText '$env:SF_NEEDS' '$env:SB_NEEDS' } }
         @{ What = 'a name of the variable in another form, in both places'; Edit = { $script:good.Replace('SF_NEEDS', 'PATH') } }
@@ -345,6 +346,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         @{ What = 'a later step has run two times'; Edit = { $script:good + "      - run: a`n        run: b`n" } }
         @{ What = 'the workflow has a top key two times'; Edit = { Edit-SfTestText "jobs:`n" "name: CI`njobs:`n" } }
         @{ What = 'the workflow has jobs two times'; Edit = { $script:good + "jobs:`n  x:`n    runs-on: x`n" } }
+        @{ What = 'the workflow has jobs two times, in another case'; Edit = { $script:good + "Jobs:`n  x:`n    runs-on: x`n" } }
         @{ What = 'two jobs have the name'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: CI result`n" } }
         @{ What = 'the job is an alias'; Edit = { (Edit-SfTestText '  ci-result:' "  base:`n    env:`n      A: &j { name: CI result, needs: [lint, tests] }`n  ci-result:`n    *j`n  old:").Replace("    name: CI result`n", '') } }
         @{ What = 'the name of the job has an escape'; Edit = { Edit-SfTestText 'name: CI result' 'name: "CI\x20result"' } }
@@ -361,6 +363,14 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         Get-SfTestAnswer (& $Edit) | Should -BeExactly $script:unclear
     }
 
+    It 'is Not known, with the reason for continue-on-error, when aliases stand for too many lines' {
+        $chain = "  z0:`n    env:`n      A: &x [ $('a, ' * 5000)a ]`n    runs-on: x`n" + ((@(foreach ($i in 1..30) { "  z${i}:"; '    steps: *x' }) -join "`n") + "`n")
+        $needs = "needs: [lint, tests, $((0..30 | ForEach-Object { "z$_" }) -join ', ')]"
+        $text = Edit-SfTestText "  ci-result:`n" "$chain  ci-result:`n" (Edit-SfTestText 'needs: [lint, tests]' $needs)
+        (ConvertTo-Json (Get-SfTestField $text) -Compress) | Should -BeExactly '{"found":true,"missingNeeds":[],"hasAlways":true,"continueOnError":null,"differences":[]}'
+        Get-SfTestAnswer $text | Should -BeExactly 'notKnown: CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
+    }
+
     It 'reads the name of a job through an alias, and says no job when the name is only like it: <Name>' -ForEach @(
         @{ Name = 'ci result' }, @{ Name = "CI$([char]0x200B) result" }, @{ Name = '"CI result "' }, @{ Name = "`${{ 'CI result' }}" }
     ) {
@@ -375,9 +385,10 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
             $fake = "on: push`njobs:`n  a:`n    name: Other`n    env: { A: 1,`n    name: CI result`n    }`n    runs-on: x`n"
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake }, @{ path = 'ci.yml'; text = $g })
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'fake.yml'; text = $fake })
+            Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'ci.yml'; text = $g + "Jobs:`n  x:`n    runs-on: x`n" })
             Get-SfMergeProofCiWorkflowPath -WorkflowFiles @(@{ path = 'tag.yml'; text = "on: push`njobs:`n  a:`n    name: !!str x`n" }, @{ path = 'ci.yml'; text = $g })
         }
-        @($path) | Should -Be @('ci.yml', $null, $null)
+        @($path) | Should -Be @('ci.yml', $null, $null, $null)
     }
 }
 
@@ -392,6 +403,19 @@ Describe 'the CI result job: the same rule and the same words for the guard, the
             $texts = @($codes | ForEach-Object { Get-SfCiResultDifferenceText -Code $_ })
             @($texts | Where-Object { $_ } | Sort-Object -Unique).Count | Should -Be 8
             foreach ($bad in 'other', 'Step', "step$([char]0x200B)", '', $null, 1) { Get-SfCiResultDifferenceText -Code $bad | Should -BeNullOrEmpty }
+        }
+    }
+
+    It 'compares text character by character' {
+        $z = $script:zero
+        InModuleScope SoftwareFactory -Parameters @{ z = $z } {
+            param($z)
+            Test-SfSameText 'ab' 'ab' | Should -BeTrue
+            Test-SfSameText '' '' | Should -BeTrue
+            # -ceq says that these two are the same.
+            ("a${z}b" -ceq "ab$z") | Should -BeTrue
+            Test-SfSameText "a${z}b" "ab$z" | Should -BeFalse
+            foreach ($other in 'aB', 'abc', 'a', "ab$z", $null, 1) { Test-SfSameText $other 'ab' | Should -BeFalse }
         }
     }
 
