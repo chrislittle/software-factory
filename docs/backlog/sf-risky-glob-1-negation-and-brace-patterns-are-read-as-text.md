@@ -81,7 +81,10 @@ each of the four lists, through the reader and the schema; the same answer of
 both for each printable character; versions 2 to 9; both sentences; the hint
 with `?`; the floor; the samples; the move; the app's reason. One new case in
 `tests/unit/Guard.Tests.ps1`. The tests of the newest version number moved to
-10 on purpose. The floor test in `tests/unit/Settings.Tests.ps1` with
+10 on purpose. So did one value in the attack list of the guard
+(`tests/fixtures/guard-attacks/attacks.json`, `settings-future-version`): its
+version that the reader does not know was 10, and is 11 now. What the case
+expects did not change. The floor test in `tests/unit/Settings.Tests.ps1` with
 `!CLAUDE.md` changed on purpose: the reader took that pattern before, and
 refuses it now.
 

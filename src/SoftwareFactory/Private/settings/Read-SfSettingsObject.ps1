@@ -194,17 +194,17 @@ function Read-SfSettingsValue {
             $bad = 0
             $plainText = 0
             $noMatch = 0
-            $refused = $Field.RefusedCharacters.ToCharArray()
+            $refused = "[$($Field.RefusedCharacters)]"
             for ($i = 0; $i -lt $Value.Count; $i++) {
                 $one = $Value[$i]
                 if ($one -isnot [string]) { $Refusals.Add("The value of $($Field.Words) ($FieldPath[$i]) must be a text."); $bad++; continue }
                 if ($one -cnotmatch $Field.Pattern) {
                     $bad++
                     $named = "The path pattern $(ConvertTo-Json -InputObject $one -Compress) in $($Field.Words) ($FieldPath[$i])"
-                    if ($one.IndexOfAny($refused) -ge 0) {
+                    if ($one -cmatch $refused) {
                         $Refusals.Add("$named holds a character that a path pattern cannot hold.")
                         $plainText++
-                        foreach ($c in $refused) { $one = $one.Replace($c, [char]'x') }
+                        $one = $one -creplace $refused, 'x'
                     }
                     if ($one -cnotmatch $Field.Pattern) {
                         $Refusals.Add("$named cannot match a path.")
