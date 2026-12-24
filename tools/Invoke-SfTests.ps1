@@ -72,7 +72,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if ([bool]$Shard -ne [bool]$ShardCount) { throw 'Give -Shard and -ShardCount together.' }
 # The gates run once: with no share, or in share 1.
 $runGates = -not $TestsOnly -and $Shard -le 1
 $repoRoot = Split-Path $PSScriptRoot -Parent
@@ -134,8 +133,8 @@ try {
     # SF-TEST-PARALLEL-1: a folder runs as groups of files at once. The tool
     # gives the verdict: it fails on a failed group, a group with no result,
     # a file missing from the merged result, and a run where no test passed.
-    # The tool refuses a share of one file.
-    if ($Shard -or -not (Test-Path -LiteralPath $TestPath -PathType Leaf)) {
+    # Every share option goes to the tool, which refuses a wrong one.
+    if ($Shard -or $ShardCount -or $ShardReport -or -not (Test-Path -LiteralPath $TestPath -PathType Leaf)) {
         # Cleared first: the tool sets it to 1 on a failure, and a native
         # command that failed earlier in the caller's session must not
         # make a green run exit 1.
