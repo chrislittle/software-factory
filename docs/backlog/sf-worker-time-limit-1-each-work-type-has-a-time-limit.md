@@ -86,3 +86,42 @@ is a choice.
 failed builder again) and SF-CI-NO-RESULT-LIMIT-1 (a wait for a `CI result`
 that never comes has no end). SF-RUNNING-WORKER-NO-END-1 stays open: it proves
 each waiting path.
+
+## Review round 1 (2026-12-24)
+
+The independent review said FIX FIRST. Three must-fixes and four notes:
+
+1. **Must fix, fixed.** A start record 2 seconds after the clock of the run
+   read as Not known. With `-Lock none` the job then waited for the owner
+   also after its builder finished. A start time at most 5 minutes after the
+   clock now reads as inside the limit (`Get-SfWorkerClockTolerance`).
+2. **Must fix, fixed.** "The owner's way on" was false for a reviewer and a
+   security reviewer. The design, the user guide and the reason on the job
+   ticket now say what moves the job, for each kind of worker. A reviewer
+   that ended with no verdict gets the same words. SF-FAILED-BUILDER-RESTART-1
+   now holds each kind of worker.
+3. **Must fix, fixed.** Main tells the owner to let the jobs of a removed work
+   type finish (SF-REGISTRY-REMOVE-1). A running worker of such a type now
+   gets the default limit of 1440 minutes. A type that lost the role of the
+   worker counts as removed, as on main. A registry that was not read, or a
+   broken limit, stays Not known.
+4. **Note, fixed.** A reviewer of an older commit whose time is Not known no
+   longer holds a job with a SHIP on the head commit. It holds each worker
+   start, so no second worker runs beside it.
+5. **Note, fixed.** The reason said "It can still run", also after the command
+   on the PC stopped the builder. The coordinator does not change the reason
+   while the job waits for the owner. The new words are true in both cases.
+6. **Note, fixed.** The headers of both PC `stop.ps1` templates name the time
+   limit.
+7. **Note, filed.** SF-START-RECORD-EDIT-1: an edited start record still
+   counts.
+
+**Mutation checks of the round: 19 applied, 19 caught.** R01 to R04 no
+tolerance (the rule, the coordinator with `-Lock none`, the PC, the cloud);
+R05 a longer tolerance; R06 its edge; R07 any later time is inside; R08 and
+R09 a removed type is Not known (the rule, the coordinator); R10 no registry
+gets the default; R11 a type without the role keeps its limit; R12 a broken
+limit gets the default; R13 an old unread reviewer holds every step; R14 an
+unread builder, and R15 an unread reviewer of the head, hold nothing; R16 an
+old unread reviewer holds no worker start; R17 to R19 the reason leaves out
+the way on (late reviewer, stopped reviewer, late builder).
