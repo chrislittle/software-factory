@@ -70,13 +70,13 @@ BeforeAll {
     }
 
     function New-SfTestTarget {
-        param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [string[]]$Labels = @(), $OpenPullRequest = $null, [bool]$BranchExists = $false)
+        param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [string[]]$Labels = @(), $OpenPullRequest = $null)
         $blobs = @{}
         foreach ($k in $Files.Keys) { if ($k.StartsWith('.factory/module/')) { $blobs[$k] = Get-SfBlob $Files[$k] } }
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = $blobs
             labels = $Labels; issues = @(@{ number = 2; title = 'Factory control'; author = 'contoso-owner'; labels = @() }); openBootstrapPullRequest = $OpenPullRequest
-            bootstrapBranchExists = $BranchExists; ghLogin = 'contoso-owner'
+            bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
 
@@ -626,13 +626,13 @@ Describe 'a second run, and a newer factory commit' {
         $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
         $plan = Get-SfCopilotPlan -Target $after -Source $source
         $status = @{ add = 'added'; change = 'modified'; delete = 'removed' }
-        $open = @{ number = 9; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true
+        $open = @{ number = 9; branch = 'factory/bootstrap'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($plan.Files | ForEach-Object { @{ path = $_.path; status = $status[$_.change]; text = $(if ($_.change -eq 'delete') { $null } else { $_.text }) } }) }
-        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
         # A planned delete that the pull request keeps is not the bootstrap's.
         $kept = $open.Clone(); $kept.files = @($open.files | ForEach-Object { if ($_.status -eq 'removed') { @{ path = $_.path; status = 'modified'; text = 'x' } } else { $_ } })
-        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own2.Own | Should -BeFalse
         ($own2.Reasons -join ' ') | Should -Match 'Old\.ps1'
     }
@@ -674,7 +674,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 switch -Regex ($Path) {
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees$' { return @{ sha = 'tree2' } }
-                    'git/commits$' { return @{ sha = 'commit2' } }
+                    'git/commits$' { return @{ sha = 'c' * 40 } }
                     'git/refs$' { return @{ ref = 'refs/heads/factory/bootstrap' } }
                     'pulls$' { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
                 }
@@ -702,7 +702,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(
@@ -715,7 +715,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                     'issues$' { return @() }
                     'pulls$' { return @() }
                     '^user$' { return @{ login = 'contoso-owner' } }
-                    'git/ref/heads/factory/bootstrap$' { throw 'GitHub answered HTTP 404 for GET x.' }
+                    'git/ref/heads/factory/bootstrap(-[2-9])?$' { throw 'GitHub answered HTTP 404 for GET x.' }
                 }
                 throw "unexpected $Path"
             }
@@ -890,23 +890,27 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
         (Get-SfPlan (New-SfTestTarget) -Choice 'claude').NeedsFactorySource | Should -BeFalse
     }
 
-    It 'Read-SfBootstrapTarget reads a renamed pull request file as the old path removed and the new path added' {
+    It 'Read-SfBootstrapTarget reads a moved pull request file as the old path removed and the new path added' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
                     'labels$' { return @() }
                     'issues$' { return @() }
-                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'h1' }; user = @{ login = 'contoso-owner' } }) }
-                    'pulls/4/commits$' { return @(@{ parents = @(@{ sha = 'p1' }) }) }
+                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } }; user = @{ login = 'contoso-owner' } }) }
+                    'pulls/4/commits$' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
+                    'git/commits/a{40}$' { return @{ tree = @{ sha = '5' * 40 } } }
+                    'git/commits/d{40}$' { return @{ tree = @{ sha = '6' * 40 } } }
                     'compare/' { return @{ status = 'ahead' } }
-                    'pulls/4/files$' { return @(@{ filename = '.factory/module/src/New.ps1'; previous_filename = '.factory/module/src/Old.ps1'; status = 'renamed' }) }
+                    'git/trees/5{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/New.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
+                    'git/trees/6{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/Old.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
                     'contents/\.factory/module/src/New\.ps1$' { return (& $b64 "x`n") }
                     '^user$' { return @{ login = 'contoso-owner' } }
+                    'git/ref/heads/factory/bootstrap-[2-9]$' { throw 'GitHub answered HTTP 404 for GET x.' }
                     'git/ref/heads/factory/bootstrap$' { return @{ ref = 'x' } }
                 }
                 throw "unexpected $Path"
