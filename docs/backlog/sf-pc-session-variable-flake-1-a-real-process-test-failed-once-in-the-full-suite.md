@@ -16,6 +16,14 @@ full run passed (5389 passed, 0 failed). The branch did not change that
 code. The cause is not known: a slow process start under load is one
 possible cause, and nothing measured it.
 
+Seen again on 2026-12-24 (SF-CI-CONTINUE-ON-ERROR-1, 2 groups at once, with
+other test runs on the same machine): the test "the tool that the wrapper runs
+has none of the session names, and keeps PATH and the other names" failed at
+line 163 with "Expected 0, but got $null". The file passed alone two times (41
+of 41). The test waits until `exit.json` exists, then reads it. One possible
+cause is a read between the creation of the file and its text. Nothing measured
+it.
+
 ## What it must prove
 
 - The cause, measured: the time the process start takes in a full run, or
