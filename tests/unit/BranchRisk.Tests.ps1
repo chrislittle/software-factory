@@ -160,9 +160,13 @@ Describe 'Test-SfRiskLabel: the one rule for a risk label (SF-RISK-LABEL-CASE-1)
 
 Describe 'no reader of a risk label has a compare of its own (SF-RISK-LABEL-CASE-1)' {
     # A new reader with -clike 'risk:*' would miss Risk:risky again. The gate
-    # reads the strings of the code, never its comments. Text that starts with
-    # risk: is in Test-SfRiskLabel only. The exact name risk:risky is in the
-    # files that write the label or read back what the factory wrote.
+    # reads the strings of the code, never its comments. A string that holds
+    # risk: with no space after it is in Test-SfRiskLabel only. The exact name
+    # risk:risky is in the files that write the label or read back what the
+    # factory wrote.
+    # Not found: a pattern where risk and the colon are apart, such as
+    # ^(?:risk|scope):, a name that is split at the colon, and a compare with
+    # risk:risky in one of the writer files. The review reads for those.
 
     BeforeAll {
         $script:ruleFile = 'src/SoftwareFactory/Private/registry/RiskLabel.ps1'
@@ -180,7 +184,7 @@ Describe 'no reader of a risk label has a compare of its own (SF-RISK-LABEL-CASE
             $ast = [System.Management.Automation.Language.Parser]::ParseInput($Code, [ref]$null, [ref]$null)
             $strings = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $args[0] -is [System.Management.Automation.Language.ExpandableStringExpressionAst] }, $true)
             foreach ($one in $strings) {
-                if ($one.Value -notmatch '^[\^(]*risk:(?! )') { continue }
+                if ($one.Value -notmatch 'risk:(?! )') { continue }
                 if ($one.Value -ceq 'risk:risky' -and $script:writerFiles -ccontains $File) { continue }
                 "${File}: $($one.Extent.Text)"
             }
@@ -192,6 +196,9 @@ Describe 'no reader of a risk label has a compare of its own (SF-RISK-LABEL-CASE
         @{ Code = '$l | Where-Object { $_ -ilike "RISK:*" }' }
         @{ Code = '$l[0].StartsWith(''risk:'')' }
         @{ Code = '$l -cmatch ''^risk:''' }
+        @{ Code = '$l | Where-Object { $_ -clike ''*risk:*'' }' }
+        @{ Code = '$l -cmatch ''(?i)^risk:''' }
+        @{ Code = '$l -cmatch ''^\s*risk:''' }
         @{ Code = '$l -ccontains ''risk:risky''' }
         @{ Code = '$l -ccontains "risk:$path"' }
     ) {
@@ -204,11 +211,11 @@ Describe 'no reader of a risk label has a compare of its own (SF-RISK-LABEL-CASE
         Get-SfRiskCompare -Code '$_.StartsWith(''risk:'')' -File $script:ruleFile | Should -BeNullOrEmpty
     }
 
-    It 'no PowerShell file of src has a compare of its own' {
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Filter '*.ps1' -Recurse -File -Force)
+    It 'no PowerShell file of src or tools has a compare of its own' {
+        $files = @('src', 'tools' | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $script:repoRoot $_) -Filter '*.ps1' -Recurse -File -Force })
         $files.Count | Should -BeGreaterThan 50
         $names = @($files | ForEach-Object { [System.IO.Path]::GetRelativePath($script:repoRoot, $_.FullName).Replace('\', '/') })
-        foreach ($known in @($script:ruleFile) + $script:writerFiles) { $names | Should -Contain $known }
+        foreach ($known in @($script:ruleFile, 'tools/Invoke-SfTests.ps1') + $script:writerFiles) { $names | Should -Contain $known }
         $found = @(for ($i = 0; $i -lt $files.Count; $i++) { Get-SfRiskCompare -Code ([System.IO.File]::ReadAllText($files[$i].FullName)) -File $names[$i] })
         $found | Should -BeNullOrEmpty -Because 'a reader of a risk label calls Test-SfRiskLabel'
     }

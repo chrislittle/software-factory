@@ -962,8 +962,8 @@ has a written rule, and the owner can read and change it.
   read them, because a risk label can only raise the risk. The text after
   `risk:` is not read. A name that only looks like one, such as `risky:src`
   or `risk-src`, is no risk label. Each part that reads the label uses one
-  rule, `Test-SfRiskLabel`: routing, the intake step, the branch risk step
-  and the step table. The app has the same rule (`isRiskLabel`), and one
+  rule, `Test-SfRiskLabel`: routing, the check of the work type
+  label, the intake step, the branch risk step and the step table. The app has the same rule (`isRiskLabel`), and one
   fixture holds both. The rule compares character codes, not the words of
   the PC's language: with the Turkish language settings, the plain PowerShell
   compare does not find `RISK:` (measured 2026-12-24).

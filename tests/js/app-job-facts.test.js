@@ -320,11 +320,17 @@ test('a job is risky for each label that the shared fixture calls risky, and for
 });
 
 test('the page has one compare of a risk label: isRiskLabel', () => {
-  const NAME = /['"`^]risk:(?! )/gi;
+  // A string or a pattern that holds risk: with no space after it. A pattern
+  // where risk and the colon are apart is not found.
+  const NAME = /['"`^*]risk:(?! )/gi;
   eq('l.startsWith(\'risk:\')'.match(NAME).length, 1, 'the matcher finds a planted compare');
   const page = fs.readFileSync(path.join(REPO, PAGE), 'utf8');
   eq((page.match(NAME) || []).length, 1, 'one place in the page');
   ok(/['"`^]risk:/i.test(app.isRiskLabel.toString()), 'and it is isRiskLabel');
+  const dir = path.join(REPO, 'src/app/external');
+  const files = fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.js'));
+  ok(files.length > 0, 'there are files to read');
+  for (const f of files) { eq((fs.readFileSync(path.join(dir, f), 'utf8').match(NAME) || []).length, 0, f); }
 });
 
 run('app job facts');

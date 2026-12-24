@@ -54,6 +54,7 @@ list of 18 names, 11 of which are no risk label.
 | Place | Decision |
 |---|---|
 | Routing, `Get-SfJobRouteFacts` | reads any case now |
+| The check of the work type label, `Get-SfWorkTypeLabelAnswer` (new in SF-ROUTE-PIN-1) | reads any case now |
 | Step table, `securityNeeded` in `Get-SfNextStep` | reads any case now |
 | Branch risk step, `Test-SfBranchRiskNeed` | reads any case now; before, it wrote a second label |
 | Intake step, `Get-SfJobFactsWrite` | reads any case now; before, it wrote a second label |
@@ -73,15 +74,22 @@ it does not find `RISK:`. So the rule compares character codes.
 
 **Tests.** Pester: BranchRisk, JobFacts, StepTable and Coordinator. Node:
 app-job-facts. Two old tests said that a label in capitals is no risk label;
-they now say the new rule. A gate in BranchRisk reads the strings of each
-PowerShell file of `src/`: only `Test-SfRiskLabel` may hold text that starts
-with `risk:`, and only the files that write the label may hold `risk:risky`.
-A node test does the same for the page. So a new reader with a compare of its
-own fails. The gate found the `-clike 'risk:*'` that the open branch of
-SF-ROUTE-PIN-1 adds in `WorkTypeLabelCheck.ps1`. That reader must call
-`Test-SfRiskLabel` when both are on main.
+they now say the new rule. A gate in BranchRisk reads
+the strings of each PowerShell file of `src/` and `tools/`. Only
+`Test-SfRiskLabel` may hold a string with `risk:` and no space after it. Only
+the files that write the label may hold `risk:risky`. A node test does the
+same for the page and `src/app/external/`. The gate found the
+`-clike 'risk:*'` that SF-ROUTE-PIN-1 brought in `WorkTypeLabelCheck.ps1`.
 
-**Mutation checks.** 20 applied, 20 caught. The rule: a compare with case; `-ilike`;
+**What the gate does not find.** The review showed these limits:
+
+- a pattern where `risk` and the colon are apart, such as
+  `^(?:risk|scope):`;
+- a name that the code splits at the colon, such as
+  `.Split(':')[0] -ceq 'risk'`;
+- a compare with the exact `risk:risky` in one of the five writer files.
+
+**Mutation checks.** 22 applied, 22 caught. The rule: a compare with case; `-ilike`;
 no colon; the name anywhere in the text; no check that the entry is text.
 Each reader back to the old compare: routing, the step table, the branch risk
 step, the intake step. The check of the label that this run set: the exact
@@ -91,10 +99,14 @@ Kelvin sign as k); `jobView` back to the old compare. The Coordinator ones ran
 on a copy of its test file that holds only the 4 `It` blocks of this check. The gate: `risk:risky`
 allowed in each file; a sentence counts as a compare; no pass for the rule's
 own file. The page: a second compare beside `isRiskLabel`.
+After the review: the check of the work type label back to the old compare,
+and the gate back to a string that starts with `risk:`.
 
 **Full suite.** The first run had one failure: the merge call gate refused
 `[string]::Equals` in `Read-SfCoordinatorJob`. The code now uses `-contains`,
-and the gate did not change. The second run: 8038 passed, 0 failed.
+and the gate did not change. The second run, on commit 7be8e1ad: 8038 passed, 0
+failed. The gate and two later merges of main came after that commit, and only
+the touched test files ran on them.
 
 **Filed.** SF-LABEL-CASE-PROBE-1 (how GitHub compares label names, and the
 other labels) and SF-CULTURE-COMPARE-1 (a risky path in capitals with the
