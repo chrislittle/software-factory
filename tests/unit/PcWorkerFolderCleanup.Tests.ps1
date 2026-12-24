@@ -367,6 +367,26 @@ Describe 'no link is followed' {
         @(Get-ChildItem -LiteralPath (Join-Path $script:base 'outside') -Recurse -File -Force | ForEach-Object { $_.Name } | Sort-Object) | Should -Be @('keep.txt', 'top.txt')
     }
 
+    It 'the delete of a worker folder ends at the first entry that met a new link' {
+        $folder = New-SfTestFolder
+        Mock -ModuleName SoftwareFactory Remove-SfPcTree { 'Not known: a folder became a link while the command deleted. The delete stopped.' }
+        InModuleScope SoftwareFactory -Parameters @{ f = $folder; u = $script:now0.AddHours(1) } { param($f, $u) Remove-SfPcWorkerFolder -Path $f -Until $u } | Should -Match 'became a link'
+        Should -Invoke -ModuleName SoftwareFactory Remove-SfPcTree -Times 1 -Exactly
+        [System.IO.File]::Exists((Join-Path $folder 'worker-folder.json')) | Should -BeTrue
+    }
+
+    It 'a worker folder that becomes a link before its last files go says so, and those files stay' {
+        $folder = New-SfTestFolder
+        $script:folder = $folder
+        Mock -ModuleName SoftwareFactory Remove-SfPcTree {
+            $out = Join-Path $script:base 'outside'
+            if (-not [System.IO.Directory]::Exists($out)) { [System.IO.Directory]::Move($script:folder, $out); $null = New-Item -ItemType SymbolicLink -Path $script:folder -Target $out }
+            $null
+        }
+        InModuleScope SoftwareFactory -Parameters @{ f = $folder; u = $script:now0.AddHours(1) } { param($f, $u) Remove-SfPcWorkerFolder -Path $f -Until $u } | Should -BeExactly 'Not known: a folder became a link while the command deleted. The delete stopped.'
+        [System.IO.File]::Exists((Join-Path $script:base 'outside/worker.json')) | Should -BeTrue
+    }
+
     It 'a folder that becomes a link just before the list of a folder below it is not listed' {
         $tree = Join-Path $script:base 'tree'
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $tree 'x/src/deep'))

@@ -6,9 +6,12 @@
 #   deletes nothing.
 # - Only a folder that the factory made: its name comes from
 #   Get-SfPcWorkerFolder, and worker-folder.json in it gives that same name.
-# - No link is followed. A worker writes in its folder, so any entry there can
-#   be a symbolic link or a junction. Each delete call here deletes one entry
-#   and never recurses: Directory.Delete with recursive false, or File.Delete.
+# - No link that is there is followed. A worker writes in its folder, so any
+#   entry there can be a symbolic link or a junction. Each delete call here
+#   deletes one entry and never recurses: Directory.Delete with recursive
+#   false, or File.Delete. Before each list and each change, every folder of
+#   the path is read for a link. A link that comes between that read and the
+#   call is the limit (Remove-SfPcTree).
 # - One rule for the start and for the clean-up: a folder is first moved aside
 #   to a name that no start uses. A start into the same folder then never
 #   meets a delete that still runs.
@@ -317,11 +320,14 @@ function Remove-SfPcWorkerFolder {
             if ($last -contains $entry.Name) { continue }
             $why = if (Test-SfPcEntryPath -Directory $Path -Name $entry.Name) { Remove-SfPcTree -Path $entry.FullName -Until $Until } else { $failed }
             if ($why) { $problem = $why }
+            # Something changes the folder while the command deletes: delete no more.
+            if ($why -clike 'Not known: a folder became a link*') { return $why }
         }
         if ($problem) { return $problem }
         foreach ($name in $last) { Remove-SfPcEntry -Path (Join-Path $Path $name) -IsFolder $false }
         Remove-SfPcEntry -Path $Path -IsFolder $true
     }
+    catch [System.InvalidOperationException] { return $_.Exception.Message }
     catch { return $failed }
     $null
 }
