@@ -86,6 +86,10 @@ In the same pull request that does the work:
 - Append a section whose heading is exactly `## Done (<date>)`: what was built,
   the tests, the mutation checks ("N applied, N caught"), what was found on the
   way, and each new item filed for what was left out.
+- Change each sentence that calls the item not finished: in `README.md`, the
+  user guide, the agent guide and the lists of open work of
+  `docs/architecture.md`. `tests/unit/DocumentState.Tests.ps1` fails on a link
+  there to a closed item, and its message names the document and the line.
 
 A gap left unfixed is its own new item file, with its board line, in the same
 pull request. A "Left" note alone is not tracked.

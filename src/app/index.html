@@ -162,6 +162,8 @@ h2.sec { font: 600 12px/1.2 var(--f-cond); letter-spacing: .09em; text-transform
 .fbar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
 .fbar .grow { flex: 1; }
 .note { font-size: 12.5px; color: var(--muted); }
+.fld { font-family: var(--f-mono); font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); overflow-wrap: anywhere; }
+.thn { font: 400 11.5px/1.3 var(--f-body, inherit); letter-spacing: 0; text-transform: none; white-space: normal; }
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 3px; font-size: 12px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
 .pill .ic { width: 13px; height: 13px; }
 .p-ok { background: var(--ok-soft); color: var(--ok); } .p-warn { background: var(--warn-soft); color: var(--warn); } .p-bad { background: var(--bad-soft); color: var(--bad); }
@@ -275,6 +277,8 @@ tr.grp td { background: var(--sunk); font: 600 12px/1.2 var(--f-cond); letter-sp
 .lrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 11px 14px; border-bottom: 1px solid var(--line); }
 .lrow:last-child { border-bottom: 0; }
 .lrow b { font-weight: 600; }
+.lrow .val { overflow-wrap: anywhere; max-width: 62ch; text-align: right; }
+h3.sub { font-size: 13px; margin: 10px 0 4px; }
 .repos { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .repos > div { flex: 1 1 260px; border: 1px solid var(--line-2); border-radius: 5px; padding: 10px 12px; background: var(--surface); min-width: 0; }
 .repos > i { align-self: center; font-style: normal; color: var(--muted); font-size: 12px; display: flex; gap: 4px; align-items: center; }
@@ -342,6 +346,7 @@ pre.rec { font-family: var(--f-mono); font-size: 12px; line-height: 1.5; backgro
   .tscroll { overflow-x: auto; overflow-y: visible; }
   thead th { position: static; }
   .lrow { grid-template-columns: minmax(0, 1fr); }
+  .lrow .val { max-width: none; text-align: left; }
   .charts { grid-template-columns: minmax(0, 1fr); }
   .kv { grid-template-columns: minmax(0, 1fr); }
 }
@@ -603,6 +608,67 @@ const NOT_KNOWN_YET = {
   itemFile: 'The item file: Not known yet. The snapshot holds the item ID only, not the file name.'
 };
 
+/* The files that hold what the Set up screens show (SF-APP-HONEST-1). The app
+ * changes neither: it can only pause and resume (schemas/app-action). */
+const VALUE_FILES = {
+  settings: '.factory/settings.json',
+  registry: '.factory/work-types.json'
+};
+
+/* The values that no code of the factory uses yet, as file:field. A name
+ * covers every field under it. tests/js/app-honest.test.js holds the list to
+ * the module's source: when a part starts to read one, the test fails until
+ * its line here goes away. The bootstrap reads measuredBy from its own
+ * catalogue, never from the target's file. The model is apart (MODEL_WORDS). */
+const NOT_USED_YET = [
+  'settings:versionLimits',
+  'settings:paidTests',
+  'settings:ciRunners',
+  'settings:release',
+  'settings:laterVersionBuilderShare',
+  'settings:spendLimits',
+  'settings:coordinator.azureRegion',
+  'registry:product',
+  'registry:ciRunners',
+  'registry:paidBy',
+  'registry:measuredBy'
+];
+
+/* The words about a value that the app shows and cannot change. */
+const VALUE_WORDS = {
+  notUsed: 'Not used by the factory yet',
+  cannot: 'The app cannot change these values.',
+  how: 'To change a value, change that file with a pull request.'
+};
+
+/* The model of a work type is text until SF-MODEL-CHOICE-1 is done (design
+ * section 7, The model is a label for now). No start gives it to a tool. The
+ * model family rule reads it for one sentence of the status comment. */
+const MODEL_WORDS = {
+  short: 'Not used by the factory yet to start a worker',
+  tool: 'The tool uses the model that is set in the tool.'
+};
+
+/* The kinds of a trusted source (trustedSources of the settings schema). */
+const SOURCE_KIND_WORDS = {
+  coordinator: 'The coordinator',
+  reviewer: 'The reviewer',
+  securityReviewer: 'The security reviewer',
+  layer2ScanRecord: 'The layer-2 scan record',
+  testRecord: 'The test record',
+  decider: 'The decider'
+};
+
+/* What the owner must have for a work type (needs of the work-types schema). */
+const NEEDS_WORDS = {
+  claude: 'Claude Code or a Claude plan',
+  'copilot-cli': 'GitHub Copilot CLI',
+  'copilot-coding-agent': 'The GitHub Copilot cloud agent',
+  'copilot-plan': 'GitHub Copilot CLI or the GitHub Copilot cloud agent',
+  azure: 'An Azure subscription',
+  none: 'Nothing'
+};
+
 /* The drawings of the icons, one path each (16 by 16). */
 const IC = {
   live: 'M1.5 3h5v4h-5zM9.5 9h5v4h-5zM6.5 5H9a2 2 0 0 1 2 2v2', backlog: 'M5 4h9M5 8h9M5 12h9M2 4h.01M2 8h.01M2 12h.01',
@@ -644,6 +710,54 @@ function pill(kind, text) {
 /* A part the snapshot cannot fill: the hatch, and why. */
 function nkYet(title, text) {
   return '<div class="nkbox"><b>' + esc(title) + '</b><p>' + esc(text) + '</p></div>';
+}
+
+/* True for a value that no code of the factory uses yet (NOT_USED_YET). */
+function notUsedYet(file, field) {
+  return NOT_USED_YET.some(x => (file + ':' + field + '.').startsWith(x + '.'));
+}
+
+/* The name of one field, as its file writes it. */
+function fieldHTML(field) {
+  return '<span class="fld">' + esc(field) + '</span>';
+}
+
+/* Under a screen's values (SF-APP-HONEST-1): the file that holds them, the
+ * field of each, which of them nothing uses yet, and how the owner changes
+ * one. pairs: [the words on screen, the field]. */
+function holdsHTML(file, pairs) {
+  return '<p class="note">' + esc(VALUE_WORDS.cannot) + ' The file <span class="mono">' + esc(VALUE_FILES[file]) + '</span> in the repository holds them. ' + esc(VALUE_WORDS.how) + '<br>Fields: ' + pairs.map(([words, field]) => esc(words) + ' ' + fieldHTML(field) +
+      (notUsedYet(file, field) ? ' (' + esc(VALUE_WORDS.notUsed.toLowerCase()) + ')' : file === 'registry' && field === 'model' ? ' (' + esc(MODEL_WORDS.short.toLowerCase()) + ')' : '')).join(', ') + '.</p>';
+}
+
+/* The note beside a model. Only a worker has a tool that takes its own model. */
+function modelNoteHTML(roles) {
+  const worker = roles.some(r => ['builder', 'reviewer', 'security-reviewer'].includes(r));
+  return '<br><span class="note">' + esc(worker ? MODEL_WORDS.short + '. ' + MODEL_WORDS.tool : VALUE_WORDS.notUsed + '.') + '</span>';
+}
+
+/* The words of a key in a table, or Not known. Only the table's own keys
+ * count: a file can hold "constructor", which every object inherits. */
+function wordOf(table, key) {
+  return typeof key === 'string' && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : 'Not known';
+}
+
+/* A text from a file, or Not known for a value that is missing or no text. */
+function textWord(v) {
+  return typeof v === 'string' && v !== '' ? v : 'Not known';
+}
+
+/* A list of texts from a file, in words: None for an empty list the owner
+ * wrote, and Not known for a list that is missing or not a list, and for each
+ * entry that is no text. */
+function listWords(list) {
+  if (!Array.isArray(list)) { return 'Not known'; }
+  return list.length ? list.map(textWord).join(', ') : 'None';
+}
+
+/* On, Off or Not known, from the registry's on. */
+function onWords(on) {
+  return on === true ? 'On' : on === false ? 'Off' : 'Not known';
 }
 
 function windowTitle(repository) {
@@ -763,8 +877,8 @@ function statusOf(status) {
  * from them: the coordinator's answer is the CI result in the status. */
 function runWords(run) {
   if (!run || typeof run !== 'object') { return 'Not known'; }
-  if (run.status === 'completed') { return RUN_WORDS.conclusions[run.conclusion] || 'Not known'; }
-  return RUN_WORDS.statuses[run.status] || 'Not known';
+  if (run.status === 'completed') { return wordOf(RUN_WORDS.conclusions, run.conclusion); }
+  return wordOf(RUN_WORDS.statuses, run.status);
 }
 
 /* What the app shows for one job ticket. */
@@ -800,9 +914,9 @@ function jobView(job, pulls) {
     doc,
     reason: doc ? doc.reason : null,
     ownerReason: doc && doc.needsOwner ? doc.reason : null,
-    ciResult: doc ? (CI_WORDS[doc.ciResult && doc.ciResult.result] || 'Not known') : 'Not known',
-    review: doc ? (REVIEW_WORDS[doc.review && doc.review.verdict] || 'Not known') : 'Not known',
-    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : (SECURITY_WORDS[sec && sec.verdict] || 'Not known'),
+    ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
+    review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
+    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),
     merged: !!(doc && doc.merge),
     disagree: doc && st.stage !== 'not-known' && doc.state !== st.stage
       ? 'The status comment says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
@@ -1061,7 +1175,8 @@ function builderLimit(reg, key, board) {
   const t = reg.types.find(x => x.key === key);
   if (!t) { return { running, limit: key ? 'Limit: Not known. The registry does not name this work type.' : 'Limit: Not known.', pips: null }; }
   const l = t.limit && typeof t.limit === 'object' ? t.limit : null;
-  const words = limitWords(l) + (l && l.reason ? '. ' + l.reason : '');
+  const known = limitWords(t.limit, isBuilder(t));
+  const words = (known === 'Not known' ? 'Limit: Not known' : known) + (l && typeof l.reason === 'string' ? '. ' + l.reason : '');
   if (!l || !Number.isInteger(l.max) || l.max > 8) { return { running, limit: words, pips: null }; }
   const group = l.scope === 'shared' ? reg.types.filter(x => x.limit && x.limit.scope === 'shared' && x.limit.group === l.group).map(x => x.key) : [key];
   return { running, limit: words, pips: { max: l.max, used: group.reduce((n, k) => n + building(k), 0) } };
@@ -1093,7 +1208,7 @@ function liveStages(board, entry, filter) {
       for (const v of jobs) { const k = v.workType || ''; if (!keys.includes(k)) { keys.push(k); } }
       for (const k of keys) {
         const t = reg.types.find(x => x.key === k);
-        const sub = !k ? 'The job ticket names no work type.' : t ? (RUNS_ON_WORDS[t.runsOn] || 'Where it runs: Not known') + '. ' + String(t.product || '') : 'The work type is not in the registry.';
+        const sub = !k ? 'The job ticket names no work type.' : t ? (wordOf(RUNS_ON_WORDS, t.runsOn) === 'Not known' ? 'Where it runs: Not known' : RUNS_ON_WORDS[t.runsOn]) + '. ' + (textWord(t.product) === 'Not known' ? 'Product: Not known' : t.product) : 'The work type is not in the registry.';
         const lim = builderLimit(reg, k, board);
         stations.push(stationOfJobs('building:' + k, workTypeName(entry, k), sub, jobs.filter(v => (v.workType || '') === k), filter,
           { icon: t && t.runsOn === 'pc' ? 'pc' : 'cloud', running: lim.running, limit: lim.limit, pips: lim.pips }));
@@ -1134,8 +1249,14 @@ function placesOf(board, entry, filter) {
     const jobs = running.filter(v => here.some(t => t.key === v.workType));
     if (!here.some(t => t.on === true) && !jobs.length) { continue; }
     const stations = here.filter(t => t.on === true || jobs.some(v => v.workType === t.key))
-      .map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), t.on === true ? 'On' : 'Off', jobs.filter(v => v.workType === t.key), filter, {}));
+      .map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), onWords(t.on), jobs.filter(v => v.workType === t.key), filter, {}));
     cols.push({ key: place, label: RUNS_ON_WORDS[place], sub: stations.length + (stations.length === 1 ? ' work type' : ' work types'), stations });
+  }
+  // A work type whose place the page does not know: its jobs still show.
+  const lost = types.filter(t => wordOf(RUNS_ON_WORDS, t.runsOn) === 'Not known' && running.some(v => v.workType === t.key));
+  if (lost.length) {
+    cols.push({ key: 'place-not-known', label: 'Where it runs: Not known', sub: lost.length + (lost.length === 1 ? ' work type' : ' work types'),
+      stations: lost.map(t => stationOfJobs('type:' + t.key, String(t.name || t.key), onWords(t.on), running.filter(v => v.workType === t.key), filter, {})) });
   }
   const unknown = running.filter(v => !types.some(t => t.key === v.workType));
   if (unknown.length) {
@@ -1167,13 +1288,20 @@ function returnsText(c) {
   };
 }
 
-/* The limit of a work type, in words (design section 7). */
-function limitWords(limit) {
-  if (!limit || typeof limit !== 'object') { return 'None'; }
-  if (limit.scope === 'each-job') { return 'One for each job'; }
-  if (limit.scope === 'type') { return 'At most ' + limit.max + ' at once'; }
-  if (limit.scope === 'shared') { return 'At most ' + limit.max + ' at once, shared by the group ' + limit.group; }
+/* The limit of a work type, in words (design section 7). Only a builder has
+ * one, and must have one: a builder with none is Not known. */
+function limitWords(limit, builder) {
+  if (limit === undefined && builder !== true) { return 'None'; }
+  const l = limit && typeof limit === 'object' ? limit : {};
+  if (l.scope === 'each-job') { return 'One for each job'; }
+  if (l.scope === 'type' && Number.isInteger(l.max)) { return 'At most ' + l.max + ' at once'; }
+  if (l.scope === 'shared' && Number.isInteger(l.max)) { return 'At most ' + l.max + ' at once, shared by the group ' + textWord(l.group); }
   return 'Not known';
+}
+
+/* True for a work type with the role builder. */
+function isBuilder(t) {
+  return Array.isArray(t.roles) && t.roles.includes('builder');
 }
 
 /* The Work types screen: the registry, grouped by role, with the open jobs
@@ -1184,18 +1312,27 @@ function workTypeRows(entry, board) {
   const proofWords = { proven: 'Proven', 'to-prove': 'To prove', 'not-built': 'Not built' };
   const running = key => (board && board.known ? board.jobs.filter(v => isLive(v) && v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
   const row = t => ({
-    key: String(t.key), name: String(t.name || t.key), product: String(t.product || ''), model: String(t.model || 'Not known'),
-    runsOn: RUNS_ON_WORDS[t.runsOn] || 'Not known', ci: Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'None',
-    running: running(t.key), limit: limitWords(t.limit), limitReason: t.limit && t.limit.reason ? String(t.limit.reason) : null,
-    state: t.on === true ? 'On' : t.on === false ? 'Off' : 'Not known', proof: proofWords[t.proof] || 'Not known',
-    paidBy: t.paidBy ? String(t.paidBy) : 'Not known', canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
-    roles: Array.isArray(t.roles) ? t.roles.slice() : []
+    key: String(t.key), name: String(t.name || t.key), product: textWord(t.product), model: textWord(t.model),
+    runsOn: wordOf(RUNS_ON_WORDS, t.runsOn), ci: listWords(t.ciRunners),
+    running: running(t.key), limit: limitWords(t.limit, isBuilder(t)), limitReason: t.limit && typeof t.limit.reason === 'string' ? t.limit.reason : null,
+    state: onWords(t.on), proof: wordOf(proofWords, t.proof),
+    paidBy: textWord(t.paidBy), canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
+    roles: Array.isArray(t.roles) ? t.roles.slice() : [],
+    order: Number.isInteger(t.order) ? String(t.order) : (Array.isArray(t.roles) && t.roles.includes('builder') ? 'Not known' : 'None: not a builder'),
+    needs: wordOf(NEEDS_WORDS, t.needs),
+    agentFile: t.agentFile === undefined ? 'None in the registry' : t.agentFile && typeof t.agentFile.path === 'string' ? t.agentFile.path : 'Not known',
+    measuredBy: t.measuredBy === undefined ? 'None in the registry' : listWords(t.measuredBy),
+    accepted: t.ownerAcceptsUnproven === true ? 'Yes' : t.ownerAcceptsUnproven === false ? 'No' : 'Not known',
+    scripts: ['start', 'status', 'stop'].map(k => [k[0].toUpperCase() + k.slice(1), t.scripts && typeof t.scripts[k] === 'string' ? t.scripts[k] : 'Not known'])
   });
   const groups = ROLE_GROUPS.map(g => ({
     key: g.key, label: g.label,
     rows: reg.types.filter(t => Array.isArray(t.roles) && t.roles.some(r => g.roles.includes(r)))
       .sort((a, b) => ((a.order || 9999) - (b.order || 9999)) || String(a.name).localeCompare(String(b.name))).map(row)
   })).filter(g => g.rows.length);
+  // A work type with no role the page knows still shows.
+  const other = reg.types.filter(t => !ROLE_GROUPS.some(g => Array.isArray(t.roles) && t.roles.some(r => g.roles.includes(r))));
+  if (other.length) { groups.push({ key: 'not-known', label: 'Role: Not known', rows: other.map(row) }); }
   return { known: true, why: null, groups };
 }
 
@@ -1208,9 +1345,10 @@ function workTypeRows(entry, board) {
  * job never gets one, so its list shows no risky job, whatever canDo says
  * (SF-ROUTE-BUILDER-HOST-1). */
 function canDoWords(list, builder, runsOn) {
+  if (builder === true && !Array.isArray(list)) { return ['Not known']; }
   const words = (Array.isArray(list) ? list : []).filter(c => !/^size-[SML]$/.test(c))
     .filter(c => !(builder === true && c === 'risky-path' && !riskyJobPlace(runsOn)))
-    .map(c => CAN_DO_WORDS[c] || String(c));
+    .map(c => (wordOf(CAN_DO_WORDS, c) === 'Not known' ? textWord(c) : CAN_DO_WORDS[c]));
   return words.length || builder !== true ? words : ['Any job with no special need'];
 }
 
@@ -1273,59 +1411,95 @@ function routingRows(entry) {
     .map(t => {
       let skipped = null;
       if (t.proof === 'not-built') { skipped = 'Routing skips it: the factory has no code for it yet.'; }
-      else if (t.on !== true) { skipped = 'Routing skips it: it is off.'; }
+      else if (t.on === false) { skipped = 'Routing skips it: it is off.'; }
+      else if (t.on !== true) { skipped = 'Routing skips it: the registry does not say that it is on.'; }
+      else if (t.proof !== 'proven' && t.proof !== 'to-prove') { skipped = 'Routing skips it: the registry does not say that it is proven.'; }
       else if (t.proof === 'to-prove' && t.ownerAcceptsUnproven !== true) { skipped = 'Routing skips it: no probe measured it, and the owner did not accept that.'; }
       return {
         key: String(t.key), order: Number.isInteger(t.order) ? t.order : null, name: String(t.name || t.key),
         canDo: canDoWords(t.canDo, true, t.runsOn),
-        state: t.on === true ? 'On' : 'Off', skipped
+        state: onWords(t.on), skipped
       };
     });
   return { known: true, why: null, rows };
 }
 
-/* The Settings screen: the settings file, one row for each fact. */
+/* One trusted source, in words. */
+function trustedSourceWords(x) {
+  const t = x && typeof x === 'object' ? x : {};
+  const by = t.performedViaGitHubApp === null ? 'with no GitHub App'
+    : typeof t.performedViaGitHubApp === 'string' ? 'through the GitHub App ' + t.performedViaGitHubApp : 'GitHub App: Not known';
+  return wordOf(SOURCE_KIND_WORDS, t.kind) + ': ' + textWord(t.login) + ', ' + by;
+}
+
+/* The Settings screen: the settings file, one row for each fact: [words,
+ * value, field]. A value is text, or a list with one line for each entry. A
+ * required value that is missing, and a value of a wrong form, is Not known.
+ * A field that the file may leave out says "Not set" (SF-APP-HONEST-1). */
 function settingsRows(entry) {
   const s = docOf(entry, 'settings');
   if (!s.known) { return { known: false, why: s.why, rows: [] }; }
   const d = s.doc;
-  const list = (a, none) => (Array.isArray(a) && a.length ? a.join(', ') : none);
-  const notSet = 'Not set. The default of the design applies.';
-  const mergeCall = d.mergeCall === undefined || d.mergeCall === 'not-decided' ? 'Not decided'
-    : d.mergeCall === 'azure-functions' ? 'The Azure Functions app'
-      : d.mergeCall === 'owner-command' ? 'Your merge command'
-      : d.mergeCall === 'merge-workflow' ? 'The merge workflow, with the merge GitHub App'
-        : /^coordinator-/.test(String(d.mergeCall)) ? 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.' : 'Not known';
+  const part = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const risk = part(d.risk), rel = part(d.release), rec = part(d.testRecord), co = part(d.coordinator), sp = part(d.spendLimits);
+  const lines = (a, words) => (Array.isArray(a) && a.length ? a.map(words) : listWords(a));
+  // A field that the file may leave out: Not set, its words, or Not known.
+  const optional = (v, good, words, none) => (v === undefined ? none || 'Not set' : good(v) ? words(v) : 'Not known');
+  const text = v => typeof v === 'string' && v !== '';
+  // What the reader's default not-decided does: the coordinator leaves the
+  // merge to the owner's merge command (Get-SfCoordinatorMergeCall).
+  const ownerMerges = 'You merge with your merge command.';
+  const merges = {
+    'not-decided': 'Not decided. ' + ownerMerges, coordinator: 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.',
+    'azure-functions': 'The Azure Functions app. The factory has no such app yet.', 'owner-command': 'Your merge command',
+    'merge-workflow': 'The merge workflow, with the merge GitHub App'
+  };
+  // The schema's name for the coordinator's merge call holds an old product
+  // name, which no file may write (ProductNames.Tests.ps1): match its start.
+  const mergeKey = v => (/^coordinator-/.test(v) ? 'coordinator' : v === 'coordinator' ? null : v);
+  const recordBad = d.testRecord !== undefined && (d.testRecord === null || typeof d.testRecord !== 'object' || Array.isArray(d.testRecord));
+  const record = v => (recordBad ? 'Not known' : optional(v, Array.isArray, listWords));
   const rows = [
-    ['The factory merges by itself', d.factoryMergesByItself === true ? 'Yes' : d.factoryMergesByItself === false ? 'No' : 'Not known'],
-    ['Control issue', d.controlIssue === null || d.controlIssue === undefined ? 'Not set. The guard refuses every merge as Not known.' : '#' + d.controlIssue],
-    ['Owners', list(d.owners, 'None')],
-    ['Who makes the merge call', mergeCall],
-    ['Version in work', typeof d.versionInWork === 'string' ? d.versionInWork : 'None'],
-    ['Builder slots kept for later versions', Number.isInteger(d.laterVersionBuilderShare) ? String(d.laterVersionBuilderShare) : notSet],
-    ['Release workflow', d.release && d.release.workflow ? String(d.release.workflow) : 'Not known'],
-    ['Public repository', d.release && d.release.publicRepository ? String(d.release.publicRepository) : 'None'],
-    ['CI runners', list(d.ciRunners, 'None')],
-    ['Paths that need the security pass', list(d.risk && d.risk.securityPassPaths, 'None')],
-    ['Paths that need your layer-2 scan', list(d.risk && d.risk.layer2ScanPaths, 'None')]
+    ['The factory merges by itself', d.factoryMergesByItself === true ? 'Yes' : d.factoryMergesByItself === false ? 'No' : 'Not known', 'factoryMergesByItself'],
+    ['Control issue', d.controlIssue === null ? 'Not set. The guard refuses every merge as Not known.' : Number.isInteger(d.controlIssue) ? '#' + d.controlIssue : 'Not known', 'controlIssue'],
+    ['Owners', listWords(d.owners), 'owners'],
+    ['Trusted sources', lines(d.trustedSources, trustedSourceWords), 'trustedSources'],
+    ['Who makes the merge call', optional(d.mergeCall, v => Object.keys(merges).includes(mergeKey(v)), v => merges[mergeKey(v)], 'Not set. ' + ownerMerges), 'mergeCall'],
+    ['Lock issue of the coordinator', optional(co.lockIssue, Number.isInteger, v => '#' + v), 'coordinator.lockIssue'],
+    ['Azure region of the coordinator', optional(co.azureRegion, text, v => v), 'coordinator.azureRegion'],
+    ['Version in work', versionFacts(entry).inWork, 'versionInWork'],
+    ['Builder slots kept for later versions', optional(d.laterVersionBuilderShare, Number.isInteger, String), 'laterVersionBuilderShare'],
+    ['Release workflow', text(rel.workflow) ? rel.workflow : 'Not known', 'release.workflow'],
+    ['Public repository', rel.publicRepository === null ? 'None' : optional(rel.publicRepository, text, v => v), 'release.publicRepository'],
+    ['Later release steps', optional(rel.laterSteps, Array.isArray, v => (v.length ? v.length + '. The Releases screen shows each one.' : 'None')), 'release.laterSteps'],
+    ['CI runners', listWords(d.ciRunners), 'ciRunners'],
+    ['Paid tests', lines(d.paidTests, x => { const t = part(x); return textWord(t.name) + ': ' + textWord(t.what); }), 'paidTests'],
+    ['Paths that need the security pass', listWords(risk.securityPassPaths), 'risk.securityPassPaths'],
+    ['Paths that need your layer-2 scan', listWords(risk.layer2ScanPaths), 'risk.layer2ScanPaths'],
+    ['The gaming check', optional(d.gamingCheck, v => typeof v === 'boolean', v => (v ? 'On' : 'Off'), 'Not set. The check is off.'), 'gamingCheck'],
+    ['The test record check', recordBad ? 'Not known' : d.testRecord === undefined ? 'Not set. The check is off.' : 'On', 'testRecord'],
+    ['Paths that need no test record', record(rec.notNeededPaths), 'testRecord.notNeededPaths'],
+    ['Test command of the test record', recordBad ? 'Not known' : optional(rec.testCommand, v => Array.isArray(v) && v.length > 0 && v.every(text), v => v.join(' ')), 'testRecord.testCommand'],
+    ['Test files of the test record', record(rec.testPaths), 'testRecord.testPaths']
   ];
-  const sp = d.spendLimits && typeof d.spendLimits === 'object' ? d.spendLimits : {};
   for (const [k, label] of [['azureUsdPerMonth', 'Azure, US dollars a month'], ['claudeApiUsdPerMonth', 'Claude API, US dollars a month'],
     ['paidReviewsPerMonth', 'Paid reviews a month'], ['routineRunsPerHour', 'Cloud scheduled task runs an hour'], ['paidTestUsdPerMonth', 'Paid tests, US dollars a month']]) {
-    rows.push(['Spend limit: ' + label, typeof sp[k] === 'number' ? String(sp[k]) : 'Not known']);
+    rows.push(['Spend limit: ' + label, typeof sp[k] === 'number' ? String(sp[k]) : 'Not known', 'spendLimits.' + k]);
   }
   return { known: true, why: null, rows };
 }
 
 /* The Version rules screen: the limits of each version from the settings
- * file. A limit the file does not set takes the design's default. */
+ * file: [words, patch, minor, field]. A limit the file does not give is Not
+ * set. The reader has a default, but no code uses a limit yet (SF-VERSIONS-1),
+ * so the page claims none. */
 function versionLimitRows(entry) {
   const s = docOf(entry, 'settings');
   if (!s.known) { return { known: false, why: s.why, rows: [] }; }
-  const vl = s.doc.versionLimits && typeof s.doc.versionLimits === 'object' ? s.doc.versionLimits : {};
-  const val = (kind, k) => (vl[kind] && Number.isInteger(vl[kind][k]) ? String(vl[kind][k]) : 'Not set. The default of the design applies.');
+  const get = (o, k) => (o === undefined ? undefined : o && typeof o === 'object' && !Array.isArray(o) ? o[k] : null);
+  const val = (kind, k) => { const v = get(get(s.doc.versionLimits, kind), k); return v === undefined ? 'Not set' : Number.isInteger(v) ? String(v) : 'Not known'; };
   const rows = [['mustItems', 'Must items'], ['paidTestItems', 'Items that owe a paid test'], ['securityPassItems', 'Items that need a security pass'],
-    ['mustItemsInOneArea', 'Must items of one area']].map(([k, label]) => [label, val('patch', k), val('minor', k)]);
+    ['mustItemsInOneArea', 'Must items of one area']].map(([k, label]) => [label, val('patch', k), val('minor', k), k]);
   return { known: true, why: null, rows };
 }
 
@@ -1333,7 +1507,8 @@ function versionLimitRows(entry) {
 function versionFacts(entry) {
   const s = docOf(entry, 'settings');
   if (!s.known) { return { inWork: 'Not known', why: s.why }; }
-  return { inWork: typeof s.doc.versionInWork === 'string' ? s.doc.versionInWork : 'None', why: null };
+  const v = s.doc.versionInWork;
+  return { inWork: typeof v === 'string' ? v : v === null ? 'None' : 'Not known', why: null };
 }
 
 /* The Compute screen: the work types of the registry by where they run, with
@@ -1344,9 +1519,9 @@ function computeRows(entry, board) {
   const ciRunners = s.known && Array.isArray(s.doc.ciRunners) ? s.doc.ciRunners.slice() : null;
   if (!reg.known) { return { known: false, why: reg.why, places: [], ciRunners }; }
   const running = key => (board && board.known ? board.jobs.filter(v => isLive(v) && v.workType === key && ['building', 'review', 'ci'].includes(v.stage)).length : null);
-  const places = Object.keys(RUNS_ON_WORDS).map(p => ({
-    key: p, label: RUNS_ON_WORDS[p],
-    rows: reg.types.filter(t => t.runsOn === p).map(t => ({ key: String(t.key), name: String(t.name || t.key), state: t.on === true ? 'On' : 'Off', running: running(t.key), limit: limitWords(t.limit) }))
+  const places = Object.keys(RUNS_ON_WORDS).concat('not-known').map(p => ({
+    key: p, label: wordOf(RUNS_ON_WORDS, p),
+    rows: reg.types.filter(t => (wordOf(RUNS_ON_WORDS, t.runsOn) === 'Not known' ? 'not-known' : t.runsOn) === p).map(t => ({ key: String(t.key), name: String(t.name || t.key), state: onWords(t.on), running: running(t.key), limit: limitWords(t.limit, isBuilder(t)) }))
   })).filter(p => p.rows.length);
   return { known: true, why: null, places, ciRunners };
 }
@@ -1516,7 +1691,7 @@ function liveHTML(board, opts) {
     const cols = placesOf(board, o.entry, filter);
     return '<div class="flow" style="--cols:' + cols.length + '" id="flow">' + cols.map(c =>
       '<div class="stage" role="group" aria-label="' + esc(c.label) + '"><header><h3>' + esc(c.label) + '</h3><span>' + esc(c.sub) + '</span></header>' +
-      c.stations.map(stationHTML).join('') + '</div>').join('') + '</div>';
+      c.stations.map(stationHTML).join('') + '</div>').join('') + '</div>' + liveHolds(o.entry);
   }
   const stages = liveStages(board, o.entry, filter);
   const words = returnsText(returnCounts(board));
@@ -1527,7 +1702,12 @@ function liveHTML(board, opts) {
       const arrow = i < stages.length - 1 && s.key !== 'not-known' && stages[i + 1].key !== 'not-known' ? '<span class="arrow">' + ic('arrow') + '</span>' : '';
       const body = s.notKnownYet ? '<section class="station"><div class="empty">' + esc(s.notKnownYet) + '</div></section>' : s.stations.map(stationHTML).join('');
       return '<div class="stage' + (s.key === 'not-known' || s.notKnownYet ? ' nk' : '') + '" role="group" aria-label="' + esc(s.label) + '" data-stage-col="' + esc(s.key) + '">' + head + arrow + body + '</div>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + liveHolds(o.entry);
+}
+
+/* Where the builder stations of the Live view take their values from. */
+function liveHolds(entry) {
+  return registryOf(entry).known ? holdsHTML('registry', [['The name of a builder station', 'name'], ['its product', 'product'], ['where it runs', 'runsOn'], ['its limit', 'limit'], ['its place', 'order']]) : '';
 }
 
 /* The filter bar of the Live view. */
@@ -1664,12 +1844,13 @@ function pagerHTML(p, table, per) {
     LIMITS.rowsPerPage.map(v => '<option' + (per === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></span></div>';
 }
 
-/* A table with sort buttons in its head. cols: [key, label, sortable, cls]. */
+/* A table with sort buttons in its head. cols: [key, label, sortable, cls,
+ * note]. note: a second line under the label. */
 function tableHTML(cols, rowsHTML, st, table) {
-  const th = ([key, label, sortable, cls]) => {
+  const th = ([key, label, sortable, cls, note]) => {
     const sorted = sortable && st.sort === key;
     return '<th scope="col"' + (cls ? ' class="' + cls + '"' : '') + (sorted ? ' aria-sort="' + (st.dir > 0 ? 'ascending' : 'descending') + '"' : '') + '>' +
-      (sortable ? '<button type="button" data-a="sort" data-o="' + table + '" data-k="' + key + '">' + esc(label) + '<span aria-hidden="true">' + (sorted ? (st.dir > 0 ? '&uarr;' : '&darr;') : '') + '</span></button>' : esc(label)) + '</th>';
+      (sortable ? '<button type="button" data-a="sort" data-o="' + table + '" data-k="' + key + '">' + esc(label) + '<span aria-hidden="true">' + (sorted ? (st.dir > 0 ? '&uarr;' : '&darr;') : '') + '</span></button>' : esc(label)) + (note ? '<br><span class="thn">' + esc(note) + '</span>' : '') + '</th>';
   };
   return '<div class="tscroll"><table><thead><tr>' + cols.map(th).join('') + '</tr></thead><tbody>' + rowsHTML + '</tbody></table></div>';
 }
@@ -1724,7 +1905,7 @@ function sVersions(m) {
   const v = versionFacts(m.entry);
   return '<div class="sh"><h1>Versions</h1><p>Which version is released, which version the factory works on, and which items are in each planned version.</p></div>' +
     '<div style="margin:12px 0">' + facts([['Not known yet', 'Released', true], [v.inWork, 'Being worked on, from the settings file', v.inWork === 'Not known'], ['Not known yet', 'Planned versions', true]]) + '</div>' +
-    (v.why ? '<p class="note">' + esc(v.why) + '</p>' : '') +
+    (v.why ? '<p class="note">' + esc(v.why) + '</p>' : holdsHTML('settings', [['Being worked on', 'versionInWork']])) +
     nkYet('Not known yet', NOT_KNOWN_YET.versions) +
     '<p class="note">The limits of each version are on the Version rules screen. <button type="button" class="link" data-a="nav" data-s="version-rules">Open Version rules</button></p>';
 }
@@ -1734,25 +1915,29 @@ function sReleases(m) {
   const rel = s.known && s.doc.release && typeof s.doc.release === 'object' ? s.doc.release : null;
   const step = (n, name, who, you) => '<section class="station' + (you ? ' you' : '') + '"><div class="st-h"><span><span class="stepn">' + n + '</span>' + esc(name) + '</span>' + pill('unk', 'Not known') + '</div>' +
     '<div class="st-s">' + ic(you ? 'you' : 'runner') + '<span>' + esc(who) + '</span></div></section>';
-  const later = rel && Array.isArray(rel.laterSteps) ? rel.laterSteps : [];
-  const startedBy = { factory: 'The factory starts it.', event: 'A GitHub event starts it.', owner: 'You do it.' };
+  // An entry that is no object has only values that are Not known.
+  const later = (rel && Array.isArray(rel.laterSteps) ? rel.laterSteps : []).map(x => (x && typeof x === 'object' ? x : {}));
+  const startedBy = { factory: 'The settings file gives this step to the factory.', event: 'A GitHub event starts it.', owner: 'You do it.' };
   const target = later.map((x, i) => ({ x, n: 7 + i })).filter(o => o.x.repository !== 'public');
   const pub = later.map((x, i) => ({ x, n: 7 + i })).filter(o => o.x.repository === 'public');
-  const lstep = o => step(o.n, o.x.what, (o.x.workflow ? 'Workflow ' + o.x.workflow + '. ' : '') + (startedBy[o.x.startedBy] || ''), o.x.startedBy === 'owner');
+  const lstep = o => step(o.n, textWord(o.x.what), (o.x.repository === 'target' || o.x.repository === 'public' ? '' : 'Its repository: Not known. ') +
+    (o.x.workflow === null ? '' : 'Workflow ' + textWord(o.x.workflow) + '. ') + (wordOf(startedBy, o.x.startedBy) === 'Not known' ? 'Who starts it: Not known.' : startedBy[o.x.startedBy]), o.x.startedBy === 'owner');
   const col = (title, sub, body, arrow) => '<div class="stage" role="group" aria-label="' + esc(title) + '"><header><h3>' + esc(title) + '</h3><span>' + esc(sub) + '</span></header>' + (arrow ? '<span class="arrow">' + ic('arrow') + '</span>' : '') + body + '</div>';
   const flow = !s.known ? nkYet('Not known', s.why) : '<div class="flow relflow" style="--cols:3">' +
     col('Before the Release button', 'Steps 1 to 5', '<section class="station">' + nkYet('Not known yet', NOT_KNOWN_YET.releases) + '</section>', true) +
-    col(m.entry ? m.entry.repository : 'The repository', 'Step 6 and the steps in this repository', step(6, 'Release', rel ? 'You run workflow ' + rel.workflow + '.' : 'The release workflow: Not known.', true) + target.map(lstep).join(''), pub.length > 0) +
-    (pub.length ? col(rel.publicRepository || 'The public repository', 'The steps in the public repository', pub.map(lstep).join(''), false) : '') + '</div>';
-  return '<div class="sh"><h1>Releases</h1><p>The steps of a release, from the settings file. The stations in blue are your steps.</p><span class="grow"></span>' +
+    col(m.entry ? m.entry.repository : 'The repository', 'Step 6 and the steps in this repository', step(6, 'Release', rel && textWord(rel.workflow) !== 'Not known' ? 'You run workflow ' + rel.workflow + '.' : 'The release workflow: Not known.', true) + target.map(lstep).join('') +
+      (rel && rel.laterSteps !== undefined && !Array.isArray(rel.laterSteps) ? '<section class="station">' + nkYet('Not known', 'The later release steps have a form that the page does not know.') + '</section>' : ''), pub.length > 0) +
+    (pub.length ? col(typeof rel.publicRepository === 'string' ? rel.publicRepository : 'The public repository', 'The steps in the public repository', pub.map(lstep).join(''), false) : '') + '</div>';
+  return '<div class="sh"><h1>Releases</h1><p>The steps of a release, from the settings file. The stations in blue are your steps. The factory starts no release step yet.</p><span class="grow"></span>' +
     '<button type="button" class="btn" disabled title="' + esc(NOT_KNOWN_YET.releaseButton) + '">Release</button></div>' +
     '<p class="note">' + esc(NOT_KNOWN_YET.releaseButton) + '</p>' + flow +
+    (s.known ? holdsHTML('settings', [['Step 6', 'release.workflow'], ['The public repository', 'release.publicRepository'], ['Step 7 and after', 'release.laterSteps']]) : '') +
     '<h2 class="sec">Release history</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.versions);
 }
 
 function sRepository(m) {
   const s = docOf(m.entry, 'settings');
-  const pub = s.known && s.doc.release && s.doc.release.publicRepository ? s.doc.release.publicRepository : null;
+  const pub = s.known && s.doc.release && typeof s.doc.release.publicRepository === 'string' ? s.doc.release.publicRepository : null;
   const prs = pullRows(m.entry);
   const body = prs === null ? '<tr><td colspan="5">' + nkYet('Not known', (m.entry && m.entry.reads && m.entry.reads.pullRequests && m.entry.reads.pullRequests.reason) || 'The pull requests could not be read.') + '</td></tr>'
     : prs.map(p => '<tr' + (p.closes.length === 1 ? ' data-row="' + esc(p.closes[0]) + '"' : '') + '><td class="mono">' + (linkHTML(p.link, '#' + esc(p.number), m.demo === true) || '#' + esc(p.number)) +
@@ -1761,6 +1946,7 @@ function sRepository(m) {
   return '<div class="sh"><h1>Repository</h1><p>The repository that the factory works on, its open pull requests, and the public repository that each release goes to.</p></div>' +
     '<div class="repos" style="margin-top:12px"><div><div class="kind">' + ic('lock') + 'The factory works here</div><b class="mono">' + esc(m.entry ? m.entry.repository : 'Not known') + '</b><div class="note">Job tickets, branches, pull requests and CI.</div></div>' +
     (pub ? '<i>' + ic('arrow') + 'Release</i><div><div class="kind">' + ic('globe') + 'Each release goes here</div><b class="mono">' + esc(pub) + '</b><div class="note">From the settings file.</div></div>' : '') + '</div>' +
+    (s.known ? holdsHTML('settings', [['The public repository', 'release.publicRepository']]) : '') +
     '<h2 class="sec">main</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.main) +
     '<h2 class="sec">Open pull requests of job tickets' + (prs ? ': ' + prs.length : '') + '</h2>' +
     tableHTML([['number', 'Pull request'], ['title', 'Title'], ['closes', 'Closes'], ['runs', 'CI result runs'], ['merge', 'Mergeable']], body, {}, 'pulls') +
@@ -1799,15 +1985,16 @@ function sTrends(m) {
 
 function sWorkTypes(m) {
   const w = workTypeRows(m.entry, m.board);
-  if (!w.known) { return '<div class="sh"><h1>Work types</h1><p>Each work type is one kind of builder or reviewer: its product, its model, where it runs and its limit.</p></div>' + nkYet('Not known', w.why); }
+  if (!w.known) { return '<div class="sh"><h1>Work types</h1><p>Each work type is one tool for a role: its product, the model it is meant to use, where it runs and its limit.</p></div>' + nkYet('Not known', w.why); }
   const row = r => '<tr><td><div class="item"><b>' + esc(r.name) + '</b><span class="note">' + esc(r.product) + '</span></div></td><td>' + esc(r.model) + '</td><td>' + esc(r.runsOn) + '</td><td>' + esc(r.ci) + '</td>' +
     '<td class="r">' + (r.running === null ? 'Not known' : r.running) + '</td><td>' + esc(r.limit) + (r.limitReason ? '<br><span class="note">' + esc(r.limitReason) + '</span>' : '') + '</td>' +
-    '<td>' + (r.state === 'On' ? pill('ok', 'On') : pill('idle', r.state)) + ' ' + (r.proof === 'Proven' ? '' : pill('unk', r.proof)) + '</td>' +
+    '<td>' + (r.state === 'On' ? pill('ok', 'On') : pill(r.state === 'Off' ? 'idle' : 'unk', r.state)) + ' ' + (r.proof === 'Proven' ? '' : pill('unk', r.proof)) + '</td>' +
     '<td><button type="button" class="btn sm" data-a="type" data-k="' + esc(r.key) + '">Details</button></td></tr>';
   const body = w.groups.map(g => '<tr class="grp"><td colspan="8">' + esc(g.label) + '</td></tr>' + g.rows.map(row).join('')).join('');
-  return '<div class="sh"><h1>Work types</h1><p>Each work type is one kind of builder or reviewer: its product, its model, where it runs and its limit. The registry holds them.</p></div>' +
-    '<div style="margin-top:12px">' + tableHTML([['name', 'Work type'], ['model', 'Model'], ['runsOn', 'Runs on'], ['ci', 'CI runners'], ['running', 'Open jobs now', false, 'r'], ['limit', 'Limit'], ['state', 'State'], ['d', '']], body, {}, 'types') + '</div>' +
-    '<p class="note">The app cannot change a work type. The registry file .factory/work-types.json holds them.</p>';
+  return '<div class="sh"><h1>Work types</h1><p>Each work type is one tool for a role: its product, the model it is meant to use, where it runs and its limit. The registry holds them.</p></div>' +
+    '<div style="margin-top:12px">' + tableHTML([['name', 'Work type'], ['model', 'Model', false, '', MODEL_WORDS.short], ['runsOn', 'Runs on'], ['ci', 'CI runners', false, '', VALUE_WORDS.notUsed], ['running', 'Open jobs now', false, 'r'], ['limit', 'Limit'], ['state', 'State'], ['d', '']], body, {}, 'types') + '</div>' +
+    holdsHTML('registry', [['Work type', 'name'], ['its product', 'product'], ['its group', 'roles'], ['Model', 'model'], ['Runs on', 'runsOn'], ['CI runners', 'ciRunners'], ['Limit', 'limit'], ['On or Off', 'on'], ['Proven, To prove or Not built', 'proof']]) +
+    '<p class="note">Details shows every field of a work type.</p>';
 }
 
 function sRouting(m) {
@@ -1823,33 +2010,43 @@ function sRouting(m) {
     '<td>' + (x.places === null ? pill('unk', 'Not known') : x.places.map(p => '<span class="tag">' + esc(p) + '</span>').join(' ') + (x.placesSet ? '' : notSet)) + '</td></tr>').join('');
   const complexity = '<h2 class="sec">The complexity of a job, from the settings file</h2>' +
     (c.known ? tableHTML([['name', 'Complexity'], ['definition', 'Definition'], ['places', 'Where a builder may run']], cBody, {}, 'complexity') +
-      '<p class="note">The app cannot change a definition. The settings file .factory/settings.json holds them.</p>'
+      ''
       : nkYet('Not known', c.why));
-  const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2><p class="note">' + ((s.doc.risk && Array.isArray(s.doc.risk.securityPassPaths) ? s.doc.risk.securityPassPaths : []).map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>'
+  const pathsOf = (title, list) => '<h3 class="sub">' + esc(title) + '</h3><p class="note">' + (!Array.isArray(list) ? pill('unk', 'Not known')
+    : list.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || 'None') + '</p>';
+  const paths = s.known && s.doc.risk && typeof s.doc.risk === 'object' ? s.doc.risk : {};
+  const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2>' +
+    pathsOf('Paths that need the security pass', paths.securityPassPaths) + pathsOf('Paths that need the security pass and your layer-2 scan', paths.layer2ScanPaths) +
+    '<p class="note">The factory also has risky paths of its own. No setting takes a path away from the factory\'s own risky paths.</p>' +
+    holdsHTML('settings', [['Simple, its definition', 'complexity.simple.definition'], ['its places', 'complexity.simple.runsOn'], ['Complex, its definition', 'complexity.complex.definition'], ['its places', 'complexity.complex.runsOn'],
+      ['the security pass paths', 'risk.securityPassPaths'], ['the layer-2 scan paths', 'risk.layer2ScanPaths']])
     : '<h2 class="sec">Risky paths</h2>' + nkYet('Not known', s.why);
   if (!r.known) { return head + nkYet('Not known', r.why) + complexity + risk; }
   const body = r.rows.map(x => '<tr><td class="num">' + (x.order === null ? 'Not known' : x.order) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + (x.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || '<span class="note">None</span>') + '</td>' +
-    '<td>' + (x.skipped ? pill('idle', x.state) + '<br><span class="note">' + esc(x.skipped) + '</span>' : pill('ok', 'Gets jobs')) + '</td></tr>').join('') || '<tr><td colspan="4"><span class="note">The registry names no builder.</span></td></tr>';
-  return head + '<h2 class="sec">Which builder gets a job</h2>' + tableHTML([['order', 'Order'], ['name', 'Builder'], ['canDo', 'Can take'], ['state', 'State']], body, {}, 'routing') + complexity + risk;
+    '<td>' + (x.skipped ? pill(x.state === 'Not known' ? 'unk' : 'idle', x.state) + '<br><span class="note">' + esc(x.skipped) + '</span>' : pill('ok', 'Gets jobs')) + '</td></tr>').join('') || '<tr><td colspan="4"><span class="note">The registry names no builder.</span></td></tr>';
+  return head + '<h2 class="sec">Which builder gets a job</h2>' + tableHTML([['order', 'Order'], ['name', 'Builder'], ['canDo', 'Can take'], ['state', 'State']], body, {}, 'routing') +
+    holdsHTML('registry', [['Order', 'order'], ['Builder', 'name'], ['Can take', 'canDo'], ['State', 'on'], ['its proof', 'proof'], ['your choice to use it with no proof', 'ownerAcceptsUnproven']]) + complexity + risk;
 }
 
 function sVersionRules(m) {
   const v = versionLimitRows(m.entry);
-  const head = '<div class="sh"><h1>Version rules</h1><p>The factory proposes the version of each item. A version is never filled past a limit.</p></div>';
+  const head = '<div class="sh"><h1>Version rules</h1><p>The limits of each version, from the settings file. The factory does not use the limits yet. It proposes no version, and it checks no limit.</p></div>';
   if (!v.known) { return head + nkYet('Not known', v.why); }
   const body = v.rows.map(r => '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>').join('');
   return head + '<h2 class="sec">Limits of each version, from the settings file</h2>' + tableHTML([['l', 'Limit'], ['p', 'Patch version'], ['m', 'Minor version']], body, {}, 'vrules') +
-    '<p class="note">The app cannot change a limit. The settings file .factory/settings.json holds them.</p>';
+    holdsHTML('settings', v.rows.flatMap(r => [[r[0] + ', patch', 'versionLimits.patch.' + r[3]], [r[0] + ', minor', 'versionLimits.minor.' + r[3]]]));
 }
 
 function sCompute(m) {
   const c = computeRows(m.entry, m.board);
   const head = '<div class="sh"><h1>Compute</h1><p>Each place where a worker runs, and the open jobs there now, from the registry.</p></div>';
   const places = !c.known ? nkYet('Not known', c.why) : tableHTML([['p', 'Runs on'], ['n', 'Work type'], ['s', 'State'], ['r', 'Open jobs now', false, 'r'], ['l', 'Limit']],
-    c.places.map(p => p.rows.map((r, i) => '<tr>' + (i === 0 ? '<td rowspan="' + p.rows.length + '"><b>' + esc(p.label) + '</b></td>' : '') + '<td>' + esc(r.name) + '</td><td>' + (r.state === 'On' ? pill('ok', 'On') : pill('idle', 'Off')) + '</td>' +
+    c.places.map(p => p.rows.map((r, i) => '<tr>' + (i === 0 ? '<td rowspan="' + p.rows.length + '"><b>' + esc(p.label) + '</b></td>' : '') + '<td>' + esc(r.name) + '</td><td>' + (r.state === 'On' ? pill('ok', 'On') : pill(r.state === 'Off' ? 'idle' : 'unk', r.state)) + '</td>' +
       '<td class="r">' + (r.running === null ? 'Not known' : r.running) + '</td><td>' + esc(r.limit) + '</td></tr>').join('')).join(''), {}, 'compute');
   return head + '<h2 class="sec">Where each work type runs</h2>' + places +
-    '<h2 class="sec">CI runners, from the settings file</h2>' + (c.ciRunners ? '<p class="note">' + (c.ciRunners.map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') || 'None') + '</p>' : nkYet('Not known', docOf(m.entry, 'settings').why)) +
+    (c.known ? holdsHTML('registry', [['Runs on', 'runsOn'], ['Work type', 'name'], ['State', 'on'], ['Limit', 'limit']]) : '') +
+    '<h2 class="sec">CI runners, from the settings file</h2>' + (c.ciRunners ? '<p class="note">' + (c.ciRunners.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || 'None') + '</p>' + holdsHTML('settings', [['CI runners', 'ciRunners']])
+      : nkYet('Not known', docOf(m.entry, 'settings').why || 'The settings file gives no list of CI runners.')) +
     nkYet('Not known yet', NOT_KNOWN_YET.machines);
 }
 
@@ -1881,9 +2078,11 @@ function sSettings(m) {
   return '<div class="sh"><h1>Settings</h1><p>How much the factory does without you, from the settings file. The coordinator moves each job. This app shows the factory.</p></div>' +
     '<h2 class="sec">You can change from this app</h2><div class="lst">' + pauseRow + '</div>' +
     '<h2 class="sec">The settings file</h2>' + (s.known
-      ? '<div class="lst">' + s.rows.map(([k, v]) => '<div class="lrow"><div><b>' + esc(k) + '</b></div><span class="mono">' + esc(v) + '</span></div>').join('') + '</div>'
-      : nkYet('Not known', s.why)) +
-    '<p class="note">The app cannot change a setting. The settings file .factory/settings.json holds them.</p>';
+      ? '<div class="lst">' + s.rows.map(([k, v, field]) => '<div class="lrow"><div><b>' + esc(k) + '</b> ' + fieldHTML(field) + (notUsedYet('settings', field) ? '<div class="note">' + esc(VALUE_WORDS.notUsed) + '.</div>' : '') + '</div>' +
+        '<span class="mono val">' + (Array.isArray(v) ? v.map(esc).join('<br>') : esc(v)) + '</span></div>').join('') + '</div>' +
+        '<p class="note">' + esc(VALUE_WORDS.cannot) + ' The file <span class="mono">' + esc(VALUE_FILES.settings) + '</span> in the repository holds them. ' + esc(VALUE_WORDS.how) + '</p>' +
+        '<p class="note">The Version rules screen shows the limits of each version. The Routing rules screen shows the complexity of a job.</p>'
+      : nkYet('Not known', s.why));
 }
 
 /* The notice of the demo mode, at the top of every screen (SF-APP-DEMO-1). */
@@ -1922,20 +2121,36 @@ function whereWords(v, entry) {
   return (words[v.stage] || 'Not known') + (v.needsOwner && v.open !== false ? ', waits for you' : '');
 }
 
-/* The builder of a job: the work type's name and model from the registry. */
+/* The builder of a job: the name of its work type. */
 function builderWords(v, entry) {
-  if (!v.workType) { return 'Not known'; }
-  const t = registryOf(entry).types.find(x => x.key === v.workType);
-  return workTypeName(entry, v.workType) + (t && t.model ? ', ' + t.model : '');
+  return v.workType ? workTypeName(entry, v.workType) : 'Not known';
+}
+
+/* The model of a job's work type, from the registry. It is never the model
+ * that ran: no record names that one yet (SF-MODEL-CHOICE-1). */
+function jobModelHTML(v, entry) {
+  const t = v.workType ? registryOf(entry).types.find(x => x.key === v.workType) : null;
+  return t && typeof t.model === 'string' && t.model ? esc(t.model) + modelNoteHTML(['builder']) : 'Not known';
+}
+
+/* The CI runners that the status comment of a job names, in words, or null. */
+function statusRunnerWords(v) {
+  const words = wordOf({ fixed: 'Fixed CI runners', 'on-demand': 'On-demand CI runners' }, v.doc && v.doc.ciRunners);
+  return words === 'Not known' ? null : words;
+}
+
+/* True when the CI runners of a job can come only from its work type. */
+function ciRunnersOfType(v) {
+  return statusRunnerWords(v) === null;
 }
 
 /* The CI runners of a job: from its status comment, else from its work type
  * in the registry, else Not known. */
 function ciRunnerWords(v, entry) {
-  const fromDoc = { fixed: 'Fixed CI runners', 'on-demand': 'On-demand CI runners' }[v.doc && v.doc.ciRunners];
+  const fromDoc = statusRunnerWords(v);
   if (fromDoc) { return fromDoc; }
   const t = v.workType ? registryOf(entry).types.find(x => x.key === v.workType) : null;
-  return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? t.ciRunners.join(', ') : 'Not known';
+  return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? listWords(t.ciRunners) : 'Not known';
 }
 
 /* The job panel: Overview, the GitHub issue and the backlog file. */
@@ -1964,23 +2179,32 @@ function jobDrawerBody(v, entry, tab, demo) {
       (!v.statusKnown && v.statusResult !== 'none' ? '<div class="nkbox"><b>Status: Not known</b><p>' + esc(v.statusWhy) + '</p></div>' : '') +
       '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
       '<dt>Where</dt><dd>' + esc(whereWords(v, entry)) + '</dd>' +
-      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Builder</dt><dd>' + esc(builderWords(v, entry)) + '</dd>' +
+      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Builder</dt><dd>' + esc(builderWords(v, entry)) + '</dd><dt>Model</dt><dd>' + jobModelHTML(v, entry) + '</dd>' +
       '<dt>CI runners</dt><dd>' + esc(ciRunnerWords(v, entry)) + '</dd>' +
       '<dt>Item</dt><dd class="mono">' + esc(v.item || 'Not known') + '</dd><dt>Risky path</dt><dd>' + (v.risky ? 'Yes' : 'No') + '</dd>' +
-      '<dt>Reason</dt><dd>' + esc(v.statusKnown ? v.reason : v.statusWhy) + '</dd>' + (v.disagree ? '<dt>Labels and status</dt><dd>' + esc(v.disagree) + '</dd>' : '') + '</dl></div>' +
+      '<dt>Reason</dt><dd>' + esc(v.statusKnown ? v.reason : v.statusWhy) + '</dd>' + (v.disagree ? '<dt>Labels and status</dt><dd>' + esc(v.disagree) + '</dd>' : '') + '</dl>' +
+      (v.workType && registryOf(entry).types.some(x => x.key === v.workType) ? holdsHTML('registry', [['Builder', 'name'], ['Model', 'model']].concat(ciRunnersOfType(v) ? [['CI runners', 'ciRunners']] : [])) : '') + '</div>' +
       '<div class="blk"><h3>Checks before the merge</h3>' + gates + '</div>' +
       '<div class="blk"><h3>On GitHub</h3><div class="gate"><span>' + link(v.link, 'Job ticket #' + v.issue) + '</span><span class="note">' + (v.labels ? v.labels.length + ' labels' : 'Labels: Not known') + '</span></div>' + pulls + '</div>';
   }
   return tabs + '<div class="scroll" role="tabpanel">' + body + '</div>';
 }
 
-/* The work type panel: every fact of one work type. */
+/* The work type panel: every fact of one work type, each with its field in
+ * the registry (SF-APP-HONEST-1). */
 function typeDrawerBody(r) {
-  return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv"><dt>Key</dt><dd class="mono">' + esc(r.key) + '</dd><dt>Product</dt><dd>' + esc(r.product) + '</dd>' +
-    '<dt>Model</dt><dd>' + esc(r.model) + '</dd><dt>Runs on</dt><dd>' + esc(r.runsOn) + '</dd><dt>CI runners</dt><dd>' + esc(r.ci) + '</dd>' +
-    '<dt>Can take</dt><dd>' + (r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + '</dd><dt>Paid by</dt><dd>' + esc(r.paidBy) + '</dd>' +
-    '<dt>State</dt><dd>' + esc(r.state) + ', ' + esc(r.proof) + '</dd><dt>Open jobs now</dt><dd>' + (r.running === null ? 'Not known' : r.running) + '</dd></dl></div>' +
-    '<div class="blk"><h3>Limit</h3><p>' + esc(r.limit) + (r.limitReason ? '. ' + esc(r.limitReason) : '') + '</p></div></div>';
+  const row = (words, field, html) => '<dt>' + esc(words) + '<br>' + fieldHTML(field) + '</dt><dd>' + html + (notUsedYet('registry', field) ? '<br><span class="note">' + esc(VALUE_WORDS.notUsed) + '.</span>' : '') + '</dd>';
+  const roles = ROLE_GROUPS.filter(g => g.roles.some(x => r.roles.includes(x))).map(g => g.label).join(', ') || 'Not known';
+  return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv">' +
+    row('Name', 'name', esc(r.name)) + row('Key', 'key', '<span class="mono">' + esc(r.key) + '</span>') + row('Group', 'roles', esc(roles)) + row('Product', 'product', esc(r.product)) +
+    row('Model', 'model', esc(r.model) + modelNoteHTML(r.roles)) + row('Runs on', 'runsOn', esc(r.runsOn)) + row('CI runners', 'ciRunners', esc(r.ci)) +
+    row('Can take', 'canDo', r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + row('Order', 'order', esc(r.order)) +
+    row('What you need', 'needs', esc(r.needs)) + row('Paid by', 'paidBy', esc(r.paidBy)) + row('State', 'on', esc(r.state)) + row('Proof', 'proof', esc(r.proof)) +
+    row('Probes', 'measuredBy', esc(r.measuredBy)) + row('You accept it with no proof', 'ownerAcceptsUnproven', esc(r.accepted)) +
+    row('Agent file', 'agentFile', '<span class="mono">' + esc(r.agentFile) + '</span>') + row('Scripts', 'scripts', r.scripts.map(([k, x]) => esc(k) + ': <span class="mono">' + esc(x) + '</span>').join('<br>')) +
+    '<dt>Open jobs now</dt><dd>' + (r.running === null ? 'Not known' : r.running) + '</dd></dl></div>' +
+    '<div class="blk"><h3>Limit ' + fieldHTML('limit') + '</h3><p>' + esc(r.limit) + (r.limitReason ? '. ' + esc(r.limitReason) : '') + '</p></div>' +
+    '<div class="blk"><p class="note">' + esc(VALUE_WORDS.cannot) + ' The file <span class="mono">' + esc(VALUE_FILES.registry) + '</span> in the repository holds them. ' + esc(VALUE_WORDS.how) + '</p></div></div>';
 }
 
 /* A panel at the side, with its title and its way back (hard rule 10). meta

@@ -38,3 +38,20 @@ repository today.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 12 (should fix): the documents are too large and behind `main`. The design has 81,806 words; `docs/architecture.md:136` says 10 cmdlets (18 are exported); lines 341-344 say schema versions 4, 2 and 4 (9, 3 and 5 are true); line 459 says `actions: read` (it is write); `README.md:314` and `docs/agent-guide.md:204` say settings version 4 (9 is true); design section 11 says the owner approves in the app (lines 5068-5070), and the app only pauses; the pictures date from 2026-11-29. Agents filed 155 items after 2026-12-02 and closed 37.
+
+## Note from SF-README-STATE-1 (2026-12-24)
+
+The first three points are built, in `tests/unit/DocumentState.Tests.ps1`:
+
+- The document names each exported cmdlet and each schema, and no other.
+- It states no schema version and no test count.
+- Its three lists of open work link no closed item.
+- Its permissions of the coordinator workflow are those of the template.
+
+What stays here:
+
+- A check of the folders of the module in section 3.1.
+- The tool that makes both pictures.
+- One read of the whole document against the code. SF-README-STATE-1 read
+  only the facts of finding 12 and the sentences around them. The first line
+  of the document still says 2026-12-04.

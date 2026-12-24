@@ -49,7 +49,9 @@ So a short GitHub fault becomes hand work for the owner.
   label for that wait. A label of the owner, a second reason and an author
   that is Not known all keep the wait.
 - A wait whose failed read is the scripts of the work type ends only when the
-  scripts can be read.
+  scripts can be read, if the next step starts a worker. If the job starts no
+  worker now (the pause is on, or there is no room for a builder), nothing
+  reads the scripts, and the wait ends.
 - The hourly run reads the comments of each job that waits for the owner, and
   steps only a job with the mark.
 - Schema `job-status` is version 4. The module and the app read versions 1 to
@@ -70,7 +72,7 @@ it.
 of time, clear every wait (with no look at who set the label, and with no
 look at the mark), and each rule of the proof.
 
-**Full suite.** 6292 passed, 0 failed, 3 skipped, and the 10 node test files
+**Full suite, before the review.** 6292 passed, 0 failed, 3 skipped, and the 10 node test files
 passed, on the merge of main at 38bcce6.
 
 **Found on the way.** The settings file can name a coordinator with no GitHub
@@ -79,4 +81,42 @@ label is never proof.
 
 **Left out.** SF-READ-WAIT-EVENT-PROBE-1: nobody has measured what GitHub
 shows on a label event of a coordinator. If a fact differs, the wait stays.
+SF-READ-WAIT-END-MERGED-1: a stop between the two writes of the end, at Merged
+or Stopped, leaves the old wait in the status comment.
 SF-OWNER-LABEL-RULE-1 has a note: its rule must let this one removal count.
+Design section 14.1 says exactly which one, and names the three small gaps
+that stay.
+
+**Review round 1** (commit 91cea16, FIX FIRST). In this round each test came
+first and failed for its reason before the fix.
+
+1. The write of the decider's "not sure" answer (`Set-SfStatusDoneMeans`) kept
+   the mark, so the label after it could look like the read wait's own. It now
+   takes the mark away. The other writers were checked: the step table sets the
+   mark only for a read wait past its limit, and the merge command writes none
+   (a new test). The app writes no status comment.
+2. With the comment lock, a job whose one failing read is the scripts of the
+   work type got a claim and a release in every hourly run. While the status
+   comment counts failed reads, the run now reads the scripts before the claim
+   too. Three hourly runs make no write.
+3. Design section 15 had old versions for the readers of the status comment,
+   the registry and the settings file: corrected.
+4. When the stop of a job itself throws, its label could stand beside a mark
+   whose own label was never set. The run now takes the mark away first
+   (`Clear-SfReadWaitMark`). It sets no label if that write fails or the mark
+   is Not known. A kill-resume test stops the run before each of the two
+   writes. The tests of SF-RUN-JOB-ISOLATION-1 did not change.
+5. Notes: the gap of an owner's tool with the coordinator's login and GitHub
+   App is in the design and in SF-READ-WAIT-EVENT-PROBE-1. The sentence about
+   the scripts now says what happens when no worker starts.
+
+The first full suite of the round had 3 failures: a test that came with main
+(`JsonListRead.Tests.ps1`) built older status comments with fields of version
+4. It now takes them out, and it reads version 4 too.
+
+The full suite after that: 6728 passed, 0 failed, 3 skipped, and the 11 node
+test files passed, on the merge of main at 959b762.
+
+Mutations of the round: 13 applied, 13 caught. One survived the first pass
+(the scripts read before the claim for every job) and showed a missing test,
+which was added.
