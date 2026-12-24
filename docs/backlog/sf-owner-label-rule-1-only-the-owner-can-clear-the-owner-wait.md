@@ -208,6 +208,14 @@ changed file, the new rules included). The first pass left two survivors of
 removes another one. One was a condition that changed nothing: the code no
 longer has it.
 
+**Meeting point with SF-DECIDER-FIRE-1** (merged from `main` in this round).
+At To sort, a wait that another account removed now gets the words of this
+rule and keeps the old reason; before, the decider's rule wrote its own words.
+In both, the job waits and nothing is asked. The decider's rule still holds
+when no event of the label is listed. Four of its tests changed: the words in
+two, and the model of GitHub in the other two, because the model now makes
+an event for each label write.
+
 **Left, each as its own item.** SF-OWNER-LABEL-SANDBOX-1 (no sandbox run was
 made; the author of a label event of each host is not measured),
 SF-STATE-LABEL-RULE-1 (the state and risk labels are still plain labels),

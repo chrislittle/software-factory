@@ -5791,10 +5791,14 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             }
             function Invoke-SfRunAfter { param($Gh, [double]$Minutes, [string]$Issue = '7') $Gh.clock = $Gh.clock.AddMinutes($Minutes); Invoke-SfRun -Issue $Issue }
             function Add-SfOwnerWaitEvent {
-                <# The issue event of the needs-owner label that the coordinator just wrote: the model's label call makes none. #>
+                <#
+                    The needs-owner label that the coordinator just wrote has
+                    its issue event: since SF-OWNER-LABEL-RULE-1 the model's
+                    label call makes it, so this only checks that it is there.
+                #>
                 param($Gh)
                 $Gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
-                Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind labeled -App 'claude'
+                @($Gh.issues['7'].events | Where-Object { $_.event -ceq 'labeled' -and $_.label.name -ceq 'factory:needs-owner' }).Count | Should -BeGreaterThan 0
             }
             function Remove-SfOwnerWait {
                 <# The needs-owner label goes away, by -Login. #>
@@ -6273,7 +6277,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $null = Invoke-SfRunAfter $gh 1
                 $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
                 (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
-                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Scope: Not known. The job waited for the owner, and no owner ended that wait.*'
+                # Changed on purpose by SF-OWNER-LABEL-RULE-1: its rule comes
+                # before the decider's, says how to end the wait, and keeps
+                # the reason that the owner was asked for.
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'An account that is not an owner removed the label "Waits for the owner".*The reason was: Scope: Not known. The decider did not answer in 30 minutes.*'
                 $gh.deciderDispatches.Count | Should -Be 1
             }
 
@@ -6285,7 +6292,11 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Use-SfFakeGitHub $gh
                 $null = Invoke-SfRun
                 $null = Invoke-SfRunAfter $gh 31
-                if ($Event) { Add-SfOwnerWaitEvent $gh }
+                # The model makes no event for this removal (rawEvents), and
+                # GitHub lists none of the label at all when -Event is false.
+                $gh.rawEvents.Add(7)
+                Add-SfOwnerWaitEvent $gh
+                if (-not $Event) { [void]$gh.issues['7'].events.RemoveAll([Predicate[object]] { param($e) $e['event'] -cin 'labeled', 'unlabeled' -and $e['label']['name'] -ceq 'factory:needs-owner' }) }
                 [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
                 $gh.clock = $gh.clock.AddMinutes(1)
                 $null = Add-SfFakeQuestion $gh
