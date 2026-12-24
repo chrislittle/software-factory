@@ -93,6 +93,9 @@ linked item with the factory's own reader, `ConvertFrom-SfItemFileHead`.
 A09) and 6 on the patterns of a stale number. One mutation did not apply at
 first (its text was there two times). It was aimed again, and caught.
 
+**Closed with this item:** SF-ARCH-SCHEMA-TABLE-1. It came to `main` while this
+branch was built, and it names the same table.
+
 **Left, each in its item.**
 
 - The size of the design: SF-DESIGN-SPLIT-1.
