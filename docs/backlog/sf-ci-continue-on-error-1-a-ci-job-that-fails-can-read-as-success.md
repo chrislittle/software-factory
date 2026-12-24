@@ -152,3 +152,5 @@ which came with main, loads `CiWorkflow.ps1` alone, and now loads
    YAML does not have ("\q"). It now takes only the escapes of YAML 1.2.2. Any
    other one is Not known. There are 6 new cases that are Not known, and 3
    that still read.
+   Mutation checks: 7 applied, 7 caught (6 for the escapes, 1 for the
+   corrected test of point 2).
