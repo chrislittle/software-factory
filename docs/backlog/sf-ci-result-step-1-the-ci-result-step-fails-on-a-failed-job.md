@@ -148,6 +148,11 @@ each field since which version the proof has it.
 Mutation checks of the version and of the joined fields: 17 applied, 17
 caught.
 
+The full suite ran on commit `6b861744`: 8852 passed, 0 failed, 3 skipped, and
+the node tests passed. Two merges came after it: words of SF-OWNER-LABEL-RULE-1
+(`dbc88a52`), and `main` at `ed5c5540` (SF-PC-COPILOT-DENIALS-1). The touched
+test files ran again on them.
+
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
 (SF-BOOTSTRAP-CI-WAKE-1).
