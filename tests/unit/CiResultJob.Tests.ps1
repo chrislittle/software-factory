@@ -560,6 +560,7 @@ Describe 'the forms that the factory reads: the agent guide and the reader agree
             @{ Rule = 'Keep a file at 200,000'; Reason = 'line 8 has more than 20000 characters'; Find = $run; Bad = $run + ('a' * 20000); Good = $run + ('a' * 15000) }
             @{ Rule = 'Keep a file at 200,000'; Reason = 'line 8 is too deep'; Find = $run; Bad = "      - [$('[' * 45)$(']' * 45)]"; Good = "      - [$('[' * 20)$(']' * 20)]" }
             @{ Rule = 'Keep a file at 200,000'; Reason = 'its aliases stand for too many lines'; Find = $lint; Bad = "  long:`n    env:`n      A: &a [$(@(1..9000 | ForEach-Object { 'c' }) -join ",`n      ")]`n$(@(1..12 | ForEach-Object { "  j${_}:`n    steps: *a`n" }) -join '')$lint"; Good = "  long:`n    env:`n      A: &a [c]`n  j:`n    steps: *a`n$lint" }
+            @{ Rule = 'If the cause is a shape'; Reason = 'its YAML has a shape that the factory does not read'; Find = $run; Bad = $run; Good = $run; Stop = $true }
             @{ Rule = 'In the job `CI result`'; Reason = 'the job is an alias'; Find = "  ci-result:`n    name: CI result`n"; Bad = "  base:`n    env:`n      A: &j { name: CI result, needs: [lint, tests] }`n  ci-result:`n    *j`n  old:`n"; Good = "  ci-result:`n    name: 'CI result'`n" }
             @{ Rule = 'In the job `CI result`'; Reason = 'the needs of the job is not a plain list of jobs'; Find = 'needs: [lint, tests]'; Bad = 'needs: { lint: tests }'; Good = "needs:`n      - lint`n      - tests" }
         )
@@ -581,6 +582,7 @@ Describe 'the forms that the factory reads: the agent guide and the reader agree
             #>
             $reasons = [System.Collections.Generic.List[string]]::new()
             $odd = [System.Collections.Generic.List[string]]::new()
+            $seen = [System.Collections.Generic.List[int]]::new()
             foreach ($file in 'WorkflowYaml', 'CiWorkflow', 'CiResultJob') {
                 $path = Join-Path $script:repoRoot "src/SoftwareFactory/Private/bootstrap/$file.ps1"
                 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
@@ -604,16 +606,35 @@ Describe 'the forms that the factory reads: the agent guide and the reader agree
                     foreach ($nested in @($text.NestedExpressions | Where-Object { $_ })) { $value = $value.Replace($nested.Extent.Text, '~') }
                     $reasons.Add('^' + $lead + [regex]::Escape($value).Replace('~', '.+') + '\z')
                 }
+                # A reason that goes into $why or into a Reason field with no
+                # call: the catch block of the tree reader (review of round 2).
+                $values = @(
+                    $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AssignmentStatementAst] -and $n.Left.Extent.Text -eq '$why' }, $true) | ForEach-Object Right
+                    $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.HashtableAst] }, $true) | ForEach-Object { $_.KeyValuePairs } | Where-Object { $_.Item1.Extent.Text -eq 'Reason' } | ForEach-Object Item2
+                )
+                $seen.Add($values.Count)
+                foreach ($value in $values) {
+                    $ends = if ($value -is [System.Management.Automation.Language.IfStatementAst]) { @($value.Clauses | ForEach-Object { $_.Item2.Statements }) + @($value.ElseClause.Statements | Where-Object { $_ }) } else { @($value) }
+                    foreach ($end in $ends) {
+                        # Taken from another reader or the reader's own mark, or no reason.
+                        if ($end.Extent.Text -cmatch '^(\$why|\$null|\$Matches\[1\])\z') { continue }
+                        $text = $end.Find({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)
+                        if ($null -eq $text -or $text.Extent.Text -cne $end.Extent.Text) { $odd.Add($end.Extent.Text); continue }
+                        $reasons.Add('^' + [regex]::Escape($text.Value) + '\z')
+                    }
+                }
             }
-            [pscustomobject]@{ Reasons = @($reasons | Sort-Object -Unique); Odd = $odd.ToArray() }
+            [pscustomobject]@{ Reasons = @($reasons | Sort-Object -Unique); Odd = $odd.ToArray(); Seen = $seen.ToArray() }
         }
     }
 
     It 'refuses the form, and reads the same thing in the form of the guide: <Reason> (<Rule>)' -ForEach $script:forms {
+        $good = Get-SfTestState (Edit-SfTestText $Find $Good)
+        # No text is known that reaches the catch of an error nobody foresaw.
+        if ($Stop) { Mock -ModuleName SoftwareFactory Read-SfYamlMap { throw 'an error nobody foresaw' } }
         $bad = Get-SfTestState (Edit-SfTestText $Find $Bad)
         # The reason of the aliases comes with the sentence on continue-on-error.
         $bad.Sentence.Contains(": $Reason. The guard then refuses each merge.") | Should -BeTrue -Because $bad.Sentence
-        $good = Get-SfTestState (Edit-SfTestText $Find $Good)
         $good.Known | Should -BeTrue -Because $good.Sentence
         $good.Count | Should -Be 1
         $good.Sentence | Should -Not -Match 'Not known'
@@ -629,6 +650,7 @@ Describe 'the forms that the factory reads: the agent guide and the reader agree
         $all = Get-SfTestReason
         $all.Odd | Should -BeNullOrEmpty -Because 'each reason must be a text that this test can read'
         $all.Reasons.Count | Should -BeGreaterThan 40
+        foreach ($count in $all.Seen) { $count | Should -BeGreaterThan 0 -Because 'the test must see the Reason fields of each file' }
         foreach ($pattern in $all.Reasons) { @($Forms | Where-Object { $_.Reason -cmatch $pattern }).Count | Should -BeGreaterThan 0 -Because "no case, so no line of the guide, has the reason $pattern" }
     }
 }

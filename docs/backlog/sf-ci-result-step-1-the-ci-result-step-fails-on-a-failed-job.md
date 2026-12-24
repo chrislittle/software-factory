@@ -123,7 +123,19 @@ file Not known, and a comment after `on:` hid the `pull_request` trigger from
 the bootstrap. Both are now read.
 
 Mutation checks of the round: 37 applied, 37 caught. The full suite did not
-run on this commit: the coordinator runs it after the next change.
+run on this commit: it runs after the next change.
+
+**Review of round 2 (commit `a312f1d2`: SHIP, 0 to fix).** Two small things
+were done after it.
+
+1. The test of point 1 did not see the reason in the reader's `catch` block,
+   for an error that nobody foresaw. It now reads the reasons there too, and
+   the guide has a line for that one. No text is known that gives it, so its
+   case stops the reader with a mock.
+2. Older defects in how the bootstrap reads a trigger are filed as
+   SF-BOOTSTRAP-TRIGGER-READ-1. None can open the guard.
+
+Mutation checks: 3 applied, 3 caught.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list

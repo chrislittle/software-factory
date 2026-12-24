@@ -237,6 +237,7 @@ The names `lint` and `tests` are examples.
 - Write one YAML document in a file, with no control character. Use `---` only before the first key.
 - Keep a file at 200,000 characters or less, and a line at 20,000 or less. Use 40 levels or less, and no long list that many aliases use.
 - In the job `CI result`, use no alias for the job. Write its `needs` as one job id or a list of job ids.
+- If the cause is a shape that the factory does not read, the health check names no line. Write the whole file in the forms of this list.
 
 ## Update to the newest release
 
