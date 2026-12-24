@@ -39,6 +39,10 @@ factory that runs with the factory that the target names:
   `app-snapshot` schema, with its version bump.
 - A read of the running commit is an external call (`git`), so it lives in
   the boundary folder (CLAUDE.md hard rule 2).
+- The app shows the floor of risky paths of its own factory version
+  (SF-APP-RISKY-FLOOR-1). A target whose module copy is another version can
+  have another floor. The line with both versions tells the owner that
+  the versions differ.
 
 ## What it must prove
 
