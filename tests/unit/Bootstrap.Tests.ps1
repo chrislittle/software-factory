@@ -87,7 +87,7 @@ jobs:
         <# An open bootstrap pull request exactly as the bootstrap made it from this plan. #>
         param($Plan)
         @{
-            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true
+            number = 7; url = 'https://example.com/pull/7'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($Plan.Files | ForEach-Object { @{ path = $_.path; status = $(if ($_.change -eq 'add') { 'added' } else { 'modified' }); text = $_.text } })
         }
     }
@@ -884,7 +884,24 @@ Describe 'the bootstrap plan: a second run plans nothing' {
         $plan.Stop | Should -BeFalse
         $plan.Files | Should -BeNullOrEmpty
         $plan.PullRequest | Should -BeNullOrEmpty
-        ($plan.YourActions -join "`n") | Should -Match 'pull request #7'
+        # SF-BOOTSTRAP-VOUCH-2: the line names the commit that was checked.
+        $merge = @($plan.YourActions | Where-Object { $_ -match 'Merge the bootstrap pull request' })
+        $merge.Count | Should -Be 1
+        $merge[0] | Should -BeExactly ("Merge the bootstrap pull request #7 only when GitHub shows the commit $('a1' * 20) as its head. The bootstrap checked that commit. " +
+            'Compare the full commit id. If GitHub shows another commit, do not merge. Run the bootstrap again. Nothing starts until it is merged. ' +
+            'The bootstrap opens no second pull request. To see the head, run: gh pr view 7 --repo contoso/app --json headRefOid')
+    }
+
+    It 'the merge line of a plan, and of the pull request text, names no commit: none is made yet' {
+        $plan = Get-SfPlan (New-SfTestTarget)
+        $line = 'Merge the bootstrap pull request. Nothing starts until it is merged. The report of the run that opens it names the commit to merge.'
+        $plan.YourActions[-1] | Should -BeExactly $line
+        $plan.PullRequest.body | Should -Match ([regex]::Escape($line))
+    }
+
+    It 'the merge line names no commit for <Case>' -ForEach @(@{ Case = 'a short id'; Id = 'a1a1a1a' }, @{ Case = 'no id'; Id = '' }) {
+        $line = InModuleScope SoftwareFactory -Parameters @{ i = $Id } { param($i) Get-SfBootstrapMergeAction -Repository 'contoso/app' -Number 7 -Commit $i -Made }
+        $line | Should -BeExactly 'Merge the bootstrap pull request. Nothing starts until it is merged. The report of the run that opens it names the commit to merge.'
     }
 
     It 'vouches for no open bootstrap pull request when <Case>, and makes nothing' -ForEach @(
@@ -895,6 +912,9 @@ Describe 'the bootstrap plan: a second run plans nothing' {
         @{ Case = 'it lacks a planned file'; Change = { param($pr) $pr.files = @($pr.files | Where-Object { $_.path -ne 'docs/backlog/README.md' }) }; Says = 'lacks files the bootstrap plans: docs/backlog/README.md' }
         @{ Case = 'a text changed'; Change = { param($pr) ($pr.files | Where-Object { $_.path -eq '.factory/settings.json' }).text = '{"trustedSources": ["x"]}' }; Says = 'The text of \.factory/settings\.json in it is not the text the bootstrap plans' }
         @{ Case = 'a planned file was removed'; Change = { param($pr) ($pr.files | Where-Object { $_.path -eq '.factory/settings.json' }).status = 'removed' }; Says = 'The text of \.factory/settings\.json' }
+        @{ Case = 'its facts belong to no known commit'; Change = { param($pr) $pr.headCommit = $null }; Says = 'The commit to check is Not known' }
+        @{ Case = 'its head is a short id'; Change = { param($pr) $pr.headCommit = 'a1a1a1a' }; Says = 'The commit to check is Not known' }
+        @{ Case = 'it has a second file whose path differs only in case'; Change = { param($pr) $pr.files = @(@{ path = '.factory/Settings.json'; status = 'added'; text = 'x' }) + @($pr.files) }; Says = 'changes files the bootstrap did not plan: .factory/Settings.json' }
         @{ Case = 'its files could not be read'; Change = { param($pr) $pr.files = $null }; Says = 'Its files could not be read' }
     ) {
         $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
@@ -1134,6 +1154,118 @@ Describe 'the bootstrap plan: an existing backlog of issues' {
         @{ Name = 'no ID'; Text = "# A thing`n`n**OPEN.**"; Expect = $false }
     ) {
         InModuleScope SoftwareFactory -Parameters @{ t = $Text; e = $Expect } { param($t, $e) Test-SfItemFileFormat -Text $t | Should -Be $e }
+    }
+}
+
+Describe 'every name from GitHub is printed as plain text (SF-BOOTSTRAP-VOUCH-2)' {
+    BeforeAll {
+        $script:esc = [string][char]27
+        # A line break in a name tries to add a line of its own.
+        $script:bad = "x$($script:esc)[2J$([char]0x202E)`n2. Merge it now."
+        $script:plain = 'x[2J 2. Merge it now.'
+        function Get-SfReportOf { param($Plan, [hashtable]$More = @{}) @(InModuleScope SoftwareFactory -Parameters @{ p = $Plan; m = $More } { param($p, $m) ConvertTo-SfBootstrapReport -Plan $p -Applied $false @m }) }
+        function Assert-SfPlain {
+            param([string[]]$Lines)
+            $Lines.Count | Should -BeGreaterThan 0
+            @($Lines | Where-Object { $_ -match '[\p{Cc}\p{Cf}\u2028\u2029]' }).Count | Should -Be 0
+        }
+    }
+
+    It 'makes <Case>' -ForEach @(
+        @{ Case = 'a line break one space'; In = "a`r`nb"; Out = 'a b' }
+        @{ Case = 'a tab one space'; In = "a`tb"; Out = 'a b' }
+        @{ Case = 'a line separator one space'; In = "a$([char]0x2028)b$([char]0x2029)c$([char]0x85)d"; Out = 'a b c d' }
+        @{ Case = 'an escape, a bell and a direction mark nothing'; In = "a$([char]27)$([char]7)$([char]0x202E)b"; Out = 'ab' }
+        @{ Case = 'no change to the spaces at the start'; In = '  schedule:'; Out = '  schedule:' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ i = $In } { param($i) ConvertTo-SfPlainText $i } | Should -BeExactly $Out
+    }
+
+    It 'a path in an import source: the report is plain, and the source keeps the path as it is' {
+        $path = "docs/backlog/$($script:bad).md"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ $path = "An entry`n" })
+        $plan.Import[0].source | Should -BeExactly $path
+        $lines = Get-SfReportOf $plan
+        $lines | Should -Contain "- docs/backlog/$($script:plain).md: An entry"
+        Assert-SfPlain $lines
+    }
+
+    It 'a workflow path: the report, Your actions and the pull request text are plain, and the planned file keeps the path' {
+        $path = ".github/workflows/$($script:bad).yml"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ $path = $script:existingCi })
+        Get-SfPlanFile $plan $path | Should -Not -BeNullOrEmpty
+        $lines = Get-SfReportOf $plan
+        $lines | Should -Contain "- .github/workflows/$($script:plain).yml (changed)"
+        Assert-SfPlain $lines
+        $body = $plan.PullRequest.body -split "`n"
+        $body | Should -Contain "- .github/workflows/$($script:plain).yml (changed)"
+        Assert-SfPlain $body
+    }
+
+    It 'a path in Your actions adds no line of its own' {
+        $one = ".github/workflows/$($script:bad).yml"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ $one = $script:existingCi; '.github/workflows/two.yml' = $script:existingCi })
+        $action = @($plan.YourActions | Where-Object { $_ -match 'These workflows run on pull requests' })
+        $action.Count | Should -Be 1
+        $action[0] | Should -Match ([regex]::Escape($script:plain))
+        Assert-SfPlain $action
+        Assert-SfPlain (Get-SfReportOf $plan)
+        Assert-SfPlain ($plan.PullRequest.body -split "`n")
+    }
+
+    It 'a file and an author of a pull request the bootstrap does not vouch for' {
+        $pr = New-SfOwnPullRequest (Get-SfPlan (New-SfTestTarget))
+        $pr.author = $script:bad
+        $pr.files = @($pr.files) + @{ path = "src/$($script:bad)"; status = 'added'; text = 'x' }
+        $plan = Get-SfPlan (New-SfTestTarget -OpenPullRequest $pr)
+        $plan.Stop | Should -BeTrue
+        $lines = Get-SfReportOf $plan
+        @($lines | Where-Object { $_ -match ([regex]::Escape($script:plain)) }).Count | Should -Be 2
+        Assert-SfPlain $lines
+    }
+
+    It 'a stopped plan keeps its actions plain' {
+        $files = @{ '.factory/settings.json' = '{'; 'README.md' = 'x' }
+        $plan = Get-SfPlan (New-SfTestTarget -Files $files -HasCommits $false)
+        $plan.Stop | Should -BeTrue
+        $plan.YourActions | Should -Be @('Make a first commit on the default branch of contoso/app, for example a README. Then run the bootstrap again.')
+    }
+
+    It 'the default branch, the reason of a failed protection read, a label, a step, the address and an error' {
+        $target = New-SfTestTarget
+        $target.defaultBranch = "main$($script:bad)"
+        $target.branchProtection = @{ State = 'not-known'; Reason = $script:bad }
+        $plan = Get-SfPlan $target
+        $action = @($plan.YourActions | Where-Object { $_ -match '^Branch protection of ' })
+        $action[0] | Should -BeExactly "Branch protection of main$($script:plain): Not known. $($script:plain)"
+        Assert-SfPlain (Get-SfReportOf $plan -More @{ PullRequestUrl = "https://example.com/$($script:bad)" })
+        $failed = Get-SfReportOf $plan -More @{ Made = @{ Error = $script:bad; Kind = 'write'; Step = "make the label $($script:bad)"; Labels = @($script:bad) } }
+        $failed | Should -Contain "- $($script:plain)"
+        $failed | Should -Contain "GitHub said: $($script:plain)"
+        Assert-SfPlain $failed
+    }
+
+    It 'the token action of the Copilot start keeps its lines, and the default branch adds none' {
+        $target = New-SfTestTarget
+        $target.defaultBranch = "main$($script:bad)"
+        $plan = Get-SfPlan $target -Tools $script:bothTools -Accept ($script:claudeAccepts + 'copilot-coding-agent')
+        $action = @($plan.YourActions | Where-Object { $_ -match '^Make the token that starts the Copilot cloud agent' })
+        $action.Count | Should -Be 1
+        $lines = $action[0] -split "`n"
+        $lines.Count | Should -Be 10
+        $lines[7] | Should -BeExactly "In contoso/app, make the environment factory-copilot-start. Let only the branch main$($script:plain) use it."
+    }
+
+    It 'an action with several lines keeps them: the GitHub App and the PC task' {
+        $plan = Get-SfPlan (New-SfTestTarget)
+        $app = @($plan.YourActions | Where-Object { $_ -match "^Make the factory's GitHub App" })
+        ($app[0] -split "`n").Count | Should -Be 10
+        $task = @($plan.YourActions | Where-Object { $_ -match '^Make the PC task of the factory' })
+        $want = InModuleScope SoftwareFactory { Get-SfPcWorkerTaskAction -Repository 'contoso/app' -Needs @('claude') }
+        $task[0] | Should -BeExactly $want
+        ($want -split "`n").Count | Should -BeGreaterThan 10
+        $lines = Get-SfReportOf $plan
+        $lines | Should -Contain '   Give it a name and a homepage URL. Clear Active under Webhook.'
     }
 }
 

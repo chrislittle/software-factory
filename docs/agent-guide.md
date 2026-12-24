@@ -278,7 +278,7 @@ After the merge, the owner can copy the health check prompt again.
 
 1. Run the health check of the section "Run a health check".
 2. Give the owner one list with the heading "What is left". Each line says who does the step, what the step is, and where.
-3. If the bootstrap pull request is open, the first line is: "Merge the bootstrap pull request", with its address.
+3. If the bootstrap pull request is open, the first line is: "Merge the bootstrap pull request", with its address. Add the full commit id that the merge line of the report names. The owner merges only when that commit is the head of the pull request.
 4. Then put the other steps that only the owner does.
 5. Say which lines are Not known, and why.
 6. Tell the owner the command that opens the control panel after the merge: `Start-SfApp -Repository <owner>/<repo>`. The owner runs it in `pwsh`, in the factory folder, after the module is loaded.

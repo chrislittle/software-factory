@@ -584,7 +584,7 @@ Describe 'a second run, and a newer factory commit' {
         $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
         $plan = Get-SfCopilotPlan -Target $after -Source $source
         $status = @{ add = 'added'; change = 'modified'; delete = 'removed' }
-        $open = @{ number = 9; author = 'contoso-owner'; commitCount = 1; parentInDefault = $true
+        $open = @{ number = 9; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($plan.Files | ForEach-Object { @{ path = $_.path; status = $status[$_.change]; text = $(if ($_.change -eq 'delete') { $null } else { $_.text }) } }) }
         $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
@@ -632,7 +632,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                 switch -Regex ($Path) {
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees$' { return @{ sha = 'tree2' } }
-                    'git/commits$' { return @{ sha = 'commit2' } }
+                    'git/commits$' { return @{ sha = 'c' * 40 } }
                     'git/refs$' { return @{ ref = 'refs/heads/factory/bootstrap' } }
                     'pulls$' { return @{ number = 5; html_url = 'https://example.com/pull/5' } }
                 }
@@ -848,7 +848,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
         (Get-SfPlan (New-SfTestTarget) -Choice 'claude').NeedsFactorySource | Should -BeFalse
     }
 
-    It 'Read-SfBootstrapTarget reads a renamed pull request file as the old path removed and the new path added' {
+    It 'Read-SfBootstrapTarget reads a moved pull request file as the old path removed and the new path added' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
@@ -859,10 +859,13 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
                     'labels$' { return @() }
                     'issues$' { return @() }
-                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'h1' }; user = @{ login = 'contoso-owner' } }) }
-                    'pulls/4/commits$' { return @(@{ parents = @(@{ sha = 'p1' }) }) }
+                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40 }; user = @{ login = 'contoso-owner' } }) }
+                    'pulls/4/commits$' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
+                    'git/commits/a{40}$' { return @{ tree = @{ sha = '5' * 40 } } }
+                    'git/commits/d{40}$' { return @{ tree = @{ sha = '6' * 40 } } }
                     'compare/' { return @{ status = 'ahead' } }
-                    'pulls/4/files$' { return @(@{ filename = '.factory/module/src/New.ps1'; previous_filename = '.factory/module/src/Old.ps1'; status = 'renamed' }) }
+                    'git/trees/5{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/New.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
+                    'git/trees/6{40}$' { return @{ truncated = $false; tree = @(@{ path = '.factory/module/src/Old.ps1'; mode = '100644'; type = 'blob'; sha = 'x1' }) } }
                     'contents/\.factory/module/src/New\.ps1$' { return (& $b64 "x`n") }
                     '^user$' { return @{ login = 'contoso-owner' } }
                     'git/ref/heads/factory/bootstrap$' { return @{ ref = 'x' } }

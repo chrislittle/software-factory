@@ -255,7 +255,7 @@ The first run prints the plan. The second run makes the labels, the issue and th
 ### Then
 
 1. Do each line of Your actions at the end of the report.
-2. Merge the bootstrap pull request in the target.
+2. Merge the bootstrap pull request in the target. The report names the commit that must be its head.
 3. For Claude Code: make the cloud scheduled task on claude.ai. [How to make it](src/routines/README.md).
 4. For Claude Code: write the issue number of the lock issue as `coordinator.lockIssue` in `.factory/settings.json`. The control issue can be the lock issue.
 5. Load the module: `Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1`.

@@ -12,6 +12,8 @@ function ConvertTo-SfBootstrapReport {
         made), Step and Kind (the call that failed, and whether it was a read
         or a write), BranchMade, PullRequestMade and Error. A failed run never
         says that nothing was made when something was (SF-BOOTSTRAP-1 review).
+        Every line goes through ConvertTo-SfPlainText, so no name from GitHub
+        reaches the terminal with a control character (SF-BOOTSTRAP-VOUCH-2).
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -108,5 +110,5 @@ function ConvertTo-SfBootstrapReport {
             }
         }
     }
-    $out.ToArray()
+    @($out | ForEach-Object { ConvertTo-SfPlainText $_ })
 }
