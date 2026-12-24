@@ -456,7 +456,7 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
 
     It 'a start record with <Name> is Not known, and starts nothing' -ForEach @(
         @{ Name = 'no time'; Time = $null; Want = 'Not known: the start record of the builder has no time that the factory can read. The command starts no builder for this start record.' }
-        @{ Name = 'a time after now'; Time = '2030-01-01T00:00:00Z'; Want = 'Not known: the start record of the builder has a time after the time of this run. The command starts no builder for this start record.' }
+        @{ Name = 'a time after now'; Time = '2030-01-01T00:00:00Z'; Want = 'Not known: the start record of the builder has a time more than 5 minutes after the time of this run. The command starts no builder for this start record.' }
     ) {
         $record = Add-SfTestStartRecord -Hub $script:h
         $record['created_at'] = $Time
@@ -464,6 +464,11 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $r.Started | Should -Be 0
         $script:h.comments['7'].Count | Should -Be 1
         @($r.Report) | Should -Contain "Issue 7, builder, round 1: $Want"
+    }
+
+    It 'a start record 2 minutes after the clock of the PC starts its worker: that clock is behind GitHub' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddMinutes(2)
+        (Invoke-SfTestRun).Started | Should -Be 1
     }
 
     It 'a start record that goes past its time limit while the command waits after its claim starts no worker' {

@@ -29,7 +29,8 @@ start of a cloud worker now read the limit.
 **Old documents.** The reader still reads versions 1, 2 and 3. It gives each
 builder, reviewer and security reviewer entry the default of 1440 minutes
 (`Get-SfWorkerTimeLimitDefault`), and never reads a missing limit as "no
-limit". A document of version 1, 2 or 3 that holds the field is refused. A
+limit". A worker whose work type is no longer in the registry gets the same
+default. A document of version 1, 2 or 3 that holds the field is refused. A
 factory from before this change refuses a version 5 registry by name. So
 update the factory in each place where it runs before the registry of the
 target.

@@ -1439,11 +1439,17 @@ choice here.
   comments. At the limit the worker still has time. After it, the worker
   reads as failed.
 - **Not known** (hard rule 13). The start record has no time, a time that
-  cannot be read, or a time after the clock of the run. Or the registry has
-  no time limit for the work type, because the entry is gone. The job
+  cannot be read, or a time more than 5 minutes after the clock of the run.
+  Or the factory could not read the registry, or the limit in it. The job
   waits for the owner. The worker is never read as running, because that
   wait has no end, and never as failed. The step table reads this at Ready,
-  Building, Review and CI. A stopped or a merged job stays as it is.
+  Building, Review and CI. A stopped or a merged job stays as it is. A
+  reviewer of an older commit whose time is Not known holds only a worker
+  start: it can still run, but it pushes nothing.
+- **A work type that is no longer in the registry,** or that no longer has
+  the role of the worker (section 7, A work type taken out of the registry).
+  The worker gets the default limit of 1440 minutes. So its job can finish,
+  and the wait still has an end.
 - **A builder past its limit can still run and push.** So the job waits for
   the owner, and the coordinator starts no worker for the job in any state.
   This holds also when the branch has a new head commit: a push does not
@@ -1466,11 +1472,19 @@ choice here.
   its stop script answered that the worker is gone (section 7).
 - **No second start.** The coordinator writes no start label for a worker
   past its limit. No command starts a worker for such a start record.
-- **The owner's way on.** Make sure that the worker stopped. Post its end
-  record on the job ticket: the start record holds the line. Then remove
-  "Waits for the owner". With `finished` and a push, the next run starts the
-  reviewer. With `failed` and no push, the job waits for the owner again
-  (SF-FAILED-BUILDER-RESTART-1).
+- **The owner's way on for a builder.** Make sure that the builder stopped.
+  Post its end record on the job ticket: the start record holds the line.
+  Then remove "Waits for the owner". With `finished` and a push, the next
+  run starts the reviewer. With `failed` and a push, it starts a builder
+  from the new head commit. With no push, the job waits for the owner again.
+- **The way on for a reviewer or a security reviewer.** Only two things move
+  the job: its verdict from a trusted source, or a new head commit, which
+  gets a new reviewer. After one of them, the owner removes "Waits for the
+  owner". An end record does not move the job, and the label alone does not:
+  the job waits again with the same reason. The reason on the job ticket
+  says this for each kind of worker.
+- **No step starts the same worker again** (SF-FAILED-BUILDER-RESTART-1,
+  for each kind of worker).
 - **Safe to run again** (hard rule 3). Each run reads the records and the
   clock again, and stores no answer. The reason holds the limit and not the
   time that went by, so a later run writes the same status.
@@ -4107,7 +4121,9 @@ for the limit of one builder:
 
 The owner has two ways out. Put the entry back and set it to off, or let the
 jobs finish. Then the owner removes `factory:needs-owner` from the job
-ticket: the job does not go on without that. The rule holds in each place
+ticket: the job does not go on without that. A running worker of the removed
+type keeps its time: it gets the default time limit of 1440 minutes (section
+14.3; SF-WORKER-TIME-LIMIT-1). The rule holds in each place
 that counts running builders:
 
 - routing (`Select-SfWorkType`);
@@ -7274,9 +7290,12 @@ choice).
 - A new limit in the registry counts at once, also for a worker that runs.
 - Section 5 (A worker past its time limit) says what the job does. Section 7
   says what the command on the PC does.
-- A time after the clock of the run is Not known, with no tolerance. So a
-  machine whose clock is behind GitHub's can give a job to the owner. Not
-  measured.
+- **A clock behind GitHub's.** A start time at most 5 minutes after the
+  clock of the run reads as inside the limit (`Get-SfWorkerClockTolerance`).
+  A later time is Not known. The number 5 is a choice, not a measurement.
+- **A worker whose work type is no longer in the registry** gets the same
+  default of 1440 minutes. A registry that the factory could not read, or a
+  limit that is not a whole number above 0, is Not known.
 
 Why: today "The builder runs" is a wait with no end. Also, GitHub does not
 run a `pull_request` workflow while the pull request has a merge conflict

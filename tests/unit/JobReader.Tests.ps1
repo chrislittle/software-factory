@@ -562,7 +562,8 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
     It 'the time limit, with a start record at 12:00 and a clock at <Now>: the worker reads as <Want>' -ForEach @(
         @{ Now = '2026-11-30T12:00:00Z'; Want = 'running' }
         @{ Now = '2026-11-30T12:01:00Z'; Want = 'failed' }
-        @{ Now = '2026-11-29T11:59:00Z'; Want = 'not-known' }
+        @{ Now = '2026-11-29T11:55:00Z'; Want = 'running' }
+        @{ Now = '2026-11-29T11:54:59Z'; Want = 'not-known' }
     ) {
         $rd = New-SfRead -Comments @(New-SfStart -Id 10)
         $rd.now = [DateTimeOffset]$Now
