@@ -117,10 +117,18 @@ function Read-SfWorkflowJobs {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
 
     $split = Split-SfWorkflowLine $Text
-    $lines = $split.Lines
+    # A typed list goes to each helper as it is. An untyped one is copied for
+    # each call, which took 40 seconds on a text with 15000 jobs.
+    $lines = [string[]]$split.Lines
     $notKnown = {
         param($why)
         [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; PullRequestFilters = @(); TriggerNotRead = $null; DefaultsWorkingDirectory = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
+    }
+    # A builder's branch can write the text, and the coordinator holds its
+    # lock while it reads: a large text must not hold it for minutes.
+    if ($Text.Length -gt 200000) { return (& $notKnown 'it has more than 200000 characters') }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].Length -gt 20000) { return (& $notKnown "line $($i + 1) has more than 20000 characters") }
     }
     if (@($lines | Where-Object { $_ -match '^\s*\t' }).Count) { return (& $notKnown 'it has a tab at the start of a line') }
 
@@ -255,14 +263,162 @@ function Read-SfWorkflowJobs {
     }
 }
 
+function Get-SfWorkflowContinueOnError {
+    <#
+        The jobs of one workflow that have continue-on-error on the job or on
+        a step (SF-CI-CONTINUE-ON-ERROR-1; design section 5, Merging). GitHub
+        lets such a step fail and the job still pass, so CI result can pass
+        on a test that failed.
+
+        Known (false when the text has a shape that the factory does not
+        read, with Reason), Jobs (their ids, in the order of the file; the CI
+        result job counts too) and Sentence (what the bootstrap says, or
+        $null when there is nothing to say).
+
+        It reads the whole file as a tree (Read-SfWorkflowYaml), not the
+        lines that Read-SfWorkflowJobs reads. The two must agree on the jobs:
+        if they do not, one of them was fooled, and the answer is Not known.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read)
+    $notKnown = {
+        param($why)
+        [pscustomobject]@{ Known = $false; Reason = $why; Jobs = [string[]]@(); Sentence = "Not known: the factory cannot read if a job in $Path has continue-on-error: $why. The guard then refuses each merge." }
+    }
+    $yaml = Read-SfWorkflowYaml -Text ($Read.Lines -join "`n")
+    if (-not $yaml.Readable) { return (& $notKnown $yaml.Reason) }
+    # The case of a key is ignored here on purpose: whether GitHub reads
+    # "Jobs" as "jobs" is not verified, so a second spelling is not known.
+    $jobsPairs = @($yaml.Root.Pairs | Where-Object { $_.Key -eq 'jobs' })
+    if ($jobsPairs.Count -ne 1 -or $jobsPairs[0].Value.Kind -cne 'map') { return (& $notKnown 'it does not have its jobs in one block') }
+    $jobPairs = @($jobsPairs[0].Value.Pairs)
+    if (($jobPairs.Key -join ',') -cne (@($Read.Jobs | ForEach-Object Id) -join ',')) { return (& $notKnown 'its list of jobs is not clear') }
+    $budget = [pscustomobject]@{ Left = 100000 }
+    $found = [System.Collections.Generic.List[object]]::new()
+    foreach ($pair in $jobPairs) {
+        $has = Test-SfYamlContinueOnError -Node $pair.Value -Budget $budget
+        if ($null -eq $has) { return (& $notKnown 'its aliases stand for too many lines') }
+        if ($has) { $found.Add($pair.Key) }
+    }
+    $ids = [string[]]$found.ToArray()
+    [pscustomobject]@{
+        Known    = $true
+        Reason   = $null
+        Jobs     = $ids
+        Sentence = $(if ($ids.Count) { "These jobs in $Path have continue-on-error, on the job or on a step: $($ids -join ', '). CI result can then pass when a test fails, and the guard refuses each merge. Remove continue-on-error, or set it to false." })
+    }
+}
+
+function Test-SfYamlContinueOnError {
+    <#
+        True when the node, or a node in it, has the key continue-on-error
+        with any value but the plain word false. true, an expression, a text
+        in quotes, an alias and an empty value all count: only false is known
+        to change nothing. $null when $Budget ends first: not known.
+
+        $Node is the value of one job. A key at any depth counts, so a step
+        in a parallel group and a step that comes through an alias count too.
+        Only the names that the workflow's writer chooses are left out, and
+        only at the place where GitHub lets him choose them
+        (Get-SfWorkflowPlace): the same word at another place leaves nothing
+        out.
+
+        It holds its own list of nodes to read, and does not call itself. An
+        alias is one line, and a chain of aliases can be as long as the file,
+        so the depth limit of Read-SfWorkflowYaml does not bound it.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)]$Node,
+        # Left: how many nodes can still be read, for all jobs of one file
+        # together. Many jobs can each have an alias of one long list.
+        [Parameter(Mandatory)]$Budget
+    )
+    # The anchors that were read already, by name and place: the reader gives
+    # each name one node. A few lines of aliases can stand for millions of
+    # nodes; each is read one time for each place.
+    $seen = [System.Collections.Generic.HashSet[string]]::new()
+    $open = [System.Collections.Generic.Stack[object]]::new()
+    $open.Push([pscustomobject]@{ Node = $Node; Place = 'job' })
+    while ($open.Count) {
+        $next = $open.Pop()
+        $here = $next.Node
+        $place = $next.Place
+        if ($here.Kind -ceq 'alias') {
+            # The target can be an alias too, so it goes back on the list.
+            if ($seen.Add("$place $($here.Name)")) { $open.Push([pscustomobject]@{ Node = $here.Target; Place = $place }) }
+            continue
+        }
+        if ($here.Kind -ceq 'scalar') { continue }
+        $inside = if ($here.Kind -ceq 'list') { $here.Items } else { $here.Pairs }
+        $Budget.Left -= $inside.Count
+        if ($Budget.Left -lt 0) { return $null }
+        if ($here.Kind -ceq 'list') {
+            # Only the steps are a list whose items have a place of their own.
+            $itemPlace = if ($place -ceq 'step') { 'step' } else { 'other' }
+            foreach ($item in $inside) { $open.Push([pscustomobject]@{ Node = $item; Place = $itemPlace }) }
+            continue
+        }
+        foreach ($pair in $inside) {
+            # -eq ignores case, and characters that nobody sees: whether
+            # GitHub reads Continue-On-Error is not verified, and a wrong
+            # refusal costs less than a wrong allow. A service can have the
+            # name as its id: the id is no key, but its value is read.
+            if ($place -cne 'services' -and $pair.Key -eq 'continue-on-error') {
+                # Only a scalar node has a Style, so a list, a mapping and an
+                # alias are not plain. -cmatch, and not -ceq, because -ceq
+                # says that false with U+200B in it is false.
+                if ($pair.Value.Style -cne 'plain' -or $pair.Value.Value -cnotmatch '^false\z') { return $true }
+                continue
+            }
+            $valuePlace = Get-SfWorkflowPlace -Place $place -Key $pair.Key
+            if ($valuePlace -cne 'free') { $open.Push([pscustomobject]@{ Node = $pair.Value; Place = $valuePlace }) }
+        }
+    }
+    $false
+}
+
+function Get-SfWorkflowPlace {
+    <#
+        The place of the value of $Key in a mapping at $Place: job, step (the
+        steps list, and each step), services (its keys are the ids), service
+        (one service, or the container), other, or free (every name in it is
+        the writer's own, and GitHub reads no step there).
+
+        From GitHub's Workflow syntax page (read 2026-12-24, design section
+        5). Every place that is not named here is other, and nothing in it is
+        left out. The words are compared with -cmatch and \z: -ceq says that
+        env with U+200B in it is env.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Place, [Parameter(Mandatory)][AllowEmptyString()][string]$Key)
+    if ($Place -ceq 'services') { return 'service' }
+    if ($Place -ceq 'job') {
+        if ($Key -cmatch '^(env|with|secrets|outputs|strategy)\z') { return 'free' }
+        if ($Key -cmatch '^steps\z') { return 'step' }
+        if ($Key -cmatch '^services\z') { return 'services' }
+        if ($Key -cmatch '^container\z') { return 'service' }
+    }
+    if ($Place -ceq 'step') {
+        if ($Key -cmatch '^(env|with)\z') { return 'free' }
+        if ($Key -cmatch '^parallel\z') { return 'step' }
+    }
+    if ($Place -ceq 'service' -and $Key -cmatch '^env\z') { return 'free' }
+    'other'
+}
+
 function Get-SfCiResultJobState {
     <#
         What the bootstrap says about a job named "CI result" that is already
-        there: Complete (it needs every other job and runs with if: always()),
-        Missing (the ids of the other jobs it does not need), HasAlways, and
+        there: Complete (it needs every other job, runs with if: always(),
+        and no job of the workflow has continue-on-error), Missing (the ids
+        of the other jobs it does not need), HasAlways, ContinueOnError (the
+        ids of the jobs that have it, or $null when that is not known), and
         one plain Sentence. It never changes the job. The merge proof reads
-        Missing and HasAlways too (SF-CI-RESULT-NEEDS-1): one rule for the
-        bootstrap and the guard.
+        Missing, HasAlways and ContinueOnError too (SF-CI-RESULT-NEEDS-1,
+        SF-CI-CONTINUE-ON-ERROR-1): one rule for the bootstrap and the guard.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter(Mandatory)]$Job)
@@ -272,11 +428,14 @@ function Get-SfCiResultJobState {
     if ($missing.Count) { $sentences.Add("The job CI result in $Path does not need these jobs: $($missing -join ', ').") }
     else { $sentences.Add("The job CI result in $Path needs every other job.") }
     if (-not $Job.HasAlways) { $sentences.Add('It has no if: always(), so it does not run when a job it needs fails.') }
+    $continue = Get-SfWorkflowContinueOnError -Path $Path -Read $Read
+    if ($continue.Sentence) { $sentences.Add($continue.Sentence) }
     [pscustomobject]@{
-        Complete  = (-not $missing.Count -and $Job.HasAlways)
-        Missing   = [string[]]$missing
-        HasAlways = [bool]$Job.HasAlways
-        Sentence  = ($sentences -join ' ')
+        Complete        = (-not $missing.Count -and $Job.HasAlways -and $continue.Known -and -not $continue.Jobs.Count)
+        Missing         = [string[]]$missing
+        HasAlways       = [bool]$Job.HasAlways
+        ContinueOnError = $(if ($continue.Known) { , $continue.Jobs } else { $null })
+        Sentence        = ($sentences -join ' ')
     }
 }
 

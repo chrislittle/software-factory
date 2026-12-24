@@ -48,6 +48,9 @@ reviewer reports it under NEW TRAP KINDS).
   call-then-confirm sequence, list the errors that can come after the call was
   accepted, and check that they lead to an unknown state, not a retry that
   acts twice.
+- An `exit` or a `return` in a `finally` that throws away the error in flight,
+  so the run blames another part or gives no reason. Spot: for each `finally`
+  that ends the script, list every line of its `try` that can throw.
 
 ## A removal leaves readers
 
@@ -99,6 +102,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A .NET pattern that ends in `$` also matches before a line feed at the end
   of the text, so an id with a line feed passes. Spot: each pattern that
   decides if a value is an id or a version ends in `\z`.
+- A depth limit on written nesting that a walk through references goes
+  around: the reader stops at 40 levels, but a chain of 5000 aliases is 5000
+  calls deep and one level in the text. Spot: for each function that calls
+  itself, ask what one step follows (a level, or a reference), and run it on a
+  long chain. Then ask what the caller does when it throws.
 - `@(Get-Summary).Count` after a function changed from a list to a summary:
   always 1. Spot: open the function each counted result comes from.
 
@@ -131,6 +139,12 @@ reviewer reports it under NEW TRAP KINDS).
   `if ($value)`: it asks the flag, and an empty value throws.
 - A "could not read" path that gives the same result as "checked and clean":
   CI status not found read as passed, a review not found read as SHIP.
+- A "started" line read as proof that the work was done: a tool names a file
+  before it reads it, and the read can fail. Spot: find where the tool writes
+  the line, and what can fail after it.
+- A severity or level filter that drops the tool's own "could not read"
+  record, so a file that nobody checked looks clean. Spot: run the tool with
+  no filter on a file that it cannot read, and compare.
 - A lookup that finds nothing still writes the success state, with a note
   beside it. A note is not a measurement.
 - A transient failure kept in a cache as a final answer, while the retry never
@@ -185,6 +199,10 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- **A list that a merge made incomplete.** A list in a Done section ("the tests
+  that a system skips") was right when it was measured, and a later merge of
+  `main` added one more. Spot: after the last merge of `main`, make each such
+  list again from the head, and compare the skip counts of the head's CI run.
 - A limit, or a "once", counted from comments that others can delete or edit:
   removing the record resets the limit. Spot: delete one record, run again,
   and count the starts.
@@ -200,6 +218,13 @@ reviewer reports it under NEW TRAP KINDS).
 - An undo that clears a value without checking that the factory set it (a
   label the owner set by hand).
 - Two classifiers that read one GitHub or Azure status in two ways.
+- Two readers of one text that are compared on one field, while the guard
+  trusts other fields from the weaker reader. Spot: list each field that the
+  guard uses, and which reader gave it.
+- An exact comparison in PowerShell (`-ceq`, `-cin`, `-ccontains`) of text from
+  outside. It ignores some characters that nobody sees, for example U+200B.
+  Spot: run the comparison with U+200B in the passing word (the
+  powershell-traps skill).
 - An action that decides "is anybody working on this job" from the stored
   state, while its siblings ask the lock.
 - A hand-kept list of steps or labels that leaves out one with the same risk.
@@ -217,6 +242,13 @@ reviewer reports it under NEW TRAP KINDS).
 - A file held by a hash of only part of it, so the skipped lines are
   unchecked. Spot: list the lines the hash leaves out, and plant a text on
   each one.
+- Two readers put on one shared rule that gives one value two meanings: `$null`
+  is "a word I cannot read" to a scan of the code, and "no word" at run time.
+  Spot: run the old inputs of each reader through the merged rule, and compare
+  the answers with the old rule.
+- A regular expression that reads tags or quotes out of mixed text loses its
+  place on an odd quote or a `<` in a script, and skips what comes after. Spot:
+  plant the forbidden tag after a script that holds one unpaired quote.
 
 ## Words built at run time
 

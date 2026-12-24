@@ -229,10 +229,12 @@ function Set-SfCoordinatorLabels {
         Adds labels to a job ticket, THEN removes labels from it: two calls,
         because the REST interface has no single call that adds and removes
         without replacing every label (which would lose a label another
-        writer adds at the same moment). A run that stops between the two
-        calls leaves the new state label beside the old one; the next run
-        repairs that (Get-SfLabelRepair). A label that is already gone counts
-        as removed (GitHub answers HTTP 404).
+        writer adds at the same moment). Each removal is a call of its own,
+        and a state label (factory:) goes last, whatever order the caller
+        gives (SF-LABEL-REPAIR-PARTIAL-1). So a run that stops at any call
+        before the last leaves the new state label beside the old one, and
+        the next run repairs that (Get-SfLabelRepair). A label that is
+        already gone counts as removed (GitHub answers HTTP 404).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][long]$Issue, [string[]]$Add = @(), [string[]]$Remove = @())
@@ -240,7 +242,8 @@ function Set-SfCoordinatorLabels {
     if ($toAdd.Count) {
         $null = Invoke-SfGitHubRest -Method POST -Path "repos/$Repository/issues/$Issue/labels" -Body @{ labels = $toAdd }
     }
-    foreach ($name in @($Remove | Where-Object { $_ })) {
+    $toRemove = @($Remove | Where-Object { $_ })
+    foreach ($name in @(@($toRemove | Where-Object { $_ -cnotlike 'factory:*' }) + @($toRemove | Where-Object { $_ -clike 'factory:*' }))) {
         try { $null = Invoke-SfGitHubRest -Method DELETE -Path "repos/$Repository/issues/$Issue/labels/$([uri]::EscapeDataString($name))" }
         catch { if ($_.Exception.Message -notmatch 'HTTP 404') { throw } }
     }
