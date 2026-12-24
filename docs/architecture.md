@@ -376,12 +376,13 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 
 ### 3.12 CI and the gates
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu runners.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu and Windows runners.
 
 - The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer. The time limit of each job is 30 minutes.
+- The job `windows` is a matrix of 3 jobs on `windows-latest`. Each job runs `./tools/Invoke-SfTests.ps1` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer and the node tests. The time limit is the same.
 - Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
-- The job `js` runs the node tests.
-- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success, every share reported the same split, and the files of the shares add up to every test file.
+- The job `js` runs the node tests on Ubuntu.
+- The job `CI result` needs the three, with `if: always()`. It passes only when every other job gave success. On each system, every share must report the same split, and the files of the shares must add up to every test file. The two systems must count the same test files.
 - Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
 
 [`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
@@ -395,7 +396,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 | [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
 | [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
 | [`CoordinatorNoMerge`](../tests/unit/CoordinatorNoMerge.Tests.ps1) | a code path of the coordinator that can reach the merge call |
-| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` job that is not 30 minutes |
+| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` or the `windows` job that is not 30 minutes |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
@@ -535,7 +536,6 @@ The factory is two things: a PowerShell 7 module, and one HTML page with plain J
 - [`tools/Build-SfModulePackage.ps1`](../tools/Build-SfModulePackage.ps1) makes the folder of the module package, with the schemas, the page and the agent guide in it ([`ModulePackage.Tests.ps1`](../tests/unit/ModulePackage.Tests.ps1)). An installed module cannot write the module copy of a target, so a first install needs a clone ([SF-PACKAGE-MODULE-COPY-1](backlog/sf-package-module-copy-1-an-installed-module-writes-the-module-copy.md)).
 - There is no signed installer. Nobody has measured the install on a clean PC for a security warning ([SF-INSTALL-CLEAN-PC-1](backlog/sf-install-clean-pc-1-the-install-on-a-clean-pc.md)).
 - `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
-- The factory's CI tests on Linux only ([SF-CI-WINDOWS-1](backlog/sf-ci-windows-1-ci-runs-the-tests-on-windows.md)).
 
 The independent security and engineering review looked at this delivery choice ([the review report](reviews/2026-11-30-security-and-engineering-review.md), section 4).
 It recommends that the module stays the engine, and that a small signed Windows desktop app goes around it later. The owner decides ([SF-DELIVERY-ROUTE-1](backlog/sf-delivery-route-1-how-the-owner-installs-the-app.md)).
