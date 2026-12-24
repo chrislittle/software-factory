@@ -1571,7 +1571,10 @@ function Get-SfBootstrapBranchName {
         takes them (SF-BOOTSTRAP-BRANCH-REUSE-1): factory/bootstrap, then
         factory/bootstrap-2 to factory/bootstrap-9. The list is fixed: two
         runs at one time take the same name, and GitHub refuses to make a
-        branch that is there, so only one of them opens a pull request.
+        branch that is there, so only one of them opens a pull request. That
+        holds only while no bootstrap branch is deleted between the reads of
+        the two runs. After such a deletion they can take two names and open
+        two pull requests. The next run finds both and stops.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
@@ -1644,11 +1647,13 @@ function Get-SfBootstrapBranchPlan {
     $names = @(Get-SfBootstrapBranchName)
     $taken = @($Branches | ForEach-Object { [string]$_['name'] })
     $free = @($names | Where-Object { $taken -cnotcontains $_ })
+    # The commit that was read, not the branch: a push can come after the read.
+    $merged = "$DefaultBranch has these commits: $(@($Branches | ForEach-Object { "$($_['commit']) of $($_['name'])" }) -join ', '). Delete one of these branches only while GitHub shows that commit as its head."
     if (-not $free.Count) {
-        $full = "Every branch name of the bootstrap is in $Repository, from $($names[0]) to $($names[-1]). $DefaultBranch has the commits of each one. Delete these branches, then run the bootstrap again."
+        $full = "Every branch name of the bootstrap is in $Repository, from $($names[0]) to $($names[-1]). $merged Then run the bootstrap again."
         return [pscustomobject]@{ Name = $null; Actions = @($full); Note = $null }
     }
-    $note = if ($taken.Count) { "The new pull request comes from the branch $($free[0]). You can delete $($taken -join ', '): $DefaultBranch has the commits." } else { $null }
+    $note = if ($taken.Count) { "The new pull request comes from the branch $($free[0]). $merged" } else { $null }
     [pscustomobject]@{ Name = $free[0]; Actions = @(); Note = $note }
 }
 

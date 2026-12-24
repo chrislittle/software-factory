@@ -178,7 +178,7 @@ Describe 'Read-SfBootstrapTarget' {
                     '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
                     '*/git/ref/heads/factory/bootstrap-*' { throw 'GitHub answered HTTP 404 for GET.' }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40 } }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } } }) }
                     'user' { return @{ login = 'contoso-owner' } }
                     'repos/contoso/app/pulls/9/commits' { return $script:cm }
                     'repos/contoso/app/compare/*' { return @{ status = $script:st } }
@@ -366,7 +366,7 @@ Describe 'Read-SfBootstrapTarget' {
                     "*/git/trees/$('7' * 40)" { return @{ truncated = $false; tree = @() } }
                     '*/git/ref/heads/factory/bootstrap-*' { throw 'GitHub answered HTTP 404 for GET.' }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'abc' } } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'someone' }; head = @{ sha = 'a' * 40 } }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'someone' }; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } } }) }
                     'user' { return @{ login = 'contoso-owner' } }
                     'repos/contoso/app/pulls/9/commits' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
                     "repos/contoso/app/compare/$('d' * 40)...main" { return @{ status = 'ahead' } }
@@ -414,7 +414,7 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
                         "repos/contoso/app/git/trees/$('7' * 40)" { return @{ truncated = $false; tree = @() } }
                         'repos/contoso/app/labels' { return @() }
                         'repos/contoso/app/issues' { return @() }
-                        'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'contoso-owner' }; head = @{ sha = $script:f.head } }) }
+                        'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'contoso-owner' }; head = @{ sha = $script:f.head; repo = @{ full_name = 'contoso/app' } } }) }
                         'repos/contoso/app/pulls/9/commits' { return @(@{ sha = $script:f.listed; parents = @(@{ sha = 'd' * 40 }) }) }
                         "repos/contoso/app/compare/$('d' * 40)...main" { return @{ status = 'ahead' } }
                         "repos/contoso/app/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
@@ -540,7 +540,7 @@ Describe 'Read-SfBootstrapFileText: a text that GitHub did not give is Not known
                     "*/git/trees/$('5' * 40)" { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }, @{ path = '.factory/work-types.json'; mode = '100644'; type = 'blob'; sha = 's2' }) } }
                     '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }) } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40 } }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } } }) }
                     'user' { return @{ login = 'contoso-owner' } }
                     '*/pulls/9/commits' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'p1' }) }) }
                     '*/compare/*' { return @{ status = 'ahead' } }

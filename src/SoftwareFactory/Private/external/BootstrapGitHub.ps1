@@ -286,7 +286,14 @@ function Read-SfBootstrapTarget {
     $branches = @(if ($hasCommits) { Read-SfBootstrapBranch -Repository $Repository })
     $firstName = @(Get-SfBootstrapBranchName)[0]
     $pulls = @(foreach ($name in @(@($firstName) + @($branches | ForEach-Object { $_.name }) | Select-Object -Unique)) {
-            foreach ($pull in @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:$name" } -Paginate)) { @{ branch = $name; pull = $pull } }
+            foreach ($pull in @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:$name" } -Paginate)) {
+                # The search names the owner, not the repository. The field
+                # is in GitHub's OpenAPI description (github/rest-api-description
+                # at commit 969698b, "List pull requests", read 2026-12-24).
+                $from = Get-SfMergeProofValue -Object $pull -Keys 'head', 'repo', 'full_name'
+                if ($from -isnot [string] -or -not $from) { throw "Not known: GitHub did not say which repository holds the branch $name of the pull request #$($pull['number'])." }
+                if ($from -eq $Repository) { @{ branch = $name; pull = $pull } }
+            }
         })
     # The account gh runs as, and, for an open bootstrap pull request, what
     # the plan needs to say whether the bootstrap made it unchanged: its

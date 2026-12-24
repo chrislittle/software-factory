@@ -859,7 +859,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
                     'labels$' { return @() }
                     'issues$' { return @() }
-                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40 }; user = @{ login = 'contoso-owner' } }) }
+                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } }; user = @{ login = 'contoso-owner' } }) }
                     'pulls/4/commits$' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
                     'git/commits/a{40}$' { return @{ tree = @{ sha = '5' * 40 } } }
                     'git/commits/d{40}$' { return @{ tree = @{ sha = '6' * 40 } } }

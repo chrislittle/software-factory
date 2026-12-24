@@ -6092,7 +6092,16 @@ The steps:
      the plan, so it does not count.
    - Two runs at one time take the same name. The call that makes a branch
      is a POST to `git/refs`, which moves no branch. The second run gets a
-     refused write, and opens no pull request.
+     refused write, and opens no pull request. This holds only while no
+     bootstrap branch is deleted between the reads of the two runs. After
+     such a deletion, the two runs can take two names and open two pull
+     requests. The next run finds both and stops.
+   - An open pull request counts only when its branch is in the target. The
+     bootstrap reads the full name of the head repository. When GitHub does
+     not give it, the bootstrap stops as Not known.
+   - The line that lets the owner delete a merged branch names the commit
+     that was read. The owner deletes the branch only while GitHub shows
+     that commit as its head.
    - The bootstrap never moves or deletes a branch, so it loses no commit.
    - When more than one bootstrap pull request is open, the bootstrap stops
      and names each one.

@@ -220,7 +220,7 @@ In the target, the install makes each of these that is missing:
 
 - the factory labels;
 - an issue named `Factory control`;
-- one pull request from the branch `factory/bootstrap`. If that branch is still there from a merged install, the next one is `factory/bootstrap-2`.
+- one pull request from the branch `factory/bootstrap`. If that branch is still there after a merge commit, a later install uses the next free name, such as `factory/bootstrap-2`. After a squash merge or a rebase merge, the install opens nothing and asks you to delete the branch ([Update the factory](#update-the-factory)).
 
 The pull request holds:
 

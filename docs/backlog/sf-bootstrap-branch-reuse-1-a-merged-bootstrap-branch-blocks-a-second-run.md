@@ -37,7 +37,10 @@ branch moves. The item allows both ways.
 **The names.** `Get-SfBootstrapBranchName` is the one fixed list:
 `factory/bootstrap`, then `factory/bootstrap-2` to `factory/bootstrap-9`. The
 bootstrap takes the first free one. Two runs at one time take the same name,
-and the second one gets a refused write and opens no pull request. When all
+and the second one gets a refused write and opens no pull request. That holds
+only while no bootstrap branch is deleted between the reads of the two runs.
+After such a deletion they can open two pull requests, and the next run finds
+both and stops. When all
 nine are there and merged, the bootstrap asks the owner to delete them.
 
 **The history read.** The bootstrap compares the head commit of each branch
@@ -78,4 +81,24 @@ when its branch is not found: it has a test now.
 fields and status words are from GitHub's OpenAPI description
 (github/rest-api-description at commit 969698b, read 2026-12-24).
 
-**New item.** SF-BOOTSTRAP-REUSE-SANDBOX-1.
+**New items.** SF-BOOTSTRAP-REUSE-SANDBOX-1, and SF-SETTINGS-VERSION-WORDS-1
+from the review.
+
+**Review, round 1 (2 to fix, both Low; all handled).**
+
+- The claim that two runs never open two pull requests was too wide. The
+  design, the help of `Get-SfBootstrapBranchName` and this file now give its
+  limit: no bootstrap branch is deleted between the reads. A test plays the
+  deletion, and proves that the next run stops and names both.
+- The README and `docs/architecture.md` promised a new name after every
+  merge. They now limit it to a merge commit, and name the delete step.
+- Note: the line that lets the owner delete a merged branch now names the
+  commit that was read, and so does the line for nine merged branches (test).
+- Note: a pull request counts only when its head repository is the target. A
+  missing repository name stops the run as Not known (tests).
+- Note: "settings version 4" in the documents was there before:
+  SF-SETTINGS-VERSION-WORDS-1.
+- The review-traps skill has the new kind.
+
+The test file now has 45 tests. Mutation checks of this round: 7 applied, 7
+caught.
