@@ -106,17 +106,32 @@ test('each screen that shows a value of a file names the file, its fields and ho
  * typeMentions: any code that names the field in quotes or after a dot,
  * whatever holds the entry. A marked field may have none, so a read in a form
  * that this file does not know fails the test. The status document of a job
- * and the step table's context have a ciRunners of their own: taken out. */
+ * and the step table's context have a ciRunners of their own (OTHER_DOCUMENTS). */
 const REGISTRY_READER = 'WorkTypeRegistry.ps1';
 function typeReaders(field, files) {
   const re = new RegExp("\\$(?:[\\w.]*entry|_|known|place|chosen|other|old|new)(?:\\[0\\])?(?:\\[['\"]" + field + "['\"]\\]|\\." + field + "\\b)(?!\\s*=[^=])", 'i');
   return files.filter(x => x.name !== REGISTRY_READER && re.test(x.code)).map(x => x.name);
 }
-const OTHER_CI_RUNNERS = [/\$(?:Job|Existing)\['ciRunners'\]/g, /\$Context\.ciRunners\b/g, /'workType', 'ciRunners', 'review'/g, /'builderRoom', 'ciRunners', 'lock'/g];
-function typeMentions(field, files) {
+/* Code that names a field of ANOTHER document with the same name. One line
+ * for each: the field, what the document is, and one of
+ * - holder: the variable that holds the document ($Job['x'] and $Job.x);
+ * - listIn: the file that has the name in a plain list of field names. The
+ *   order of that list does not matter, and an index ['x'] there still counts. */
+const OTHER_DOCUMENTS = [
+  { field: 'ciRunners', what: 'the job of the step table', holder: 'Job' },
+  { field: 'ciRunners', what: 'the context of the step table', holder: 'Context' },
+  { field: 'ciRunners', what: 'the status comment that the merge command reads', holder: 'Existing' },
+  { field: 'ciRunners', what: 'the fields of the step table\'s job', listIn: 'Get-SfNextStep.ps1' },
+  { field: 'ciRunners', what: 'the fields of the status comment', listIn: 'DoneMeans.ps1' }
+];
+const MENTION_HELP = 'marked, but the module names the field. If the code reads a registry entry: remove the mark from NOT_USED_YET in src/app/index.html, and add the form to typeReaders if it is new. '
+  + 'If the code reads another document: add one line for it to OTHER_DOCUMENTS in tests/js/app-honest.test.js';
+function typeMentions(field, files, others) {
   const re = new RegExp("['\"]" + field + "['\"]|\\." + field + '\\b', 'i');
-  const rest = code => (field === 'ciRunners' ? OTHER_CI_RUNNERS.reduce((c, r) => c.replace(r, ''), code) : code);
-  return files.filter(x => x.name !== REGISTRY_READER && re.test(rest(x.code))).map(x => x.name);
+  const rest = x => (others || OTHER_DOCUMENTS).filter(o => o.field === field && (o.holder || o.listIn === x.name)).reduce((code, o) => code.replace(o.holder
+    ? new RegExp('\\$' + o.holder + "(?:\\[['\"]" + field + "['\"]\\]|\\." + field + '\\b)', 'gi')
+    : new RegExp("(?<!\\[)['\"]" + field + "['\"]", 'gi'), ''), x.code);
+  return files.filter(x => x.name !== REGISTRY_READER && re.test(rest(x))).map(x => x.name);
 }
 
 test('a field of the registry is marked as not used exactly when no code of the module reads it', () => {
@@ -128,11 +143,17 @@ test('a field of the registry is marked as not used exactly when no code of the 
   const odd = reads.concat("$b['product']", "$anything.Deep.Thing['product']", "foreach ($f in 'product') { $entry[$f] }", "$entry.Contains('product')", '$x.product');
   eq(odd.map(c => named(c)), odd.map(() => 1), 'typeMentions finds every form');
   eq([named("$Job['ciRunners']", 'ciRunners'), named("$item.Entry['ciRunners']", 'ciRunners')], [0, 1], 'the ciRunners of a job is another field');
+  // An exception takes out its own document only: a true reader still fails.
+  const except = (code, name) => typeMentions('product', [{ name: name || 'x', code }],
+    [{ field: 'product', what: 'planted', holder: 'release' }, { field: 'product', what: 'planted', listIn: 'List.ps1' }]).length;
+  eq([named('$release.product'), except('$release.product'), except("$Release['product']")], [1, 0, 0], 'another document, with no exception and with one');
+  eq([except("$item.Entry['product']"), except("$release.product; $x = $item.Entry['product']"), except("$releaseNote['product']")], [1, 1, 1], 'a true reader still fails');
+  eq([except("'z', 'product', 'a'", 'List.ps1'), except("'z', 'product', 'a'", 'Other.ps1'), except("$entry['product']", 'List.ps1')], [0, 1, 1], 'a list of names, in its own file only');
   const files = moduleCode();
   const unread = TYPE_FIELDS.filter(f => !typeReaders(f, files).length);
   ok(unread.length > 0 && unread.length < 8, 'fields with no reader: ' + unread.join(', '));
   eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)), unread, 'the marks');
-  eq(unread.flatMap(f => typeMentions(f, files).map(n => f + ' in ' + n)), [], 'marked, but the module names the field');
+  eq(unread.flatMap(f => typeMentions(f, files).map(n => f + ' in ' + n)), [], MENTION_HELP);
   const panel = app.typeDrawerBody(typeRow(repo(), 'claude-code-pc-builder'));
   for (const f of unread) {
     const at = panel.indexOf('<span class="fld">' + f + '</span>');

@@ -139,6 +139,13 @@ first, because a test's status document was not read; the test is corrected.
 **Mutation checks of the re-check.** 11 applied, 11 caught: five planted reads,
 one reader removed, and five changes to the matchers.
 
+**The last note of the reviewer.** The second matcher could fail another
+change that reads another document with a field of the same name. Its message
+now says what to do. Its exceptions are one table, one line for each document,
+by the name of its variable or of its file, in any order. Planted cases show
+that an exception works, and that a true reader still fails. Mutation checks:
+9 applied, 9 caught.
+
 **Looked at** in Chromium with the demo, at 1280 and 600 pixels wide.
 
 **Left for other items:** SF-SCHEMA-DESCRIPTION-VERSION-1 (above),
