@@ -20,8 +20,8 @@ But:
   `coordinator.lockIssue`, `coordinator.azureRegion`, the registry's `needs`
   and `agentFile`, and `layer2ScanPaths` on the Routing rules screen.
 - Model text is out of date: the catalog says the GitHub Copilot CLI
-  builder's model is "to be measured", but SF-COPILOT-CLI-1 measured it; the
-  design's table of workers says the reviewer is "Claude Opus" and "to be
+  builder's model is "to be measured", but in the one run of
+  SF-COPILOT-CLI-1 an organization setting fixed it; the design's table of workers says the reviewer is "Claude Opus" and "to be
   proven", while the catalog says Claude Opus 5.5 on the PC.
 
 ## What it must prove
@@ -94,6 +94,37 @@ default of a version limit.
 **Mutation checks.** 58 applied, 58 caught. Two of them passed at first: the
 mark of `paidBy`, and the mark of the field `model`. Each got a test, and is
 now caught.
+
+**The independent review: FIX FIRST, four to fix and three notes. Each is
+fixed, with a test:**
+
+1. A settings file with no `mergeCall` said "No part makes the merge call."
+   That was false: the reader's default leaves the merge to the owner's merge
+   command. Both sentences now say "You merge with your merge command." The
+   other "Not set" sentences (control issue, gaming check, test record check,
+   complexity) were followed from the reader's default to its user, and hold.
+2. The user guide said that a change to an unused value changes nothing. It
+   now says that the file must keep its form.
+3. The registry's `product` had no reader and no mark. The test now finds the
+   fields with no reader. It found `measuredBy` too: the bootstrap reads that
+   one only from its own catalogue.
+4. A missing required value said "Off" in the Live view by place, and "None"
+   for the CI runners and for a builder's limit. Siblings with the same
+   defect, also fixed: a missing `canDo` said "Any job with no special need",
+   a missing `proof` said "Gets jobs", and a work type with no known role or
+   place was on no screen, with its jobs.
+5. A key that every object inherits printed function source. One helper
+   (`wordOf`) reads the word tables of file and status values.
+6. A list with an object printed "[object Object]". It says "Not known".
+7. The words about SF-COPILOT-CLI-1 say only what its one run records.
+
+The review also found a defect that was there before: an empty entry in the
+later release steps broke the Releases screen. It is the same kind, so it is
+fixed here, with a test. The review-traps skill has one new kind: a "Not set"
+sentence written without the reader's default.
+
+**Mutation checks of this round.** 41 applied, 41 caught. Three passed at
+first, because a test's status document was not read; the test is corrected.
 
 **Looked at** in Chromium with the demo, at 1280 and 600 pixels wide.
 

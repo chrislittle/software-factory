@@ -415,9 +415,14 @@ test('a value that every object inherits, and an object where a text goes, are N
   for (const html of [screen('settings', e), screen('routing', e), screen('work-types', e), screen('compute', e), app.typeDrawerBody(r)]) {
     ok(!/\[object|function |native code/.test(html), 'no object and no source: ' + (html.match(/.{40}(?:\[object|function |native code)/) || [''])[0]);
   }
-  const j = e.jobs.find(x => x.issue === 47);
-  j.status = { result: 'ok', document: { ciRunners: 'constructor', review: { verdict: 'constructor' }, security: { needed: true, verdict: 'constructor' }, ciResult: { result: 'constructor' } }, reason: null, commentLink: null, updatedAt: null };
-  const v = app.boardOf(e).jobs.find(x => x.issue === 47);
+  const j = e.jobs.find(x => x.issue === 42);
+  Object.assign(j.status.document, { ciRunners: 'constructor' });
+  j.status.document.review.verdict = j.status.document.security.verdict = j.status.document.ciResult.result = 'constructor';
+  const v = app.boardOf(e).jobs.find(x => x.issue === 42);
+  ok(v.doc, 'the status document was read');
+  eq([v.review, v.security, v.ciResult], ['Not known', 'Not known', 'Not known'], 'the checks of a job');
+  eq([app.runWords({ status: 'completed', conclusion: 'constructor' }), app.runWords({ status: 'constructor' })], ['Not known', 'Not known'], 'a CI result run');
+  eq(app.ciRunnerWords(v, e), 'Not known', 'the CI runners of a job');
   ok(!/function |native code/.test(app.jobDrawerBody(v, e, 'overview')), 'the job panel');
 });
 

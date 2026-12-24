@@ -875,8 +875,8 @@ function statusOf(status) {
  * from them: the coordinator's answer is the CI result in the status. */
 function runWords(run) {
   if (!run || typeof run !== 'object') { return 'Not known'; }
-  if (run.status === 'completed') { return RUN_WORDS.conclusions[run.conclusion] || 'Not known'; }
-  return RUN_WORDS.statuses[run.status] || 'Not known';
+  if (run.status === 'completed') { return wordOf(RUN_WORDS.conclusions, run.conclusion); }
+  return wordOf(RUN_WORDS.statuses, run.status);
 }
 
 /* What the app shows for one job ticket. */
