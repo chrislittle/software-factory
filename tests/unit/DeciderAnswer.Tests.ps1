@@ -76,23 +76,23 @@ AfterAll {
 
 Describe 'settings version 7: the trusted source kind decider (hard rule 1)' {
 
-    # SF-ROUTE-BUILDER-HOST-1 and SF-MERGE-WORKFLOW-1: the schema is version 9 now, and still knows the kind decider.
+    # SF-ROUTE-BUILDER-HOST-1, SF-MERGE-WORKFLOW-1 and SF-RISKY-GLOB-1: the schema is version 10 now, and still knows the kind decider.
     It 'the schema knows the kind decider; the sample names a decider source of its own' {
         $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/target-settings.schema.json')) | ConvertFrom-Json -AsHashtable
-        $schema.properties.schemaVersion.const | Should -Be 9
+        $schema.properties.schemaVersion.const | Should -Be 10
         @($schema.properties.trustedSources.items.properties.kind.enum) | Should -Contain 'decider'
-        $script:settings.schemaVersion | Should -Be 9
+        $script:settings.schemaVersion | Should -Be 10
         $mine = @($script:settings.trustedSources | Where-Object { $_.kind -ceq 'decider' })
         $mine.Count | Should -Be 1
         $refused = InModuleScope SoftwareFactory -Parameters @{ s = @($script:settings.trustedSources); o = @($script:settings.owners) } { param($s, $o) Get-SfDeciderRefusedLogin -TrustedSources $s -Owners $o }
         $refused | Should -Not -Contain $mine[0].login -Because 'the sample decider has an identity that no other role uses'
     }
 
-    It 'reads a version 6 file with no decider source as version 9' {
+    It 'reads a version 6 file with no decider source as version 10' {
         $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = 6
         $doc.trustedSources = @($doc.trustedSources | Where-Object { $_.kind -ne 'decider' })
-        (Read-SfTargetSettings -Json ($doc | ConvertTo-Json -Depth 20)).schemaVersion | Should -Be 9
+        (Read-SfTargetSettings -Json ($doc | ConvertTo-Json -Depth 20)).schemaVersion | Should -Be 10
     }
 
     It 'refuses a version <Version> file with a decider source, by name' -ForEach @(@{ Version = 2 }, @{ Version = 5 }, @{ Version = 6 }) {
@@ -103,11 +103,11 @@ Describe 'settings version 7: the trusted source kind decider (hard rule 1)' {
         { Read-SfTargetSettings -Json ($doc | ConvertTo-Json -Depth 20) } | Should -Throw -ExpectedMessage "*schema version $Version, and it has a trusted source of the kind decider of version 7. Set schemaVersion to 7."
     }
 
-    # SF-MERGE-WORKFLOW-1: version 9 is read now; 10 is the first refused.
-    It 'refuses version 10 by its number' {
+    # SF-RISKY-GLOB-1: version 10 is read now; 11 is the first refused.
+    It 'refuses version 11 by its number' {
         $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion = 10
-        { Read-SfTargetSettings -Json ($doc | ConvertTo-Json -Depth 20) } | Should -Throw -ExpectedMessage '*The factory reads only versions 2, 3, 4, 5, 6, 7, 8 and 9.'
+        $doc.schemaVersion = 11
+        { Read-SfTargetSettings -Json ($doc | ConvertTo-Json -Depth 20) } | Should -Throw -ExpectedMessage '*The factory reads only versions 2, 3, 4, 5, 6, 7, 8, 9 and 10.'
     }
 
     It 'the move of version 6 to version 7 changes the version only, keeps each field in its order, and the reader accepts it' {
@@ -118,10 +118,10 @@ Describe 'settings version 7: the trusted source kind decider (hard rule 1)' {
         $moved = InModuleScope SoftwareFactory -Parameters @{ t = $v6 } { param($t) ConvertTo-SfSettingsVersion7 -Text $t }
         @((ConvertFrom-Json -InputObject $moved).PSObject.Properties.Name) | Should -Be @((ConvertFrom-Json -InputObject $v6).PSObject.Properties.Name)
         ((ConvertFrom-Json -InputObject $moved) | ConvertTo-Json -Depth 20) -replace '"schemaVersion": 7', '"schemaVersion": 6' | Should -BeExactly ((ConvertFrom-Json -InputObject $v6) | ConvertTo-Json -Depth 20)
-        (Read-SfTargetSettings -Json $moved).schemaVersion | Should -Be 9
+        (Read-SfTargetSettings -Json $moved).schemaVersion | Should -Be 10
         { InModuleScope SoftwareFactory -Parameters @{ t = $moved } { param($t) ConvertTo-SfSettingsVersion7 -Text $t } } | Should -Throw -ExpectedMessage '*not of schema version 6*'
         $newest = InModuleScope SoftwareFactory -Parameters @{ t = $v6 } { param($t) ConvertTo-SfSettingsNewestVersion -Text $t -Owner 'contoso-owner' }
-        (ConvertFrom-Json $newest).schemaVersion | Should -Be 9
+        (ConvertFrom-Json $newest).schemaVersion | Should -Be 10
     }
 }
 

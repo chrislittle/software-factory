@@ -53,8 +53,8 @@
 #      -Method of GET, POST, PATCH or DELETE, never splatted. Only those two
 #      functions of GitHubRest.ps1, by name, are exempt from the rules on
 #      -Method, gh and strings: Invoke-SfGitHubRest refuses PUT itself
-#      (GitHubRest.Tests.ps1), and Invoke-SfGitHubCall sends what it is
-#      given, so every call of it outside the two is checked. Every other
+#      (GitHubRest.Tests.ps1), and Invoke-SfGitHubCall sends the merge call
+#      (PUT), so every call of it outside the two is checked. Every other
 #      function of that file is read by every rule.
 #   8. No string that is a merge function's name, or PUT.
 #   9. The right side of -replace and -split only constants, expandable
@@ -65,7 +65,8 @@
 # (CoordinatorNoMerge.Tests.ps1), so a list holds no spare entry.
 #
 # WHAT THIS DOES NOT PROVE (besides the scope above): what GitHub does with
-# an allowed call (a POST to a path that merges: SF-REST-POST-PATHS-1); code
+# an allowed call (the boundary refuses a POST that is not on its list, a
+# POST that merges too: Get-SfGitHubWriteShape, SF-REST-POST-PATHS-1); code
 # outside the module; and that System.IO.File writes only where the code
 # means to: the REST boundary writes a temporary body file with
 # File.WriteAllText, so a path built from text could write a module file.

@@ -186,19 +186,39 @@ function Read-SfSettingsValue {
             # One sentence names each pattern that cannot match, and the way
             # to write a pattern is said once for the list. The pattern rule
             # needs at least one character, so it refuses an empty pattern too.
+            # A pattern with a character of RefusedCharacters gets its own
+            # sentence, and its own hint once for the list (SF-RISKY-GLOB-1):
+            # the factory reads such a character as plain text. The same
+            # pattern with x for each of them shows if it breaks the other
+            # part of the rule too.
             $bad = 0
+            $plainText = 0
+            $noMatch = 0
+            $refused = "[$($Field.RefusedCharacters)]"
             for ($i = 0; $i -lt $Value.Count; $i++) {
                 $one = $Value[$i]
                 if ($one -isnot [string]) { $Refusals.Add("The value of $($Field.Words) ($FieldPath[$i]) must be a text."); $bad++; continue }
                 if ($one -cnotmatch $Field.Pattern) {
-                    $Refusals.Add("The path pattern $(ConvertTo-Json -InputObject $one -Compress) in $($Field.Words) ($FieldPath[$i]) cannot match a path.")
                     $bad++
+                    $named = "The path pattern $(ConvertTo-Json -InputObject $one -Compress) in $($Field.Words) ($FieldPath[$i])"
+                    if ($one -cmatch $refused) {
+                        $Refusals.Add("$named holds a character that a path pattern cannot hold.")
+                        $plainText++
+                        $one = $one -creplace "$refused", 'x'
+                    }
+                    if ($one -cnotmatch $Field.Pattern) {
+                        $Refusals.Add("$named cannot match a path.")
+                        $noMatch++
+                    }
                 }
             }
-            if ($bad) {
-                $Refusals.Add('Write each path pattern from the root of the repository, with / between folders. For a folder, write infra/**. A pattern has no ./ or / at the start, no / at the end and no space at either end. A pattern has no backslash and no empty folder name. Use ** only as a whole folder name.')
-                return $null
+            if ($plainText) {
+                $Refusals.Add('A path pattern cannot hold an exclamation mark (!), a brace ({ or }) or a comma (,). The factory reads each one as plain text, not as a rule. Write one path pattern for each path, such as src/a/** and src/b/**. A path pattern never removes a path from a list. If a real path holds one of these characters, write ? in its place. A pattern for a file ends with the file name, such as docs/a?b.md. A pattern for a folder must end with /**, such as infra?old/**.')
             }
+            if ($noMatch) {
+                $Refusals.Add('Write each path pattern from the root of the repository, with / between folders. For a folder, write infra/**. A pattern has no ./ or / at the start, no / at the end and no space at either end. A pattern has no backslash and no empty folder name. Use ** only as a whole folder name.')
+            }
+            if ($bad) { return $null }
             return , [string[]]@($Value)
         }
         default { throw "Get-SfTargetSettingsField has a kind that Read-SfSettingsValue does not know: $($Field.Kind)" }
