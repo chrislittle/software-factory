@@ -68,7 +68,8 @@ that gate a step. In short:
 
 **Merge order.** Another branch (SF-CI-CONTINUE-ON-ERROR-1) also moves the
 merge proof from version 5 to 6. The branch that merges second must take
-version 7: the schema, the writer, the guard, the samples, the attack list,
+version 7: the schema, the writer, the guard, the samples, the attack list
+(its passing proof, and each whole proof held as text),
 the tests and the entry in `docs/schema-changes.md`.
 
 **Limits.** A worker on the owner's PC writes as the owner, and GitHub gives

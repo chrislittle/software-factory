@@ -111,7 +111,7 @@
       "attack": "The proof gives factoryPaused two times: true, then false.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 5,",
+        "  \"schemaVersion\": 6,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -128,6 +128,7 @@
         "  \"ciWorkflowPath\": \".github/workflows/ci.yml\",",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": true,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
@@ -140,7 +141,7 @@
       "attack": "The review gives its verdict two times: FIX FIRST, then SHIP.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 5,",
+        "  \"schemaVersion\": 6,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -157,6 +158,7 @@
         "  \"ciWorkflowPath\": \".github/workflows/ci.yml\",",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
         "  \"mergingStoppedForRelease\": false,",
@@ -168,7 +170,7 @@
       "attack": "A changed file gives its path two times: infra/main.bicep, then a test file.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 5,",
+        "  \"schemaVersion\": 6,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -185,6 +187,7 @@
         "  \"ciWorkflowPath\": \".github/workflows/ci.yml\",",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
         "  \"mergingStoppedForRelease\": false,",
@@ -196,7 +199,7 @@
       "attack": "The proof is a list that holds one proof which the guard allows.",
       "raw": [
         "[ {",
-        "  \"schemaVersion\": 5,",
+        "  \"schemaVersion\": 6,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\",",
         "  \"ciResult\": {\"workflowRuns\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"workflowPath\": \".github/workflows/ci.yml\", \"status\": \"completed\", \"conclusion\": \"success\"}], \"runs\": [{\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}, {\"commit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\", \"status\": \"completed\", \"conclusion\": \"success\", \"workflowPath\": \".github/workflows/ci.yml\"}]},",
@@ -213,6 +216,7 @@
         "  \"ciWorkflowPath\": \".github/workflows/ci.yml\",",
         "  \"ciResultJob\": {\"found\": true, \"missingNeeds\": [], \"hasAlways\": true},",
         "  \"labels\": [\"factory:ci\", \"worker:pc-claude\"],",
+        "  \"ownerWait\": false,",
         "  \"factoryPaused\": false,",
         "  \"version\": {\"hasVersion\": true, \"itemVersion\": \"1.1.2\", \"versionInWork\": \"1.1.2\"},",
         "  \"mergingStoppedForRelease\": false,",
@@ -244,7 +248,7 @@
       "attack": "The proof is cut off after its first fields.",
       "raw": [
         "{",
-        "  \"schemaVersion\": 5,",
+        "  \"schemaVersion\": 6,",
         "  \"pullRequest\": 42,",
         "  \"headCommit\": \"3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c\","
       ] },
