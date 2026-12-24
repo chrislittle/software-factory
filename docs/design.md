@@ -5464,9 +5464,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   a run with the default root is to measure. No builder has pushed a branch from the PC yet.
 - The fixed prompt imports the module by its name. That works only with
   the module in a folder of `PSModulePath`. The module is not on the
-  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A copy of the module folder
-  alone cannot read the registry, because the readers read `schemas/` next
-  to `src/` (SF-MODULE-PACKAGE-1; measured 2026-12-05).
+  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A plain copy of the module
+  folder cannot read the registry, because it holds no schemas (measured
+  2026-12-05). The folder that `tools/Build-SfModulePackage.ps1` makes holds
+  them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
   only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
@@ -7873,6 +7874,69 @@ and the local app server's branch each add their own subsection.
   SF-INSTALL-CLEAN-PC-1 records whether it shows. Whether that prompt meets
   limit 5 is the owner's decision (docs/owner-actions.md, action 10).
 
+**What the package holds** (SF-MODULE-PACKAGE-1). The module reads files that
+the repository keeps beside `src/`. An installed module is one folder, so
+the package holds those files too. `tools/Build-SfModulePackage.ps1` makes
+the folder of the package from a clone. It publishes nothing. The folder
+holds:
+
+- every file of `src/SoftwareFactory`;
+- the schemas, at `schemas/`;
+- the files that `Start-SfApp` serves, at `src/app/`;
+- the agent guide, at `docs/agent-guide.md` (section 16);
+- the licence, `LICENSE`: the MIT licence asks for its text in each copy;
+- the mark `factory-package.txt`.
+
+The release record is a file of the module folder (section 15), so the
+package holds it when SF-RELEASE-RECORD-1 is built. The rules:
+
+- The repository keeps one copy of each file. The package folder is made
+  outside the clone and is never committed.
+- The tool reads the files from the commit that the clone is at, never from
+  the files on the PC. It checks the bytes of each file against its blob id.
+  So a local file or a change that no commit holds is never in the package.
+  The tool says when the clone has such a change.
+- The tool refuses a commit with a link in these files. It also refuses a
+  commit that is not a commit of the factory (the last rule of this list).
+- The tool prints the commit. It does not check that the commit is on `main`:
+  the publish step refuses one that is not (SF-GALLERY-PUBLISH-1).
+- One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
+  other part of the module makes a path that leaves the module folder, and
+  a test holds that.
+- The function knows three places of the module, each from a sign. The name
+  `src/SoftwareFactory` alone is no sign: any repository can have it.
+
+  | Place | The sign | Where the files are |
+  |---|---|---|
+  | an installed package | the mark is in the module folder | in the module folder |
+  | the module copy of a target (section 14.5) | the module is at `.factory/module/src/SoftwareFactory` | in `.factory/module/` |
+  | a clone of the factory | the module is at `src/SoftwareFactory`, and `schemas/job-status.schema.json` beside `src/` has the id of the factory's schema | in the root of the clone |
+
+- In any other place, or when the file is not there, the function stops and
+  names the file. It never takes a file from another place on the PC.
+- The manifest has one fixed module id. It is a random value and names
+  nobody. The identifier test allows that one id in that one file.
+- The factory source gives files only from a commit of the factory. The
+  root of the clone must be the top folder of a git repository. The commit
+  must hold the module manifest with the id of the module that runs, and the
+  factory's own schema. Anything else is Not known, and no file is given. An
+  older commit that a target's copy names can be from before the id, so it is
+  read only to compare.
+- A known limit: a repository that holds a full copy of the factory's module
+  and schemas, such as a fork, passes these checks. The commit id is then one
+  of the fork.
+
+**An installed module cannot write the module copy of a target.** The module
+copy is the code of one commit on the factory's `main` (section 14.5), and
+the package names no commit. So the factory source is Not known, and the
+module runs no git. The plan of the bootstrap then stops when the GitHub
+Actions coordinator is on, and the reason says to run the bootstrap from a
+clone. The starter set has that coordinator on (section 7). So a first
+install needs a clone today (SF-PACKAGE-MODULE-COPY-1).
+
+Not verified: that the PowerShell Gallery keeps each file and folder of the
+package as it is. SF-GALLERY-PUBLISH-1 reads an installed module.
+
 **The PowerShell Gallery API key.** The threat: a person or a workflow that
 gets the key can publish a bad module, and every owner who installs or
 updates the factory then runs it. Any user with write access can read a
@@ -8601,7 +8665,7 @@ its item is built.
 |---|---|---|
 | One version in the manifest, the tag, the change log and the PowerShell Gallery | the manifest says 0.1.0; no tag, no change log | SF-FACTORY-RELEASES-1, SF-GALLERY-PUBLISH-1 |
 | The release record | not built | SF-RELEASE-RECORD-1 |
-| The published module holds each file that it reads | not built | SF-MODULE-PACKAGE-1 |
+| The published module holds each file that it reads | the folder of the package is built and tested; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The pin in the settings file | not built | SF-FACTORY-RELEASES-1, SF-FACTORY-PIN-1 |
 | The cloud scheduled task runs the pin | not built | SF-FACTORY-PIN-1 |
 | The GitHub Actions coordinator runs the pin | the module copy is a pin by commit; the settings file does not name it | SF-FACTORY-VERSION-CHECK-1, SF-ACTIONS-GALLERY-1 |
@@ -8696,7 +8760,7 @@ folder as the working folder.
 |---|---|---|
 | Today | A clone of the factory repository, in a folder that is not inside the target's folder. The agent uses a clone that the PC has, or makes one with `gh repo clone`. | The newest commit of `main`. The factory has no releases (SF-FACTORY-RELEASES-1). The agent tells the owner this fact. |
 | With releases | The same clone, at the tag `v<x.y.z>`. | For an install: the newest release. For a target with a pin: the bootstrap and the update command run a newer release on purpose, and each read uses the module that the agent started (section 15, A shared part). |
-| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
+| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package holds the guide at `docs/agent-guide.md` of the module folder, the path that the prompts name (SF-MODULE-PACKAGE-1). A first install needs a clone (section 14.6; SF-PACKAGE-MODULE-COPY-1). |
 
 The agent never changes a file in the factory folder. It updates a clone
 only with `git switch main` and a fast-forward pull of `main`. If one fails, it stops and
@@ -8840,5 +8904,5 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | Removal by an agent | no tool | SF-BOOTSTRAP-REMOVE-1 |
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
-| The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
+| The guide in the published module | the package holds it; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |

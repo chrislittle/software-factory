@@ -1,8 +1,10 @@
 @{
     RootModule        = 'SoftwareFactory.psm1'
     ModuleVersion     = '0.1.0'
-    # No GUID yet: tests/unit/NoLiveIdentifiers.Tests.ps1 refuses any id that
-    # is not a placeholder. SF-MODULE-PACKAGE-1 adds it before the first publish.
+    # The module's own id, a random value that never changes. It names no
+    # person, tenant or App. tests/unit/NoLiveIdentifiers.Tests.ps1 allows this
+    # one id in this one file (SF-MODULE-PACKAGE-1).
+    GUID              = '11361541-c575-43e4-a35b-6fc7d1cd7fbd'
     # The project's name, never a person (CLAUDE.md hard rule 11).
     Author            = 'Software Factory'
     CompanyName       = 'Software Factory'
