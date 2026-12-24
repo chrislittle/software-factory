@@ -15,7 +15,8 @@ when the tool ends. Two cases were made on purpose on Linux on 2026-12-24:
   before the line that writes `exit.json`. In the test a folder had the name
   `worker.log`. A file that another program holds on Windows is a possible
   real case, and it is not measured. The status script then says "The worker process
-  ended, and it wrote no exit code." The real reason is lost.
+  ended, and it wrote no exit code." The real reason is lost:
+  only the error output of the wrapper names it, and no part keeps that.
 - **A process that the tool started holds the output open.** The tool ended
   with exit code 0, and a process that it started slept for 40 seconds. After
   20 seconds the wrapper still ran and had written no `exit.json`. The status
