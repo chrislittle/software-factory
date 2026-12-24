@@ -104,10 +104,10 @@ they fail without the change.
 
 **Mutation checks.** 75 applied, 75 caught, on the merged branch:
 
-- 28 on the rule for git: each new command removed, each option and second
+- 34 on the rule for git: each new command removed, each option and second
   word, the place of an unknown word, and the local forms;
 - 3 on the guard: a list of words, and `git.exe` in the list and in the body;
-- 34 on the Boundary gate: `pwsh`, `powershell`, `Start-Process git`, `.cjs`,
+- 28 on the Boundary gate: `pwsh`, `powershell`, `Start-Process git`, `.cjs`,
   the reader of git's words, and each part of the page rule;
 - 10 on SourceHygiene: the old list of extensions, a list with no unknown
   kind, the picture rule, the file names, each kind of git listing, the NUL,
