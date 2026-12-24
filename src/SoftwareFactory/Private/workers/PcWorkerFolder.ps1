@@ -218,45 +218,32 @@ function Remove-SfPcTree {
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][DateTimeOffset]$Until)
-    $failed = 'Not known: the command could not delete every file.'
-    $problem = $null
     $stack = [System.Collections.Generic.Stack[object]]::new()
-    try {
-        if ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::Directory) { $stack.Push(@($Path, $false)) }
-        else { Remove-SfPcEntry -Path $Path -IsFolder $false }
-    }
-    catch { $problem = $failed }
+    $stack.Push(@($Path, $false))
     while ($stack.Count) {
-        $folder, $emptied = $stack.Pop()
+        if ((Get-SfCoordinatorClock) -ge $Until) { return 'Not known: the run reached its time limit before the delete ended.' }
+        $at, $emptied = $stack.Pop()
+        # An entry that stays needs no word here: the folder above it then
+        # refuses to go, and the read at the end finds -Path.
         try {
-            if (-not $emptied -and -not (Test-SfPcLink -Path $folder)) {
-                $entries = @(Get-SfPcFolderEntries -Path $folder)
-                $stack.Push(@($folder, $true))
-                foreach ($entry in $entries) {
-                    if ((Get-SfCoordinatorClock) -ge $Until) { return 'Not known: the run reached its time limit before the delete ended.' }
-                    if (-not (Test-SfPcEntryPath -Directory $folder -Name $entry.Name)) { $problem = $failed; continue }
-                    $isFolder = $entry -is [System.IO.DirectoryInfo]
-                    $isLink = ($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
-                    if ($isFolder -and -not $isLink) { $stack.Push(@($entry.FullName, $false)); continue }
-                    try { Remove-SfPcEntry -Path $entry.FullName -IsFolder $isFolder }
-                    catch { $problem = $failed }
+            $marks = [System.IO.File]::GetAttributes($at)
+            $isFolder = ($marks -band [System.IO.FileAttributes]::Directory) -ne 0
+            if ($isFolder -and -not $emptied -and -not ($marks -band [System.IO.FileAttributes]::ReparsePoint)) {
+                $stack.Push(@($at, $true))
+                foreach ($entry in @(Get-SfPcFolderEntries -Path $at)) {
+                    if (Test-SfPcEntryPath -Directory $at -Name $entry.Name) { $stack.Push(@($entry.FullName, $false)) }
                 }
-                continue
             }
-            Remove-SfPcEntry -Path $folder -IsFolder $true
+            else { Remove-SfPcEntry -Path $at -IsFolder $isFolder }
         }
-        catch [System.IO.FileNotFoundException] { $null = $_ }
-        catch [System.IO.DirectoryNotFoundException] { $null = $_ }
-        catch { $problem = $failed }
+        catch { $null = $_ }
     }
     # The answer "gone" comes from a read, never from calls that gave no error.
-    if (-not $problem) {
-        try { $null = [System.IO.File]::GetAttributes($Path); $problem = $failed }
-        catch [System.IO.FileNotFoundException] { $null = $_ }
-        catch [System.IO.DirectoryNotFoundException] { $null = $_ }
-        catch { $problem = $failed }
-    }
-    $problem
+    try { $null = [System.IO.File]::GetAttributes($Path) }
+    catch [System.IO.FileNotFoundException] { return $null }
+    catch [System.IO.DirectoryNotFoundException] { return $null }
+    catch { $null = $_ }
+    'Not known: the command could not delete every file.'
 }
 
 function Remove-SfPcWorkerFolder {
@@ -275,9 +262,7 @@ function Remove-SfPcWorkerFolder {
         $problem = $null
         foreach ($entry in @(Get-SfPcFolderEntries -Path $Path)) {
             if ($last -contains $entry.Name) { continue }
-            $why = if (-not (Test-SfPcEntryPath -Directory $Path -Name $entry.Name)) { $failed }
-            elseif ($entry -is [System.IO.DirectoryInfo]) { Remove-SfPcTree -Path $entry.FullName -Until $Until }
-            else { Remove-SfPcEntry -Path $entry.FullName -IsFolder $false }
+            $why = if (Test-SfPcEntryPath -Directory $Path -Name $entry.Name) { Remove-SfPcTree -Path $entry.FullName -Until $Until } else { $failed }
             if ($why) { $problem = $why }
         }
         if ($problem) { return $problem }
@@ -427,8 +412,9 @@ function Invoke-SfPcFolderCleanup {
         it has the end record of the worker, and no process of the worker runs.
         Then the clone goes at once. The other files, with worker.log, stay for
         FolderDays days. One folder costs one read of the issue and one of its
-        comments, and a run reads at most MaxFolders folders. The start of the
-        list moves with each hour, so a folder that stays never blocks another.
+        comments, and a run reads at most MaxFolders folders. The place
+        where a run begins in the list comes from the time, so a folder that
+        stays never blocks the others for good.
 
         Nothing here ends the run: each failure is a line.
     #>
@@ -461,7 +447,7 @@ function Invoke-SfPcFolderCleanup {
             $_.Names['repository'] -eq $Repository -and $OpenJobs -notcontains $_.Names['job'] -and -not $young
         } | Sort-Object { $_.Path })
     if (-not $wait.Count) { return }
-    $first = [int]([long][Math]::Floor($now.ToUnixTimeSeconds() / 3600) % $wait.Count)
+    $first = [int]([long]$now.ToUnixTimeSeconds() % $wait.Count)
     $done = 0
     foreach ($one in @($wait[$first..($wait.Count - 1)]) + @($wait | Select-Object -First $first)) {
         if ($done -ge $limits.MaxFolders -or -not (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $Began).TotalSeconds -Step folder)) {

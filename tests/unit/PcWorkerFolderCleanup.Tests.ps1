@@ -169,6 +169,14 @@ Describe 'the three conditions of a delete' {
         $null = $folder
     }
 
+    It 'workers that the reader calls Not known keep the folder, also with an end state' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        Mock -ModuleName SoftwareFactory Get-SfJobWorkers { [pscustomobject]@{ Known = $false; Workers = @([ordered]@{ kind = 'builder'; round = 1; startCommit = $null; state = 'finished'; workType = 'claude-code-pc-builder'; id = 100 }) } }
+        (Invoke-SfTestCleanup)[0] | Should -Match 'Not known: the command could not read the records'
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+
     It 'a worker that never started has no process: its clone goes' {
         $folder = New-SfTestFolder -NeverStarted
         New-SfTestTicket
@@ -263,8 +271,8 @@ Describe 'no link is followed' {
     }
 
     It 'nothing goes when a link is <Name>' -ForEach @(
-        @{ Name = 'the root'; Part = 'root'; Line = 'a folder in the path of the worker folder is a link' }
-        @{ Name = 'a folder above the root'; Part = 'above'; Line = 'a folder in the path of the worker folder is a link' }
+        @{ Name = 'the root'; Part = 'root'; Line = '^The worker folders stay\. Not known: a folder in the path of the worker folder is a link' }
+        @{ Name = 'a folder above the root'; Part = 'above'; Line = '^The worker folders stay\. Not known: a folder in the path of the worker folder is a link' }
         @{ Name = 'the job folder'; Part = 'job'; Line = 'cannot read what 1 of the folders' }
         @{ Name = 'the worker folder'; Part = 'worker'; Line = 'cannot read what 1 of the folders' }
         @{ Name = 'worker-folder.json'; Part = 'names'; Line = 'cannot read what 1 of the folders' }
@@ -304,14 +312,17 @@ Describe 'no link is followed' {
         $tree = Join-Path $script:base 'tree'
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $tree 'sub'))
         [System.IO.File]::WriteAllText((Join-Path $tree 'a.txt'), 'x')
-        # The clock is asked for each entry: the change comes after the list of the parent.
+        # The clock is asked for each entry: the second look comes after the list of the parent.
+        $script:looks = 0
         Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock {
             $sub = Join-Path $script:base 'tree/sub'
-            if (-not ([System.IO.File]::GetAttributes($sub) -band [System.IO.FileAttributes]::ReparsePoint)) { [System.IO.Directory]::Delete($sub); $null = New-Item -ItemType SymbolicLink -Path $sub -Target (Join-Path $script:base 'outside') }
+            $script:looks++
+            if ($script:looks -eq 2 -and -not ([System.IO.File]::GetAttributes($sub) -band [System.IO.FileAttributes]::ReparsePoint)) { [System.IO.Directory]::Delete($sub); $null = New-Item -ItemType SymbolicLink -Path $sub -Target (Join-Path $script:base 'outside') }
             $script:now0
         }
         InModuleScope SoftwareFactory -Parameters @{ t = $tree; u = $script:now0.AddHours(1) } { param($t, $u) Remove-SfPcTree -Path $t -Until $u } | Should -BeNullOrEmpty
         [System.IO.Directory]::Exists($tree) | Should -BeFalse
+        $script:looks | Should -BeGreaterThan 2
         Assert-SfTestOutside
         $null = $outside
     }
@@ -347,6 +358,7 @@ Describe 'only a folder that the factory made' {
 
     It 'stays, and is Not known: <Name>' -ForEach @(
         @{ Name = 'a folder of the old name'; Make = { $null = [System.IO.Directory]::CreateDirectory((Join-Path $script:root 'contoso/target/job-7')) } }
+        @{ Name = 'a folder with a name of its own'; Make = { [System.IO.Directory]::Move([System.IO.Path]::GetDirectoryName((Get-SfTestPath)), (Join-Path $script:base 'gone')); $null = [System.IO.Directory]::CreateDirectory((Join-Path $script:root 'notes')); [System.IO.File]::WriteAllText((Join-Path $script:root 'notes/mine.txt'), 'x') } }
         @{ Name = 'another name in the job folder'; Make = { $folder = Get-SfTestPath; [System.IO.Directory]::Move($folder, (Join-Path ([System.IO.Path]::GetDirectoryName($folder)) 'notes')) } }
         @{ Name = 'the names of another job'; Make = { $folder = Get-SfTestPath; $other = Get-SfTestPath -Job 8; $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($other)); [System.IO.Directory]::Move($folder, $other); [System.IO.Directory]::Delete([System.IO.Path]::GetDirectoryName($folder)) } }
         @{ Name = 'no worker-folder.json'; Make = { [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-folder.json')) } }
@@ -488,14 +500,21 @@ Describe 'the reads and the time of a run' {
         $script:reads.Count | Should -Be $Reads
     }
 
+    It 'a folder of today that has its clone is read: the clone waits for no time' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        Set-SfTestMadeAt -Folder $folder -At $script:now0.AddDays(-1)
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+    }
+
     It 'reads at most 10 job tickets in a run, and a folder that stays blocks no other' {
-        foreach ($j in 11..22) { $null = New-SfTestFolder -Job $j; New-SfTestTicket -Job $j -State $(if ($j -eq 22) { 'closed' } else { 'open' }) }
+        foreach ($j in 11..22) { $null = New-SfTestFolder -Job $j; New-SfTestTicket -Job $j -State open }
         $lines = Invoke-SfTestCleanup
         @($script:reads | Where-Object { $_ -match '^issue' }).Count | Should -Be 10
         $lines[-1] | Should -BeExactly 'The worker folders that wait for the next run: 2.'
-        $clone = Join-Path (Get-SfTestPath -Job 22) 'clone'
-        for ($hour = 1; $hour -le 12 -and [System.IO.Directory]::Exists($clone); $hour++) { $script:clock = $script:now0.AddHours($hour); $null = Invoke-SfTestCleanup }
-        [System.IO.Directory]::Exists($clone) | Should -BeFalse
+        foreach ($hour in 1..12) { $script:clock = $script:now0.AddSeconds(3607 * $hour); $null = Invoke-SfTestCleanup }
+        @($script:reads | Sort-Object -Unique).Count | Should -Be 12
     }
 
     It 'begins no folder with less than its time left: <Elapsed> seconds' -ForEach @(@{ Elapsed = 510; Reads = 2 }, @{ Elapsed = 511; Reads = 0 }) {
@@ -509,6 +528,16 @@ Describe 'the reads and the time of a run' {
 
 Describe 'a start into the folder of an earlier start' {
     BeforeEach { Initialize-SfTest }
+
+    It 'the lock lets no second run in while the first works, and is free after' {
+        $null = [System.IO.Directory]::CreateDirectory($script:root)
+        InModuleScope SoftwareFactory -Parameters @{ r = $script:root } {
+            param($r)
+            Mock Start-Sleep { }
+            { Invoke-SfPcWithFolderLock -Root $r -Action { Invoke-SfPcWithFolderLock -Root $r -Action { 'two' } } } | Should -Throw 'Not known: another run of the command holds the worker folders.'
+            Invoke-SfPcWithFolderLock -Root $r -Action { 'one' } | Should -Be 'one'
+        }
+    }
 
     It 'moves the old folder aside, and the clean-up deletes it when its job ticket is closed' {
         $folder = New-SfTestFolder

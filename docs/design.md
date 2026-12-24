@@ -5268,10 +5268,70 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   alone cannot read the registry, because the readers read `schemas/` next
   to `src/` (SF-MODULE-PACKAGE-1; measured 2026-12-05).
 - One PC for each target. The status script reads the processes of this PC
-  only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
-  folder (SF-PC-WORKER-FOLDERS-1).
+  only (SF-PC-WORKER-TWO-PCS-1).
 - A test reads the files of the PC part for calls that only one operating
   system has.
+
+**How a worker folder goes away** (built, SF-PC-WORKER-FOLDERS-1). Each
+worker leaves a full clone of the target on the PC. The last step of each
+run of the PC command deletes what the ended workers left. A wrong delete is
+the worst result, so doubt keeps the folder.
+
+- Three conditions, each read fresh: the job ticket is closed, it has the
+  end record of the worker, and no process of the worker runs. When one is
+  Not known, the folder stays, and the report says so.
+  - The start record id in `worker-folder.json` names the worker. The end
+    record is read as the start reads it (`Get-SfJobWorkers`).
+  - `worker.json` names the process. A folder with no `worker.json` counts as
+    "never started" only when it also has no `run-worker.ps1` and no
+    `worker-command.json`: the start script writes those before the process.
+  - The process is the wrapper of the worker. A process that the tool started
+    and left is not known to the command.
+- What goes, and when. The clone goes in the first run that finds the three
+  conditions. The other files of the folder, with `worker.log`, stay for 14
+  days. This is the same for a worker that failed and one that finished.
+  - Why 14 days: an owner who looks once a week can miss one week and still
+    read the log. The files without the clone are small.
+  - The 14 days begin at the later of two times that GitHub gives: the close
+    of the job ticket, and the end record. The clock of the PC says when they
+    end. A time that cannot be read, or that is after that clock, keeps the
+    log and is Not known. A PC clock that is wrong and too early keeps the log
+    longer. One that is too late deletes it sooner.
+- Only a folder that the factory made. The names in `worker-folder.json` must
+  give the name that the folder has (`Get-SfPcWorkerFolder`). A folder of
+  another repository stays with no line: the task of that target reads it.
+  Each other folder in the worker root is Not known, and stays. One line
+  gives their count.
+- No link is followed. When the worker root, a folder above it, the job
+  folder or the worker folder is a link, nothing goes. A link inside the
+  clone goes, and its target stays. Each delete call deletes one entry and
+  never recurses, so a link that is read wrong ends in a refusal or in the
+  delete of the link. The code reads each folder for a link again just before
+  it lists it. That check and the list are two steps: a process that still
+  runs and changes the folder between them is a limit.
+- First aside, then the delete. The command gives the clone, or the folder, a
+  new name in the same place (`<name>-old-<8 characters>`), and then deletes
+  that. So a start into the same folder never meets a delete that runs. The
+  check, the move and the making of a folder hold one lock file in the worker
+  root (`.folders.lock`), so two runs never do them at one time.
+- A start into the folder of an earlier start uses the same rule. The old
+  folder moves aside, and the clean-up deletes it when the three conditions
+  hold. When the old process runs or is Not known, or a link is in the path,
+  the command posts no claim.
+- A file that cannot be deleted is Not known, and never ends the run. The
+  rest goes, and the next run tries again. `worker.json` and
+  `worker-folder.json` go last, so a half-deleted folder is still known.
+- The reads. The list of open issues, which the run has already, takes out
+  each open job with no read. A folder with no clone that is younger than 14
+  days costs no read. Each other folder costs one read of the issue, and one
+  of its comments when it is closed. One run reads at most 10 folders, and
+  the time of the run says at which folder it begins. The clean-up runs after the starts. It
+  begins a folder only in the first 510 seconds of a run, and it stops a
+  delete after 570 seconds. It also runs while the factory is paused: it
+  starts nothing and writes nothing on GitHub.
+- Measured on Linux only, with symbolic links. What Windows does with a
+  junction, a read-only Git object and a locked file is not measured
+  (SF-PC-WORKER-FOLDERS-WINDOWS-1).
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
 (https://code.claude.com/docs/en/routines.md, read 2026-12-04):
