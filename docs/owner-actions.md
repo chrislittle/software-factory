@@ -111,17 +111,6 @@ and what waits for it.
    - What waits: SF-GALLERY-PUBLISH-1, then SF-INSTALL-CLEAN-PC-1. Until
      then, the factory runs from a clone of its repository.
 
-9. **Decide the spend for a Windows CI job** (SF-CI-WINDOWS-1).
-   - What was found: the factory's CI tests on Linux only. The owner and most
-     builders use Windows.
-   - The cost: a Windows runner is $0.010 a minute, and a Linux runner
-     $0.006 (https://docs.github.com/en/billing/concepts/product-billing/github-actions,
-     read 2026-11-29).
-   - Do this: say yes or no to one `windows-latest` job that `CI result`
-     needs.
-   - Answer in the build session.
-   - What waits: SF-CI-WINDOWS-1 only.
-
 10. **Read the decisions of the architecture review** (SF-ARCH-REVIEW-1,
     design section 14).
     - The build session made nine decisions on 2026-11-29, by your direction
@@ -274,7 +263,7 @@ and what waits for it.
       1. Make sure that the reviewer and the security reviewer in
          `trustedSources` post from GitHub Apps that no builder uses.
       2. Set `factoryMergesByItself` to `true`.
-      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 9.
+      3. Set `mergeCall` to `merge-workflow`, with `schemaVersion` 10.
       The merge workflow merges with no press of yours. With
       `factoryMergesByItself` false, the factory refuses the settings file.
       Then the merge command asks the merge workflow, and GitHub refuses no
@@ -630,8 +619,33 @@ and what waits for it.
       and one security pass for each such change.
     - What waits: nothing. Until you decide, the list stays as it is.
 
+20. **Limit comments to collaborators in each public target, and set the limit
+    again before it ends** (SF-STRANGER-RUNS-1, design section 13, The
+    comment limit).
+    - Why: in a public repository, any GitHub account can comment on a job
+      ticket. A comment can start a coordinator run.
+    - Do this, first in `factory-sandbox-public`:
+      1. Open the **Settings** of the repository on GitHub.
+      2. Open **Moderation options**, then **Interaction limits**.
+      3. Select the limit to repository collaborators, for 6 months.
+      4. Run `Test-SfFactoryReady -Repository <owner>/<repo>`. The line
+         Comment limit names the day when the limit ends.
+      5. Put that day in your calendar. GitHub keeps the limit for at most 6
+         months. Then every account can comment again. Set it again before
+         that day.
+    - The limit also stops new issues and new pull requests of other
+      accounts.
+    - The factory only reads the limit. It never sets it.
+    - Not known: whether the GitHub Apps of the factory can still comment
+      under the limit. Nobody measured it. The exact words of the page on
+      GitHub are not verified.
+    - What waits: SF-STRANGER-RUNS-SANDBOX-1.
+
 ## Done
 
+- 2026-12-10: the owner said yes to a Windows CI job (old action 9). It costs
+  no money, because the repository is public (SF-OWNER-DECISIONS-1).
+  SF-CI-WINDOWS-1 built it on 2026-12-24.
 - 2026-12-10: the owner chose the MIT licence (action 6). SF-SHARING-FILES-1
   added `LICENSE`, `SECURITY.md` and `CONTRIBUTING.md` on 2026-12-24.
 - 2026-12-10: the owner decided that a change to the agent guide or to a

@@ -17,7 +17,7 @@ You watch each job in one control panel.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/factory-loops-dark.svg">
-  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no part runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="docs/images/readme/factory-loops-light.svg" width="880">
+  <img alt="The Software Factory and its three loops, in one picture. The owner is above the loops. You decide three things in plain words, and you never review code: what done means for a job, yes or no to each proposed rule, and answers to judgement questions. None of the three is built yet. Three rings meet in the middle. Each ring lists its own steps. The numbers give the order of a job. The inner loop takes one job from intake to a pass. 1, Intake by the decider, from your backlog items: not built yet. 2, Job queue: built and not proven yet. Its priority, difficulty and path are not built yet. 3, Build, 4, Check and 5, Fix: built and not proven yet. Check reads what done means: built and not proven yet. The proof that the new test fails first is not built yet: no workflow runs the two test runs. The seam is where the inner ring and the outer ring meet. 6, Reviewers, with the gaming check: built and not proven yet. The weak test check is not built yet. 7, CI result and 8, Guard: built and not proven yet. 9, Merge: built and not proven yet. You run the command. The outer loop brings feedback after a merge. It is not built yet. 10, Feedback sources: CI result on main, GitHub issues and release checks. 11, The decider sorts it: the job opens again, a new item, already known, or not sure. Then a new item goes back to step 1, and a job that opens again goes back to step 2. The memory loop turns mistakes into rules. It is not built yet. A fix verdict, a guard refusal or a job that opens again shows a mistake. A memory note records the mistake. The factory proposes a rule. You say yes or no. The rule goes into the rule files. A check holds each rule. The rule files are where all three rings meet, and every worker reads them. A solid ring is built and not proven yet. A dashed ring is not built yet." src="docs/images/readme/factory-loops-light.svg" width="880">
 </picture>
 
 - The repository that the factory works on is the target. In each command, `<owner>/<repo>` is the target.
@@ -35,8 +35,8 @@ The post describes one project. It is not a measurement of this factory.
 
 The seam with no person is not proven. It needs four checks. One is built and not proven yet. One is partly built. Two are not built yet:
 
-- [Partly built](docs/backlog/sf-fail-before-pass-after-1-the-new-test-fails-on-the-base-commit.md): a proof that the new test fails on the old code and passes on the new code. The guard's check is built. It is off until a part writes the test record. [Coming](docs/backlog/sf-test-record-writer-1-no-part-runs-the-two-test-runs-and-writes-the-test-record.md): the part that runs the two test runs is not built yet.
-- [Built, not proven yet](docs/backlog/sf-gaming-review-1-one-reviewer-checks-that-the-fix-does-not-game-the-checks.md): one reviewer says if the fix games the checks. The check is off until you set `gamingCheck` to true in the settings file.
+- [Partly built](docs/backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md): a proof that the new test fails on the old code and passes on the new code. The guard's check and the code of the two test runs are built. The check is off, because the install does not write the workflow that does the test runs yet. [Coming](docs/backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md): the GitHub App that posts the test record.
+- [Built, not proven yet](docs/backlog/sf-gaming-sandbox-1-a-fix-that-games-its-test-is-refused-in-the-sandbox.md): one reviewer says if the fix games the checks. The check is off until you set `gamingCheck` to true in the settings file.
 - [Coming](docs/backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md): a check finds a test assertion that a change made weaker.
 - [Coming](docs/backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md): each check says where it failed.
 
@@ -221,7 +221,7 @@ In the target, the install makes each of these that is missing:
 
 - the factory labels;
 - an issue named `Factory control`;
-- one pull request from the branch `factory/bootstrap`.
+- one pull request from the branch `factory/bootstrap`. If that branch is still there after a merge commit, a later install uses the next free name, such as `factory/bootstrap-2`. After a squash merge or a rebase merge, the install opens nothing and asks you to delete the branch ([Update the factory](#update-the-factory)).
 
 The pull request holds:
 
@@ -256,7 +256,7 @@ The first run prints the plan. The second run makes the labels, the issue and th
 ### Then
 
 1. Do each line of Your actions at the end of the report.
-2. Merge the bootstrap pull request in the target.
+2. Merge the bootstrap pull request in the target. The report names the commit that must be its head.
 3. For Claude Code: make the cloud scheduled task on claude.ai. [How to make it](src/routines/README.md).
 4. For Claude Code: write the issue number of the lock issue as `coordinator.lockIssue` in `.factory/settings.json`. The control issue can be the lock issue.
 5. Load the module: `Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1`.
@@ -313,9 +313,9 @@ Then update the target:
 
 - The Claude Code cloud scheduled task reads the newest commit of the factory at each run. It needs no other step. Today it does not stay on an older commit.
 - The GitHub Actions coordinator runs the module copy in the target. To update that copy, run the install again from the updated clone.
-- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to version 4.
+- That run opens a pull request that updates the copy. It also changes a settings file of version 1 to the newest version.
 - The factory does not check this pull request. Read the list of files in its description. Then merge it.
-- If the report asks you to delete the branch `factory/bootstrap`, delete it. Then run the install again.
+- If the report asks you to delete a branch, look at its commit first, as the report says. Delete the branch. Then run the install again.
 
 ### Coming
 

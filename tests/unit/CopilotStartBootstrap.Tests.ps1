@@ -66,7 +66,7 @@ BeforeAll {
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; private = $Private; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = $blobs
             labels = @(); issues = @(@{ number = 2; title = 'Factory control'; author = 'contoso-owner'; labels = @() }); openBootstrapPullRequest = $null
-            bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+            bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
     function Get-SfPlan {
@@ -444,7 +444,7 @@ Describe 'the boundary reads the text of the scripts of the work types' {
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' {
@@ -459,7 +459,7 @@ Describe 'the boundary reads the text of the scripts of the work types' {
                     'issues$' { return @() }
                     '/pulls$' { return @() }
                     '^user$' { return @{ login = 'contoso-owner' } }
-                    'git/ref/heads/factory/bootstrap$' { throw 'HTTP 404' }
+                    'git/ref/heads/factory/bootstrap(-[2-9])?$' { throw 'HTTP 404' }
                 }
                 throw "unexpected $Path"
             }

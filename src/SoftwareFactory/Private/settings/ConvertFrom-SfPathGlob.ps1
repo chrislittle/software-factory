@@ -9,7 +9,9 @@ function ConvertFrom-SfPathGlob {
           between slashes or at an end ("src/**/x.ps1" matches "src/x.ps1");
         - * is any characters inside one folder or file name;
         - ? is one character that is not /;
-        - every other character means itself.
+        - every other character means itself. The settings reader refuses a
+          pattern with !, {, } or a comma, which other tools read as a rule
+          (SF-RISKY-GLOB-1; Get-SfTargetSettingsField).
         A pattern with no * and no ? names a file or a folder (design section
         9), so it matches that path and every path under it, as if /** were
         added: "infra" matches "infra" and "infra/main.bicep", not
