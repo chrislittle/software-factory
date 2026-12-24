@@ -61,7 +61,7 @@ string with a space in the module's scripts through the PowerShell parser. It
 fails below 80 files and 1300 texts. It leaves out `Private/bootstrap` and the
 templates.
 
-**The text.** Each sentence that broke a rule has new words: 20 in the page, and
+**The text.** Each sentence that broke a rule has new words: about 25 in the page, and
 about 50 in the module. No check, refusal or outcome changed, only words. Two
 reasons of the guard have new words: "Merges stopped for a release. They start
 again after the Release press.", and the Not known reason of the same check. The
@@ -94,3 +94,7 @@ and a word in a path. Each got a case.
 **Left for other items:** SF-MODULE-WORDS-1 (new: the words of the bootstrap, of
 the starter registry, of the demo data and of the tools), and
 SF-GUIDE-IMAGES-1 (the pictures of the user guide show the old words).
+
+**The full suite** ran twice. The first run had 8 failures: tests that held an
+old sentence, and the length above. The second run, with main merged in, had
+7736 passed, 0 failed and 3 skipped.
