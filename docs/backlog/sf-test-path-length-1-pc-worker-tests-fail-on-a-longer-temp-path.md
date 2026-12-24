@@ -87,6 +87,7 @@ exist on Linux, so the 209 above shows room, not a pass. The Windows job of
 SF-CI-WINDOWS-1 will run these tests there.
 
 Found on the way: the first full run of the suite failed 25 tests in other
-files, because `pwsh` child processes stopped at their start. Its cause is a
-damaged startup file of PowerShell, not this change. The next full run, with a
+files, because `pwsh` child processes stopped at their start. The likely cause
+is a damaged startup file of PowerShell. A damaged file gives the same error, but
+nobody read the file of that run. The next full run, with a
 cache folder of its own, passed. It is filed as SF-TEST-PWSH-PROFILE-1.

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-TEST-PATH-LENGTH-1. Kind: tests.
 
-> **Open board** | Open work | 42 | **SF-TEST-PWSH-PROFILE-1** | **A full test run failed 25 tests because a startup file that all pwsh processes of one user share was damaged** |
+> **Open board** | Open work | 42 | **SF-TEST-PWSH-PROFILE-1** | **A full test run failed 25 tests because a startup file that all pwsh processes of one user share was probably damaged** |
 
 ## What it is
 
@@ -25,7 +25,10 @@ the run that failed.
   holds assembly names. With the name of `JsonSchema.Net` in it cut at
   `PublicKeyT`, two starts of `pwsh` out of two stopped with the exact error
   above.
-- **Not known:** what damaged the file in the run that failed. The file was
+- **Not certain:** the crash may depend on time. In a second measurement, two
+  starts with a damaged file both printed their output, and one crash was seen.
+  A proof test must not trust one start.
+- **Not known:** if the file was damaged in the run that failed, and what damaged the file in the run that failed. The file was
   written again before anybody read it. All `pwsh` processes of one user
   write the same file, and the groups of one test run are such processes, so
   two writes at the same time are the likely cause. Nothing measured that.
