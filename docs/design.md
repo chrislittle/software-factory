@@ -6067,6 +6067,10 @@ The first view has no hatch and no colour, and it never says "Not known".
 - When a read fails, the page shows Not known with the read that failed.
 - When the page stops with an error before it shows a read, it shows Not
   known. It never keeps the first view.
+- After a read failed, the search shows what it found in the reads that
+  worked. It shows Not known, with why, for each read that failed
+  (SF-APP-SEARCH-NOT-KNOWN-1). It says that nothing matches only of a read
+  that worked. It also counts the job tickets whose item is Not known.
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
