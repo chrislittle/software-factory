@@ -136,6 +136,9 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A "too new to say" branch that shares the words of the success branch, so
+  Not known becomes "done" in the status. Spot: for each wait, ask what
+  confirmed the sentence it writes.
 - A "Not set" sentence that says what then happens ("no part makes the merge
   call"), written without the reader's default. Spot: find the field's
   `Default` in its reader, and follow that value to the code that uses it.
@@ -173,6 +176,12 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- A limit, or a "once", counted from comments that others can delete or edit:
+  removing the record resets the limit. Spot: delete one record, run again,
+  and count the starts.
+- A path that must write nothing goes through a shared helper with a write of
+  its own (a reset of a counter). The write moves a time that another rule
+  reads as evidence. Spot: run each "no write" path with every counter above 0.
 
 ## A guard reaches less, or more, than its rule
 
