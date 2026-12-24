@@ -29,7 +29,15 @@ out the run of the job.
   its source.
 - The step stays idempotent: a run that is asked twice sends one dispatch.
 
+**The decider workflow has the same limit** (SF-DECIDER-FIRE-1, 2026-12-24).
+`Read-SfDeciderWorkflowRuns` (`DeciderGitHub.ps1`) reads the list of runs of
+`factory-decider.yml` in the same way, with one run for each question. Past
+the limit, each read at To sort is a failed read. Fix both with one rule.
+
 ## What it must prove
+
+- The same tests for the question to the decider: with more than 1,000 runs
+  on the list, a question whose run is there gets no second dispatch.
 
 - A test with more than 1,000 runs on the list: the ask finds the run of the
   job, or sends one dispatch, and never throws.

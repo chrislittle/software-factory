@@ -11,6 +11,8 @@ SF-LOCK-UNKNOWN-1 counts failed lock reads as lock notes on the lock issue
 issue can count the notes. If the read fails in every run, for example
 because the lock issue was deleted or GitHub cannot list its comments, no run
 counts them. No job moves, and the coordinator writes nothing to any job.
+A lock comment that the code cannot take has the same effect, and the run's
+line names it as a failed read of the lock issue (SF-RUN-JOB-ISOLATION-1).
 
 All jobs share one lock issue, so this stops the factory. The owner sees no
 Not known. The coordinator still runs, so SF-COORDINATOR-HEARTBEAT-1 must

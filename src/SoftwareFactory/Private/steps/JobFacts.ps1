@@ -84,6 +84,23 @@ function ConvertFrom-SfJobFactsAnswer {
     }
 }
 
+function Test-SfJobFactsNeedDecider {
+    <#
+        True when a job at To sort has a fact that only the decider gives
+        (design section 4, The intake step): no scope label, or the scope one
+        job and no complexity label. A label outside the fixed words is Not
+        known before the decider is read (Get-SfJobFactsWrite), so it is
+        false here: the coordinator then asks nothing.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels)
+    $scopes = @($Labels | Where-Object { $_ -ilike 'scope:*' })
+    $levels = @($Labels | Where-Object { $_ -ilike 'complexity:*' })
+    if (-not $scopes.Count) { return ($levels.Count -eq 0 -or ($levels.Count -eq 1 -and $levels[0] -cin 'complexity:simple', 'complexity:complex')) }
+    $scopes.Count -eq 1 -and $scopes[0] -ceq 'scope:one-job' -and -not $levels.Count
+}
+
 function Get-SfJobFactsWrite {
     <#
     .SYNOPSIS
@@ -100,7 +117,9 @@ function Get-SfJobFactsWrite {
         gives a wait at To sort with its Cause, no label and no owner, when
         the decider is read; none and not-known make each fact that the
         decider gives not sure, with the Cause; any other read is not sure
-        too.
+        too. A waits with the property Ask (do, question, branch; Read-SfDeciderAsk)
+        gives the facts document the key ask, for the step ask-decider
+        (SF-DECIDER-FIRE-1).
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).
         - A scope or complexity label on the job ticket stays, and the
@@ -166,7 +185,13 @@ function Get-SfJobFactsWrite {
             $said = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Cause'] -and $DeciderRead.Cause -is [string] -and $DeciderRead.Cause) { $DeciderRead.Cause } else { $null }
             switch -CaseSensitive ($result) {
                 'answer' { $Answer = $DeciderRead.Text }
-                'waits' { if ($said) { return [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = $said } } }
+                'waits' {
+                    if ($said) {
+                        $waits = [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = $said }
+                        if ($null -ne $DeciderRead.PSObject.Properties['Ask']) { $waits['ask'] = $DeciderRead.Ask }
+                        return $waits
+                    }
+                }
                 { $_ -cin 'none', 'not-known' } { $readCause = $said }
             }
             if ($result -cne 'answer' -and -not $readCause) { $readCause = 'The coordinator could not read the answer of the decider.' }

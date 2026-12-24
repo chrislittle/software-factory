@@ -9,6 +9,45 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## target-settings v9 -> v10 (2026-12-24, SF-RISKY-GLOB-1)
+
+**Change.** `schemaVersion` is 10. The pattern of `$defs.globs` refuses a
+path pattern that holds `!`, `{`, `}` or a comma. The rule is for the four
+lists of path patterns: `risk.securityPassPaths`, `risk.layer2ScanPaths`,
+`testRecord.notNeededPaths` and `testRecord.testPaths`. No field, type or
+default changed. The field table of the reader (`Get-SfTargetSettingsField`)
+has the same rule. The reader names each such pattern, and says once for the
+list how to write it: one path pattern for each path, and `?` in the place of
+the character when a real path holds it. A pattern for a folder must then end
+with `/**`: `infra,old` covered every path under it, `infra?old` does not, and
+`infra?old/**` does. The bootstrap writes version 10. The
+three samples and the demo data of the app are version 10.
+`Read-SfTargetSettings` gives back version 10.
+
+**Why.** The factory reads each of these characters as plain text
+(`ConvertFrom-SfPathGlob`). So `!infra/**` and `src/{a,b}/k.ps1` matched no
+path that the owner meant, the paths got no security pass, and nothing told
+the owner. The owner decided on 2026-12-24 to refuse them, not to support
+lists in braces (design section 7, When a Paths entry is risky). A document
+that version 9 took is now refused, so the version goes up (hard rule 1).
+
+**Old documents.** The reader still reads versions 2 to 9. A version 9 file
+with no such pattern is a version 10 file. A file of version 2 to 9 with such
+a pattern is refused too, with the same sentences: the
+factory reads the character as plain text there too. A plain pattern such as
+`infra,old` did protect a real folder of that name, so the owner writes it
+again as `infra?old/**`. Until the owner writes the pattern again, the settings
+are Not known: the guard refuses each merge, and the app shows the reason.
+Versions 9 and 10 have the defaults of version 8
+(`Get-SfComplexPlaceDefault`; the app's `complexPlaceDefault`). The
+bootstrap's move of a version 9 file to version 10
+(`ConvertTo-SfSettingsVersion10`) changes the version number only. It never
+rewrites a pattern, because it cannot know which paths the owner meant. The
+tests: `tests/unit/SettingsVersion10.Tests.ps1` (each character in each list,
+through the reader and the schema; the versions 2 to 9; the move; the floor;
+the samples), `tests/unit/Guard.Tests.ps1`, and the tests of the version
+number.
+
 ## decider-input v1 new (2026-12-16, SF-DECIDER-PROMPT-1)
 
 **Change.** A new schema, `decider-input`: the data that the decider's

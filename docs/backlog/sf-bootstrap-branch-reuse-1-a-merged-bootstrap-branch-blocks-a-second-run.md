@@ -81,8 +81,7 @@ when its branch is not found: it has a test now.
 fields and status words are from GitHub's OpenAPI description
 (github/rest-api-description at commit 969698b, read 2026-12-24).
 
-**New items.** SF-BOOTSTRAP-REUSE-SANDBOX-1, and SF-SETTINGS-VERSION-WORDS-1
-from the review.
+**New items.** SF-BOOTSTRAP-REUSE-SANDBOX-1.
 
 **Review, round 1 (2 to fix, both Low; all handled).**
 
@@ -96,8 +95,8 @@ from the review.
   commit that was read, and so does the line for nine merged branches (test).
 - Note: a pull request counts only when its head repository is the target. A
   missing repository name stops the run as Not known (tests).
-- Note: "settings version 4" in the documents was there before:
-  SF-SETTINGS-VERSION-WORDS-1.
+- Note: "settings version 4" in the documents was there before.
+  SF-DESIGN-SETTINGS-VERSIONS-1 holds the places that are left.
 - The review-traps skill has the new kind.
 
 The test file now has 45 tests. Mutation checks of this round: 7 applied, 7

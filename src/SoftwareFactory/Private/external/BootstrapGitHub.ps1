@@ -17,7 +17,7 @@
 #
 # The bootstrap never pushes to the default branch: it makes ONE new branch,
 # factory/bootstrap, with ONE commit, and opens ONE pull request. It never
-# changes or deletes a reference (Invoke-SfGitHubRest refuses PATCH and DELETE on a reference).
+# changes or deletes a reference (no such call is on the list, Get-SfGitHubWriteShape).
 # When the pull request of an earlier run is merged and its branch is still
 # there, the new branch has the next free name of Get-SfBootstrapBranchName
 # (SF-BOOTSTRAP-BRANCH-REUSE-1). No commit is lost: no branch moves or goes.
