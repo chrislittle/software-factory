@@ -184,6 +184,15 @@ the list of the decider's runs too.
 step for a question less than 2 minutes old used the shared wait of the step
 table. That wait writes the count of failed reads as 0. The write gave the
 status a new time, so the next run did not accept the owner's answer. Fixed:
-the step has no action at all. Two tests, one of the step and one of the
-whole sequence, failed before the fix. The new trap kind is in the
+the step does not use the shared wait. Two tests, one of the step and one of
+the whole sequence, failed before the fix. The new trap kind is in the
 review-traps skill.
+
+**Review, round 3** (of cbe6759): one finding, from the fix of round 2. The
+step wrote nothing at all, so the count of failed reads stayed at 3 after a
+run whose reads all worked. One later failed read then sent the job to the
+owner with "in 3 runs in a row". Fixed: with a count above 0 the step writes
+the status with the count 0 and with no wait for the owner. Tests: the counts
+3, 1 and 0, and the whole sequence with one more failed read. They failed
+before the fix. A run whose question or start GitHub did not confirm still
+writes no status, so it leaves the count (design section 14.1).

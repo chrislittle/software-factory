@@ -601,6 +601,9 @@ function Get-SfNextStep {
         statusComment  = $Job['statusComment']
         paused         = $Job['paused']
         failedReadRuns = $(if ($failedReads.Count -and $null -ne $oldCount) { $oldCount } else { 0 })
+        # The count that the status comment shows now, for a step that writes
+        # the status only to start the count again (SF-DECIDER-FIRE-1).
+        oldFailedReadRuns = $oldCount
         # What "done" means, from the status comment as it is now. A comment
         # that cannot be read is never written over (canWriteStatus above),
         # so the sentences are never lost to a failed read.

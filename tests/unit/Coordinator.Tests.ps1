@@ -5631,7 +5631,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
         }
 
-        It 'three failed reads, the owner ends the wait, and the dispatch gets HTTP 502: a run 1 minute later keeps the owner''s answer, and the next one sends the dispatch' {
+        It 'three failed reads, the owner ends the wait, and the dispatch gets HTTP 502: a run 1 minute later keeps the owner''s answer<Then>, and a later one sends the dispatch' -ForEach @(
+            @{ FailNext = $false; Then = '' }
+            @{ FailNext = $true; Then = ', one more failed read is number 1' }
+        ) {
             $gh = New-SfDeciderGitHub -ActionsHost
             $gh.failStatus = 502
             $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
@@ -5648,9 +5651,18 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             & $after 1
             $script:failed | Should -BeTrue
             @(Get-SfFakeQuestions $gh).Count | Should -Be 1
-            $before = Get-SfStatusBody $gh
             & $after 1
-            Get-SfStatusBody $gh | Should -BeExactly $before
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0 -Because 'the reads of this run all worked'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: GitHub lists no run*'
+            if ($FailNext) {
+                $whole = $gh.failOn
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+                & $after 1
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+                $gh.failOn = $whole
+            }
             & $after 3
             $gh.deciderDispatches.Count | Should -Be 1
             @(Get-SfFakeQuestions $gh).Count | Should -Be 1

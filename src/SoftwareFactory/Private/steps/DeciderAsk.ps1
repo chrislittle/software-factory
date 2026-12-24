@@ -62,7 +62,7 @@ function Get-SfDeciderWaitWords {
 }
 
 function Get-SfDeciderTooNewWords {
-    <# The run line for a new question with no run on the list: nobody can say yet if the decider started. It never goes into the status. #>
+    <# The run line for a new question with no run on the list: nobody can say yet if the decider started. The status gets it only with the count of failed reads set to 0. #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
@@ -224,11 +224,12 @@ function Get-SfDeciderAskStep {
           stops it, as it stops a worker start (Build-SfNextStepResult).
         - wait: the status, only when its text differs. A run that stopped
           after the dispatch left the old status.
-        - too-new: a wait with no action at all. Nothing confirmed a start,
-          so the status must not say that the coordinator asked. It is not
-          the caller's wait: that one writes the count of failed reads as 0.
-          The write gives the status a new time, and Get-SfDeciderSeries
-          reads that time as a wait for the owner after the owner's answer.
+        - too-new: a wait with its own words. Nothing confirmed a start, so
+          the status must not say that the coordinator asked. It writes the
+          status only to start the count of failed reads again (design
+          section 14.1). It is not the caller's wait: that one keeps an old
+          wait for the owner and gives it a new time, and Get-SfDeciderSeries
+          reads that time as a wait after the owner's answer.
         $null for any other shape: the caller says Not known.
     #>
     [CmdletBinding()]
@@ -236,6 +237,7 @@ function Get-SfDeciderAskStep {
     if ($Ask -isnot [System.Collections.IDictionary]) { return $null }
     if ($Ask['do'] -ceq 'wait') { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason $Reason) }
     if ($Ask['do'] -ceq 'too-new') {
+        if ($Context['oldFailedReadRuns'] -gt 0) { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason (Get-SfDeciderTooNewWords)) }
         return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = (Get-SfDeciderTooNewWords); Actions = @(); Status = $null }
     }
     $question = $Ask['question']

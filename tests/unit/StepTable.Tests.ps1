@@ -3436,19 +3436,30 @@ Describe 'the step at To sort (Get-SfDeciderAskStep)' {
         $n.Reason | Should -BeExactly 'Not known: GitHub lists no run of the decider workflow for the new question yet. A later run reads the list again.'
     }
 
-    # A write here gives the status a new time, and the next run reads that
-    # time as a wait that came after the owner's answer (review round 2).
-    It 'too-new, and the status shows failed reads and a wait for the owner: nothing is written' {
+    # The reads of this run all worked, so the count starts again (design
+    # section 14.1; review round 3). The status is written without the wait:
+    # an old wait with a new time would undo the owner's answer (round 2).
+    It 'too-new, and the status shows <Count> failed reads and a wait for the owner: <What>' -ForEach @(
+        @{ Count = 3; What = 'the status, with the count 0 and no wait'; Writes = 1 }
+        @{ Count = 1; What = 'the status, with the count 0 and no wait'; Writes = 1 }
+        @{ Count = 0; What = 'nothing is written'; Writes = 0 }
+    ) {
         $doc = (Get-SfAskNext ([ordered]@{ do = 'wait'; question = $null; branch = 'trunk' })).Status
-        $doc.failedReadRuns = 3
+        $doc.failedReadRuns = $Count
         $doc.needsOwner = $true
         $n = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); paused = $false; statusComment = (Write-SfBody $doc)
                 facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; ask = [ordered]@{ do = 'too-new'; question = $null; branch = 'trunk' } } })
         $n.Wait | Should -BeTrue
         $n.NeedsOwner | Should -BeFalse
-        @($n.Actions).Count | Should -Be 0
-        $n.Status | Should -BeNullOrEmpty
+        @($n.Actions).Count | Should -Be $Writes
         $n.Reason | Should -BeLike 'Not known: GitHub lists no run of the decider workflow*'
+        if ($Writes) {
+            $n.Actions[0].do | Should -BeExactly 'write-status'
+            $n.Status.failedReadRuns | Should -Be 0
+            $n.Status.needsOwner | Should -BeFalse
+            $n.Status.reason | Should -BeExactly $n.Reason
+        }
+        else { $n.Status | Should -BeNullOrEmpty }
     }
 
     It 'the pause is <Paused>: nothing is asked' -ForEach @(@{ Paused = $true; Step = 'wait'; Words = 'The factory is paused. The coordinator does not ask the decider.' }, @{ Paused = $null; Step = 'wait-for-owner'; Words = 'Pause: Not known. *' }) {

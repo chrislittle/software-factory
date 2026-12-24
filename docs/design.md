@@ -3654,9 +3654,9 @@ The judgement steps all have a fixed set of answers:
   - **A question less than 2 minutes old, and no run on the list.** GitHub
     can list a new run late (not measured), so nobody can say yet if the
     decider started. The coordinator sends no dispatch and writes no
-    status, also not the count of failed reads. That write gives the status
-    a new time, and the next run reads the time as a new wait for the owner.
-    The run line says Not known.
+    status. The run line says Not known. One exception: the status shows a
+    count of failed reads above 0. The run then writes the count 0 (section
+    14.1), with the same Not known sentence and with no wait for the owner.
   - **With the comment lock,** the claim of a stopped run is stale only
     after 30 minutes (section 5). So a job that stopped after its question
     goes to the owner. The GitHub Actions host has no comment lock, and its
@@ -6745,7 +6745,10 @@ with a failed read for the job, from 0 to 3.
 - While the job waits for the owner, the count does not change. If the owner
   removes `factory:needs-owner` while GitHub still fails, the count stays at
   3: the next run with a failed read makes the job wait for the owner again.
-  The first run whose reads all work writes 0.
+  The first run whose reads all work writes 0. A run that writes no status
+  leaves the count as it is, and the next run whose reads all work writes 0
+  (for example: GitHub did not confirm the question to the decider, section
+  6).
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
