@@ -90,18 +90,19 @@ author check (SF-COORDINATOR-SOURCE-1).
   worker runs as the owner's Windows account.
 - Both apply only while a PC work type is on. A new install sets none on.
 
-**Tests.** `tests/unit/WorkerJobText.Tests.ps1` (new, 38 tests). With no
-command in the module, every test failed. It finds each Markdown file under
+**Tests.** `tests/unit/WorkerJobText.Tests.ps1` (new, 38 tests). Before the
+code, the 37 tests of that time all failed. The other one came from a
+mutation that survived. It finds each Markdown file under
 `src/` and each work type script itself, so a new worker prompt with no data
 rule fails. Changed to the new rule: `CloudWorkerRoutine.Tests.ps1` and
 `PcWorkerScript.Tests.ps1`.
 
-**Mutation checks.** 37 applied, 37 caught. 22 are in the command: each reason for
+**Mutation checks.** 37 applied, 37 caught. 25 are in the command: each reason for
 Not known, the author check, the start record id, the edit check, the records
 of a reviewer, a record on another commit, each kind of record, the marks,
 the line breaks, the control characters and the end line. 3 are in the brief,
 3 in the cloud prompt, 4 in the agent definitions, 1 in a start script, and 1
-is a new prompt with no rule. The other one gives the reader no owners. Two
+is a new prompt with no rule. Two
 survived the first run (a record on another commit only, and control
 characters that a compare in PowerShell ignores). The tests changed, and both
 are now caught.
