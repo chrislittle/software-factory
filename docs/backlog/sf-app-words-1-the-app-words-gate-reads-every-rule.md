@@ -125,6 +125,7 @@ releaseStop reasons), SF-MODULE-WORDS-1 (new: the words of the bootstrap, of
 the starter registry, of the demo data and of the tools), and
 SF-GUIDE-IMAGES-1 (the pictures of the user guide show the old words).
 
-**The full suite** ran twice. The first run had 8 failures: tests that held an
-old sentence, and the length above. The second run, with main merged in, had
-7736 passed, 0 failed and 3 skipped.
+**The full suite** ran three times. The first run had 8 failures: tests that
+held an old sentence, and the length above. The second run had 7736 passed, 0
+failed and 3 skipped. The third run, with the guard as on main and main merged
+in, had 8065 passed, 0 failed and 3 skipped.
