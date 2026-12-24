@@ -149,6 +149,10 @@ Describe 'the layout of the module' {
         $layout.Kind | Should -BeExactly 'unknown'
         $layout.Root | Should -BeNullOrEmpty
     }
+
+    It 'the sign of the factory does not make a clone of a folder with another name: <_>' -ForEach @('src/Other', 'lib/SoftwareFactory') {
+        (Get-SfLayoutOf (Join-Path (New-SfTestClone) $_)).Kind | Should -BeExactly 'unknown'
+    }
 }
 
 Describe 'the path of a factory file' {
@@ -333,6 +337,7 @@ Describe 'the factory source reads only a commit of the factory' {
         @{ Case = 'has no manifest of the module'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = $null; Want = 'has no src/SoftwareFactory/SoftwareFactory\.psd1' }
         @{ Case = 'has the manifest of another module'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = "@{ GUID = '00000000-0000-0000-0000-000000000000' }"; Want = 'not the id of the factory module' }
         @{ Case = 'has a manifest with no id'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = "@{ ModuleVersion = '0.1.0' }"; Want = 'not the id of the factory module' }
+        @{ Case = 'has the id under another name'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = 'other name'; Want = 'not the id of the factory module' }
         @{ Case = 'has the id in a comment only'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = 'comment'; Want = 'not the id of the factory module' }
         @{ Case = 'has no schema of the factory'; File = 'schemas/job-status.schema.json'; New = $null; Want = 'has no schemas/job-status\.schema\.json' }
         @{ Case = 'has another schema at that path'; File = 'schemas/job-status.schema.json'; New = '{}'; Want = 'not the schema of the factory' }
@@ -343,7 +348,7 @@ Describe 'the factory source reads only a commit of the factory' {
         $good = [System.IO.File]::ReadAllText($file)
         New-SfTestFile (Join-Path $root 'src/SoftwareFactory/other.ps1')
         if ($null -eq $New) { [System.IO.File]::Delete($file) }
-        else { [System.IO.File]::WriteAllText($file, $(if ($New -eq 'comment') { "<#`nGUID = '$script:moduleId'`n#>`n@{ ModuleVersion = '0.1.0' }" } else { $New })) }
+        else { [System.IO.File]::WriteAllText($file, $(if ($New -eq 'other name') { "@{ Other = '$script:moduleId'; GUID = '00000000-0000-0000-0000-000000000000' }" } elseif ($New -eq 'comment') { "<#`nGUID = '$script:moduleId'`n#>`n@{ ModuleVersion = '0.1.0' }" } else { $New })) }
         $null = New-SfTestRepository $root
         [System.IO.File]::WriteAllText($file, $good)
         $s = Read-SfSourceOf $root
