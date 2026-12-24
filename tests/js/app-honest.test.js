@@ -96,6 +96,18 @@ test('each screen that shows a value of a file names the file, its fields and ho
 
 // ---- the model ------------------------------------------------------------------------
 
+test('a field of the registry that nothing uses is marked, and paidBy has no reader in the module', () => {
+  // The status document of a job has a ciRunners of its own, so a scan cannot
+  // tell its readers from a reader of the registry's: the list is by hand.
+  eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)).sort(), ['ciRunners', 'paidBy'], 'the marked fields');
+  eq(moduleCode().filter(x => /\bpaidBy\b/.test(x.code)).map(x => x.name), [], 'files that name paidBy');
+  const panel = app.typeDrawerBody(typeRow(repo(), 'claude-code-pc-builder'));
+  for (const f of ['ciRunners', 'paidBy']) {
+    const at = panel.indexOf('<span class="fld">' + f + '</span>');
+    ok(panel.slice(at, panel.indexOf('</dd>', at)).includes(NOT_USED), f + ' in the work type panel');
+  }
+});
+
 test('the Model column, the work type panel and the job panel say that the factory does not use the model', () => {
   const e = repo();
   e.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:claude-code-pc-builder', 'round:1'];
@@ -110,6 +122,9 @@ test('the Model column, the work type panel and the job panel say that the facto
   ok(job.includes('<dt>Builder</dt><dd>Claude Code builder on the PC</dd>'), 'the builder has no model behind its name');
   ok(job.includes('<dt>Model</dt><dd>Claude Opus 5.5<br><span class="note">' + NOT_USED + ' to start a worker.'), 'the model of the job says it');
   ok(text(job).includes(HOW) && fieldsIn(job).includes('model'), 'the job panel names the field');
+  for (const [where, html] of [['Work types', types], ['the job panel', job]]) {
+    ok(html.includes('<span class="fld">model</span> (' + NOT_USED.toLowerCase() + ' to start a worker)'), where + ' marks the field model');
+  }
 });
 
 test('a job whose work type is not known shows its model as Not known, with no claim about a file', () => {
