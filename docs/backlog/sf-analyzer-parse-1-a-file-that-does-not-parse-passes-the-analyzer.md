@@ -1,8 +1,8 @@
 # SF-ANALYZER-PARSE-1: a script file that does not parse passes the analyzer stage
 
-**OPEN.** Filed 2026-12-24 by SF-RUNNER-STOP-1. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-runner-stop-1-stopped-analyzer-fails-the-run. Filed 2026-12-24 by SF-RUNNER-STOP-1. Kind: code.
 
-> **Open board** | Open work | 20 | **SF-ANALYZER-PARSE-1** | **A script file with a syntax error passes the analyzer stage of the test run** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ANALYZER-PARSE-1** | 2026-12-24. **A script file with a syntax error fails the analyzer stage of the test run** |
 
 ## What is wrong
 
@@ -23,3 +23,16 @@ runs that file.
 - The message says that the error is in the code, not that the analyzer
   stopped.
 - A mutation check for the settings line and one for the count.
+
+## Done (2026-12-24)
+
+SF-RUNNER-STOP-1 closed it in its own branch: the review of that item found
+that a file the analyzer cannot read passed as clean, and the same line of the
+settings file shows both.
+
+- `PSScriptAnalyzerSettings.psd1` asks for the severity ParseError.
+- `tools/Invoke-SfTests.ps1` counts a ParseError as an error in the code. The
+  table names the file and the line.
+- One test in `tests/unit/RunnerAnalyzer.Tests.ps1` runs the runner and the real
+  analyzer on a planted file.
+- Mutation checks: 2 applied, 2 caught (the settings line and the count).

@@ -80,19 +80,25 @@ new process on 2026-12-10 passed. The cause is still not known.
 
 ## Done (2026-12-24)
 
-**The cause of "Object reference not set to an instance of an object".** It
-is a defect of PSScriptAnalyzer 1.25.0 with PowerShell, not of our code.
+**The likely cause of "Object reference not set to an instance of an
+object".** A defect of PSScriptAnalyzer 1.25.0 with PowerShell gives the same
+error, and a stress reproduced it. No stopped run was measured.
 
 - Two rules of the analyzer run at the same time and read the exported
   functions of a file (`GetExportedFunction` in `Engine/Helper.cs`, tag
   1.25.0). For each parameter name of an `Export-ModuleMember` call, that
-  code calls `CommandInfo.ResolveParameter` of PowerShell.
+  code calls `CommandInfo.ResolveParameter` of PowerShell. The source was read
+  on 2026-12-24 at
+  https://raw.githubusercontent.com/PowerShell/PSScriptAnalyzer/1.25.0/Engine/Helper.cs
 - One line in `src/` and `tools/` had such a name:
   `Export-ModuleMember -Function $sfLoadPublicNames` in `SoftwareFactory.psm1`.
-- PSScriptAnalyzer issue 1351 reports the same error from the same place. It
-  is open, and one report has version 1.25.0. Pull request 2304 of that
-  repository, open too, names two callers at the same time as the cause.
-  Both pages, and the source, were read on 2026-12-24.
+- A public report has the same error with a stack through the same two
+  functions, one time on version 1.25.0:
+  https://github.com/PowerShell/PSScriptAnalyzer/issues/1351 (open). A
+  proposed change names two callers at the same time as the reason:
+  https://github.com/PowerShell/PSScriptAnalyzer/pull/2304 (open). Both pages
+  were read on 2026-12-24 as a summary that a page reader made, not word for
+  word.
 - Measured on Linux on 2026-12-24 (PowerShell 7.5.4): a stress called the
   analyzer's own `GetExportedFunction` on our real file from 4 threads, while
   4 more threads looked up commands. Two runs of 25 seconds gave the error 50
@@ -107,7 +113,7 @@ is a defect of PSScriptAnalyzer 1.25.0 with PowerShell, not of our code.
 - The message "A parameter cannot be found that matches parameter name
   'Function'" was not reproduced as a random stop. A wrong parameter name in a
   planted file gave the same message from the same call, and our one line used
-  the name `Function`. So the same cause is likely, not proven.
+  the name `Function`. So the same cause is possible, not proven.
 - No run on the owner's PC has the fix yet.
 - What ended the first runs with no error line is not known. One way is
   measured: a `break` inside the analyzer ended the old runner with exit code
@@ -116,27 +122,44 @@ is a defect of PSScriptAnalyzer 1.25.0 with PowerShell, not of our code.
 **What changed.**
 
 - `SoftwareFactory.psm1` gives `Export-ModuleMember` no parameter name. The
-  analyzer then never makes the call that fails. A test refuses such a name
+  analyzer then no longer makes the one call that is known to fail. A test refuses such a name
   in `src/` and `tools/`.
 - `tools/Invoke-SfTests.ps1` prints the analyzer's own error, its id, its file
   and its stack, and says that it is not an error in the code. A warning of
-  the analyzer stops the run too: it writes only that for a file that it
-  cannot read (`AnalyzeFile` in `Engine/ScriptAnalyzer.cs`).
-- The runner lists the files first and compares them with the files that the
-  analyzer says it started. A file with no result fails the run by name.
+  the analyzer stops the run too. It writes one, and leaves the file out, when
+  the parser throws on a file (`AnalyzeFile` in `Engine/ScriptAnalyzer.cs`).
+- The runner lists the files first and compares their full paths with the
+  files that the analyzer says it started. A file with no result fails the run
+  by name.
+- The analyzer names a file as started before it reads it. A file that it
+  cannot read gives a parse error with the id `FileReadError`. The settings
+  file now asks for that severity, and the runner fails with the name of the
+  file and the reason.
+- The same line in the settings shows a syntax error, so the runner now fails
+  on one and names its line. That closes SF-ANALYZER-PARSE-1.
 - An `exit` inside the analyzer fails the run with a message.
-- There is no retry. A second try would hide a stop, and the cause is removed.
+- There is no retry. A second try would hide a stop.
 - The table of analyzer errors was empty when no terminal was there, so the
   run did not name the error. It now has a fixed width.
 
-**Tests.** `tests/unit/RunnerAnalyzer.Tests.ps1`, 17 tests. They run the runner
+**Tests.** `tests/unit/RunnerAnalyzer.Tests.ps1`, 22 tests. They run the runner
 itself in a child process, on a small repository, with a stand-in analyzer
 and with the real one.
 
-**Mutation checks.** 24 applied, 24 caught: the crash branch, each printed fact of the
-error, a written error, a warning, the missing files, each file extension, the
-folder in the compare, the list of `tools`, the silent end, each exit code, the
-code error, the table width, the verbose lines, and the name in the module.
+**Mutation checks.** MUTATIONS
 
-**Filed.** SF-ANALYZER-PARSE-1: a file that does not parse gives no analyzer
-finding.
+**Independent review of commit 11ab9ea: FIX FIRST.** Each finding was checked by
+a run before the fix.
+
+- High: a file that the analyzer could not read passed as clean, with exit code
+  0. Fixed. The real analyzer runs on a file that another program holds, and
+  on a link to a file that is not there.
+- Medium: an error while the runner listed the files was lost, and the message
+  blamed the analyzer. Fixed. The list is made before the analyzer stage
+  starts, and a test sees the true error.
+- Low: this section gave the cause as certain. Corrected above.
+- Note: `src/x/src/A.ps1` counted as `src/A.ps1` too. Fixed with the full path.
+- Note: the report of the analyzer had no address. Added above.
+- Three new kinds of defect are in the review-traps skill.
+
+**Filed.** SF-ANALYZER-PARSE-1, which this branch also closes.

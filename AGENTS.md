@@ -295,7 +295,7 @@ All are run by `./tools/Invoke-SfTests.ps1`:
 
 | Gate | What trips it |
 |---|---|
-| PSScriptAnalyzer | an analyzer error in `src/` or `tools/`, or an analyzer that did not finish |
+| PSScriptAnalyzer | an analyzer error or a syntax error in `src/` or `tools/`, a file that the analyzer did not read, or an analyzer that did not finish |
 | Source hygiene | a control character (usually from a shell escape) |
 | No live identifiers | an email outside documentation domains, a real-looking id, a GitHub URL that names a real account |
 | Boundary | an external call outside the boundary folders |

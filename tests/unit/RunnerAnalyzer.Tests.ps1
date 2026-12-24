@@ -10,9 +10,12 @@
 # The rules held here:
 # - an analyzer that stops with its own error is named as a crash, its error is
 #   printed, and it is never called an analyzer error in the code;
-# - an analyzer that ends without a result for every file fails the run;
+# - an analyzer that ends without a result for every file fails the run, and a
+#   file that it started and could not read has no result;
 # - an analyzer that ends the whole script in silence fails the run too;
-# - an analyzer error in the code keeps its own message;
+# - an analyzer error in the code keeps its own message, and a syntax error is
+#   one (SF-ANALYZER-PARSE-1);
+# - an error of the runner itself is never called a stop of the analyzer;
 # - no Pester test runs after any of them, and the exit code is 1.
 BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
@@ -20,10 +23,9 @@ BeforeAll {
     $script:standInVersion = '99.0.0'
 
     # What the real analyzer writes to the verbose stream for each file it
-    # starts (measured on 1.25.0). The stand-in writes the same.
-    $script:readsAll = @'
-        foreach ($file in Get-ChildItem -LiteralPath $Path -Recurse -File) { Write-Verbose "Analyzing file: $($file.FullName)" }
-'@
+    # starts (measured on 1.25.0). The stand-in writes the same, and finds its
+    # files ($files, set before each body) the way the analyzer does.
+    $script:readsAll = '        foreach ($file in $files) { Write-Verbose "Analyzing file: $file" }'
 
     function New-SfRunnerRepo {
         <# A small repository with a copy of the runner. -Source maps a path under it to a file's text. #>
@@ -43,8 +45,8 @@ BeforeAll {
     }
 
     function Invoke-SfRunner {
-        <# Runs the copy of the runner in a child pwsh. With -Body, a stand-in Invoke-ScriptAnalyzer has that body. #>
-        param([Parameter(Mandatory)][string]$Repo, [string]$Body)
+        <# Runs the copy of the runner in a child pwsh. With -Body, a stand-in Invoke-ScriptAnalyzer has that body. -Before runs first in the same process. #>
+        param([Parameter(Mandatory)][string]$Repo, [string]$Body, [string]$Before)
         $arguments = @('-TestPath', 'tests/unit/A.Tests.ps1', '-NoJs')
         $oldPath = $env:PSModulePath
         try {
@@ -55,6 +57,8 @@ BeforeAll {
 function Invoke-ScriptAnalyzer {
     [CmdletBinding()]
     param([string]`$Path, [switch]`$Recurse, [string]`$Settings)
+        `$full = `$PSCmdlet.GetUnresolvedProviderPathFromPSPath((Resolve-Path -LiteralPath `$Path).Path)
+        `$files = [System.IO.Directory]::GetFiles(`$full, '*', 'AllDirectories')
 $Body
 }
 "@)
@@ -63,7 +67,13 @@ $Body
                 $env:PSModulePath = (Join-Path $Repo 'stand-in') + [System.IO.Path]::PathSeparator + $oldPath
                 $arguments += @('-AnalyzerVersion', $script:standInVersion)
             }
-            $out = & ([System.Environment]::ProcessPath) -NoProfile -NonInteractive -File (Join-Path $Repo 'tools' 'Invoke-SfTests.ps1') @arguments *>&1
+            $file = Join-Path $Repo 'tools' 'Invoke-SfTests.ps1'
+            if ($Before) {
+                $file = Join-Path $Repo 'start.ps1'
+                $arguments = @()
+                [System.IO.File]::WriteAllText($file, "$Before`n& (Join-Path `$PSScriptRoot 'tools' 'Invoke-SfTests.ps1') -TestPath 'tests/unit/A.Tests.ps1' -NoJs -AnalyzerVersion '$($script:standInVersion)'`nexit `$LASTEXITCODE")
+            }
+            $out = & ([System.Environment]::ProcessPath) -NoProfile -NonInteractive -File $file @arguments *>&1
             $exitCode = $LASTEXITCODE
         }
         finally { $env:PSModulePath = $oldPath }
@@ -131,8 +141,8 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
     It 'prints the file and the error id of a <Kind> that does not end the analyzer, and says crash' -ForEach @(
         # The real analyzer writes a rule that failed this way: RULE_ERROR, with the file as the target.
         @{ Kind = 'written error'; Line = "Write-Error -Message 'made rule failure' -ErrorId 'RULE_ERROR' -TargetObject 'made-target.psm1'"; Wants = @('made rule failure', 'RULE_ERROR', 'made-target\.psm1') }
-        # The real analyzer writes only a warning for a file that it cannot read.
-        @{ Kind = 'written warning'; Line = "Write-Warning 'made: the file is in use'"; Wants = @('made: the file is in use') }
+        # The real analyzer writes only a warning when the parser throws on a file, and leaves that file out.
+        @{ Kind = 'written warning'; Line = "Write-Warning 'made: the parser threw'"; Wants = @('made: the parser threw') }
     ) {
         $run = Invoke-SfRunner -Repo (New-SfRunnerRepo) -Body ($script:readsAll + "`n        $Line")
         Assert-SfOnlyMessage -Run $run -Want $script:crashed
@@ -152,7 +162,7 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
             'src/Good.ps1' = 'function Get-SfGood { 1 }'; 'src/part/Good.ps1' = 'function Get-SfPart { 1 }'
             'src/Mod.psm1' = '1'; 'src/Mod.psd1' = '@{}'; 'src/note.txt' = 'not a script'
         }
-        $body = "        foreach (`$file in Get-ChildItem -LiteralPath `$Path -Recurse -File) { if (`$file.FullName -notmatch 'part') { Write-Verbose `"Analyzing file: `$(`$file.FullName)`" } }"
+        $body = "        foreach (`$file in `$files) { if (`$file -notmatch 'part') { Write-Verbose `"Analyzing file: `$file`" } }"
         $run = Invoke-SfRunner -Repo $repo -Body $body
         Assert-SfOnlyMessage -Run $run -Want $script:noResult
         $run.Text | Should -Match 'gave no result for 1 of 5 file\(s\)'
@@ -161,10 +171,53 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
 
     It 'fails when the analyzer never gets to <Name>' -ForEach @(@{ Name = 'Mod.psm1' }, @{ Name = 'Mod.psd1' }) {
         $repo = New-SfRunnerRepo -Source @{ 'src/Good.ps1' = '1'; 'src/Mod.psm1' = '1'; 'src/Mod.psd1' = '@{}' }
-        $body = "        foreach (`$file in Get-ChildItem -LiteralPath `$Path -Recurse -File) { if (`$file.Name -ne '$Name') { Write-Verbose `"Analyzing file: `$(`$file.FullName)`" } }"
+        $body = "        foreach (`$file in `$files) { if ((Split-Path `$file -Leaf) -ne '$Name') { Write-Verbose `"Analyzing file: `$file`" } }"
         $run = Invoke-SfRunner -Repo $repo -Body $body
         Assert-SfOnlyMessage -Run $run -Want $script:noResult
         $run.Text | Should -Match ([regex]::Escape("src/$Name"))
+    }
+
+    It 'does not take a file as read because a deeper file has the same last folders' {
+        $repo = New-SfRunnerRepo -Source @{ 'src/A.ps1' = '1'; 'src/x/src/A.ps1' = '1' }
+        $body = "        foreach (`$file in `$files) { if (`$file -notmatch 'A\.ps1$' -or `$file -match '[\\/]x[\\/]') { Write-Verbose `"Analyzing file: `$file`" } }"
+        $run = Invoke-SfRunner -Repo $repo -Body $body
+        Assert-SfOnlyMessage -Run $run -Want $script:noResult
+        $run.Text | Should -Match 'gave no result for 1 of 3 file\(s\)'
+        $run.Text | Should -Match '(?m)^    src/A\.ps1$'
+    }
+
+    It 'fails when the real analyzer cannot read a file that another program holds' {
+        # The analyzer names the file as started BEFORE it reads it, and gives
+        # no finding for it, so the error in this file passed as clean.
+        $repo = New-SfRunnerRepo -Source @{ 'src/Good.ps1' = 'function Get-SfGood { 1 }'; 'src/Bad.ps1' = "ConvertTo-SecureString 'made' -AsPlainText -Force" }
+        $lock = [System.IO.File]::Open((Join-Path $repo 'src' 'Bad.ps1'), 'Open', 'ReadWrite', 'None')
+        try { $run = Invoke-SfRunner -Repo $repo }
+        finally { $lock.Dispose() }
+        Assert-SfOnlyMessage -Run $run -Want $script:noResult
+        $run.Text | Should -Match 'gave no result for 1 of 3 file\(s\)'
+        $run.Text | Should -Match '(?m)^    src/Bad\.ps1: .+'
+    }
+
+    It 'fails when the real analyzer finds a link to a file that is not there' {
+        $repo = New-SfRunnerRepo
+        try { $null = New-Item -ItemType SymbolicLink -Path (Join-Path $repo 'src' 'D.ps1') -Target (Join-Path $repo 'none.ps1') -ErrorAction Stop }
+        catch {
+            # Windows lets only some accounts make a link. No other system refuses one.
+            if (-not $IsWindows) { throw }
+            Set-ItResult -Skipped -Because "this account cannot make a link: $($_.Exception.Message)"
+            return
+        }
+        $run = Invoke-SfRunner -Repo $repo
+        Assert-SfOnlyMessage -Run $run -Want $script:noResult
+        $run.Text | Should -Match '(?m)^    src/D\.ps1: .+'
+    }
+
+    It 'gives the true error when the runner itself cannot list the files' {
+        $before = "function Get-ChildItem { if (`$args -contains 'src') { throw 'made: the folder cannot be listed' }; Microsoft.PowerShell.Management\Get-ChildItem @args }"
+        $run = Invoke-SfRunner -Repo (New-SfRunnerRepo) -Body $script:readsAll -Before $before
+        $run.ExitCode | Should -Be 1 -Because $run.Text
+        $run.Text | Should -Match 'made: the folder cannot be listed'
+        foreach ($message in $script:crashed, $script:noResult, $script:silent, $script:codeError) { $run.Text | Should -Not -Match $message }
     }
 
     It 'fails when the analyzer leaves the loop over the folders at <Folder>' -ForEach @(@{ Folder = 'src' }, @{ Folder = 'tools' }) {
@@ -190,6 +243,13 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
         $run.Text | Should -Match 'PSAvoidUsingConvertToSecureStringWithPlainText +Error +Bad\.ps1'
     }
 
+    It 'names the file and the line of a syntax error, as an error in the code' {
+        $repo = New-SfRunnerRepo -Source @{ 'src/Bad.ps1' = "function Get-SfBad {`n    if ( }" }
+        $run = Invoke-SfRunner -Repo $repo
+        Assert-SfOnlyMessage -Run $run -Want $script:codeError
+        $run.Text | Should -Match 'IfStatementMissingCondition +ParseError +Bad\.ps1 +2 '
+    }
+
     It 'reads every file with the real analyzer, so a clean repository passes' {
         # Holds the pinned version to what the runner measures: a later version
         # that names its files in another way fails here, not in silence.
@@ -203,8 +263,8 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
 
 Describe 'no analyzed file gives Export-ModuleMember a parameter name' {
     # The analyzer resolves such a name through CommandInfo.ResolveParameter,
-    # which fails now and then when two of its rules ask at the same time
-    # (PSScriptAnalyzer issue 1351, open; the item has the measurement). The
+    # which can fail when two of its rules ask at the same time (the item has
+    # the measurement and its source). The
     # first position of Export-ModuleMember is -Function, so the name is not
     # needed.
     BeforeAll {

@@ -123,7 +123,7 @@ finally {
 }
 
 # No parameter name here. PSScriptAnalyzer asks PowerShell to resolve one from
-# two rules at the same time, and that call fails now and then
+# two rules at the same time, and that call can fail
 # (SF-RUNNER-STOP-1). The first position is -Function.
 Export-ModuleMember $sfLoadPublicNames
 Get-Variable -Name 'sfLoad*' -Scope Script | Remove-Variable -Scope Script
