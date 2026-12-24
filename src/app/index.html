@@ -586,6 +586,28 @@ const RISKY_JOB_PLACES = [
   'pc', 'anthropic-cloud'
 ];
 
+/* The floor of risky paths (design section 5, Merging; SF-APP-RISKY-FLOOR-1):
+ * a change to one of them always needs the security pass, and no setting takes
+ * one away. The module's Get-SfRiskyPathFloor holds the same list, in the same
+ * order. tests/fixtures/risky-path-floor.json holds both. */
+const RISKY_PATH_FLOOR = [
+  '.github/**', '.factory/**', '.claude/**', '**/.claude/**', 'CLAUDE.md', '**/CLAUDE.md', 'AGENTS.md', '**/AGENTS.md', 'CONTRIBUTING.md',
+  'CLAUDE.local.md', '**/CLAUDE.local.md', 'GEMINI.md', '**/GEMINI.md', 'AGENTS.override.md', '**/AGENTS.override.md',
+  'AGENTS.local.md', '**/AGENTS.local.md', 'AGENT.md', '**/AGENT.md', 'REVIEW.md', '**/REVIEW.md',
+  '.mcp.json', '.cursor/**', '.agents/**', '.codex/**', '.windsurfrules', '.windsurf/**', '.devin/**'
+];
+
+/* The words of the risky paths, the same on the Settings screen and the
+ * Routing rules screen. A path that needs the layer-2 scan needs the security
+ * pass too (the module's Test-SfRiskyPath). So the first row names one list of
+ * the settings file, and its words for an empty list name what still needs the
+ * security pass. They are true whatever the layer-2 list holds. */
+const RISK_WORDS = {
+  security: 'Security pass list of the settings file',
+  layer2: 'Paths that need the security pass and your layer-2 scan',
+  noPath: 'No path in this list. The factory\'s own risky paths and the layer-2 scan paths always need the security pass.'
+};
+
 /* The places a builder of a job of one complexity may run. Only the places
  * that the settings schema allows: any other value is Not known. */
 const COMPLEXITY_PLACES = [
@@ -754,6 +776,14 @@ function textWord(v) {
 function listWords(list) {
   if (!Array.isArray(list)) { return 'Not known'; }
   return list.length ? list.map(textWord).join(', ') : 'None';
+}
+
+/* The floor of risky paths, on the Settings and the Routing rules screens. It
+ * is the factory's own list, so it shows also when the settings are not read. */
+function riskyFloorHTML() {
+  return '<h2 class="sec">The factory\'s own risky paths</h2>' +
+    '<p class="note">A change to one of these paths always needs the security pass. The settings file cannot remove one of them.</p>' +
+    '<p class="note">' + RISKY_PATH_FLOOR.map(x => '<span class="tag">' + esc(x) + '</span>').join(' ') + '</p>';
 }
 
 /* On, Off or Not known, from the registry's on. */
@@ -1473,8 +1503,8 @@ function settingsRows(entry) {
     ['Later release steps', optional(rel.laterSteps, Array.isArray, v => (v.length ? v.length + '. The Releases screen shows each one.' : 'None')), 'release.laterSteps'],
     ['CI runners', listWords(d.ciRunners), 'ciRunners'],
     ['Paid tests', lines(d.paidTests, x => { const t = part(x); return textWord(t.name) + ': ' + textWord(t.what); }), 'paidTests'],
-    ['Paths that need the security pass', listWords(risk.securityPassPaths), 'risk.securityPassPaths'],
-    ['Paths that need your layer-2 scan', listWords(risk.layer2ScanPaths), 'risk.layer2ScanPaths'],
+    [RISK_WORDS.security, Array.isArray(risk.securityPassPaths) && !risk.securityPassPaths.length ? RISK_WORDS.noPath : listWords(risk.securityPassPaths), 'risk.securityPassPaths'],
+    [RISK_WORDS.layer2, listWords(risk.layer2ScanPaths), 'risk.layer2ScanPaths'],
     ['The gaming check', optional(d.gamingCheck, v => typeof v === 'boolean', v => (v ? 'On' : 'Off'), 'Not set. The check is off.'), 'gamingCheck'],
     ['The test record check', recordBad ? 'Not known' : d.testRecord === undefined ? 'Not set. The check is off.' : 'On', 'testRecord'],
     ['Paths that need no test record', record(rec.notNeededPaths), 'testRecord.notNeededPaths'],
@@ -2036,15 +2066,14 @@ function sRouting(m) {
     (c.known ? tableHTML([['name', 'Complexity'], ['definition', 'Definition'], ['places', 'Where a builder may run']], cBody, {}, 'complexity') +
       ''
       : nkYet('Not known', c.why));
-  const pathsOf = (title, list) => '<h3 class="sub">' + esc(title) + '</h3><p class="note">' + (!Array.isArray(list) ? pill('unk', 'Not known')
-    : list.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || 'None') + '</p>';
+  const pathsOf = (title, list, none) => '<h3 class="sub">' + esc(title) + '</h3><p class="note">' + (!Array.isArray(list) ? pill('unk', 'Not known')
+    : list.map(x => '<span class="tag">' + esc(textWord(x)) + '</span>').join(' ') || esc(none)) + '</p>';
   const paths = s.known && s.doc.risk && typeof s.doc.risk === 'object' ? s.doc.risk : {};
-  const risk = s.known ? '<h2 class="sec">Risky paths, from the settings file</h2>' +
-    pathsOf('Paths that need the security pass', paths.securityPassPaths) + pathsOf('Paths that need the security pass and your layer-2 scan', paths.layer2ScanPaths) +
-    '<p class="note">The factory also has risky paths of its own. No setting takes a path away from the factory\'s own risky paths.</p>' +
+  const risk = riskyFloorHTML() + (s.known ? '<h2 class="sec">Risky paths, from the settings file</h2>' +
+    pathsOf(RISK_WORDS.security, paths.securityPassPaths, RISK_WORDS.noPath) + pathsOf(RISK_WORDS.layer2, paths.layer2ScanPaths, 'None') +
     holdsHTML('settings', [['Simple, its definition', 'complexity.simple.definition'], ['its places', 'complexity.simple.runsOn'], ['Complex, its definition', 'complexity.complex.definition'], ['its places', 'complexity.complex.runsOn'],
       ['the security pass paths', 'risk.securityPassPaths'], ['the layer-2 scan paths', 'risk.layer2ScanPaths']])
-    : '<h2 class="sec">Risky paths</h2>' + nkYet('Not known', s.why);
+    : '<h2 class="sec">Risky paths, from the settings file</h2>' + nkYet('Not known', s.why));
   if (!r.known) { return head + nkYet('Not known', r.why) + complexity + risk; }
   const body = r.rows.map(x => '<tr><td class="num">' + (x.order === null ? 'Not known' : x.order) + '</td><td><b>' + esc(x.name) + '</b></td><td>' + (x.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || '<span class="note">None</span>') + '</td>' +
     '<td>' + (x.skipped ? pill(x.state === 'Not known' ? 'unk' : 'idle', x.state) + '<br><span class="note">' + esc(x.skipped) + '</span>' : pill('ok', 'Gets jobs')) + '</td></tr>').join('') || '<tr><td colspan="4"><span class="note">The registry names no builder.</span></td></tr>';
@@ -2106,7 +2135,7 @@ function sSettings(m) {
         '<span class="mono val">' + (Array.isArray(v) ? v.map(esc).join('<br>') : esc(v)) + '</span></div>').join('') + '</div>' +
         '<p class="note">' + esc(VALUE_WORDS.cannot) + ' The file <span class="mono">' + esc(VALUE_FILES.settings) + '</span> in the repository holds them. ' + esc(VALUE_WORDS.how) + '</p>' +
         '<p class="note">The Version rules screen shows the limits of each version. The Routing rules screen shows the complexity of a job.</p>'
-      : nkYet('Not known', s.why));
+      : nkYet('Not known', s.why)) + riskyFloorHTML();
 }
 
 /* The notice of the demo mode, at the top of every screen (SF-APP-DEMO-1). */
