@@ -374,7 +374,7 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   // status bar keeps the pause that Start-SfApp read back.
   const toasts = [];
   global.showToast = text => { toasts.push(text); };
-  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
+  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, source: { kind: 'server' }, writes: [] };
   const button = { getAttribute: name => (name === 'data-action' ? 'pause' : null) };
   const click = { target: { closest: sel => (sel === '[data-action]' ? button : null) } };
   const first = onClick(click);
@@ -388,7 +388,7 @@ test('a second click while Start-SfApp writes sends nothing, and an answer after
   eq(toasts, ['The pause: On.'], 'one message, with the pause read back');
   eq(global.ui.paused, true, 'the status bar shows the pause read back');
   // The part closes while a write runs: the late answer goes nowhere.
-  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION };
+  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, source: { kind: 'server' }, writes: [] };
   let paints = 0;
   global.paintParts = () => { paints++; };
   const third = onClick(click);
@@ -410,7 +410,7 @@ test('an answer with no pause read leaves the pause of the status bar Not known'
   global.paintParts = () => {};
   global.paint = () => {}; // SF-APP-DEMO-1: the status bar repaints after an answer
   global.sendOwnerAction = async () => ({ result: 'not-known', paused: null, lines: ['x'] });
-  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, paused: true };
+  global.ui = { pause: { state: 'choose', answer: null }, session: SESSION, source: { kind: 'server' }, writes: [], paused: true };
   const button = { getAttribute: name => (name === 'data-action' ? 'resume' : null) };
   await onClick({ target: { closest: sel => (sel === '[data-action]' ? button : null) } });
   eq(global.ui.paused, null, 'Not known, not the old On');

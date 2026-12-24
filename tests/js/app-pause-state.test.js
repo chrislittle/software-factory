@@ -1,0 +1,169 @@
+/* The status bar never shows an old pause as the present one
+ * (SF-APP-PAUSE-STATE-1, CLAUDE.md hard rule 13).
+ *
+ * Every test drives the page's own handlers (onClick, closePart,
+ * showRepository) with a stand-in document, and reads the status bar that the
+ * page paints. Start-SfApp is a stand-in fetch: each write waits until the
+ * test gives its answer, so the test sets the order of the answers.
+ *
+ * What it holds:
+ * - from the click to the answer, the bar says Not known, not the old pause;
+ * - an answer that comes after the part closed leaves the bar Not known;
+ * - two writes that ran at the same time never leave On or Off, in any order,
+ *   and the next write that runs alone shows its answer again;
+ * - another repository or another source starts at Not known, and an answer
+ *   about the repository of Start-SfApp never goes on another source;
+ * - the demo keeps its own pause.
+ */
+'use strict';
+const { lift, liftConst, liftPage, test, eq, ok, run } = require('./_harness');
+
+const PAGE = 'src/app/index.html';
+const DATA = 'src/app/external/data.js';
+global.SERVER = liftConst(DATA, 'SERVER');
+global.checkActionAnswer = lift(DATA, 'checkActionAnswer');
+const sendOwnerAction = lift(DATA, 'sendOwnerAction');
+const app = liftPage(PAGE).app;
+
+const ON = { schemaVersion: 1, action: 'pause', result: 'done', paused: true, lines: ['The pause label is on the control issue #7.'] };
+const OFF = { schemaVersion: 1, action: 'resume', result: 'done', paused: false, lines: ['The pause label is not on the control issue #7.'] };
+const source = kind => ({ kind, readRepository: async () => ({ result: 'not-known', reason: 'The test reads nothing.', repository: null }) });
+const LIST = { result: 'ok', reason: null, repositories: ['contoso/target', 'contoso/other'] };
+
+/* The page on Start-SfApp, or the demo, with the pause the bar shows now.
+ * writes holds one entry for each write sent: its action and its answer(). */
+function openPage(paused, demo) {
+  const els = {};
+  const page = { els, writes: [], toasts: [] };
+  global.document = {
+    getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
+    querySelector: () => null, contains: () => false, activeElement: null, title: '',
+  };
+  global.window = { matchMedia: () => ({ matches: true }), location: { hash: '' }, history: { replaceState() { } } };
+  global.setTimeout = () => 0;
+  global.clearTimeout = () => { };
+  global.fetch = (url, init) => new Promise(resolve => {
+    page.writes.push({ url, action: JSON.parse(init.body).action, answer: doc => resolve({ ok: true, status: 200, text: async () => JSON.stringify(doc) }) });
+  });
+  global.sendOwnerAction = sendOwnerAction;
+  global.ui = liftConst(PAGE, 'ui');
+  Object.assign(global.ui, { demo: demo === true, served: !demo, session: { ok: true, token: 'a1'.repeat(32) }, paused,
+    source: source(demo ? 'demo' : 'server'), list: LIST, repository: 'contoso/target' });
+  app.paint();
+  return page;
+}
+const bar = page => {
+  const m = page.els.topdyn.innerHTML.match(/Pause: (On|Off|Not known)</);
+  if (!m) { throw new Error('the status bar shows no pause'); }
+  return m[1];
+};
+/* The owner opens the Pause part and clicks one action. */
+function choose(action) {
+  app.openPart('pause');
+  return app.onClick({ target: { closest: sel => (sel === '[data-action]' ? { getAttribute: () => action } : null) } });
+}
+
+test('from the click to the answer the bar says Not known, then the pause read back', async () => {
+  const page = openPage(false);
+  eq(bar(page), 'Off', 'before the click');
+  const write = choose('pause');
+  eq(page.writes.map(w => [w.url, w.action]), [['api/action', 'pause']], 'one write');
+  eq(bar(page), 'Not known', 'while the write runs');
+  ok(page.els.parts.innerHTML.includes('Start-SfApp writes to GitHub.'), 'the part says that the write runs');
+  page.writes[0].answer(ON);
+  await write;
+  eq(bar(page), 'On', 'after the answer');
+  ok(page.els.parts.innerHTML.includes('The pause: On.'), 'the part shows the answer');
+  ok(page.els.toasthost.innerHTML.includes('The pause: On.'), 'the message shows the answer');
+});
+
+test('the part closes before the answer: the bar does not go back to the old pause', async () => {
+  const page = openPage(false);
+  const write = choose('pause');
+  app.closePart('pause');
+  eq(bar(page), 'Not known', 'after Close');
+  page.writes[0].answer(ON);
+  await write;
+  eq(bar(page), 'Not known', 'after the late answer');
+  app.paint();
+  eq(bar(page), 'Not known', 'after the next paint');
+});
+
+for (const [name, first, second] of [['the first answer comes first', 0, 1], ['the second answer comes first', 1, 0]]) {
+  test('two writes at the same time never leave On or Off: ' + name, async () => {
+    const page = openPage(true);
+    const writes = [choose('pause')];
+    app.closePart('pause');
+    writes.push(choose('resume'));
+    eq(page.writes.map(w => w.action), ['pause', 'resume'], 'two writes run');
+    const docs = [ON, OFF];
+    page.writes[first].answer(docs[first]);
+    await writes[first];
+    eq(bar(page), 'Not known', 'after one answer');
+    page.writes[second].answer(docs[second]);
+    await writes[second];
+    eq(bar(page), 'Not known', 'after both answers');
+    const part = page.els.parts.innerHTML;
+    ok(part.includes('The pause: Not known.'), 'the part says Not known too');
+    ok(part.includes('another pause action ran at the same time'), 'the part says why');
+    ok(!part.includes(OFF.lines[0]), 'the part does not show the words of the answer');
+    ok(page.els.toasthost.innerHTML.includes('The pause: Not known.'), 'the message says Not known too');
+    // Both writes ended: the next one runs alone, and its answer counts.
+    app.closePart('pause');
+    const third = choose('resume');
+    page.writes[2].answer(OFF);
+    await third;
+    eq(bar(page), 'Off', 'the next write alone');
+  });
+}
+
+test('a write that stops with an error leaves Not known, and does not block the next write', async () => {
+  const page = openPage(true);
+  global.sendOwnerAction = async () => { throw new Error('planted'); };
+  let error = null;
+  try { await choose('resume'); } catch (e) { error = e.message; }
+  eq(error, 'planted', 'the error is not hidden');
+  eq(bar(page), 'Not known', 'after the error');
+  app.closePart('pause');
+  global.sendOwnerAction = sendOwnerAction;
+  const next = choose('resume');
+  page.writes[0].answer(OFF);
+  await next;
+  eq(bar(page), 'Off', 'the next write counts as alone');
+});
+
+test('another repository or source starts at Not known', async () => {
+  for (const [kind, name] of [['server', 'contoso/other'], ['snapshot', 'contoso/target'], ['live', null]]) {
+    const page = openPage(true);
+    eq(bar(page), 'On', kind + ': before');
+    await app.showRepository(source(kind), LIST, name);
+    eq(bar(page), 'Not known', kind + ': after');
+  }
+});
+
+test('an answer never puts the pause on a source that is not Start-SfApp', async () => {
+  const page = openPage(true);
+  const write = choose('resume');
+  await app.showRepository(source('snapshot'), LIST, 'contoso/other');
+  page.writes[0].answer(OFF);
+  await write;
+  eq(bar(page), 'Not known', 'the bar of the snapshot file');
+  ok(page.els.parts.innerHTML.includes('The pause: Off.'), 'the part still shows what Start-SfApp read back');
+  ok(page.els.toasthost.innerHTML.includes('The pause: Off.'), 'the message agrees with the part');
+});
+
+test('the demo keeps its own pause: it changes at once, and a paint or a new choice does not lose it', async () => {
+  const page = openPage(false, true);
+  const write = choose('pause');
+  eq(bar(page), 'Off', 'the page itself holds the demo pause, so it is never Not known');
+  await write;
+  eq(bar(page), 'On', 'after Pause');
+  eq(page.writes, [], 'nothing is sent');
+  app.closePart('pause');
+  await app.showRepository(source('demo'), LIST, 'contoso/target');
+  eq(bar(page), 'On', 'after the demo source is chosen again');
+  await choose('resume');
+  eq(bar(page), 'Off', 'after Remove the pause');
+});
+
+run('app pause state');

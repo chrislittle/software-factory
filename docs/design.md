@@ -6131,6 +6131,11 @@ Version 1 has two:
   (section 4, The control issue).
 - The answer (schema `app-action-answer`) says done only when that read gives
   what the owner asked for. Any other read is Not known.
+- The status bar shows the pause of that answer. It shows Not known before
+  the first action, while an action runs, and after another choice of
+  repository or source. When the owner closes the Pause part before the
+  answer, the bar stays Not known. When two actions ran at the same time,
+  neither answer shows On or Off (SF-APP-PAUSE-STATE-1).
 
 A write through `gh` uses the owner's own GitHub account, with no GitHub App.
 So it counts as the owner's (section 4, The control issue). Measured
