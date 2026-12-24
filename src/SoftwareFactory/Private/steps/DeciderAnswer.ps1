@@ -6,7 +6,8 @@
 #   - the decider's answer: one fenced json block (schema job-facts-answer)
 #     between two markers, as the status comment holds its block;
 #   - the coordinator's question record: one marker line that names the job
-#     and the item. Nothing posts it yet (SF-DECIDER-FIRE-1).
+#     and the item. The step at To sort posts it (DeciderAsk.ps1;
+#     SF-DECIDER-FIRE-1).
 #
 # The answer counts only from a trusted source of the kind decider whose
 # login no other role can post as: a builder posts as the owner, so an
@@ -121,7 +122,13 @@ function Get-SfJobFactsAnswer {
         trusted sources (the question record counts only from them). A
         question record that was changed after it was made counts for
         nothing. -Now: the time of the run.
-        Returns Result, Text and Cause (one plain sentence for the owner):
+        Returns Result, Text, Questions and Cause (one plain sentence for the
+        owner). Questions is the list of the question records that count (Id
+        and At), only with the results waits and none, else $null. The
+        coordinator then applies its own rule for the 30 minutes and for a
+        new question (Get-SfDeciderQuestionState; SF-DECIDER-FIRE-1). The
+        result waits here takes the newest question: the decider workflow
+        answers any question that waits (Get-SfDeciderRun).
         - answer: Text is the newest trusted answer, as JSON text. Every
           trusted answer gives the same job ticket, item and three answers.
         - waits: no answer, and the coordinator's newest question for the
@@ -147,7 +154,7 @@ function Get-SfJobFactsAnswer {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][object]$Now
     )
-    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; Cause = $cause } }
+    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; Cause = $cause; Questions = $null } }
     $all = @($Comments)
     foreach ($c in $all) { if ($c -isnot [System.Collections.IDictionary]) { throw 'A comment of the job ticket is not a GitHub comment.' } }
     if ($null -eq $TrustedSources -or $null -eq $Owners) { return (& $out 'not-known' 'The coordinator could not read the trusted sources and the owners of the settings file.') }
@@ -218,16 +225,22 @@ function Get-SfJobFactsAnswer {
             if (-not (Test-SfTrustedCommentAuthor -Comment $c -Sources @($CoordinatorSources) -Kind 'coordinator')) { continue }
             $c
         })
-    if (-not $asks.Count) { return (& $out 'none' 'The decider gave no answer.') }
+    $answer = { param($result, $cause, $questions) $o = & $out $result $cause; $o.Questions = [object[]]@($questions); $o }
+    if (-not $asks.Count) { return (& $answer 'none' 'The decider gave no answer.' @()) }
     $timeWords = 'The coordinator could not read the time of its question to the decider.'
     if ($Now -isnot [DateTimeOffset]) { return (& $out 'not-known' $timeWords) }
     $askedAt = $null
+    $questions = [System.Collections.Generic.List[object]]::new()
     foreach ($a in $asks) {
         $at = ConvertTo-SfLockTime -Value $a['created_at']
         if ($null -eq $at) { return (& $out 'not-known' $timeWords) }
+        # The id is in the name of the decider's run, so a question with no
+        # id is no question that the coordinator can follow.
+        if ($a['id'] -isnot [int] -and $a['id'] -isnot [long]) { return (& $out 'not-known' 'The coordinator could not read the id of its question to the decider.') }
+        $questions.Add([pscustomobject]@{ Id = [long]$a['id']; At = $at })
         if ($null -eq $askedAt -or $at -gt $askedAt) { $askedAt = $at }
     }
     $limit = Get-SfDeciderAnswerMinutes
-    if (($Now - $askedAt).TotalMinutes -lt $limit) { return (& $out 'waits' 'The decider runs. The job waits for its answer.') }
-    & $out 'none' "The decider did not answer in $limit minutes."
+    if (($Now - $askedAt).TotalMinutes -lt $limit) { return (& $answer 'waits' 'The decider runs. The job waits for its answer.' $questions) }
+    & $answer 'none' "The decider did not answer in $limit minutes." $questions
 }

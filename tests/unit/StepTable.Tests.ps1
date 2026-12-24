@@ -3401,3 +3401,52 @@ Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRI
         }
     }
 }
+
+# SF-DECIDER-FIRE-1 (design section 6, How the coordinator asks the decider).
+Describe 'the step at To sort (Get-SfDeciderAskStep)' {
+    BeforeAll {
+        function Get-SfAskNext {
+            param([AllowNull()][object]$Ask, [AllowNull()][object]$Paused = $false, [string[]]$Add = @(), [bool]$Owner = $false)
+            Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); paused = $Paused; facts = [ordered]@{ add = $Add; needsOwner = $Owner; reason = 'The words.'; ask = $Ask } })
+        }
+    }
+
+    It 'ask and start: the action, then the status; the job does not wait for the owner' -ForEach @(@{ Do = 'ask'; Question = $null }, @{ Do = 'start'; Question = [long]55 }) {
+        $n = Get-SfAskNext ([ordered]@{ do = $Do; question = $Question; branch = 'trunk' })
+        $n.Step | Should -BeExactly 'ask-decider'
+        $n.Wait | Should -BeFalse
+        $n.NeedsOwner | Should -BeFalse
+        @($n.Actions | ForEach-Object { $_.do }) | Should -Be @('ask-decider', 'write-status')
+        $n.Actions[0].question | Should -Be $Question
+        $n.Actions[0].branch | Should -BeExactly 'trunk'
+        $n.Status.reason | Should -BeExactly 'The words.'
+    }
+
+    It 'wait: no action but the status' {
+        $n = Get-SfAskNext ([ordered]@{ do = 'wait'; question = $null; branch = 'trunk' })
+        $n.Wait | Should -BeTrue
+        @($n.Actions | ForEach-Object { $_.do }) | Should -Be @('write-status')
+    }
+
+    It 'the pause is <Paused>: nothing is asked' -ForEach @(@{ Paused = $true; Step = 'wait'; Words = 'The factory is paused. The coordinator does not ask the decider.' }, @{ Paused = $null; Step = 'wait-for-owner'; Words = 'Pause: Not known. *' }) {
+        $n = Get-SfAskNext ([ordered]@{ do = 'ask'; question = $null; branch = 'trunk' }) -Paused $Paused
+        $n.Step | Should -BeExactly $Step
+        $n.Reason | Should -BeLike $Words
+        @($n.Actions | Where-Object { $_.do -ceq 'ask-decider' }).Count | Should -Be 0
+    }
+
+    It '<Why>: Not known, the job waits for the owner, and nothing is asked' -ForEach @(
+        @{ Why = 'no document'; Ask = 'ask' }
+        @{ Why = 'an unknown word'; Ask = @{ do = 'other'; question = $null; branch = 'trunk' } }
+        @{ Why = 'ask with a question id'; Ask = @{ do = 'ask'; question = [long]5; branch = 'trunk' } }
+        @{ Why = 'start with no question id'; Ask = @{ do = 'start'; question = $null; branch = 'trunk' } }
+        @{ Why = 'start with the id 0'; Ask = @{ do = 'start'; question = [long]0; branch = 'trunk' } }
+        @{ Why = 'no branch'; Ask = @{ do = 'ask'; question = $null; branch = '' } }
+        @{ Why = 'a label to add beside the ask'; Ask = @{ do = 'ask'; question = $null; branch = 'trunk' }; Add = @('scope:one-job') }
+        @{ Why = 'the owner is needed beside the ask'; Ask = @{ do = 'ask'; question = $null; branch = 'trunk' }; Owner = $true }
+    ) {
+        $n = Get-SfAskNext $Ask -Add @($Add | Where-Object { $_ }) -Owner ([bool]$Owner)
+        $n.Step | Should -BeExactly 'wait-for-owner'
+        @($n.Actions | Where-Object { $_.do -ceq 'ask-decider' }).Count | Should -Be 0
+    }
+}
