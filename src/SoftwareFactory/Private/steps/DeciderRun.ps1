@@ -48,19 +48,21 @@ function Get-SfDeciderInputSchemaText {
 function Test-SfDeciderReason {
     <#
         True when a reason is one plain sentence (the owner-words skill): a
-        text with no space at either end, no control character or line
-        break, at most 25 words (the limit of a description), a period at the
-        end, and no other end of a sentence (a period, a question mark or an
-        exclamation mark before a space). A dot inside a word, as in a file
-        name, is not an end of a sentence. Anything else is false.
+        text with no space at either end, no control character, format
+        character (a direction override) or line break of any kind, at most
+        25 words (the limit of a description), a period at the end, no
+        question mark, no exclamation mark, and no other period before a
+        space, also with a quote mark or a bracket between them. A dot inside
+        a word, as in a file name, is not an end of a sentence. Anything else
+        is false.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][object]$Reason)
     if ($Reason -isnot [string] -or -not $Reason) { return $false }
-    if ($Reason -ne $Reason.Trim() -or $Reason -match '[\x00-\x1F\x7F]') { return $false }
+    if ($Reason -ne $Reason.Trim() -or $Reason -match '[\p{C}\p{Zl}\p{Zp}]') { return $false }
     if (-not $Reason.EndsWith('.', [System.StringComparison]::Ordinal) -or $Reason -match '[!?]') { return $false }
-    if ($Reason -match '[.]\s') { return $false }
+    if ($Reason -match '[.][^\w\s]*\s') { return $false }
     @($Reason -split '\s+').Count -le 25
 }
 
@@ -112,12 +114,12 @@ function New-SfDeciderInput {
     .DESCRIPTION
         -Issue: the job ticket, as GitHub gives it. -Item: the item ID that
         Get-SfDeciderRun gave. -ItemFile: the item file read from the
-        default branch (path, found, text), or $null when the job ticket
-        names none. -Settings: main's settings file, as Read-SfTargetSettings
+        default branch (path, found, text), or $null when the read failed. -Settings: main's settings file, as Read-SfTargetSettings
         gives it (the defaults filled in), or $null when it was not read.
-        Returns Json and Cause. When the item file or the definitions of
-        complexity are missing, Json is $null and Cause is one plain
-        sentence: the workflow then runs no model and writes a not-sure
+        Returns Json and Cause. When there is no item file to read or no
+        definition of complexity, Json is $null and Cause is one plain
+        sentence. A failed read is never "no item file" (hard rule 13): the
+        rule is Get-SfJobItemText, as for routing and the intake step. The workflow then runs no model and writes a not-sure
         answer with that cause (New-SfDeciderAnswerComment -NotSureCause).
         It throws for a job ticket number or an item that is not an item ID,
         or when the schema refuses the document.
@@ -134,9 +136,13 @@ function New-SfDeciderInput {
         throw 'The job ticket has no number, or the item is not an item ID. The decider gives no data to the model.'
     }
     $none = { param($cause) [pscustomobject]@{ Json = $null; Cause = $cause } }
-    if ($ItemFile -isnot [System.Collections.IDictionary] -or $ItemFile['found'] -ne $true -or $ItemFile['text'] -isnot [string] -or
-        $ItemFile['path'] -isnot [string] -or $ItemFile['path'] -cnotmatch '^docs/backlog/[^/]+\.md$') {
-        return (& $none 'The decider found no item file for the job ticket.')
+    if ((Get-SfJobItemText -Issue $Issue -ItemFile $ItemFile).Why) {
+        $named = Get-SfJobTicketItemPath -Issue $Issue
+        if (-not $named) { return (& $none 'The job ticket text does not name one item file.') }
+        if ($ItemFile -is [System.Collections.IDictionary] -and $ItemFile['path'] -ceq $named -and $ItemFile['found'] -eq $false) {
+            return (& $none 'The default branch does not have the item file of the job ticket.')
+        }
+        return (& $none 'The decider could not read the item file.')
     }
     $definition = {
         param($kind)
@@ -151,7 +157,7 @@ function New-SfDeciderInput {
         schemaVersion = 1
         issue         = [long]$number
         item          = $Item
-        jobTicket     = [ordered]@{ title = $(if ($Issue['title'] -is [string]) { $Issue['title'] } else { '' }); body = $(if ($Issue['body'] -is [string]) { $Issue['body'] } else { '' }) }
+        jobTicket     = [ordered]@{ title = $(if ($Issue['title'] -is [string]) { $Issue['title'] } else { '' }); body = $Issue['body'] }
         itemFile      = [ordered]@{ path = $ItemFile['path']; text = $ItemFile['text'] }
         complexity    = [ordered]@{ simple = $simple; complex = $complex }
     }
@@ -173,8 +179,9 @@ function New-SfDeciderAnswerComment {
         -AnswerText: the text of the answer file that the model wrote, or
         $null when it wrote none. -Issue and -Item: the job ticket and the
         item that Get-SfDeciderRun gave; the answer is always for them.
-        -NotSureCause: a cause from the workflow (New-SfDeciderInput); then
-        every fact is not-sure with it, and the model answer is not read.
+        -NotSureCause: the Cause of New-SfDeciderInput. $null means no cause:
+        the model answer is read. With a cause, every fact is not-sure with
+        it, and the model answer is not read.
         The rules, so the comment is always one answer the reader reads:
         - A text that ConvertFrom-SfJobFactsAnswer refuses (no text, not
           one JSON object, an answer outside the fixed set, a field the
@@ -193,7 +200,8 @@ function New-SfDeciderAnswerComment {
         [Parameter()][AllowNull()][AllowEmptyString()][object]$AnswerText,
         [Parameter(Mandatory)][long]$Issue,
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Item,
-        [Parameter()][AllowNull()][AllowEmptyString()][string]$NotSureCause
+        # An object, not a string: PowerShell turns $null into '' for a string.
+        [Parameter()][AllowNull()][object]$NotSureCause
     )
     if ($Issue -lt 1 -or $Item -cnotmatch '^[A-Z][A-Z0-9-]*-[0-9]+$') { throw 'The job ticket has no number, or the item is not an item ID. The decider writes no answer comment.' }
     $unread = 'The factory could not read the answer of the model, so the decider is not sure.'
@@ -204,7 +212,7 @@ function New-SfDeciderAnswerComment {
         param($why)
         foreach ($fact in $facts) { $doc[$fact] = [ordered]@{ answer = 'not-sure'; reason = $why } }
     }
-    if ($PSBoundParameters.ContainsKey('NotSureCause') -and $null -ne $NotSureCause) {
+    if ($null -ne $NotSureCause) {
         if (-not (Test-SfDeciderReason -Reason $NotSureCause)) { throw 'The cause is not one plain sentence. The decider writes no answer comment.' }
         & $allNotSure $NotSureCause
     }

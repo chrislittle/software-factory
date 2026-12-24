@@ -3510,8 +3510,9 @@ The judgement steps all have a fixed set of answers:
   2. `New-SfDeciderInput` writes the data that the model reads, the file
      `decider-input.json` (schema `decider-input`): the job ticket, its
      item file from the default branch, and the definitions of the
-     setting `complexity`. With no item file, or no definitions, the run
-     starts no model. It writes a not-sure answer with that cause.
+     setting `complexity`. With no item file, a failed read of it, or no
+     definitions, the run starts no model. It writes a not-sure answer with
+     that cause. A failed read is never "no item file" (hard rule 13).
   3. The model reads the fixed prompt `Templates/decider.prompt.md` of the
      module copy on the default branch, never of a job branch. It reads
      the data file and writes one JSON object to `decider-answer.json`:

@@ -25,8 +25,8 @@ model, so it gets a schema (hard rule 1).
 
 **Old documents.** None: no document of this schema existed before. The
 sample `schemas/samples/decider-input.json` is for another job than the
-prompt's example. `tests/unit/DeciderPrompt.Tests.ps1` checks the writer's
-output against the schema, and that the prompt names each field.
+prompt's example. `tests/unit/DeciderPrompt.Tests.ps1` checks that, the
+writer's output against the schema, and that the prompt names each field.
 
 ## target-settings v8 -> v9 (2026-12-15, SF-MERGE-WORKFLOW-1)
 

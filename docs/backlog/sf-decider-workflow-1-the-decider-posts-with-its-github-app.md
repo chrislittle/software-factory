@@ -11,7 +11,8 @@ the owner the decider's identity. Its key goes in the environment secret
 `FACTORY_DECIDER_KEY` of the environment `factory-decider`, which allows the
 default branch only. The decider workflow
 `.github/workflows/factory-decider.yml` makes an installation token and
-gives it to the Claude Code GitHub Action in `github_token`.
+posts the answer comment with it (design section 6, What the model reads
+and writes).
 
 Nothing writes that workflow yet. The bootstrap does not offer it, and the
 work-type registry has no decider work type that starts it. So even after
@@ -31,8 +32,9 @@ the owner.
   full commit SHA, and no value from an issue or a comment reaches a `run:`
   step through `${{ }}` (the security-review skill, Injection).
 - The workflow takes its prompt from the default branch, never from a job
-  branch, and the prompt writes one answer comment in the form of
-  `New-SfJobFactsAnswerComment` (SF-DECIDER-PROMPT-1).
+  branch. The model writes only the answer data, and the factory's code
+  writes one answer comment (`New-SfDeciderAnswerComment`,
+  SF-DECIDER-PROMPT-1).
 - The Claude credential (`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`)
   is inside the spend limits that the owner set (hard rule 7); the design
   says how. Today nothing enforces `claudeApiUsdPerMonth`, and a

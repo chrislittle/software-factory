@@ -77,11 +77,12 @@ BeforeAll {
         }
     }
     function New-SfAnswer {
-        param([AllowNull()][object]$Text, [long]$Issue = 7, [string]$Item = 'SF-DEMO-1', [string]$Cause)
+        param([AllowNull()][object]$Text, [long]$Issue = 7, [string]$Item = 'SF-DEMO-1', [AllowNull()][object]$Cause)
         InModuleScope SoftwareFactory -Parameters @{ x = $Text; i = $Issue; t = $Item; c = $Cause } {
             param($x, $i, $t, $c)
-            if ($c) { New-SfDeciderAnswerComment -AnswerText $x -Issue $i -Item $t -NotSureCause $c }
-            else { New-SfDeciderAnswerComment -AnswerText $x -Issue $i -Item $t }
+            # The workflow always passes the Cause of New-SfDeciderInput, which
+            # is $null on the good path. So the helper always passes it too.
+            New-SfDeciderAnswerComment -AnswerText $x -Issue $i -Item $t -NotSureCause $c
         }
     }
     function Read-SfAnswerDoc {
@@ -136,9 +137,9 @@ Describe 'the decider prompt: its example is held to the reader' {
         (Read-SfAnswerDoc -Body $body -Job $example.issue -Item $example.item).risk.answer | Should -BeExactly $example.risk.answer
     }
 
-    It 'the example is for another job than the schema sample, so a test cannot pass on the sample' {
+    It 'the example is for another job than the schema sample <Sample>, so a test cannot pass on the sample' -ForEach @(@{ Sample = 'job-facts-answer' }, @{ Sample = 'decider-input' }) {
         $example = @(Get-SfPromptJsonBlock $script:prompt)[0] | ConvertFrom-Json -AsHashtable
-        $sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-facts-answer.json')) | ConvertFrom-Json -AsHashtable
+        $sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot "schemas/samples/$Sample.json")) | ConvertFrom-Json -AsHashtable
         $example.issue | Should -Not -Be $sample.issue
         $example.item | Should -Not -Be $sample.item
     }
@@ -185,6 +186,9 @@ Describe 'the decider prompt: what the model may do' {
     It 'asks for one plain sentence for each reason, in the limits that Test-SfDeciderReason holds' {
         $script:prompt | Should -Match ([regex]::Escape('Each reason is one plain sentence of at most 25 words.'))
         $script:prompt | Should -Match ([regex]::Escape('It ends with a period, and it has no line break.'))
+        $limit = $script:answerSchema['$defs'].reason.maxLength
+        $limit | Should -BeGreaterThan 0
+        $script:prompt | Should -Match ([regex]::Escape("It has at most $limit characters."))
     }
 
     It 'names every field of the input schema, and no field that the schema does not have' {
@@ -285,9 +289,11 @@ Describe 'New-SfDeciderInput: the data the model reads' {
         $doc.complexity.complex | Should -BeExactly 'A complex job changes many files.'
     }
 
-    It 'gives an empty text for a job ticket with no body' {
+    It 'gives no data for a job ticket with no body' {
+        # Without a body the job ticket names no item file, so no data goes out.
         $r = New-SfInput -Issue @{ number = 7; title = 'SF-DEMO-1: a demo item'; body = $null }
-        ($r.Json | ConvertFrom-Json -AsHashtable).jobTicket.body | Should -BeExactly ''
+        $r.Json | Should -BeNullOrEmpty
+        $r.Cause | Should -BeExactly 'The job ticket text does not name one item file.'
     }
 
     It 'keeps text that looks like a marker or an instruction as data inside a JSON string' {
@@ -297,14 +303,21 @@ Describe 'New-SfDeciderInput: the data the model reads' {
         $r.Json | Should -Not -Match ([regex]::Escape('<!--'))
     }
 
-    It 'gives no data and a cause when <What>' -ForEach @(
-        @{ What = 'the item file was not found'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $false; text = $null }; Cause = 'The decider found no item file for the job ticket.' }
-        @{ What = 'the read says not found, with a text'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $false; text = 'x' }; Cause = 'The decider found no item file for the job ticket.' }
-        @{ What = 'the job ticket names no item file'; File = $null; Cause = 'The decider found no item file for the job ticket.' }
-        @{ What = 'the item file has no text'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $true; text = $null }; Cause = 'The decider found no item file for the job ticket.' }
-        @{ What = 'the path is not an item file path'; File = @{ path = 'src/x.md'; found = $true; text = 'x' }; Cause = 'The decider found no item file for the job ticket.' }
+    # A failed read is not "no item file" (hard rule 13): each has its cause.
+    It 'gives no data and a true cause when <What>' -ForEach @(
+        @{ What = 'the item file was not found'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $false; text = $null }; Cause = 'The default branch does not have the item file of the job ticket.' }
+        @{ What = 'the read says not found, with a text'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $false; text = 'x' }; Cause = 'The default branch does not have the item file of the job ticket.' }
+        @{ What = 'the read failed'; File = $null; Cause = 'The decider could not read the item file.' }
+        @{ What = 'the read does not say if the file is there'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $null; text = 'x' }; Cause = 'The decider could not read the item file.' }
+        @{ What = 'the item file has no text'; File = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $true; text = $null }; Cause = 'The decider could not read the item file.' }
+        @{ What = 'the read is of another item file'; File = @{ path = 'docs/backlog/sf-other-2-x.md'; found = $true; text = 'x' }; Cause = 'The decider could not read the item file.' }
+        @{ What = 'another item file was not found'; File = @{ path = 'docs/backlog/sf-other-2-x.md'; found = $false; text = $null }; Cause = 'The decider could not read the item file.' }
+        @{ What = 'the job ticket names no item file'; Body = 'No path here.'; File = $null; Cause = 'The job ticket text does not name one item file.' }
+        @{ What = 'the job ticket names two item files'; Body = 'See docs/backlog/sf-demo-1-a.md and docs/backlog/sf-demo-1-b.md.'; File = @{ path = 'docs/backlog/sf-demo-1-a.md'; found = $true; text = 'x' }; Cause = 'The job ticket text does not name one item file.' }
     ) {
-        $r = New-SfInput -ItemFile $File
+        $ticket = @{ number = 7; title = $script:issue.title; body = $(if ($Body) { $Body } else { $script:issue.body }) }
+        $r = New-SfInput -Issue $ticket -ItemFile $File
+        Test-SfReason $r.Cause | Should -BeTrue
         $r.Json | Should -BeNullOrEmpty
         $r.Cause | Should -BeExactly $Cause
     }
@@ -318,6 +331,10 @@ Describe 'New-SfDeciderInput: the data the model reads' {
     It 'throws for a job ticket number or an item that is not an item ID' {
         { New-SfInput -Item 'not an item' } | Should -Throw -ExpectedMessage '*not an item ID*'
         { New-SfInput -Issue @{ number = 0; title = 'SF-DEMO-1: x'; body = '' } } | Should -Throw -ExpectedMessage '*not an item ID*'
+    }
+
+    It 'throws when the schema refuses the data, and gives the model nothing' {
+        { New-SfInput -Issue @{ number = [long]3000000000; title = $script:issue.title; body = $script:issue.body } } | Should -Throw -ExpectedMessage '*schema refuses the data*'
     }
 
     It 'every cause is one plain sentence' {
@@ -342,6 +359,13 @@ Describe 'Test-SfDeciderReason: one plain sentence' {
         @{ What = 'a question'; Text = 'Is the item small?' }
         @{ What = 'an exclamation in the middle'; Text = 'The item is small! It changes one file.' }
         @{ What = '26 words'; Text = (((1..25) | ForEach-Object { 'word' }) -join ' ') + ' end.' }
+        @{ What = 'a tab'; Text = "The item`tchanges one file." }
+        @{ What = 'the control character U+0085'; Text = "The item$([char]0x85)changes one file." }
+        @{ What = 'the line separator U+2028'; Text = "The item$([char]0x2028)changes one file." }
+        @{ What = 'the paragraph separator U+2029'; Text = "The item$([char]0x2029)changes one file." }
+        @{ What = 'the direction override U+202E'; Text = "The item $([char]0x202E)changes one file." }
+        @{ What = 'two sentences with a quote mark between'; Text = 'The item says "small." It changes one file.' }
+        @{ What = 'two sentences with a bracket between'; Text = 'The item is small (one file.) It changes a test.' }
         @{ What = 'an empty text'; Text = '' }
         @{ What = 'a space at the start'; Text = ' The item changes one file.' }
         @{ What = 'a text that is not a string'; Text = 5 }

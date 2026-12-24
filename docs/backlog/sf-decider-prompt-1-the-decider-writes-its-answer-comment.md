@@ -91,3 +91,30 @@ instruction, is now in SF-DECIDER-WORKFLOW-1, What it must prove.
 **Found on the way.** The schema table of `docs/architecture.md` (section
 3.11) shows old versions for `target-settings`, `work-types` and
 `merge-proof`: SF-ARCH-SCHEMA-TABLE-1.
+
+**The independent review (2026-12-24): FIX FIRST, 4 to fix, 5 notes.** Each
+one is fixed in this branch:
+
+- `New-SfDeciderAnswerComment` refused the cause `$null`, the value that
+  `New-SfDeciderInput` gives when all is well. So no answer comment could be
+  written. The test helper left the parameter out and hid it. The helper now
+  always passes it.
+- A failed read of the item file said "found no item file". The cause now
+  comes from `Get-SfJobItemText`, the rule of routing and the intake step.
+  "The job ticket names no item file", "not on the default branch" and
+  "could not read" are three causes. The item file must also be the one that
+  the job ticket names.
+- `Test-SfDeciderReason` accepted the characters U+0085, U+2028 and U+202E,
+  and two sentences with a quote mark or a bracket between them.
+- The example of the prompt was the same job as the sample of
+  `decider-input`. The example is another job now, and a test compares it
+  with both samples.
+- Notes: the prompt no longer calls a task for the builder an instruction to
+  the decider. It names the limit of 300 characters. The schema refusal in
+  `New-SfDeciderInput` has a test. Two old sentences about who writes the
+  comment are corrected.
+
+After the review: 83 tests, and 9 more mutations applied, 9 caught (R1 to
+R9: the null cause, the three causes of the item file, the file of another
+item, the control characters, the end of a sentence, the schema refusal,
+the example, the limit of 300 characters).
