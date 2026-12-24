@@ -27,3 +27,73 @@ is not traced yet.
 - The denied command never goes to GitHub (the rule of
   SF-PC-BUILDER-GH-DENIED-1).
 - A mutation check for each rule.
+
+## Done (2026-12-24)
+
+**The cause, traced.** `Get-SfPcWorkerJobPlan` keeps only a worker whose
+state is `running`: a start record with no end record. A builder that posted
+its own end record is `finished` or `failed`, so it leaves the plan, and no
+status script runs for it. Only the status script named the denials. A job
+ticket that is closed, or is not at Building, at Review or stopped, is not
+read at all (`Test-SfPcWorkerJobLabels`), so it hides the worker as well. The
+first test of the new part of `PcWorkerStart.Tests.ps1` has the case of the
+fourth sandbox run. It failed on the old code with no line.
+
+**What changed**
+
+- `Invoke-SfPcWorkerRun` has a new step between the status scripts and the
+  starts (`Add-SfPcDenialLines`, in `PcWorkerDenialReport.ps1`). It walks the
+  worker folders of this PC and adds one line for each ended Claude Code
+  worker of the target. It reads nothing on GitHub and writes nothing there.
+- The present readers read the log and give the words
+  (`Read-SfPcWorkerDenials`, `Get-SfPcWorkerDenialWords`).
+- A worker that denied nothing also gets its line, one time. Silence would
+  look the same as a log that nobody read.
+- The mark is an empty file beside the worker folder. The command writes it
+  as its last act. Design section 7, How the PC command works, says why the
+  mark is local, and which gap is left.
+- A line of a status script uses the same mark. A status that stayed Not
+  known gave the denied command in each run. Now it gives it one time.
+- A start into the folder of an earlier worker deleted its log. When no
+  finished run showed the denials, the folder is now set aside, without its
+  clone. It stays on the PC until the clean-up of SF-PC-WORKER-FOLDERS-1
+  deletes it.
+- The first run after this change gives one line for each older worker folder
+  on the PC.
+
+**What the merge with two other branches must keep true**
+
+- SF-PC-WORKER-FOLDERS-1 deletes worker folders. The new step must come before
+  that delete. The delete of a folder with its log must also ask for a mark of
+  an earlier run (`Get-SfPcDenialMark` is not `none`), or keep the folder: the
+  marks of this run come after the delete. The clone can go at any time. The
+  marks go last, or the job folder never becomes empty.
+- That branch sets each older folder aside at a start, with the same name
+  form (`-old-` and 8 characters). Then `Move-SfPcUnshownLog` can go. The walk
+  reads such folders already. The two branches also have one check for a link
+  and one reader of `worker-folder.json` each. One of each is enough.
+- SF-PC-WORKER-FOLDER-MOVE-1 clears the worker folder at a start.
+  `Move-SfPcUnshownLog` must run before that clear. The new claim file must
+  stay in the folder of the new start, or be written there again.
+- The marks are written after every other step of the run.
+
+**Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
+that ended": the item's case, a ticket in another state or closed, the pause,
+a run that stops, two runs at once, a mark that cannot be written, each log
+that is Not known, a later read, a worker that runs, a planted link at each
+level, planted names, the words of a status script, a start into the same
+folder, and the time limits. `PcWorkerScript.Tests.ps1` reads the new file
+for calls that only one system has.
+
+**Mutation checks.** 41 applied, 41 caught. Five passed at first, and got a
+test: a shown worker read again, a linked worker folder entered, a said
+problem said again, status words that are not the denials, and the time limit
+of the run. The others: the walk, the marks (time, single maker, a failed
+write, the two kinds, the name), the state of the process, each link, the
+proof of the names, the other target, the other tool, the status words, the
+order, an error, the folder that is set aside, a post to GitHub, and the
+cleaning of the text.
+
+**Not measured on the PC.** The builder ran the tests on Linux only. No real
+builder was denied a command in a run of this code
+(SF-PC-OWN-END-DENIALS-WINDOWS-1).
