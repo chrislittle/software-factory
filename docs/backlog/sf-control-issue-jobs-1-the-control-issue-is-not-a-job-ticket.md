@@ -79,7 +79,7 @@ The coordinator does nothing in that case, as before.
 settings file (`Read-SfCoordinatorPause`, the merge proof and the owner
 action). This change does not touch them.
 
-**Tests.** `tests/unit/AppSnapshot.Tests.ps1`: 12 new cases. The control and
+**Tests.** `tests/unit/AppSnapshot.Tests.ps1`: 13 new cases. The control and
 the lock issue have different numbers in them. `tests/js/app.test.js`: 1 new
 test. The first run failed each case that needs the new rule. The three
 cases with no known settings file, and the case that names no issue, passed
