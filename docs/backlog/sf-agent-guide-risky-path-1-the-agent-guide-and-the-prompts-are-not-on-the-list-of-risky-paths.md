@@ -59,7 +59,7 @@ review.
 - The text of the guide and of the prompts did not change. The product's own
   floor of risky paths did not change.
 
-**Tests.** `tests/unit/AgentGuide.Tests.ps1` is new, with 40 tests.
+**Tests.** `tests/unit/AgentGuide.Tests.ps1` is new, with 43 tests.
 `ReadmeQuickStart.Tests.ps1` already held the words of the prompts, the
 commands of the guide, and that the first run of the install tool is plan
 only. It held few of the guide's rules. The new file holds:
@@ -79,10 +79,13 @@ Before the documents changed, 5 of the tests failed: each one on the list or
 on a place that repeats it. The tests of the guide's rules passed at once,
 because the guide has the rules. The mutation checks prove those tests.
 
-**Mutation checks:** 81 applied, 81 caught, on the test file after the review.
+**Mutation checks:** 81 applied, 81 caught, on the test file after review
+round 1.
 40 removed one rule of the guide each. 7 changed a task or added a line to
 the guide. 2 removed a step from a prompt. 13 changed AGENTS.md, the skill,
 the agent or the design. 19 broke the test file's own checks or list.
+After the re-check, 8 more applied and 8 caught, on the changed check of the
+list. Two of the 8 repeat a mutation of round 1.
 
 **What the test does not hold.**
 
@@ -108,6 +111,14 @@ The review and the security pass read for these.
   owner, and `docs/owner-actions.md` has action 19.
 - The review-traps skill has the new kind: a hand-picked list that nothing
   compares with its section.
+
+**The re-check (SHIP, 2 Low notes, both fixed).**
+
+- The check of the list read "never" inside an HTML comment, and 7 tests
+  failed for a false reason. It leaves comments out now. Its message names the
+  list for a rule and the list for a fact about a part of the factory.
+- A fact was matched by its start only, so a second "never" at its end passed.
+  The whole sentence must match now.
 
 **Filed.** SF-OWN-RULES-RISKY-PATH-1: `CLAUDE.md`, `AGENTS.md` and `.claude/`
 are not on the list of this repository, and a target's floor has them.
