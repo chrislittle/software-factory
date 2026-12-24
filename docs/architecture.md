@@ -169,6 +169,7 @@ No model output can open it.
 - **The checks, each for the exact head commit:**
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
   - the `CI result` job needs every other job;
+  - no job of the CI workflow has `continue-on-error`, on the job or on a step;
   - the review says SHIP;
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;
   - the security pass and the layer-2 scan record are there, when the settings file needs them;
@@ -178,7 +179,7 @@ No model output can open it.
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
-- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
+- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). [`CiContinueOnError.Tests.ps1`](../tests/unit/CiContinueOnError.Tests.ps1) holds the forms that can hide `continue-on-error` in a workflow. `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
 - **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): bad merge proofs, one at least for each check of the guard decision schema. Most cases change fields of a passing proof, some are the whole text of a proof, and one makes a check of the guard throw (SF-GUARD-ATTACK-TESTS-RAW-1). Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
 
 ### 3.3 The coordinator and its lock
@@ -310,7 +311,7 @@ The install puts the factory into a repository with one pull request ([design se
 - **Writes.**
   - each factory label that the target does not have;
   - the Factory control issue, if there is none;
-  - one pull request from `factory/bootstrap`, with the settings file, the registry, the agent definitions and the `CI result` job;
+  - one pull request from `factory/bootstrap`, or from the next free name on the list to `factory/bootstrap-9` when the branch of an earlier run is still there and was merged with a merge commit (after a squash merge or a rebase merge, the owner deletes that branch first), with the settings file, the registry, the agent definitions and the `CI result` job;
   - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy;
   - in that pull request, the start, status and stop scripts of each work type that is on and gets a start record, from the templates that the catalogue names. It never changes a script that the target has;
   - in that pull request, when the Copilot cloud agent is on and the environment `factory-copilot-start` is ready, the workflow `factory-copilot-start.yml`, the three scripts of the work type and the module copy. Only then does it read that environment, with [`Private/external/FactoryReadyGitHub.ps1`](../src/SoftwareFactory/Private/external/FactoryReadyGitHub.ps1). The read never gets a secret's value.
@@ -376,26 +377,27 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 
 ### 3.12 CI and the gates
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu runners.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu and Windows runners.
 
 - The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer. The time limit of each job is 30 minutes.
+- The job `windows` is a matrix of 3 jobs on `windows-latest`. Each job runs `./tools/Invoke-SfTests.ps1` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer and the node tests. The time limit is the same.
 - Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
-- The job `js` runs the node tests.
-- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success, every share reported the same split, and the files of the shares add up to every test file.
+- The job `js` runs the node tests on Ubuntu.
+- The job `CI result` needs the three, with `if: always()`. It passes only when every other job gave success. On each system, every share must report the same split, and the files of the shares must add up to every test file. The two systems must count the same test files.
 - Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
 
 [`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
 
 | Gate | What it refuses |
 |---|---|
-| PSScriptAnalyzer | an analyzer error in `src/` or `tools/` |
+| PSScriptAnalyzer | an analyzer error or a syntax error in `src/` or `tools/`, a file that the analyzer did not read, or an analyzer that did not finish |
 | [`SourceHygiene`](../tests/unit/SourceHygiene.Tests.ps1) | a control character in a file |
 | [`NoLiveIdentifiers`](../tests/unit/NoLiveIdentifiers.Tests.ps1) | a real email, an id that looks real, a GitHub URL that names a real account |
 | [`Boundary`](../tests/unit/Boundary.Tests.ps1) | an external call outside the boundary folders |
 | [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
 | [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
 | [`CoordinatorNoMerge`](../tests/unit/CoordinatorNoMerge.Tests.ps1) | a code path of the coordinator that can reach the merge call |
-| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` job that is not 30 minutes |
+| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` or the `windows` job that is not 30 minutes |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
@@ -505,10 +507,10 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - A coordinator identity that no other process of the owner can use: [SF-COORDINATOR-IDENTITY-1](backlog/sf-coordinator-identity-1-the-coordinator-is-the-factory-github-app.md), [SF-COORDINATOR-SOURCE-1](backlog/sf-coordinator-source-1-other-routines-match-the-coordinator.md).
 - On the GitHub Actions host, any workflow can write as `github-actions[bot]`: [SF-ACTIONS-HOST-IDENTITY-1](backlog/sf-actions-host-identity-1-any-workflow-can-write-as-the-coordinator.md).
 - A branch can change the script of its own `CI result` job: [SF-CI-RESULT-STEP-1](backlog/sf-ci-result-step-1-the-ci-result-step-fails-on-a-failed-job.md).
+- The guard does not read a reusable workflow or an action that the CI uses: [SF-CI-CALLED-FILES-1](backlog/sf-ci-called-files-1-the-guard-does-not-read-the-files-the-ci-calls.md).
 - On the GitHub Actions host, the coordinator cannot open the pull request with its `pull-requests: read` token: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md).
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
-- Private vulnerability reporting was off on 2026-12-24. [SECURITY.md](../SECURITY.md) says how to report a defect while it is off. The owner switches it on ([owner action 18](owner-actions.md)).
 - The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 
 ## 6. The technology, and its trade-offs
@@ -535,7 +537,6 @@ The factory is two things: a PowerShell 7 module, and one HTML page with plain J
 - An installed module would not find the schemas it reads ([SF-MODULE-PACKAGE-1](backlog/sf-module-package-1-the-published-module-carries-what-it-reads.md)).
 - There is no signed installer. Nobody has measured the install on a clean PC for a security warning ([SF-INSTALL-CLEAN-PC-1](backlog/sf-install-clean-pc-1-the-install-on-a-clean-pc.md)).
 - `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
-- The factory's CI tests on Linux only ([SF-CI-WINDOWS-1](backlog/sf-ci-windows-1-ci-runs-the-tests-on-windows.md)).
 
 The independent security and engineering review looked at this delivery choice ([the review report](reviews/2026-11-30-security-and-engineering-review.md), section 4).
 It recommends that the module stays the engine, and that a small signed Windows desktop app goes around it later. The owner decides ([SF-DELIVERY-ROUTE-1](backlog/sf-delivery-route-1-how-the-owner-installs-the-app.md)).

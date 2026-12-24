@@ -164,9 +164,9 @@ An existing repository has its own files, and it can have its own CI and its own
 
 Do the steps of "Install into a new repository" from step 4. Tell the owner these facts with the plan:
 
-- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why.
+- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it.
 - **The backlog.** If the plan lists a backlog of issues or files, the owner approves the import. Nothing makes the import yet ([the item](backlog/sf-bootstrap-import-1-import-an-existing-backlog.md)).
-- **Factory files that are there.** A second run adds only what is missing. If the report asks for the removal of the branch `factory/bootstrap`, ask the owner to delete it. Then run the plan again.
+- **Factory files that are there.** A second run adds only what is missing. If the report asks for the removal of a branch, give the owner that line, with the commit that it names. The owner looks at the commit and deletes the branch. Then run the plan again.
 - **Branch protection.** Your actions has one line about the rules of the default branch. If a rule is missing, the owner changes it on GitHub.
 
 If your working folder is a clone of the target, change nothing in it. Make no commit and no push there.
@@ -223,8 +223,10 @@ The health check reads the target. It changes nothing.
 1. Read if the bootstrap pull request is open:
 
    ```powershell
-   gh pr list --repo <owner>/<repo> --head factory/bootstrap --state open --json number,url
+   gh pr list --repo <owner>/<repo> --state open --limit 1000 --json number,url,headRefName,isCrossRepository
    ```
+
+   The bootstrap pull request has `isCrossRepository` false. Its `headRefName` is `factory/bootstrap`, or `factory/bootstrap-` with a number from 2 to 9.
 
 2. In the factory folder, load the module and run the readiness check:
 
@@ -279,7 +281,7 @@ After the merge, the owner can copy the health check prompt again.
 
 1. Run the health check of the section "Run a health check".
 2. Give the owner one list with the heading "What is left". Each line says who does the step, what the step is, and where.
-3. If the bootstrap pull request is open, the first line is: "Merge the bootstrap pull request", with its address.
+3. If the bootstrap pull request is open, the first line is: "Merge the bootstrap pull request", with its address. Add the full commit id that the merge line of the report names. The owner merges only when that commit is the head of the pull request.
 4. Then put the other steps that only the owner does.
 5. Say which lines are Not known, and why.
 6. Tell the owner the command that opens the control panel after the merge: `Start-SfApp -Repository <owner>/<repo>`. The owner runs it in `pwsh`, in the factory folder, after the module is loaded.

@@ -100,8 +100,8 @@ the same run, and a job with each fact on a label is now asked.
 - the label repair: no move from To sort, the state with no status comment,
   the job at Ready with an old status, and a move to another state.
 
-Seven more survived at first. Six had no test, and each has one now. The
-seventh was a condition that could change nothing, and it is removed.
+Eight survived at first. Seven had no test, and each has one now. The
+eighth was a condition that could change nothing, and it is removed.
 
 **Not measured.** No model gave an intake answer, and no sandbox run moved a
 job. SF-DECIDER-SANDBOX-1 now names both.

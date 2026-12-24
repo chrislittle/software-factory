@@ -1700,6 +1700,83 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   other job of the workflow, or has no `if: always()`. A job added to the CI
   after the bootstrap then cannot fail outside `CI result`
   (SF-CI-RESULT-NEEDS-1).
+- **No job of the CI workflow has `continue-on-error`**
+  (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
+  CI workflow at the head commit has the key on the job or on a step, and
+  names each job. The `CI result` job counts too. Only the plain word `false`
+  passes. `true`, an expression, a text in quotes, an alias and an empty
+  value each refuse, because only `false` is known to change nothing.
+  - **Why, on a step.** The key "Prevents a job from failing when a step
+    fails" (Workflow syntax, `jobs.<job_id>.steps[*].continue-on-error`).
+    When such a step fails, "the `outcome` is `failure`, but the final
+    `conclusion` is `success`" (Contexts, `steps` context). So a test step
+    can fail, its job passes, and `CI result` passes.
+  - **Why, on a job.** The key "Prevents a workflow run from failing when a
+    job fails" (Workflow syntax, `jobs.<job_id>.continue-on-error`). The
+    guard needs each run of the CI workflow to pass, and this key makes a run
+    pass with a failed job. The pages do not say what `needs.<job_id>.result`
+    is for such a job, so what the `CI result` job then reads is not verified
+    (SF-CI-CONTINUE-ON-ERROR-SANDBOX-1). The refusal does not depend on it.
+  - **What it costs.** A target that has the key on a step that is not a test,
+    for example an upload, gets no merge until the owner removes it. The
+    guard cannot tell which step is a test. The bootstrap names each such
+    job at the install (section 13).
+  - **What the guard does not see.** The CI workflow can call a reusable
+    workflow, or use an action of the repository. Each has its own steps in
+    another file, and the guard does not read that file
+    (SF-CI-CALLED-FILES-1). A command that cannot fail (`npm test || true`)
+    and a test script that runs no test are not a shape of the workflow at
+    all. The security reviewer's agent definition names these checks. It
+    reads the change when a changed path is risky; `.github/**` always is.
+  - **The sources.** The pages Workflow syntax for GitHub Actions
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)
+    and Contexts reference
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
+    read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
+- **How the factory reads a workflow for the guard**
+  (SF-CI-CONTINUE-ON-ERROR-1, `Read-SfWorkflowYaml`). A builder's branch
+  writes the workflow, so the reader must not be fooled by its form. A search
+  for a word in the lines is not enough: YAML can write one key in quotes, in
+  braces on one line, or through an alias. The reader reads the whole file
+  into a tree, from its first line, and accepts only the YAML shapes that it
+  knows. It never skips a line.
+  - It reads mappings, lists, plain and quoted values, block texts (`|` and
+    `>`), brackets and braces, comments, and anchors and aliases. GitHub reads
+    anchors and aliases (Reusing workflow configurations, YAML anchors and
+    aliases,
+    https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations,
+    read 2026-12-24 from the same source).
+  - It does not read, on purpose: a quoted value over more than one line, a
+    key with an escape in it, an escape that YAML 1.2.2 does not have, a key
+    written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
+    name used two times, and a second document. The proof then says null, and
+    the guard refuses as Not known. The guard's reason says how to write the
+    workflow. The bootstrap names the line.
+  - **It ends in a short time.** The coordinator holds its lock while it
+    reads. A file with more than 200000 characters, or with a line of more
+    than 20000, is Not known. So is a tree that is more than 40 levels deep,
+    and a file whose aliases stand for more than 100000 nodes, for all its
+    jobs together. A chain of aliases is not a level of the tree, so the walk
+    does not call itself for each alias. These limits are the factory's
+    choice. A target with a larger workflow gets no merge.
+  - **The words are exact.** `-ceq` in PowerShell does not see some
+    characters, for example U+200B: it says that `false` with U+200B in it is
+    `false`. So the reader compares each word that lets a job pass with
+    `-cmatch` and `\z`. The other exact comparisons of the proof and the
+    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+  - The key counts at any depth in a job, so a step in a `parallel` group
+    counts. It does not count where GitHub lets the workflow's writer choose
+    the names (the page Workflow syntax, above): under `env`, `with`,
+    `secrets`, `outputs` and `strategy` of a job, under `env` and `with` of a
+    step, under `env` of a container or a service, and as the id of a service.
+    The rule is the place, not the word: `env` at another place leaves
+    nothing out. The value of each service is read.
+  - If the older line reader finds no job named `CI result`, the proof says
+    so only when the tree reader reads the file too. If not, it is Not known:
+    a broken name can hide the job.
+  - The tree and the older line reader (`Read-SfWorkflowJobs`) must give the
+    same jobs. If they do not, the answer is Not known.
 - **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on
   the old code proves nothing about the change. So the guard reads one more
   proof, the test record. The test record says what the new or changed tests
@@ -2029,7 +2106,7 @@ needs it, never an empty answer.
   run (How the factory reads CI result, below). Every workflow run of each
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
-  job.
+  job, and each job with `continue-on-error` (merge proof version 6).
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -3098,6 +3175,41 @@ A run for job N holds the lock while it writes the wait for the owner, so
 two runs never both write to the job. The count lives on the lock issue, on
 GitHub, never in a run (design rule 4).
 
+**The label repair** (SF-LABEL-REPAIR-PARTIAL-1, decided 2026-12-24;
+`Set-SfCoordinatorLabels`, `Get-SfLabelRepair`). Two steps remove two labels,
+the state and the round: Review to Building after a FIX FIRST, and CI to
+Building after a test record. A run can stop after each call. The rules:
+
+- **The order.** The new labels come first, in one call. Then the old labels
+  go, and the state label goes last. So the job has two state labels until
+  the last call, and one half-done state covers each stop. The label writer
+  holds this order, so each caller has it, also the repair itself.
+- **The proof.** The step writes the status comment after the labels. So the
+  status comment still shows the state and the round that the step started
+  from. The repair acts only when the step table moves that state to the new
+  state label. With no status comment, no step ended, and that state is
+  To sort when that label is there, else Ready. A status comment that still
+  shows To sort for a job with no To sort label counts as Ready: the owner
+  set the state, or a run stopped before the status (SF-INTAKE-READY-1).
+- **The state.** The job has the old and the new state label: the old one
+  goes. A move to Merged is never repaired this way.
+- **The round.** The old round label goes only when all of these are true:
+  the step takes the next round (Review or CI to Building), the job has
+  exactly two round labels, and they are the round of the status comment and
+  the round after it. The repair removes the lower one. So a repair never
+  lowers a round, and it never gives a round after round 3.
+- **A stop from an older version.** Before 2026-12-24 the state label went
+  first. Such a stop leaves one state label, Building, and two round labels.
+  The same proof repairs it. If the job already waits for the owner, the
+  repair keeps `factory:needs-owner`. The owner removes only that label.
+- **All else waits for the owner:** two round labels that this proof does not
+  explain, three round labels, or a status comment that the coordinator
+  cannot read.
+
+A second round label that another account adds after CI goes back to Building
+in the same round looks the same as a stopped step. The repair then keeps the
+higher round. The job loses a round, and it never gets one more.
+
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It
 never ends the run for the jobs after it. The rules:
@@ -3203,11 +3315,10 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   does nothing on it;
 - does no more steps for a job in this run after a step that started a
   worker; the next run reads the worker;
-- writes a label change as two calls (add, then remove), because GitHub has
-  no single call that does both without replacing every label. If a run
-  stops between them, the next run removes the old state label when the
-  status comment still shows it and the new one is a state the step table
-  moves it to. A move to Merged is never repaired that way;
+- writes a label change as one call that adds, then one call for each label
+  that it removes, because GitHub has no single call that does all of it
+  without replacing every label. If a run stops between two calls, the next
+  run repairs the labels (The label repair, above);
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.");
 - goes on to the next job when one job throws (One job that throws, above).
@@ -6020,6 +6131,10 @@ The first view has no hatch and no colour, and it never says "Not known".
 - When a read fails, the page shows Not known with the read that failed.
 - When the page stops with an error before it shows a read, it shows Not
   known. It never keeps the first view.
+- After a read failed, the search shows what it found in the reads that
+  worked. It shows Not known, with why, for each read that failed
+  (SF-APP-SEARCH-NOT-KNOWN-1). It says that nothing matches only of a read
+  that worked. It also counts the job tickets whose item is Not known.
 
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
@@ -6277,7 +6392,7 @@ Content-Security-Policy. These things are different:
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
-| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
+| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. The job is a matrix of 3 shares of the test files, as the Linux job is. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions environment `factory-copilot-start`, which allows only the default branch, never a repository secret (the security pass of review round 1, 2026-12-15); a private target on GitHub Free has no environment secrets, so there the agent cannot start with no PC. The factory warns before the token expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
@@ -6394,7 +6509,10 @@ The steps:
      `pull_request` trigger with a branch, path or type filter, or a working
      directory in the workflow's top-level defaults. It names each one, and
      the owner adds the job by hand or changes the workflow. A job added
-     later is the guard's to check (SF-CI-RESULT-NEEDS-1).
+     later is the guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
+     CI has `continue-on-error`, the bootstrap still adds the job, and Your
+     actions names each such job, because the guard refuses each merge until
+     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
      target's own: its workflow `.github/workflows/factory-coordinator.yml`
      and the module copy in `.factory/module/` (section 14.5, The bootstrap
@@ -6409,8 +6527,58 @@ The steps:
      environment writes none of them.
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
-   commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit. While that pull request is open, the bootstrap opens no second
+   one. The branch can stay after its pull request merges
+   (SF-BOOTSTRAP-BRANCH-REUSE-1). So the names are a fixed list:
+   `factory/bootstrap`, then `factory/bootstrap-2` to `factory/bootstrap-9`.
+   The bootstrap reads every name on the list, and the open pull requests of
+   each branch that is there. When no pull request is open, it asks GitHub
+   to compare the head commit of each branch with the commit that step 1
+   read. The answers are:
+
+   | The default branch has the head commit of the branch | What the bootstrap does |
+   |---|---|
+   | yes, for every branch | It takes the first free name on the list. When no name is free, it asks the owner to delete the merged branches |
+   | no, for one branch | It writes no file and no pull request. Your actions names the branch and its commit, and says when to delete it |
+   | Not known, for one branch | It writes no file and no pull request. Your actions says Not known, with what GitHub answered |
+
+   - The answer is yes only when the status is `ahead` or `identical` and the
+     merge base is the head commit of the branch. It is no only when the
+     status is `behind` or `diverged` and the merge base is another commit.
+     Each other answer, and a failed read, is Not known. The four status
+     words and the merge base are in GitHub's OpenAPI description, "Compare
+     two commits" (github/rest-api-description at commit 969698b, read
+     2026-12-24).
+   - A squash merge or a rebase merge makes new commits, so the default
+     branch does not have the commit of the branch. The bootstrap cannot see
+     that merge in the history. The answer is no, and the owner deletes the
+     branch.
+   - The bootstrap compares with the commit that it read, not with the
+     branch name. A merge that comes after that read is not in the files of
+     the plan, so it does not count.
+   - Two runs at one time take the same name. The call that makes a branch
+     is a POST to `git/refs`, which moves no branch. The second run gets a
+     refused write, and opens no pull request. This holds only while no
+     bootstrap branch is deleted between the reads of the two runs. After
+     such a deletion, the two runs can take two names and open two pull
+     requests. The next run finds both and stops.
+   - An open pull request counts only when its branch is in the target. The
+     bootstrap reads the full name of the head repository. When GitHub does
+     not give it, the bootstrap stops as Not known.
+   - When GitHub gives the target another name than the owner typed, the
+     bootstrap stops and gives the new name. Letter case does not matter. An
+     old name would go into the files that the bootstrap writes.
+   - The line that lets the owner delete a merged branch names the commit
+     that was read. The owner deletes the branch only while GitHub shows
+     that commit as its head.
+   - The bootstrap never moves or deletes a branch, so it loses no commit.
+   - When more than one bootstrap pull request is open, the bootstrap stops
+     and names each one.
+
+   The branch names and the history answers have no sandbox run yet
+   (SF-BOOTSTRAP-REUSE-SANDBOX-1).
+
+   The bootstrap builds its commit on the
    commit that step 1 read, and does not read the head again. So a push to
    the default branch during the run is not in the plan, and it is not in the
    bootstrap's commit. Two cases follow:
@@ -6422,11 +6590,19 @@ The steps:
      pull request then brings the removed commits back into the default
      branch.
 
-   In both cases, the owner closes the pull request, deletes the branch
-   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   In both cases, the owner closes the pull request, deletes its branch
+   and runs the bootstrap again. The run that opened the
    pull request does not see either case. A second run stops in the second
    case, because the commit does not start from a commit of the default
    branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
+
+   When its pull request is open from an earlier run, the bootstrap vouches
+   for it only when it is unchanged. The author, the branch it merges into
+   (the default branch), the one commit, its parent and its files must be what
+   the plan makes. The parent, the file lists and
+   the texts are read by the id of the head commit, never by the number of the
+   pull request. If the commit list does not give that id, the commit is Not
+   known, and the bootstrap vouches for nothing (SF-BOOTSTRAP-VOUCH-2).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -6499,6 +6675,15 @@ The steps:
      again before it ends (The comment limit, below; SF-STRANGER-RUNS-1).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
+     The line names the full id of the commit that the bootstrap checked, or
+     that this run made. It says to merge only when GitHub shows that commit
+     as the head. A run with `-PlanOnly` made no commit, so its line names
+     none (SF-BOOTSTRAP-VOUCH-2).
+
+   Every line of the report, and the text of the pull request, goes through
+   one filter. A line break in a name becomes a space, and other control and
+   format characters go out. So a name from GitHub, such as a path, cannot
+   change the terminal or add a line (SF-BOOTSTRAP-VOUCH-2).
 
 **An existing backlog in another format.** The bootstrap lists its entries:
 the issues or the files it found in step 1. The owner approves the import in
@@ -6511,7 +6696,9 @@ and makes no second issue.
 
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
-bootstrap reads it and says whether it needs every other job.
+bootstrap reads it and says whether it needs every other job, and which jobs
+have `continue-on-error`. The readiness check says Not known when the factory
+cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory
 labels. The owner approves both. The target's own files stay as they are.
@@ -7337,8 +7524,9 @@ source only when the GitHub Actions coordinator is on.
   file will be deleted"
   (https://docs.github.com/en/rest/git/trees#create-a-tree, read
   2026-11-29). The same rule as every bootstrap pull request applies: one
-  branch, `factory/bootstrap`, and no second pull request while it is open
-  or the branch is there.
+  new branch, no second pull request while one is open, and none while a
+  bootstrap branch has a commit that the default branch does not have
+  (section 13, step 5).
 - The copy is unchanged, and its commit is newer than the clone's, or not in
   its history: the bootstrap never writes over it, and Your actions says
   which. A different commit is not always a newer one.
