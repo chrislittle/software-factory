@@ -75,6 +75,9 @@ Describe 'continue-on-error: the job that has it is named' {
         @{ Value = ''; Want = 'known: tests' }
         @{ Value = '# only a comment'; Want = 'known: tests' }
         @{ Value = 'null'; Want = 'known: tests' }
+        # Characters that a PowerShell -ceq does not see (review round 1).
+        @{ Value = "false$([char]0x200B)"; Want = 'known: tests' }
+        @{ Value = "fal$([char]0xAD)se"; Want = 'known: tests' }
         @{ Value = '[false]'; Want = 'known: tests' }
         @{ Value = "false`n          true"; Want = 'known: tests' }
         @{ Value = "`n          true"; Want = 'known: tests' }
@@ -123,6 +126,12 @@ Describe 'continue-on-error: the job that has it is named' {
         Get-SfTestContinue (New-SfTestWorkflow -Step $Step) | Should -BeExactly 'known: tests'
     }
 
+    It 'reads a key that looks like <Key> but has a character that PowerShell does not see' -ForEach @(
+        @{ Key = 'env' }, @{ Key = 'with' }, @{ Key = 'outputs' }, @{ Key = 'strategy' }
+    ) {
+        Get-SfTestContinue (New-SfTestWorkflow -Step "        ${Key}$([char]0x200B):`n          continue-on-error: true") | Should -BeExactly 'known: tests'
+    }
+
     It 'finds it with the steps at the column of the key steps' {
         $text = "on: pull_request`njobs:`n  tests:`n    runs-on: x`n    steps:`n    - run: ./test.sh`n      continue-on-error: true`n    - run: b`n    timeout-minutes: 5`n"
         Get-SfTestContinue $text | Should -BeExactly 'known: tests'
@@ -144,6 +153,7 @@ Describe 'continue-on-error: an anchor and an alias' {
     It 'names a job that gets the key from a place that is not a job: <Case>' -ForEach @(
         @{ Case = 'a step that is an env mapping'; Env = "  X: &soft`n    run: ./a.sh`n    continue-on-error: true"; Step = '      - *soft' }
         @{ Case = 'a step list'; Env = "  X: &soft`n    - run: ./a.sh`n      continue-on-error: true"; Step = "      - parallel: *soft" }
+        @{ Case = 'an anchor on an alias'; Env = "  X: &soft`n    run: ./a.sh`n    continue-on-error: true`n  Y: &again`n    *soft"; Step = '      - *again' }
         @{ Case = 'a merge key'; Env = "  X: &soft`n    continue-on-error: true"; Step = "      - run: ./a.sh`n        <<: *soft" }
         @{ Case = 'a merge key with a list'; Env = "  X: &soft`n    continue-on-error: true"; Step = "      - run: ./a.sh`n        <<: [*soft]" }
         @{ Case = 'an alias as the value, also of false'; Env = '  X: &soft false'; Step = "      - run: ./a.sh`n        continue-on-error: *soft" }
@@ -165,6 +175,51 @@ Describe 'continue-on-error: an anchor and an alias' {
         Get-SfTestContinue $text | Should -BeExactly 'known: '
         $watch.Elapsed.TotalSeconds | Should -BeLessThan 3
         Get-SfTestContinue $text.Replace('{ run: x }', '{ run: x, continue-on-error: true }') | Should -BeExactly 'known: a'
+    }
+}
+
+Describe 'continue-on-error: a long or large text ends in a short time' {
+
+    BeforeAll {
+        function New-SfTestChain {
+            <# A workflow whose job a has an alias at the end of a chain of $Count anchors. $Jobs more jobs have the same alias. #>
+            param([int]$Count, [string]$First, [int]$Jobs = 0)
+            $lines = @('on: pull_request', 'env:', "  A0: &a0 { $First }") + @(foreach ($i in 1..$Count) { "  A${i}: &a$i { p: *a$($i - 1) }" }) + 'jobs:'
+            $lines += @(foreach ($i in 0..$Jobs) { "  j${i}:"; "    steps: [ *a$Count ]" })
+            ($lines -join "`n") + "`n"
+        }
+    }
+
+    It 'reads a chain of 5000 aliases to its end, with no error' {
+        # A walk that called itself for each alias stopped with "call depth
+        # overflow" at 5000 after 86 seconds (review round 1). This walk takes
+        # about 2 seconds, so 30 is far from both.
+        $watch = [System.Diagnostics.Stopwatch]::StartNew()
+        Get-SfTestContinue (New-SfTestChain -Count 5000 -First 'run: x') | Should -BeExactly 'known: '
+        Get-SfTestContinue (New-SfTestChain -Count 5000 -First 'continue-on-error: true') | Should -BeExactly 'known: j0'
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 30
+    }
+
+    It 'gives Not known when many jobs read one long chain: the count is for the whole file' {
+        Get-SfTestContinue (New-SfTestChain -Count 1000 -First 'run: x' -Jobs 9) | Should -BeExactly 'known: '
+        Get-SfTestContinue (New-SfTestChain -Count 1000 -First 'run: x' -Jobs 109) | Should -BeExactly 'not known: its aliases stand for too many lines'
+    }
+
+    It 'gives Not known when one long list is behind the alias of many jobs' {
+        $text = "on: pull_request`nenv:`n  X: &x [ $('a, ' * 5000)a ]`njobs:`n" + (@(foreach ($i in 0..99) { "  j${i}:"; "    steps: *x" }) -join "`n") + "`n"
+        Get-SfTestContinue $text | Should -BeExactly 'not known: its aliases stand for too many lines'
+    }
+
+    It 'gives Not known for a text or a line over the limit, and reads one at the limit' {
+        $base = New-SfTestWorkflow
+        $fill = { param($length) $left = $length - $base.Length; $rows = [Math]::Floor($left / 100); (("#$('x' * 98)`n") * $rows) + ('#' * ($left - 100 * $rows)) }
+        $atLimit = $base + (& $fill 200000)
+        $atLimit.Length | Should -Be 200000
+        Get-SfTestContinue $atLimit | Should -BeExactly 'known: '
+        Get-SfTestContinue ($atLimit + '#') | Should -BeExactly 'not known: lines: it has more than 200000 characters'
+        Get-SfTestContinue ($base + ('#' * 20000)) | Should -BeExactly 'known: '
+        $row = @($base -split "`n").Count
+        Get-SfTestContinue ($base + ('#' * 20001)) | Should -BeExactly "not known: lines: line $row has more than 20000 characters"
     }
 }
 
@@ -202,6 +257,7 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
         @{ Case = 'an escape in a quoted key in braces'; Step = '      - { run: x, "continue\u002don-error": true }'; Why = 'a key with an escape in it' }
         @{ Case = 'a key written with a question mark'; Step = "        ? continue-on-error`n        : true"; Why = 'is not a key that the factory can read' }
         @{ Case = 'a key written with a question mark in braces'; Step = '      - { run: x, ? continue-on-error : true }'; Why = 'a value in brackets that the factory cannot read' }
+        @{ Case = 'a dash with only a character that PowerShell does not see'; Step = "      - $([char]0x200B)`n        continue-on-error: true"; Why = 'a colon in a value with no quotes' }
         @{ Case = 'a key over two lines'; Step = "        `"continue-on-\`n        error`": true"; Why = 'does not end on the same line' }
         @{ Case = 'a key with a question mark and the value in it'; Step = '        ? continue-on-error: true'; Why = 'is not a key that the factory can read' }
         @{ Case = 'a dash at the column of the keys'; Step = '        - continue-on-error: true'; Why = 'is not a key that the factory can read' }

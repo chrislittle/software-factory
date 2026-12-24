@@ -117,10 +117,18 @@ function Read-SfWorkflowJobs {
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
 
     $split = Split-SfWorkflowLine $Text
-    $lines = $split.Lines
+    # A typed list goes to each helper as it is. An untyped one is copied for
+    # each call, which took 40 seconds on a text with 15000 jobs.
+    $lines = [string[]]$split.Lines
     $notKnown = {
         param($why)
         [pscustomobject]@{ Readable = $false; Reason = $why; OnPullRequest = $false; PullRequestFilters = @(); TriggerNotRead = $null; DefaultsWorkingDirectory = $false; Jobs = @(); JobIndent = 0; Unit = 2; InsertAt = -1; Lines = $lines; NewLine = $split.NewLine }
+    }
+    # A builder's branch can write the text, and the coordinator holds its
+    # lock while it reads: a large text must not hold it for minutes.
+    if ($Text.Length -gt 200000) { return (& $notKnown 'it has more than 200000 characters') }
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i].Length -gt 20000) { return (& $notKnown "line $($i + 1) has more than 20000 characters") }
     }
     if (@($lines | Where-Object { $_ -match '^\s*\t' }).Count) { return (& $notKnown 'it has a tab at the start of a line') }
 
@@ -285,7 +293,14 @@ function Get-SfWorkflowContinueOnError {
     if ($jobsPairs.Count -ne 1 -or $jobsPairs[0].Value.Kind -cne 'map') { return (& $notKnown 'it does not have its jobs in one block') }
     $jobPairs = @($jobsPairs[0].Value.Pairs)
     if (($jobPairs.Key -join ',') -cne (@($Read.Jobs | ForEach-Object Id) -join ',')) { return (& $notKnown 'its list of jobs is not clear') }
-    $ids = [string[]]@($jobPairs | Where-Object { Test-SfYamlContinueOnError -Node $_.Value } | ForEach-Object Key)
+    $budget = [pscustomobject]@{ Left = 100000 }
+    $found = [System.Collections.Generic.List[object]]::new()
+    foreach ($pair in $jobPairs) {
+        $has = Test-SfYamlContinueOnError -Node $pair.Value -Budget $budget
+        if ($null -eq $has) { return (& $notKnown 'its aliases stand for too many lines') }
+        if ($has) { $found.Add($pair.Key) }
+    }
+    $ids = [string[]]$found.ToArray()
     [pscustomobject]@{
         Known    = $true
         Reason   = $null
@@ -299,42 +314,60 @@ function Test-SfYamlContinueOnError {
         True when the node, or a node in it, has the key continue-on-error
         with any value but the plain word false. true, an expression, a text
         in quotes, an alias and an empty value all count: only false is known
-        to change nothing.
+        to change nothing. $null when $Budget ends first: not known.
 
         A key at any depth counts, so a step in a parallel group and a step
         that comes through an alias count too. Only the places where the
         workflow's writer chooses the names are left out: env, with, outputs
         and strategy (its matrix). GitHub reads no step there.
+
+        It holds its own list of nodes to read, and does not call itself. An
+        alias is one line, and a chain of aliases can be as long as the file,
+        so the depth limit of Read-SfWorkflowYaml does not bound it.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
         [Parameter(Mandatory)]$Node,
-        # The anchors that were read already, by name: the reader gives each
-        # name one node. A few lines of aliases can stand for millions of
-        # nodes; each is read one time.
-        [System.Collections.Generic.HashSet[string]]$Seen = [System.Collections.Generic.HashSet[string]]::new()
+        # Left: how many nodes can still be read, for all jobs of one file
+        # together. Many jobs can each have an alias of one long list.
+        [Parameter(Mandatory)]$Budget
     )
-    if ($Node.Kind -ceq 'alias') {
-        if (-not $Seen.Add($Node.Name)) { return $false }
-        return (Test-SfYamlContinueOnError -Node $Node.Target -Seen $Seen)
-    }
-    if ($Node.Kind -ceq 'list') {
-        foreach ($item in $Node.Items) { if (Test-SfYamlContinueOnError -Node $item -Seen $Seen) { return $true } }
-        return $false
-    }
-    if ($Node.Kind -cne 'map') { return $false }
-    foreach ($pair in $Node.Pairs) {
-        # -eq ignores case: whether GitHub reads Continue-On-Error is not
-        # verified, and a wrong refusal costs less than a wrong allow.
-        if ($pair.Key -eq 'continue-on-error') {
-            # Only a scalar node has a Style, so a list, a mapping and an
-            # alias are not plain.
-            if ($pair.Value.Style -cne 'plain' -or $pair.Value.Value -cne 'false') { return $true }
+    # The anchors that were read already, by name: the reader gives each name
+    # one node. A few lines of aliases can stand for millions of nodes; each
+    # is read one time.
+    $seen = [System.Collections.Generic.HashSet[string]]::new()
+    $open = [System.Collections.Generic.Stack[object]]::new()
+    $open.Push($Node)
+    while ($open.Count) {
+        $next = $open.Pop()
+        if ($next.Kind -ceq 'alias') {
+            # The target can be an alias too, so it goes back on the list.
+            if ($seen.Add($next.Name)) { $open.Push($next.Target) }
             continue
         }
-        if ($pair.Key -cin 'env', 'with', 'outputs', 'strategy') { continue }
-        if (Test-SfYamlContinueOnError -Node $pair.Value -Seen $Seen) { return $true }
+        if ($next.Kind -ceq 'scalar') { continue }
+        $inside = if ($next.Kind -ceq 'list') { $next.Items } else { $next.Pairs }
+        $Budget.Left -= $inside.Count
+        if ($Budget.Left -lt 0) { return $null }
+        if ($next.Kind -ceq 'list') {
+            foreach ($item in $inside) { $open.Push($item) }
+            continue
+        }
+        foreach ($pair in $inside) {
+            # -eq ignores case, and characters that nobody sees: whether
+            # GitHub reads Continue-On-Error is not verified, and a wrong
+            # refusal costs less than a wrong allow.
+            if ($pair.Key -eq 'continue-on-error') {
+                # Only a scalar node has a Style, so a list, a mapping and an
+                # alias are not plain. -cmatch, and not -ceq, because -ceq
+                # says that false with U+200B in it is false.
+                if ($pair.Value.Style -cne 'plain' -or $pair.Value.Value -cnotmatch '^false\z') { return $true }
+                continue
+            }
+            if ($pair.Key -cmatch '^(env|with|outputs|strategy)\z') { continue }
+            $open.Push($pair.Value)
+        }
     }
     $false
 }

@@ -207,7 +207,7 @@ Describe 'the guard: each refusal alone' {
         # ---- no job has continue-on-error (SF-CI-CONTINUE-ON-ERROR-1) ----
         @{ What = 'two jobs on the head have continue-on-error'; Want = 'ciResult:refused'; Text = 'CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests, lint. Such a job can pass when a test in it fails.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.continueOnError = @('tests', 'lint') } }
-        @{ What = 'the factory could not read if a job on the head has continue-on-error'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error.'; Owner = $true
+        @{ What = 'the factory could not read if a job on the head has continue-on-error'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.continueOnError = $null } }
         @{ What = 'the CI result job does not say if a job has continue-on-error'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.Remove('continueOnError') } }

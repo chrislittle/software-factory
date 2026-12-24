@@ -1689,7 +1689,20 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     key with an escape in it, a key written with `?`, a tag, a tab outside a
     block text, an unusual line break, a number after `|` or `>`, an anchor
     name used two times, and a second document. The proof then says null, and
-    the guard refuses as Not known. The bootstrap names the line.
+    the guard refuses as Not known. The guard's reason says how to write the
+    workflow. The bootstrap names the line.
+  - **It ends in a short time.** The coordinator holds its lock while it
+    reads. A file with more than 200000 characters, or with a line of more
+    than 20000, is Not known. So is a tree that is more than 40 levels deep,
+    and a file whose aliases stand for more than 100000 nodes, for all its
+    jobs together. A chain of aliases is not a level of the tree, so the walk
+    does not call itself for each alias. These limits are the factory's
+    choice. A target with a larger workflow gets no merge.
+  - **The words are exact.** `-ceq` in PowerShell does not see some
+    characters, for example U+200B: it says that `false` with U+200B in it is
+    `false`. So the reader compares each word that lets a job pass with
+    `-cmatch` and `\z`. The other exact comparisons of the proof and the
+    guard do not do this yet (SF-ORDINAL-COMPARE-1).
   - The key counts at any depth in a job, so a step in a `parallel` group
     counts. It does not count under `env`, `with`, `outputs` and `strategy`:
     the workflow's writer chooses the names there.

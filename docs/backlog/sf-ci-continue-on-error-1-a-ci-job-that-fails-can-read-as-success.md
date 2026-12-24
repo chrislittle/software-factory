@@ -64,7 +64,7 @@ conclusion `success`, and that the key on a job lets the workflow run pass.
 They do not say what `needs.<job_id>.result` is for a failed job with the key
 on the job. That is **not verified**. The refusal does not depend on it.
 
-**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 120 cases): the
+**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 132 cases): the
 values, the forms of the key, anchors and aliases, the same words in a place
 that does not count, the shapes that are Not known, and real workflows. New
 cases in `Guard`, `GuardAttacks`, `MergeProof`, `Bootstrap`, `FactoryReady`
@@ -88,3 +88,30 @@ could reach it.
 - SF-CI-CALLED-FILES-1: a reusable workflow or an action that the CI uses is
   not read.
 - SF-CI-RESULT-STEP-1 (filed before): the step of the `CI result` job.
+- SF-CI-RESULT-READ-TREE-1: the older line reader can be fooled about `needs`
+  and `if` of the `CI result` job. SF-CI-RESULT-STEP-1 may close it.
+- SF-ORDINAL-COMPARE-1: the older exact comparisons of the guard and the merge
+  proof do not see some hidden characters.
+
+**Review round 1 (commit `ecb1af0`: FIX FIRST).**
+
+1. The walk through aliases called itself for each alias. A chain of 5000
+   stopped with an error, so the merge proof threw and did not write null.
+   Fixed: the walk holds its own list, and a limit of 100000 nodes for all
+   jobs of the file gives Not known. The search for the same kind found slow
+   work in both readers: 34 seconds for one line of 250000 characters in
+   brackets, and 40 seconds in the line reader for 15000 jobs. Fixed: a text
+   of more than 200000 characters, or a line of more than 20000, is Not known,
+   and the line reader does not copy the text for each job. The slowest of ten
+   hostile texts near these limits took 12 seconds (by hand, not in the suite).
+2. `false` with U+200B or U+00AD in it passed as `false`. Fixed, also for the
+   four key names that the walk leaves out, and for an empty list item.
+3. The guard's Not known reason now says how to write the workflow. No schema
+   field changed. The reason does not name the line; the bootstrap does.
+4. Filed: SF-CI-RESULT-READ-TREE-1.
+5. Filed: SF-ORDINAL-COMPARE-1.
+6. The review-traps skill has the three new kinds, and the powershell-traps
+   skill has the comparison.
+
+Tests of the round: 12 new cases, 11 of them seen to fail on the old code.
+Mutation checks of the round: @@R@@

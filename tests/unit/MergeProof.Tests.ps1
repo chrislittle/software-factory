@@ -508,7 +508,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeLike '*"continueOnError":null*'
         $reason = @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult')
         $reason.outcome | Should -BeExactly 'notKnown'
-        $reason.text | Should -BeExactly 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error.'
+        $reason.text | Should -BeExactly 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
     }
 
     It 'reads the CI result job at the head commit, never at main' {

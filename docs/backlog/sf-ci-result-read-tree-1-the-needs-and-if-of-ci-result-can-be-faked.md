@@ -1,0 +1,47 @@
+# SF-CI-RESULT-READ-TREE-1: a branch can fake the needs and the if of the CI result job for the guard
+
+**OPEN.** Filed 2026-12-24 by SF-CI-CONTINUE-ON-ERROR-1 (review round 1). Kind: code.
+
+> **Open board** | Stage 1: pieces | 26 | **SF-CI-RESULT-READ-TREE-1** | **A branch can write a CI workflow whose CI result job does not need every job, and the guard reads that it does** |
+
+## What it is
+
+`Read-SfWorkflowJobs` reads `needs` and `if` of each job line by line. It
+takes each line at the column of the job's keys as a key of the job. A value
+in braces can go on at that column, so a line of a value reads as a key. The
+last one wins. This defect is older than SF-CI-CONTINUE-ON-ERROR-1.
+
+Measured on 2026-12-24 with the factory's own functions:
+
+```yaml
+  r:
+    name: CI result
+    needs: [lint]
+    env: { A: 1,
+    needs: [lint, tests]
+    }
+```
+
+GitHub's `needs` for this text, by the rules of YAML, is `[lint]`. The merge
+proof says `missingNeeds: []`, so the guard reads that `CI result` needs the
+job `tests` too. If `tests` fails, `CI result` can pass. The same form fakes
+`if: always()`. It is not measured that GitHub starts a run for this text.
+
+`Read-SfWorkflowYaml` reads the same text into a tree and is not fooled:
+`needs` is one key of the job, and the other is in `env`. Today the two
+readers are compared on the job ids only.
+
+Read `name`, `needs` and `if` of the job from the tree. If the tree reader
+does not read the text, the answer is Not known. The bootstrap still needs
+the line reader for the place of a new job.
+
+**SF-CI-RESULT-STEP-1 may close this item**, because it reads the same job.
+Change `docs/design.md` first.
+
+## What it must prove
+
+- Tests of the merge proof and the guard: the text above is refused and names
+  `tests`. The same form for `if: always()` is refused.
+- A job name `CI result` that is only in a value does not count as the job.
+- Every workflow that the tests read today gives the same `needs` and `if`.
+- A mutation check of each new rule (CLAUDE.md hard rule 12).

@@ -170,7 +170,8 @@ function Read-SfYamlList {
         # no item goes back too: the mapping around the list refuses it.
         if (-not $m.Success) { break }
         $rest = $line.Substring($Column + $m.Length)
-        if ($rest -eq '' -or $rest[0] -eq [char]'#') { $items.Add((Read-SfYamlValue $State '' $Column $false $Depth)); continue }
+        # Length, because -eq says that a text of only U+200B is empty.
+        if (-not $rest.Length -or $rest[0] -eq [char]'#') { $items.Add((Read-SfYamlValue $State '' $Column $false $Depth)); continue }
         # "- key: value" starts a node at the column of the key: the dash
         # becomes a space, and the node reads its own lines.
         $at = $Column + $m.Length
@@ -184,7 +185,8 @@ function Read-SfYamlNode {
     <# The node that starts at column $At of the current line, in a parent at column $Parent. #>
     param($State, [int]$At, [int]$Parent, [int]$Depth)
     # Each level of mappings and lists comes through here, so one limit holds
-    # them all: a text of ten thousand levels must not end the process.
+    # them all: a text of ten thousand levels must not end the process. An
+    # alias is not a level: who follows one must bound its own walk.
     if ($Depth -gt 40) { throw (New-SfYamlError $State.Row 'is too deep') }
     $rest = $State.Lines[$State.Row].Substring($At)
     if ($rest -cmatch '^-( |$)') { return (Read-SfYamlList $State $At $Depth) }

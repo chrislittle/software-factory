@@ -256,7 +256,7 @@ function Get-SfCiResultJobFinding {
     }
     # null: the writer could not read the workflow by the rules of YAML.
     if ($null -eq $continueOnError) {
-        return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error.'
+        return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
     }
     if ($continueOnError.Count) {
         return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these jobs of the CI workflow on the head commit have continue-on-error: {0}. Such a job can pass when a test in it fails.' -f ($continueOnError -join ', '))
