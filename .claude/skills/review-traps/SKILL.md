@@ -44,6 +44,9 @@ reviewer reports it under NEW TRAP KINDS).
   call-then-confirm sequence, list the errors that can come after the call was
   accepted, and check that they lead to an unknown state, not a retry that
   acts twice.
+- An `exit` or a `return` in a `finally` that throws away the error in flight,
+  so the run blames another part or gives no reason. Spot: for each `finally`
+  that ends the script, list every line of its `try` that can throw.
 
 ## A removal leaves readers
 
@@ -132,6 +135,12 @@ reviewer reports it under NEW TRAP KINDS).
   `if ($value)`: it asks the flag, and an empty value throws.
 - A "could not read" path that gives the same result as "checked and clean":
   CI status not found read as passed, a review not found read as SHIP.
+- A "started" line read as proof that the work was done: a tool names a file
+  before it reads it, and the read can fail. Spot: find where the tool writes
+  the line, and what can fail after it.
+- A severity or level filter that drops the tool's own "could not read"
+  record, so a file that nobody checked looks clean. Spot: run the tool with
+  no filter on a file that it cannot read, and compare.
 - A lookup that finds nothing still writes the success state, with a note
   beside it. A note is not a measurement.
 - A transient failure kept in a cache as a final answer, while the retry never
@@ -227,6 +236,13 @@ reviewer reports it under NEW TRAP KINDS).
 - A file held by a hash of only part of it, so the skipped lines are
   unchecked. Spot: list the lines the hash leaves out, and plant a text on
   each one.
+- Two readers put on one shared rule that gives one value two meanings: `$null`
+  is "a word I cannot read" to a scan of the code, and "no word" at run time.
+  Spot: run the old inputs of each reader through the merged rule, and compare
+  the answers with the old rule.
+- A regular expression that reads tags or quotes out of mixed text loses its
+  place on an odd quote or a `<` in a script, and skips what comes after. Spot:
+  plant the forbidden tag after a script that holds one unpaired quote.
 
 ## Words built at run time
 
