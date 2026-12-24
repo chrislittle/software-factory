@@ -103,7 +103,7 @@ Describe 'Read-SfBootstrapTarget' {
         $script:headId = 'b' * 40
         $script:treeId = '7' * 40
         $script:answers = @{
-            'repos/contoso/app'                                        = @{ default_branch = 'main' }
+            'repos/contoso/app'                                        = @{ full_name = 'contoso/app'; default_branch = 'main' }
             'repos/contoso/app/git/ref/heads/main'                     = @{ object = @{ sha = $script:headId } }
             "repos/contoso/app/git/commits/$($script:headId)"          = @{ tree = @{ sha = $script:treeId } }
             "repos/contoso/app/git/trees/$($script:treeId)"            = @{ truncated = $false; tree = @(
@@ -128,7 +128,7 @@ Describe 'Read-SfBootstrapTarget' {
         $target = InModuleScope SoftwareFactory -Parameters @{ ans = $answers } {
             param($ans)
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                if ($Path -like 'repos/contoso/app/git/ref/heads/factory/bootstrap*') { throw 'GitHub answered HTTP 404 for GET.' }
                 if (-not $ans.ContainsKey($Path)) { throw "The test has no answer for $Path." }
                 $ans[$Path]
             }
@@ -146,7 +146,7 @@ Describe 'Read-SfBootstrapTarget' {
         $target.issues[0].number | Should -Be 3
         $target.issues[0].labels | Should -Be @('bug')
         $target.openBootstrapPullRequest | Should -BeNullOrEmpty
-        $target.bootstrapBranchExists | Should -BeFalse
+        @($target.bootstrapBranches).Count | Should -Be 0
         $target.ghLogin | Should -Be 'contoso-owner'
     }
 
@@ -172,12 +172,13 @@ Describe 'Read-SfBootstrapTarget' {
             $script:cm = $c; $script:st = $s
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                     '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @() } }
+                    '*/git/ref/heads/factory/bootstrap-*' { throw 'GitHub answered HTTP 404 for GET.' }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40 } }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } } }) }
                     'user' { return @{ login = 'contoso-owner' } }
                     'repos/contoso/app/pulls/9/commits' { return $script:cm }
                     'repos/contoso/app/compare/*' { return @{ status = $script:st } }
@@ -197,7 +198,7 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory -Parameters @{ said = $_ } {
             param($said)
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { throw "GitHub answered $said for GET $Path." }
                 if ($Path -like '*/git/trees/main') { throw "GitHub answered HTTP 409 for GET $Path." }
                 @()
@@ -218,7 +219,7 @@ Describe 'Read-SfBootstrapTarget' {
             param($h, $tr)
             $script:headSaid = $h; $script:treeSaid = $tr
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { throw "GitHub answered $script:headSaid for GET $Path." }
                 if ($Path -like '*/git/trees/*') { if ($script:treeSaid) { throw "GitHub answered $script:treeSaid for GET $Path." }; return @{ truncated = $false; tree = @() } }
                 @()
@@ -233,7 +234,7 @@ Describe 'Read-SfBootstrapTarget' {
             param($ans, $h)
             $script:refs = [System.Collections.Generic.List[string]]::new()
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                if ($Path -like 'repos/contoso/app/git/ref/heads/factory/bootstrap*') { throw 'GitHub answered HTTP 404 for GET.' }
                 if (-not $ans.ContainsKey($Path)) { throw "The test has no answer for $Path." }
                 if ($Path -like '*/contents/*') { $script:refs.Add([string]$Query['ref']) }
                 $ans[$Path]
@@ -262,11 +263,11 @@ Describe 'Read-SfBootstrapTarget' {
             param($tr)
             $script:treeAnswer = $tr
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return $script:treeAnswer }
-                if ($Path -like '*/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                if ($Path -like '*/git/ref/heads/factory/bootstrap*') { throw 'GitHub answered HTTP 404 for GET.' }
                 @()
             }
             { Read-SfBootstrapTarget -Repository 'contoso/app' } | Should -Throw '*Not known*file list*'
@@ -276,11 +277,11 @@ Describe 'Read-SfBootstrapTarget' {
     It 'reads an empty file list as a commit with no files' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return (ConvertFrom-Json '{"truncated": false, "tree": []}' -AsHashtable) }
-                if ($Path -like '*/git/ref/heads/factory/bootstrap') { throw 'GitHub answered HTTP 404 for GET.' }
+                if ($Path -like '*/git/ref/heads/factory/bootstrap*') { throw 'GitHub answered HTTP 404 for GET.' }
                 @()
             }
             $t = Read-SfBootstrapTarget -Repository 'contoso/app'
@@ -301,7 +302,7 @@ Describe 'Read-SfBootstrapTarget' {
             param($r, $c)
             $script:refAnswer = $r; $script:commitAnswer = $c
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return $script:refAnswer }
                 if ($Path -like '*/git/commits/*') { return $script:commitAnswer }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
@@ -316,7 +317,7 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory -Parameters @{ said = $_ } {
             param($said)
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { throw "GitHub answered $said for GET $Path." }
@@ -328,7 +329,7 @@ Describe 'Read-SfBootstrapTarget' {
     It 'throws Not known when the tree is cut short' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $true; tree = @() } }
@@ -341,7 +342,7 @@ Describe 'Read-SfBootstrapTarget' {
     It 'throws on any other failed read: a failed read is not an empty target' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
-                if ($Path -eq 'repos/contoso/app') { return @{ default_branch = 'main' } }
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                 if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
                 if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
                 if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @() } }
@@ -355,7 +356,7 @@ Describe 'Read-SfBootstrapTarget' {
         InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                     "*/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
                     "*/git/commits/$('d' * 40)" { return @{ tree = @{ sha = '6' * 40 } } }
@@ -363,8 +364,9 @@ Describe 'Read-SfBootstrapTarget' {
                     "*/git/trees/$('6' * 40)" { return @{ truncated = $false; tree = @(@{ path = 'old.txt'; mode = '100644'; type = 'blob'; sha = 's3' }, @{ path = 'same.txt'; mode = '100644'; type = 'blob'; sha = 's2' }) } }
                     "*/git/commits/$('b' * 40)" { return @{ tree = @{ sha = '7' * 40 } } }
                     "*/git/trees/$('7' * 40)" { return @{ truncated = $false; tree = @() } }
+                    '*/git/ref/heads/factory/bootstrap-*' { throw 'GitHub answered HTTP 404 for GET.' }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'abc' } } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'someone' }; head = @{ sha = 'a' * 40 } }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'someone' }; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } } }) }
                     'user' { return @{ login = 'contoso-owner' } }
                     'repos/contoso/app/pulls/9/commits' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
                     "repos/contoso/app/compare/$('d' * 40)...main" { return @{ status = 'ahead' } }
@@ -382,7 +384,8 @@ Describe 'Read-SfBootstrapTarget' {
             ($t.openBootstrapPullRequest.files | Where-Object path -eq '.factory/settings.json').text | Should -Be '{}'
             ($t.openBootstrapPullRequest.files | Where-Object path -eq 'old.txt').text | Should -BeNullOrEmpty
             $t.openBootstrapPullRequest.number | Should -Be 9
-            $t.bootstrapBranchExists | Should -BeTrue
+            @($t.bootstrapBranches | ForEach-Object { $_.name }) | Should -Be @('factory/bootstrap')
+            $t.openBootstrapPullRequest.branch | Should -BeExactly 'factory/bootstrap'
             Should -Invoke Invoke-SfGitHubRest -ParameterFilter { $Path -eq 'repos/contoso/app/pulls' -and $Query.head -eq 'contoso:factory/bootstrap' -and $Query.state -eq 'open' } -Times 1 -Exactly
         }
     }
@@ -403,7 +406,7 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
                 $script:f = @{ head = $h; listed = $l; new = $n; old = $o; newCut = $nc; oldCut = $oc; base = $b }
                 Mock Invoke-SfGitHubRest {
                     switch ($Path) {
-                        'repos/contoso/app' { return @{ default_branch = 'main' } }
+                        'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                         'user' { return @{ login = 'contoso-owner' } }
                         'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                         'repos/contoso/app/git/ref/heads/factory/bootstrap' { return @{} }
@@ -411,7 +414,7 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
                         "repos/contoso/app/git/trees/$('7' * 40)" { return @{ truncated = $false; tree = @() } }
                         'repos/contoso/app/labels' { return @() }
                         'repos/contoso/app/issues' { return @() }
-                        'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'contoso-owner' }; head = @{ sha = $script:f.head }; base = $script:f.base }) }
+                        'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'https://example.com/pull/9'; user = @{ login = 'contoso-owner' }; head = @{ sha = $script:f.head; repo = @{ full_name = 'contoso/app' } }; base = $script:f.base }) }
                         'repos/contoso/app/pulls/9/commits' { return @(@{ sha = $script:f.listed; parents = @(@{ sha = 'd' * 40 }) }) }
                         "repos/contoso/app/compare/$('d' * 40)...main" { return @{ status = 'ahead' } }
                         "repos/contoso/app/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
@@ -420,6 +423,7 @@ Describe 'the open pull request is read at one commit (SF-BOOTSTRAP-VOUCH-2)' {
                         "repos/contoso/app/git/trees/$('6' * 40)" { return @{ truncated = $script:f.oldCut; tree = $script:f.old } }
                     }
                     if ($Path -like 'repos/contoso/app/contents/*' -and $Query['ref'] -ceq ('a' * 40)) { return @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("text of $Path")) } }
+                    if ($Path -like 'repos/contoso/app/git/ref/heads/factory/bootstrap-*') { throw 'GitHub answered HTTP 404 for GET.' }
                     throw "The test has no answer for $Path."
                 }
                 (Read-SfBootstrapTarget -Repository 'contoso/app').openBootstrapPullRequest
@@ -556,17 +560,18 @@ Describe 'Read-SfBootstrapFileText: a text that GitHub did not give is Not known
             $script:failRead = $f
             Mock Invoke-SfGitHubRest {
                 switch -Wildcard ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main' } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     '*/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
                     "*/git/commits/$('a' * 40)" { return @{ tree = @{ sha = '5' * 40 } } }
                     "*/git/trees/$('5' * 40)" { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }, @{ path = '.factory/work-types.json'; mode = '100644'; type = 'blob'; sha = 's2' }) } }
                     '*/git/commits/*' { return @{ tree = @{ sha = '7' * 40 } } }
                     '*/git/trees/*' { return @{ truncated = $false; tree = @(@{ path = '.factory/settings.json'; mode = '100644'; type = 'blob'; sha = 's1' }) } }
-                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40 }; base = @{ ref = 'main' } }) }
+                    'repos/contoso/app/pulls' { return @(@{ number = 9; html_url = 'u'; user = @{ login = 'contoso-owner' }; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } }; base = @{ ref = 'main' } }) }
                     'user' { return @{ login = 'contoso-owner' } }
                     '*/pulls/9/commits' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'p1' }) }) }
                     '*/compare/*' { return @{ status = 'ahead' } }
                     '*/contents/*' { if ($Path.EndsWith($script:noText)) { if ($script:failRead) { throw "GitHub answered HTTP 502 for $Path." }; return @{ size = 5 } }; return @{ size = 2; content = 'e30=' } }
+                    '*/git/ref/heads/factory/bootstrap-*' { throw 'GitHub answered HTTP 404 for GET.' }
                     '*/git/ref/heads/factory/bootstrap' { return @{ object = @{ sha = 'h' } } }
                     default { return @() }
                 }
@@ -764,7 +769,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     BeforeAll {
         $script:newTarget = @{
             repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @('README.md'); files = @{ 'README.md' = "# App`n" }
-            labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+            labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranches = @(); ghLogin = 'contoso-owner'
         }
     }
 
@@ -942,7 +947,7 @@ Describe 'Invoke-SfBootstrap: the run' {
             foreach ($f in $first.Files) { $files[$f.path] = $f.text }
             $script:runTarget = @{
                 repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @($files.Keys); files = $files
-                labels = @($first.Labels | ForEach-Object name); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false
+                labels = @($first.Labels | ForEach-Object name); issues = @(); openBootstrapPullRequest = $null; bootstrapBranches = @()
             }
             $r = Invoke-SfBootstrap -Repository 'contoso/app'
             $r.Plan.Stop | Should -BeFalse
@@ -976,7 +981,7 @@ Describe 'the default branch moves between the read and the write (SF-BOOTSTRAP-
                     return @{}
                 }
                 switch ($Path) {
-                    'repos/contoso/app' { return @{ default_branch = 'main'; private = $false } }
+                    'repos/contoso/app' { return @{ full_name = 'contoso/app'; default_branch = 'main'; private = $false } }
                     'repos/contoso/app/git/ref/heads/main' { return @{ object = @{ sha = $script:mainHead } } }
                     "repos/contoso/app/git/commits/$('b' * 40)" { return @{ tree = @{ sha = '7' * 40 } } }
                     "repos/contoso/app/git/commits/$('e' * 40)" { return @{ tree = @{ sha = '8' * 40 } } }
@@ -987,8 +992,8 @@ Describe 'the default branch moves between the read and the write (SF-BOOTSTRAP-
                     'repos/contoso/app/issues' { return @() }
                     'repos/contoso/app/pulls' { return @() }
                     'user' { $script:mainHead = 'e' * 40; return @{ login = 'contoso-owner' } }
-                    'repos/contoso/app/git/ref/heads/factory/bootstrap' { throw "GitHub answered HTTP 404 for GET $Path." }
                 }
+                if ($Path -like 'repos/contoso/app/git/ref/heads/factory/bootstrap*') { throw "GitHub answered HTTP 404 for GET $Path." }
                 throw "The test has no answer for $Path."
             }
             $r = Invoke-SfBootstrap -Repository 'contoso/app' -AcceptUnproven 'routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer'
