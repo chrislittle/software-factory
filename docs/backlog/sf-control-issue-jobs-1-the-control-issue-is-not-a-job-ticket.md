@@ -95,3 +95,28 @@ every job, the line of the export tool (4) and the line of Problems (4).
 **Filed.** SF-INTAKE-CONTROL-ISSUE-1: intake and the count of running
 builders do not leave out the two issues. Only labels or text that a person
 writes on them reach that.
+
+### Review round 1 (2026-12-24, on commit 9edb583a)
+
+1. **A real job that the settings file names by mistake left the snapshot and
+   nothing said so.** Fixed. The skip rule stays, the same as the
+   coordinator's. `app-snapshot` is now version 2, with `leftOutIssues`: each
+   issue that is left out and has the label of a job state. Problems and the
+   export tool give its number, and name the field to correct
+   (`controlIssue` or `coordinator.lockIssue`). No new GitHub read.
+   A correct target gives no such line: the bootstrap makes the control issue
+   with no label, an owner sets only `factory:paused` and
+   `factory:release-stop` on it, and no code sets a label on the lock issue.
+   The page reads versions 1 and 2. The export tool moves a version 1 file to
+   version 2 and keeps its other repositories.
+2. **The schema still said that each issue with a `factory:` label is a job
+   ticket.** Fixed in the same version. The description of `ciResultRun` was
+   false too (SF-SCHEMA-DESCRIPTION-VERSION-1), so the same bump corrects it.
+   That item stays open for its other two schemas and for the rule.
+
+Tests: 18 new Pester cases in `tests/unit/AppSnapshot.Tests.ps1`, and 2 new
+node tests (`app.test.js`, `app-data.test.js`). The tests of the version
+number moved to version 2, with version 3 as the version that no reader knows.
+Mutation checks: 24 applied, 24 caught (15 in the snapshot code, 1 in the
+export tool, 3 in the page, 3 in the page's version check and 2 in the
+schema).
