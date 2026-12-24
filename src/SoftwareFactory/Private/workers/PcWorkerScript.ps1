@@ -93,9 +93,10 @@ function Write-SfPcWorkerFolderFile {
         Writes worker-folder.json in a worker folder: the full names of the
         worker that the short folder name leaves out (SF-PC-WORKER-PATH-1).
         The command writes it before the clone, so a folder whose clone
-        failed also says whose it is. No code reads it: it is for a person
-        who looks at the folders on the PC. The folder name alone finds the
-        worker (Get-SfPcWorkerFolder).
+        failed also says whose it is. The folder name alone finds the worker
+        (Get-SfPcWorkerFolder). The clean-up reads the file: it proves that
+        the factory made the folder, and it gives the start record
+        (Read-SfPcWorkerFolderFile, SF-PC-WORKER-FOLDERS-1).
     #>
     [CmdletBinding()]
     param(

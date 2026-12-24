@@ -1,0 +1,536 @@
+#Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
+# SF-PC-WORKER-FOLDERS-1 (design section 7, How a worker folder goes away): the
+# PC command deletes what an ended worker left on the owner's PC.
+#
+# What is proven here, with real files and real links:
+# - each of the three conditions keeps the folder alone, and Not known of each;
+# - no link is followed: the root, a folder above it, the job folder, the
+#   worker folder, the clone, and links inside the clone;
+# - only a folder that the factory made goes, and an unknown one stays;
+# - the clone goes at once, and the log 14 days later, by the later time;
+# - a delete that fails or stops is Not known, and the next run ends it;
+# - a start and the clean-up never meet in one folder;
+# - few reads of GitHub, and an end inside the time of the run.
+#
+# Not proven here: what Windows does with a junction, a read-only file or a
+# locked file (SF-PC-WORKER-FOLDERS-WINDOWS-1). The junction test below runs on
+# Windows only.
+BeforeAll {
+    . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
+    Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
+    Block-SfExternalCalls
+
+    $script:repo = 'contoso/target'
+    $script:now0 = [DateTimeOffset]::Parse('2026-12-24T10:00:00Z')
+    $script:sources = @(
+        @{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+        @{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }
+    )
+
+    function New-SfTestWorker {
+        param([int]$Round = 1, [long]$Id = 100, [string]$WorkType = 'claude-code-pc-builder')
+        [ordered]@{ workType = $WorkType; kind = 'builder'; round = $Round; startCommit = $null; id = $Id }
+    }
+    function Get-SfTestPath {
+        param([long]$Job = 7, [int]$Round = 1, [string]$Repository = $script:repo)
+        InModuleScope SoftwareFactory -Parameters @{ r = $script:root; n = $Repository; j = $Job; w = (New-SfTestWorker -Round $Round) } { param($r, $n, $j, $w) Get-SfPcWorkerFolder -Root $r -Repository $n -Job $j -Worker $w }
+    }
+    function New-SfTestFolder {
+        <# A worker folder as a start makes it, with a clone, a log and the files of the worker. Returns its path. #>
+        param([long]$Job = 7, [int]$Round = 1, [long]$Id = 100, [string]$Repository = $script:repo, [switch]$NeverStarted)
+        $folder = Get-SfTestPath -Job $Job -Round $Round -Repository $Repository
+        InModuleScope SoftwareFactory -Parameters @{ r = $script:root; f = $folder; n = $Repository; j = $Job; w = (New-SfTestWorker -Round $Round -Id $Id) } { param($r, $f, $n, $j, $w) New-SfPcWorkerFolder -Root $r -Folder $f -Repository $n -Job $j -Worker $w }
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone/.git/objects'))
+        [System.IO.File]::WriteAllText((Join-Path $folder 'clone/.git/objects/one'), 'x')
+        [System.IO.File]::WriteAllText((Join-Path $folder 'clone/readme.md'), 'x')
+        if (-not $NeverStarted) {
+            foreach ($name in 'run-worker.ps1', 'worker-command.json', 'worker.log', 'exit.json') { [System.IO.File]::WriteAllText((Join-Path $folder $name), 'x') }
+            [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), "{ ""id"": $(1000 + $Job), ""startTicks"": 5, ""tool"": ""claude-code"" }")
+        }
+        Set-SfTestMadeAt -Folder $folder -At $script:now0.AddDays(-30)
+        $folder
+    }
+    function Set-SfTestMadeAt { param([string]$Folder, [DateTimeOffset]$At) [System.IO.File]::SetLastWriteTimeUtc((Join-Path $Folder 'worker-folder.json'), $At.UtcDateTime) }
+    function Add-SfTestComment {
+        param([long]$Job, [long]$Id, [string]$Body, [AllowNull()][object]$App, [DateTimeOffset]$At)
+        $script:comments[[string]$Job].Add([ordered]@{ id = $Id; body = $Body; user = @{ login = 'contoso-owner' }; performed_via_github_app = $(if ($App) { @{ slug = $App } }); created_at = $At.ToString('yyyy-MM-ddTHH:mm:ssZ'); updated_at = $At.ToString('yyyy-MM-ddTHH:mm:ssZ') })
+    }
+    function New-SfTestTicket {
+        <# A closed job ticket whose worker has its end record. #>
+        param([long]$Job = 7, [int]$Round = 1, [long]$Id = 100, [string]$State = 'closed', [string]$Result = 'failed', [double]$ClosedDaysAgo = 1, [double]$EndedDaysAgo = 1, [string]$WorkType = 'claude-code-pc-builder')
+        $script:issues[[string]$Job] = @{ number = $Job; state = $State; closed_at = $script:now0.AddDays(-$ClosedDaysAgo).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+        $script:comments[[string]$Job] = [System.Collections.Generic.List[object]]::new()
+        $start, $end = InModuleScope SoftwareFactory -Parameters @{ j = $Job; r = $Round; x = $(if ($Result) { $Result } else { 'failed' }); w = $WorkType } {
+            param($j, $r, $x, $w)
+            New-SfWorkerStartRecord -Issue $j -Item 'SB-EXAMPLE-1' -Kind builder -Round $r -StartCommit '' -WorkType $w -StartScript ".factory/work-types/$w/start.ps1" -RulesCommit ''
+            New-SfWorkerEndLine -Kind builder -Round $r -StartCommit '' -Result $x
+        }
+        Add-SfTestComment -Job $Job -Id $Id -Body $start -App 'claude' -At $script:now0.AddDays(-40)
+        if ($Result) { Add-SfTestComment -Job $Job -Id ($Id + 1) -Body $end -App $null -At $script:now0.AddDays(-$EndedDaysAgo) }
+    }
+    function Invoke-SfTestCleanup {
+        param([long[]]$OpenJobs = @(), [string]$Root = $script:root, [double]$Elapsed = 0)
+        , @(InModuleScope SoftwareFactory -Parameters @{ r = $Root; n = $script:repo; o = $OpenJobs; s = $script:sources; b = $script:clock.AddSeconds(-$Elapsed) } {
+                param($r, $n, $o, $s, $b)
+                Invoke-SfPcFolderCleanup -Root $r -Repository $n -OpenJobs $o -TrustedSources $s -Owners @('contoso-owner') -Began $b
+            })
+    }
+    function Get-SfTestTree { param([string]$Path) @(Get-ChildItem -LiteralPath $Path -Recurse -Force | ForEach-Object { $_.FullName } | Sort-Object) -join "`n" }
+    function New-SfTestOutside {
+        <# A folder outside the worker root, with a file that nothing may delete. #>
+        $path = Join-Path $script:base 'outside'
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $path 'deep'))
+        [System.IO.File]::WriteAllText((Join-Path $path 'deep/keep.txt'), 'keep')
+        [System.IO.File]::WriteAllText((Join-Path $path 'keep.txt'), 'keep')
+        $path
+    }
+    function Assert-SfTestOutside { foreach ($name in 'keep.txt', 'deep/keep.txt') { [System.IO.File]::ReadAllText((Join-Path $script:base 'outside' $name)) | Should -BeExactly 'keep' } }
+    function Initialize-SfTest {
+        <# A new target and a new worker root for one test. #>
+        $script:base = Join-Path $TestDrive ([guid]::NewGuid().ToString('n').Substring(0, 8))
+        $script:root = Join-Path $script:base 'workers'
+        $null = [System.IO.Directory]::CreateDirectory($script:base)
+        $script:issues = @{}
+        $script:comments = @{}
+        $script:clock = $script:now0
+        $script:tick = 0
+        $script:alive = @{}
+        $script:reads = [System.Collections.Generic.List[string]]::new()
+        $script:onIssue = $null
+        $script:deletes = [System.Collections.Generic.List[string]]::new()
+        $script:locked = '\A\z'
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { $script:clock = $script:clock.AddSeconds($script:tick); $script:clock }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue {
+            $script:reads.Add("issue $Issue")
+            if ($script:onIssue) { & $script:onIssue }
+            if (-not $script:issues.ContainsKey([string]$Issue)) { throw 'GitHub answered HTTP 404.' }
+            $script:issues[[string]$Issue]
+        }
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorComments {
+            $script:reads.Add("comments $Issue")
+            if ($null -eq $script:comments[[string]$Issue]) { throw 'GitHub did not answer.' }
+            , @($script:comments[[string]$Issue])
+        }
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess {
+            if ($StartTicks -ne 5) { throw 'The test asked for another start time.' }
+            $answer = $script:alive[[string]$Id]
+            if ('throw' -ceq $answer) { throw 'The process cannot be read.' }
+            [bool]$answer
+        }
+        # The one delete call: a locked entry refuses, and so does a read-only file, as on Windows.
+        Mock -ModuleName SoftwareFactory Remove-SfPcDiskEntry {
+            $script:deletes.Add($Path)
+            if ($Path -match $script:locked) { throw [System.IO.IOException]::new('The file is in use.') }
+            if (-not $IsFolder -and [System.IO.File]::Exists($Path) -and -not ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -and [System.IO.FileInfo]::new($Path).IsReadOnly) { throw [System.UnauthorizedAccessException]::new('Access is denied.') }
+            if ($IsFolder) { [System.IO.Directory]::Delete($Path, $false) } else { [System.IO.File]::Delete($Path) }
+        }
+    }
+}
+
+AfterAll { Unblock-SfExternalCalls }
+
+Describe 'the three conditions of a delete' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'closed, with its end record and no process: the clone goes, and the log stays (<Result>)' -ForEach @(@{ Result = 'failed' }, @{ Result = 'finished' }) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -Result $Result
+        $lines = Invoke-SfTestCleanup
+        $lines | Should -Be @('Issue 7, builder, round 1: The job ticket is closed. The command deleted the clone of the worker.')
+        @([System.IO.Directory]::GetFileSystemEntries($folder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object) | Should -Be @('exit.json', 'run-worker.ps1', 'worker-command.json', 'worker-folder.json', 'worker.json', 'worker.log')
+    }
+
+    It 'keeps the folder: <Name>' -ForEach @(
+        @{ Name = 'the job ticket is open'; Set = { New-SfTestTicket -State open }; Line = $null }
+        @{ Name = 'the state is not one that the command knows'; Set = { New-SfTestTicket -State 'done' }; Line = 'Not known: the command could not read the state of the job ticket' }
+        @{ Name = 'GitHub gives another issue'; Set = { New-SfTestTicket; $script:issues['7'].number = 8 }; Line = 'Not known: the command could not read the state of the job ticket' }
+        @{ Name = 'the job ticket cannot be read'; Set = { }; Line = 'Not known: the command could not read the job ticket' }
+        @{ Name = 'the comments cannot be read'; Set = { New-SfTestTicket; $script:comments.Remove('7') }; Line = 'Not known: the command could not read the job ticket' }
+        @{ Name = 'no end record'; Set = { New-SfTestTicket -Result '' }; Line = 'it has no end record of the worker' }
+        @{ Name = 'an end record that was edited'; Set = { New-SfTestTicket; $script:comments['7'][1].updated_at = '2026-12-24T09:00:00Z' }; Line = 'Not known: the command could not read the records' }
+        @{ Name = 'no start record of this folder'; Set = { New-SfTestTicket -Id 200 }; Line = 'Not known: the command could not read the records' }
+        @{ Name = 'a start record of another work type'; Set = { New-SfTestTicket -WorkType 'copilot-cli-pc-builder' }; Line = 'Not known: the start record on the job ticket is not the one' }
+        @{ Name = 'a start record of another round'; Set = { New-SfTestTicket -Round 2 }; Line = 'Not known: the start record on the job ticket is not the one' }
+        @{ Name = 'the process runs'; Set = { New-SfTestTicket; $script:alive['1007'] = $true }; Line = 'The process of the worker still runs' }
+        @{ Name = 'the process cannot be read'; Set = { New-SfTestTicket; $script:alive['1007'] = 'throw' }; Line = 'Not known: the command could not read the worker process' }
+        @{ Name = 'worker.json cannot be read'; Set = { New-SfTestTicket; [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker.json'), 'no') }; Line = 'Not known: the command could not read which process' }
+        @{ Name = 'worker.json is gone and the wrapper is there'; Set = { New-SfTestTicket; [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker.json')); [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-command.json')) }; Line = 'Not known: the command could not read which process' }
+        @{ Name = 'worker.json is gone and the command file is there'; Set = { New-SfTestTicket; [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker.json')); [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'run-worker.ps1')) }; Line = 'Not known: the command could not read which process' }
+    ) {
+        $folder = New-SfTestFolder
+        & $Set
+        $before = Get-SfTestTree -Path $script:root
+        $lines = Invoke-SfTestCleanup
+        Get-SfTestTree -Path $script:root | Should -BeExactly $before
+        $script:deletes.Count | Should -Be 0
+        if ($Line) { $lines.Count | Should -Be 1; $lines[0] | Should -Match ([regex]::Escape($Line)); $lines[0] | Should -Match 'The worker folder stays\.$' }
+        else { $lines.Count | Should -Be 0 }
+        $null = $folder
+    }
+
+    It 'a worker that never started has no process: its clone goes' {
+        $folder = New-SfTestFolder -NeverStarted
+        New-SfTestTicket
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+        [System.IO.Directory]::Exists($folder) | Should -BeTrue
+    }
+
+    It 'a new start in the folder while the command reads the job ticket keeps the new clone' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        $script:onIssue = { $script:onIssue = $null; $null = New-SfTestFolder -Id 300 }
+        $lines = Invoke-SfTestCleanup
+        $lines | Should -Be @('Issue 7, builder, round 1: Not known: the worker folder changed while the command read the job ticket. The worker folder stays.')
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+}
+
+Describe 'the log of a worker stays 14 days' {
+    BeforeEach { Initialize-SfTest }
+
+    It '<Name>' -ForEach @(
+        @{ Name = 'less than 14 days after the close: stays'; Closed = 13.99; Ended = 20; Gone = $false }
+        @{ Name = 'less than 14 days after the end record: stays'; Closed = 20; Ended = 13.99; Gone = $false }
+        @{ Name = '14 days after both: goes'; Closed = 14; Ended = 14; Gone = $true }
+    ) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo $Closed -EndedDaysAgo $Ended
+        $lines = Invoke-SfTestCleanup
+        [System.IO.File]::Exists((Join-Path $folder 'worker.log')) | Should -Be (-not $Gone)
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+        if ($Gone) {
+            $lines | Should -Be @('Issue 7, builder, round 1: The job ticket is closed. The command deleted the worker folder.')
+            # The job folder goes with its last worker folder.
+            @([System.IO.Directory]::GetDirectories($script:root)).Count | Should -Be 0
+        }
+    }
+
+    It 'the job folder stays while another worker of the job has a folder' {
+        $gone = New-SfTestFolder
+        $stays = New-SfTestFolder -Round 2 -Id 500
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists($gone) | Should -BeFalse
+        [System.IO.File]::Exists((Join-Path $stays 'clone/readme.md')) | Should -BeTrue
+    }
+
+    It 'a close time that is <Name> is Not known: the log stays, and the clone goes' -ForEach @(
+        @{ Name = 'missing'; Value = $null; Line = 'Not known: the command could not read when the job ticket closed.' }
+        @{ Name = 'no time'; Value = 'yesterday-ish'; Line = 'Not known: the command could not read when the job ticket closed.' }
+        @{ Name = 'after the clock of the PC'; Value = '2026-12-24T10:00:01Z'; Line = 'Not known: the job ticket closed at a time after the clock of this PC.' }
+    ) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -EndedDaysAgo 20
+        $script:issues['7'].closed_at = $Value
+        $lines = Invoke-SfTestCleanup
+        $lines[0] | Should -BeExactly "Issue 7, builder, round 1: $Line The log of the worker stays."
+        [System.IO.File]::Exists((Join-Path $folder 'worker.log')) | Should -BeTrue
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+    }
+}
+
+Describe 'no link is followed' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'links in the clone go, and their targets stay: <Days> days' -ForEach @(@{ Days = 1 }, @{ Days = 20 }) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo $Days -EndedDaysAgo $Days
+        $outside = New-SfTestOutside
+        $null = New-Item -ItemType SymbolicLink -Path (Join-Path $folder 'clone/.git/up') -Target $outside
+        $null = New-Item -ItemType SymbolicLink -Path (Join-Path $folder 'clone/file') -Target (Join-Path $outside 'keep.txt')
+        $null = New-Item -ItemType SymbolicLink -Path (Join-Path $folder 'clone/none') -Target (Join-Path $script:base 'none')
+        $lines = Invoke-SfTestCleanup
+        $lines[0] | Should -Match 'The command deleted '
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+        Assert-SfTestOutside
+    }
+
+    It 'a clone that is itself a link goes, and its target stays: <Kind>, <Days> days' -ForEach @(
+        @{ Kind = 'folder'; Days = 1 }, @{ Kind = 'folder'; Days = 20 }, @{ Kind = 'file'; Days = 1 }, @{ Kind = 'file'; Days = 20 }
+    ) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo $Days -EndedDaysAgo $Days
+        $outside = New-SfTestOutside
+        $clone = Join-Path $folder 'clone'
+        [System.IO.Directory]::Delete($clone, $true)
+        $null = New-Item -ItemType SymbolicLink -Path $clone -Target $(if ($Kind -ceq 'folder') { $outside } else { Join-Path $outside 'keep.txt' })
+        $lines = Invoke-SfTestCleanup
+        $lines[0] | Should -Match 'The command deleted '
+        if ([System.IO.Directory]::Exists($folder)) { @([System.IO.Directory]::GetFileSystemEntries($folder) | Where-Object { $_ -match 'clone' }).Count | Should -Be 0 }
+        Assert-SfTestOutside
+    }
+
+    It 'nothing goes when a link is <Name>' -ForEach @(
+        @{ Name = 'the root'; Part = 'root'; Line = 'a folder in the path of the worker folder is a link' }
+        @{ Name = 'a folder above the root'; Part = 'above'; Line = 'a folder in the path of the worker folder is a link' }
+        @{ Name = 'the job folder'; Part = 'job'; Line = 'cannot read what 1 of the folders' }
+        @{ Name = 'the worker folder'; Part = 'worker'; Line = 'cannot read what 1 of the folders' }
+        @{ Name = 'worker-folder.json'; Part = 'names'; Line = 'cannot read what 1 of the folders' }
+    ) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $away = Join-Path $script:base 'away'
+        $useRoot = $script:root
+        switch ($Part) {
+            'root' { [System.IO.Directory]::Move($script:root, $away); $link = $script:root }
+            'above' { $null = [System.IO.Directory]::CreateDirectory($away); [System.IO.Directory]::Move($script:root, (Join-Path $away 'workers')); $link = Join-Path $script:base 'above'; $useRoot = Join-Path $link 'workers' }
+            'job' { $link = [System.IO.Path]::GetDirectoryName($folder); [System.IO.Directory]::Move($link, $away) }
+            'worker' { $link = $folder; [System.IO.Directory]::Move($link, $away) }
+            'names' { $link = Join-Path $folder 'worker-folder.json'; [System.IO.File]::Move($link, $away) }
+        }
+        $null = New-Item -ItemType SymbolicLink -Path $link -Target $away
+        $before = Get-SfTestTree -Path $script:base
+        $lines = Invoke-SfTestCleanup -Root $useRoot
+        $lines.Count | Should -Be 1
+        $lines[0] | Should -Match $Line
+        Get-SfTestTree -Path $script:base | Should -BeExactly $before
+        $script:deletes.Count | Should -Be 0
+    }
+
+    It 'a worker folder that becomes a link while the command reads the job ticket stays' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $script:onIssue = { [System.IO.Directory]::Move((Get-SfTestPath), (Join-Path $script:base 'away')); $null = New-Item -ItemType SymbolicLink -Path (Get-SfTestPath) -Target (Join-Path $script:base 'away') }
+        $lines = Invoke-SfTestCleanup
+        $lines[0] | Should -Match 'is a link'
+        [System.IO.File]::Exists((Join-Path $script:base 'away/clone/readme.md')) | Should -BeTrue
+        $null = $folder
+    }
+
+    It 'a folder that becomes a link after the list of its parent is not entered' {
+        $outside = New-SfTestOutside
+        $tree = Join-Path $script:base 'tree'
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $tree 'sub'))
+        [System.IO.File]::WriteAllText((Join-Path $tree 'a.txt'), 'x')
+        # The clock is asked for each entry: the change comes after the list of the parent.
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock {
+            $sub = Join-Path $script:base 'tree/sub'
+            if (-not ([System.IO.File]::GetAttributes($sub) -band [System.IO.FileAttributes]::ReparsePoint)) { [System.IO.Directory]::Delete($sub); $null = New-Item -ItemType SymbolicLink -Path $sub -Target (Join-Path $script:base 'outside') }
+            $script:now0
+        }
+        InModuleScope SoftwareFactory -Parameters @{ t = $tree; u = $script:now0.AddHours(1) } { param($t, $u) Remove-SfPcTree -Path $t -Until $u } | Should -BeNullOrEmpty
+        [System.IO.Directory]::Exists($tree) | Should -BeFalse
+        Assert-SfTestOutside
+        $null = $outside
+    }
+
+    It 'a junction in the clone goes, and its target stays' -Skip:(-not $IsWindows) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        $outside = New-SfTestOutside
+        $null = New-Item -ItemType Junction -Path (Join-Path $folder 'clone/up') -Target $outside
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+        Assert-SfTestOutside
+    }
+
+    It 'an entry name that the system reads as another path is refused: <Name>' -ForEach @(
+        @{ Name = '..'; Plain = $false }, @{ Name = '.'; Plain = $false }, @{ Name = '.. '; Plain = $false }, @{ Name = '...'; Plain = $false }
+        @{ Name = 'sub/../..'; Plain = $false }, @{ Name = 'sub/file'; Plain = $false }, @{ Name = '.git'; Plain = $true }, @{ Name = 'a b.txt'; Plain = $true }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ d = $script:base; n = $Name } { param($d, $n) Test-SfPcEntryPath -Directory $d -Name $n } | Should -Be $Plain
+    }
+
+    It 'the delete of the tree asks for each name: a refused name stays, and is Not known' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        [System.IO.File]::WriteAllText((Join-Path $folder 'clone/... '), 'x')
+        (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the clone of the worker\. Not known: the command could not delete every file\.'
+        @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
+    }
+}
+
+Describe 'only a folder that the factory made' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'stays, and is Not known: <Name>' -ForEach @(
+        @{ Name = 'a folder of the old name'; Make = { $null = [System.IO.Directory]::CreateDirectory((Join-Path $script:root 'contoso/target/job-7')) } }
+        @{ Name = 'another name in the job folder'; Make = { $folder = Get-SfTestPath; [System.IO.Directory]::Move($folder, (Join-Path ([System.IO.Path]::GetDirectoryName($folder)) 'notes')) } }
+        @{ Name = 'the names of another job'; Make = { $folder = Get-SfTestPath; $other = Get-SfTestPath -Job 8; $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($other)); [System.IO.Directory]::Move($folder, $other); [System.IO.Directory]::Delete([System.IO.Path]::GetDirectoryName($folder)) } }
+        @{ Name = 'no worker-folder.json'; Make = { [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-folder.json')) } }
+        @{ Name = 'a worker-folder.json that is not JSON'; Make = { [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker-folder.json'), '{') } }
+        @{ Name = 'a worker-folder.json in a list'; Make = { $file = Join-Path (Get-SfTestPath) 'worker-folder.json'; [System.IO.File]::WriteAllText($file, "[$([System.IO.File]::ReadAllText($file))]") } }
+        @{ Name = 'a start record that is no number'; Make = { $file = Join-Path (Get-SfTestPath) 'worker-folder.json'; [System.IO.File]::WriteAllText($file, [System.IO.File]::ReadAllText($file).Replace('100', '"100"')) } }
+    ) {
+        $null = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        New-SfTestTicket -Job 8 -ClosedDaysAgo 20 -EndedDaysAgo 20
+        if ($Name -match 'old name') { [System.IO.Directory]::Delete([System.IO.Path]::GetDirectoryName((Get-SfTestPath)), $true) }
+        & $Make
+        $before = Get-SfTestTree -Path $script:root
+        Invoke-SfTestCleanup | Should -Be @('Not known: the command cannot read what 1 of the folders in the worker root are. They stay.')
+        Get-SfTestTree -Path $script:root | Should -BeExactly $before
+        $script:reads.Count | Should -Be 0
+    }
+
+    It 'a folder of another repository stays, with no read and no line' {
+        $folder = New-SfTestFolder -Repository 'contoso/other'
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        (Invoke-SfTestCleanup).Count | Should -Be 0
+        $script:reads.Count | Should -Be 0
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+
+    It 'a root that is not there gives no line' {
+        (Invoke-SfTestCleanup).Count | Should -Be 0
+    }
+}
+
+Describe 'a delete that fails or stops' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'a locked file is Not known, the rest goes, and the next run ends it: <What>' -ForEach @(@{ What = 'the clone of the worker'; Days = 1 }, @{ What = 'the worker folder'; Days = 20 }) {
+        $folder = New-SfTestFolder
+        $other = New-SfTestFolder -Job 8
+        New-SfTestTicket -ClosedDaysAgo $Days -EndedDaysAgo $Days
+        New-SfTestTicket -Job 8 -ClosedDaysAgo $Days -EndedDaysAgo $Days
+        $jobFolder = [System.IO.Path]::GetDirectoryName($folder)
+        $script:locked = [regex]::Escape([System.IO.Path]::GetFileName($jobFolder)) + '.*readme\.md$'
+        $lines = Invoke-SfTestCleanup
+        @($lines | Where-Object { $_ -ceq "Issue 7, builder, round 1: The command did not delete all of $What. Not known: the command could not delete every file. The next run tries again." }).Count | Should -Be 1
+        @($lines | Where-Object { $_ -ceq "Issue 8, builder, round 1: The job ticket is closed. The command deleted $What." }).Count | Should -Be 1
+        [System.IO.Directory]::Exists((Join-Path $other 'clone')) | Should -BeFalse
+        $left = @(Get-ChildItem -LiteralPath $jobFolder -Recurse -Force -File | ForEach-Object { $_.Name })
+        $left | Should -Contain 'readme.md'
+        $left | Should -Not -Contain 'one'
+        $left | Should -Contain 'worker-folder.json'
+        $left | Should -Contain 'worker.json'
+        # The next run, with the file free.
+        $script:locked = '\A\z'
+        (Invoke-SfTestCleanup) | Should -Be @("Issue 7, builder, round 1: The job ticket is closed. The command deleted $What.")
+        [System.IO.Directory]::Exists($jobFolder) | Should -Be ($Days -eq 1)
+        if ($Days -eq 1) { @(Get-ChildItem -LiteralPath $jobFolder -Recurse -Force | Where-Object { $_.Name -match 'clone' }).Count | Should -Be 0 }
+    }
+
+    It 'the files that name the folder go last' {
+        $null = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $null = Invoke-SfTestCleanup
+        @($script:deletes | ForEach-Object { [System.IO.Path]::GetFileName($_) })[-4..-3] | Should -Be @('worker.json', 'worker-folder.json')
+    }
+
+    It 'a read-only file goes: git writes its objects read-only' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        [System.IO.FileInfo]::new((Join-Path $folder 'clone/.git/objects/one')).IsReadOnly = $true
+        Invoke-SfTestCleanup | Should -Be @('Issue 7, builder, round 1: The job ticket is closed. The command deleted the clone of the worker.')
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+    }
+
+    It 'a refused link does not change the marks of its target' {
+        $outside = New-SfTestOutside
+        $target = Join-Path $outside 'keep.txt'
+        [System.IO.FileInfo]::new($target).IsReadOnly = $true
+        $link = Join-Path $script:base 'link'
+        $null = New-Item -ItemType SymbolicLink -Path $link -Target $target
+        $script:locked = 'link$'
+        { InModuleScope SoftwareFactory -Parameters @{ l = $link } { param($l) Remove-SfPcEntry -Path $l -IsFolder $false } } | Should -Throw
+        [System.IO.FileInfo]::new($target).IsReadOnly | Should -BeTrue
+        $script:deletes.Count | Should -Be 1
+    }
+
+    It 'stops at the time limit of the run, and the next run ends the delete' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        # 500 seconds passed. Each look at the clock takes 20 more: the limit is 570.
+        $script:tick = 20
+        $lines = Invoke-SfTestCleanup -Elapsed 440
+        $lines[0] | Should -Match 'did not delete all of the worker folder\. Not known: the run reached its time limit'
+        $script:tick = 0
+        (Invoke-SfTestCleanup)[0] | Should -Match 'The command deleted the worker folder\.'
+        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($folder)) | Should -BeFalse
+    }
+
+    It 'hidden files go too' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        [System.IO.File]::WriteAllText((Join-Path $folder 'clone/.hidden'), 'x')
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
+    }
+
+    It 'a lock of another run is Not known, and nothing goes' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        Mock -ModuleName SoftwareFactory Start-Sleep { }
+        $held = [System.IO.FileStream]::new((Join-Path $script:root '.folders.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        try { $lines = Invoke-SfTestCleanup } finally { $held.Dispose() }
+        $lines[0] | Should -Match 'Not known: the command could not delete the worker folder'
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+}
+
+Describe 'the reads and the time of a run' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'a job that is in the list of open issues costs no read' {
+        $null = New-SfTestFolder
+        New-SfTestTicket -State open
+        (Invoke-SfTestCleanup -OpenJobs 7).Count | Should -Be 0
+        $script:reads.Count | Should -Be 0
+    }
+
+    It 'a job that is open by a fresh read costs one read, not its comments' {
+        $null = New-SfTestFolder
+        New-SfTestTicket -State open
+        $null = Invoke-SfTestCleanup
+        $script:reads | Should -Be @('issue 7')
+    }
+
+    It 'a folder with no clone that is <Days> days old costs <Reads> reads' -ForEach @(@{ Days = 13.9; Reads = 0 }, @{ Days = 14; Reads = 2 }, @{ Days = -1; Reads = 2 }) {
+        $folder = New-SfTestFolder
+        New-SfTestTicket
+        [System.IO.Directory]::Delete((Join-Path $folder 'clone'), $true)
+        Set-SfTestMadeAt -Folder $folder -At $script:now0.AddDays(-$Days)
+        (Invoke-SfTestCleanup).Count | Should -Be 0
+        $script:reads.Count | Should -Be $Reads
+    }
+
+    It 'reads at most 10 job tickets in a run, and a folder that stays blocks no other' {
+        foreach ($j in 11..22) { $null = New-SfTestFolder -Job $j; New-SfTestTicket -Job $j -State $(if ($j -eq 22) { 'closed' } else { 'open' }) }
+        $lines = Invoke-SfTestCleanup
+        @($script:reads | Where-Object { $_ -match '^issue' }).Count | Should -Be 10
+        $lines[-1] | Should -BeExactly 'The worker folders that wait for the next run: 2.'
+        $clone = Join-Path (Get-SfTestPath -Job 22) 'clone'
+        for ($hour = 1; $hour -le 12 -and [System.IO.Directory]::Exists($clone); $hour++) { $script:clock = $script:now0.AddHours($hour); $null = Invoke-SfTestCleanup }
+        [System.IO.Directory]::Exists($clone) | Should -BeFalse
+    }
+
+    It 'begins no folder with less than its time left: <Elapsed> seconds' -ForEach @(@{ Elapsed = 510; Reads = 2 }, @{ Elapsed = 511; Reads = 0 }) {
+        $null = New-SfTestFolder
+        New-SfTestTicket
+        $lines = Invoke-SfTestCleanup -Elapsed $Elapsed
+        $script:reads.Count | Should -Be $Reads
+        if (-not $Reads) { $lines | Should -Be @('The worker folders that wait for the next run: 1.') }
+    }
+}
+
+Describe 'a start into the folder of an earlier start' {
+    BeforeEach { Initialize-SfTest }
+
+    It 'moves the old folder aside, and the clean-up deletes it when its job ticket is closed' {
+        $folder = New-SfTestFolder
+        $null = New-SfTestFolder -Id 300
+        $aside = @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder)) | Where-Object { $_ -match '-old-[0-9a-f]{8}$' })
+        $aside.Count | Should -Be 1
+        [System.IO.File]::Exists((Join-Path $aside[0] 'worker.log')) | Should -BeTrue
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        Set-SfTestMadeAt -Folder $aside[0] -At $script:now0.AddDays(-30)
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists($aside[0]) | Should -BeFalse
+        [System.IO.File]::Exists((Join-Path $folder 'clone/readme.md')) | Should -BeTrue
+    }
+
+    It 'throws and changes nothing when <Name>' -ForEach @(
+        @{ Name = 'the old process runs'; Set = { $script:alive['1007'] = $true } }
+        @{ Name = 'the folder is a link'; Set = { [System.IO.Directory]::Move((Get-SfTestPath), (Join-Path $script:base 'away')); $null = New-Item -ItemType SymbolicLink -Path (Get-SfTestPath) -Target (Join-Path $script:base 'away') } }
+    ) {
+        $null = New-SfTestFolder
+        & $Set
+        $before = Get-SfTestTree -Path $script:base
+        { New-SfTestFolder -Id 300 } | Should -Throw
+        Get-SfTestTree -Path $script:base | Should -BeExactly $before
+    }
+}

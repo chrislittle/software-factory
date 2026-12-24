@@ -44,23 +44,28 @@ function Get-SfPcWorkerLimits {
         - MaxClaims: the claims that one run posts. Each start posts one.
         - ClonePathChars: the longest path of a clone that the command
           claims a worker for (Get-SfPcWorkerPathProblem).
+        - MaxFolders: the worker folders whose job ticket one run reads for
+          the clean-up. FolderSeconds: the time that must be left for one
+          folder. FolderDays: the days that the log of a worker stays
+          (Invoke-SfPcFolderCleanup).
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160 }
+    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160; MaxFolders = 10; FolderSeconds = 60; FolderDays = 14 }
 }
 
 function Test-SfPcRunHasTime {
     <#
         True when one more step fits in the time of the run: -Elapsed seconds
         since the run began, and -Step 'start' (claim wait, clone, start
-        script) or 'script' (one status or stop script).
+        script), 'script' (one status or stop script) or 'folder' (the
+        clean-up of one worker folder).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)][double]$Elapsed, [Parameter(Mandatory)][ValidateSet('start', 'script')][string]$Step)
+    param([Parameter(Mandatory)][double]$Elapsed, [Parameter(Mandatory)][ValidateSet('start', 'script', 'folder')][string]$Step)
     $limits = Get-SfPcWorkerLimits
-    $need = if ($Step -ceq 'start') { (Get-SfCoordinatorLimits).ClaimWaitSeconds + $limits.CloneSeconds + $limits.ScriptSeconds } else { $limits.ScriptSeconds }
+    $need = if ($Step -ceq 'start') { (Get-SfCoordinatorLimits).ClaimWaitSeconds + $limits.CloneSeconds + $limits.ScriptSeconds } elseif ($Step -ceq 'folder') { $limits.FolderSeconds } else { $limits.ScriptSeconds }
     ($Elapsed + $need + $limits.MarginSeconds) -le $limits.TaskSeconds
 }
 

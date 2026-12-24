@@ -1176,6 +1176,58 @@ Describe 'kill and resume: a run stopped at any point never starts a second work
     }
 }
 
+Describe 'the folder of a worker that ended (SF-PC-WORKER-FOLDERS-1)' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        $script:folder = (Get-SfTestRuns -Hub $script:h -Script start)[0].Folder
+        $script:h.procs[$script:folder] = 'gone'
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestEndBody) -App $null -At $script:start
+        $script:h.now = $script:h.now.AddMinutes(30)
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { [bool]$script:stillRuns }
+        $script:stillRuns = $false
+    }
+
+    It 'the run deletes the clone when the job ticket is closed, also while the factory is paused' {
+        $script:h.pause = 'on'
+        $script:h.issues['7'].state = 'closed'
+        # The list of open issues does not hold it.
+        Mock -ModuleName SoftwareFactory Read-SfCoordinatorOpenIssues { , @() }
+        $r = Invoke-SfTestRun
+        ($r.Report -join "`n") | Should -Match 'Issue 7, builder, round 1: The job ticket is closed\. The command deleted the clone of the worker\.'
+        [System.IO.Directory]::Exists((Join-Path $script:folder 'clone')) | Should -BeFalse
+        [System.IO.File]::Exists((Join-Path $script:folder 'worker-folder.json')) | Should -BeTrue
+    }
+
+    It 'the run keeps the clone of an open job ticket, and reads that ticket no more for it' {
+        $null = Invoke-SfTestRun
+        [System.IO.Directory]::Exists((Join-Path $script:folder 'clone')) | Should -BeTrue
+        # Two reads, both in the start of the first run.
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorIssue -Times 2 -Exactly
+    }
+
+    It 'a second start record of the same worker starts in a new folder' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 1
+        $script:h.clones[1].Destination | Should -BeExactly $script:h.clones[0].Destination
+    }
+
+    It 'a second start record posts no claim while the process of the first still runs' {
+        [System.IO.File]::WriteAllText((Join-Path $script:folder 'worker.json'), '{ "id": 5, "startTicks": 5 }')
+        $script:stillRuns = $true
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        ($r.Report -join "`n") | Should -Match 'The process of the worker still runs\. The command posted no claim\.'
+        [System.IO.Directory]::Exists((Join-Path $script:folder 'clone')) | Should -BeTrue
+    }
+}
+
 Describe 'the lines of a run' {
     It 'the first line counts what the run did, and each worker has one line' {
         $script:h = New-SfTestHub

@@ -36,7 +36,10 @@ function Invoke-SfPcWorkerRun {
              started          the worker runs;
              refused, failed  the command writes the end record with failed;
              already-running  nothing more;
-             Not known        the command writes nothing.
+             Not known        the command writes nothing;
+          5. delete the clone, and later the folder, of each worker that
+             ended, when its job ticket is closed (Invoke-SfPcFolderCleanup,
+             SF-PC-WORKER-FOLDERS-1).
         The status script of a Claude Code builder names the tool calls that
         Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
         the report line of the worker, cleaned, and never into an end record.
@@ -300,6 +303,9 @@ function Invoke-SfPcWorkerRun {
         catch { $lines.Add("${head}: Not known: $($_.Exception.Message)"); continue }
         $pathProblem = Get-SfPcWorkerPathProblem -Folder $folder
         if ($pathProblem) { $lines.Add("${head}: $pathProblem"); continue }
+        # A folder of an earlier start that must stay: no claim (SF-PC-WORKER-FOLDERS-1).
+        $folderProblem = if ([System.IO.Directory]::Exists($folder)) { Get-SfPcFolderProblem -Folder $folder }
+        if ($folderProblem) { $lines.Add("${head}: The worker folder of an earlier start must stay. $folderProblem The command posted no claim."); continue }
 
         # The claim: two runs at once start one worker.
         $claims++
@@ -324,11 +330,7 @@ function Invoke-SfPcWorkerRun {
 
         # The worker folder (computed before the claim), with the full names
         # of the worker and a new clone of the default branch.
-        try {
-            if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) }
-            $null = [System.IO.Directory]::CreateDirectory($folder)
-            Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
-        }
+        try { New-SfPcWorkerFolder -Root $root -Folder $folder -Repository $Repository -Job $job -Worker $worker }
         catch {
             $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. The next run reads the worker as not running.")
             continue
@@ -380,5 +382,9 @@ function Invoke-SfPcWorkerRun {
             default { $lines.Add("${head}: Not known: the start script could not tell if the worker started. The command wrote no end record.") }
         }
     }
+
+    # ---- 5. the folders of the workers that ended ----
+    $openJobs = [long[]]@(@($open) | Where-Object { $_ -is [System.Collections.IDictionary] } | ForEach-Object { $_['number'] })
+    foreach ($line in @(Invoke-SfPcFolderCleanup -Root $root -Repository $Repository -OpenJobs $openJobs -TrustedSources $trusted -Owners $owners -Began $began)) { $lines.Add($line) }
     & $finish
 }
