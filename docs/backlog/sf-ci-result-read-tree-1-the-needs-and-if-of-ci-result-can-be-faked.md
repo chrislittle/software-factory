@@ -34,6 +34,12 @@ readers are compared on the job ids only.
 The search for the CI workflow on main (`Get-SfMergeProofCiWorkflowPath`) uses
 the line reader's `name` too.
 
+The line reader is also wrong the other way (measured on 2026-12-24, review
+round 2 of SF-CI-CONTINUE-ON-ERROR-1). A `needs` list whose dashes are at the
+column of `needs:` reads as empty. That is common YAML. The guard then refuses
+each merge and says that `CI result` does not need the jobs, which is false.
+Until this item is done, the owner can indent the list.
+
 Read `name`, `needs` and `if` of the job from the tree. If the tree reader
 does not read the text, the answer is Not known. The bootstrap still needs
 the line reader for the place of a new job.
@@ -45,6 +51,8 @@ Change `docs/design.md` first.
 
 - Tests of the merge proof and the guard: the text above is refused and names
   `tests`. The same form for `if: always()` is refused.
+- A `needs` list with its dashes at the column of `needs:` reads whole.
+- The whole answer of the guard, not one field, on each real workflow sample.
 - A job name `CI result` that is only in a value does not count as the job.
 - Every workflow that the tests read today gives the same `needs` and `if`.
 - A mutation check of each new rule (CLAUDE.md hard rule 12).
