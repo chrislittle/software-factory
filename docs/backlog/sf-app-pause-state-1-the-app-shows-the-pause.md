@@ -114,7 +114,18 @@ was done:
   SF-APP-RELOAD-WORDS-1.
 - Two new kinds of defect are in the review-traps skill.
 
-**Mutation checks of the fix round.** @@MUT2@@
+**Mutation checks of the fix round.** 8 new, 8 applied, 8 caught:
+
+1. An old write counts for ever.
+2. No older write counts.
+3. The limit is one millisecond late.
+4. The limit covers one request only.
+5. The words say 2 minutes.
+6. An action keeps the old message.
+7. A choice keeps the old message.
+8. The message is cleared, but stays in the list of open parts.
+
+The 13 of the first round ran again on the new code: 13 applied, 13 caught.
 
 ## What waits, and why
 
