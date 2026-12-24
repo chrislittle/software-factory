@@ -121,7 +121,7 @@ Describe 'a list of one: the files of the target and the status comment' {
             $files = @{ 'README.md' = "# App`n"; '.factory/settings.json' = $t }
             $target = @{
                 repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($files.Keys); files = $files
-                labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranchExists = $false; ghLogin = 'contoso-owner'
+                labels = @(); issues = @(); openBootstrapPullRequest = $null; bootstrapBranches = @(); ghLogin = 'contoso-owner'
             }
             InModuleScope SoftwareFactory -Parameters @{ t = $target } {
                 param($t) New-SfBootstrapPlan -Target $t -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
