@@ -66,8 +66,8 @@ that gate a step. In short:
 - The job read makes one more GitHub read at those five states, and the merge
   proof one more. A job that shows its wait makes none.
 
-**Merge order.** SF-CI-CONTINUE-ON-ERROR-1 merges first. It moves the merge
-proof from version 5 to 6. This branch has that branch merged in, and moves
+**Merge order.** SF-CI-CONTINUE-ON-ERROR-1 merged first. It moved the merge
+proof from version 5 to 6. This branch has it merged in, and moves
 the proof from version 6 to 7. A version 7 proof has both new fields,
 `continueOnError` and `ownerWait`. The tests take away each one in turn.
 
@@ -206,6 +206,11 @@ changed file, the new rules included). The first pass left two survivors of
 62. One was a missing test: the owner adds the correct type first and then
 removes another one. One was a condition that changed nothing: the code no
 longer has it.
+
+After the merge of SF-CI-CONTINUE-ON-ERROR-1, 8 mutations of merge proof
+version 7 were applied and 8 were caught: the version in the guard (2), in
+the schema (1) and in the writer (1), each new field as a necessary field of
+the schema (2), and the two answers of the guard about the owner wait (2).
 
 **Meeting point with SF-DECIDER-FIRE-1** (merged from `main` in this round).
 At To sort, a wait that another account removed now gets the words of this
