@@ -5264,8 +5264,8 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
     # of the registry.
     It 'a job runs on a type that is not in the registry: a <Complexity> job <Word>' -ForEach @(
         @{ Complexity = 'simple'; Extra = @(); Started = 'copilot-coding-agent'; Word = 'still gets a builder with no shared limit' }
-        @{ Complexity = 'complex'; Extra = @(); Started = $null; Reason = 'Not known: jobs run on a work type that is not a builder in the registry.*'; Word = 'for the shared PC limit gets no builder' }
-        @{ Complexity = 'complex'; Extra = @('worker:claude-code-pc-builder'); Started = $null; Reason = 'Not known: the coordinator could not count the free builders.*'; Word = 'that has the label of a PC builder gets no builder' }
+        @{ Complexity = 'complex'; Extra = @(); Started = $null; Reason = 'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'; Word = 'for the shared PC limit gets no builder' }
+        @{ Complexity = 'complex'; Extra = @('worker:claude-code-pc-builder'); Started = $null; Reason = 'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'; Word = 'that has the label of a PC builder gets no builder' }
     ) {
         $gh = New-SfRouteGitHub -Complexity $Complexity -Extra $Extra
         Add-SfFakeIssue -Gh $gh -Number 9 -Title 'SF-DEMO-9: a job on a removed type' -Labels @('factory:building', 'worker:old-pc-builder', 'round:1')
@@ -5281,7 +5281,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
             $starts.Count | Should -Be 0
             $gh.issues['7'].labels | Should -Contain 'factory:ready'
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
-            (Get-SfStatusDoc $gh).reason | Should -BeLike $Reason
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $Reason
         }
     }
 

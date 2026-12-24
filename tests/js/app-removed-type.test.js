@@ -17,9 +17,17 @@ const REGISTRY = read('schemas/samples/work-types.json');
 const SAMPLE = read('schemas/samples/app-snapshot.json');
 const NOT_KNOWN = 'Slots in use: Not known. A job runs on a work type that is not a builder in the registry.';
 
+/* The labels of each job ticket of a case: its issues, or its running jobs,
+ * each at Building. */
+function labelsOf(c) {
+  if (c.issues) { return c.issues; }
+  return [].concat(...Object.keys(c.running).map(k => Array.from({ length: c.running[k] }, () => ['factory:building', 'worker:' + k, 'round:1'])));
+}
+
 /* The sample's first repository with the registry sample and only the jobs of
- * running, each at Building. */
-function entryOf(running, workType, limit) {
+ * the case. */
+function entryOf(c) {
+  const { workType, limitOf: limit } = c;
   const e = JSON.parse(JSON.stringify(SAMPLE.repositories[0]));
   const doc = JSON.parse(JSON.stringify(REGISTRY));
   if (limit) { doc.workTypes.find(t => t.key === workType).limit = limit; }
@@ -27,13 +35,11 @@ function entryOf(running, workType, limit) {
   e.registry = { result: 'ok', document: doc, reason: null };
   const base = e.jobs.find(j => j.issue === 47);
   e.jobs = [];
-  for (const k of Object.keys(running)) {
-    for (let i = 0; i < running[k]; i++) {
-      const j = JSON.parse(JSON.stringify(base));
-      j.issue = 100 + e.jobs.length;
-      j.labels = ['factory:building', 'worker:' + k, 'round:1'];
-      e.jobs.push(j);
-    }
+  for (const labels of labelsOf(c)) {
+    const j = JSON.parse(JSON.stringify(base));
+    j.issue = 100 + e.jobs.length;
+    j.labels = labels.slice();
+    e.jobs.push(j);
   }
   return e;
 }
@@ -44,9 +50,9 @@ test('the fixture holds each answer', () => {
 
 for (const c of CASES) {
   test('the slots of a builder: ' + c.name, () => {
-    const e = entryOf(c.running, c.workType, c.limitOf);
+    const e = entryOf(c);
     const r = app.builderLimit(app.registryOf(e), c.workType, app.boardOf(e));
-    eq(r.running, c.running[c.workType] || 0, 'its own running jobs');
+    if (c.running) { eq(r.running, c.running[c.workType] || 0, 'its own running jobs'); }
     if (c.room === 'not-known') {
       eq(r.pips, null, 'no slots are drawn');
       ok(r.limit.startsWith('At most 4 at once'), 'the limit itself is known');
@@ -60,12 +66,20 @@ for (const c of CASES) {
 }
 
 test('the Live view shows the words and no slots', () => {
-  const e = entryOf({ 'claude-code-pc-builder': 1, 'old-pc-builder': 1 });
+  const e = entryOf({ running: { 'claude-code-pc-builder': 1, 'old-pc-builder': 1 } });
   const all = { workType: 'all', show: 'all', q: '' };
   const st = [].concat(...app.liveStages(app.boardOf(e), e, all).map(s => s.stations)).find(s => s.key === 'building:claude-code-pc-builder');
   const html = app.stationHTML(st);
   ok(html.includes(NOT_KNOWN), 'the words');
   eq(html.includes('class="pips"'), false, 'no slots');
+});
+
+test('a closed job ticket uses no slot, and a job with no work type label counts by its status', () => {
+  const e = entryOf({ issues: [['factory:building', 'worker:old-pc-builder', 'round:1'], ['factory:building', 'round:1']] });
+  e.jobs[0].open = false;
+  e.jobs[1].status.result = 'ok';
+  e.jobs[1].status.document = Object.assign({}, SAMPLE.repositories[0].jobs[0].status.document, { workType: 'claude-code-pc-builder' });
+  eq(app.builderLimit(app.registryOf(e), 'claude-code-pc-builder', app.boardOf(e)).pips, { max: 4, used: 1 }, 'one slot');
 });
 
 run('app removed work type');

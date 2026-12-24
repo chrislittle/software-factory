@@ -87,6 +87,20 @@ function Get-SfWorkTypeRoom {
     [pscustomobject]@{ Result = $result; InUse = $inUse; InUseText = $(if ($unplaced) { "at least $inUse" } else { "$inUse" }) }
 }
 
+function Get-SfRoomNotKnownText {
+    <#
+        The reason of a job that waits because Get-SfWorkTypeRoom says
+        not-known. One text for routing and for a job that has its work type
+        label (Get-SfBuilderRoom). A job that waits for the owner goes on only
+        after the owner removes the label, so the text says so.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. ' +
+    'Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'
+}
+
 function Get-SfPlaceText {
     <#
         The places of a list of runsOn values, as the owner reads them: "on
@@ -315,7 +329,7 @@ function Select-SfWorkType {
     # Only a type with a shared limit waits for the jobs of a removed type
     # (SF-REGISTRY-REMOVE-1).
     if ($room.Result -cne 'room') {
-        return (& $notKnown 'jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish.')
+        return (& $answer 'not-known' $null $true (Get-SfRoomNotKnownText))
     }
 
     $chosenName = Join-SfWorkTypeName -Entries @($chosen) -Article

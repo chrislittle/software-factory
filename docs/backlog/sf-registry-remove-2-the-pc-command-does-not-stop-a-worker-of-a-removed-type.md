@@ -17,8 +17,27 @@ that entry. If the owner takes the entry out while its worker runs:
 
 SF-REGISTRY-REMOVE-1 counts such a builder, so no limit is passed. A builder
 that ended with no end record still counts. Then no PC builder starts on the
-shared limit until the owner puts the entry back and sets it to off. The
-reason on the job tells the owner to do that.
+shared limit until the owner puts the entry back and sets it to off.
+
+A job at Ready gets a reason that tells the owner to do that, but only while
+a job ticket of the removed type has the label `factory:building`. The
+coordinator counts that label. The PC command counts the start records with a
+claim and no end record. They do not agree in this case:
+
+1. A builder runs on a PC work type, with a claim.
+2. The owner takes the type out of the registry and stops the job. The job
+   ticket has the label `factory:stopped`, and no end record comes.
+3. The coordinator counts no job on the removed type. It moves a new PC job
+   to Building and writes its start record.
+4. The PC command counts the claimed worker. The free places are Not known,
+   and it starts nothing. Its report says so.
+
+The new job stays at Building. Its status says that the builder runs, and
+nothing on the job says the cause.
+
+A start record of a removed type with no claim is another case. No PC command
+started that worker, so it uses no place. Nothing can start it either, and it
+gets no end record. Its job stays at Building with no cause on it.
 
 ## What it must prove
 
@@ -27,4 +46,9 @@ reason on the job tells the owner to do that.
 - A test: the report has one line for that worker, and the line says what the
   owner does.
 - A test: a stopped job with that worker never reads as stopped on the PC.
+- A test: with a stopped job that has a claimed worker of a removed type and
+  no end record, a new PC job does not stay at Building with no cause. The
+  job ticket says why it waits.
+- A test: a job at Building whose start record names a removed type and has no
+  claim does not stay there with no cause.
 - A mutation check for each rule.

@@ -69,7 +69,8 @@ Describe 'the room of one builder''s limit (Get-SfWorkTypeRoom)' {
 
     It 'the fixture: <name>' -ForEach $script:roomCases {
         $reg = New-SfRegistry -LimitKey $workType -Limit $_['limitOf']
-        $room = InModuleScope SoftwareFactory -Parameters @{ r = $reg; t = $workType; n = $running } {
+        $counts = if ($_['issues']) { Get-SfCounts $reg @($_['issues'] | ForEach-Object { @{ number = 9; labels = @($_ | ForEach-Object { @{ name = $_ } }) } }) } else { $_['running'] }
+        $room = InModuleScope SoftwareFactory -Parameters @{ r = $reg; t = $workType; n = $counts } {
             param($r, $t, $n) Get-SfWorkTypeRoom -Registry $r -Entry @($r['workTypes'] | Where-Object { $_['key'] -ceq $t })[0] -Running $n
         }
         $room.Result | Should -BeExactly $_['room']
@@ -111,9 +112,21 @@ Describe 'the owner takes the Claude PC builder out while its jobs run' {
         $r.Result | Should -BeExactly 'not-known'
         $r.WorkType | Should -BeNullOrEmpty
         $r.NeedsOwner | Should -BeTrue
-        $r.Reason | Should -BeExactly 'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish. The job waits for the owner.'
+        $r.Reason | Should -BeExactly 'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'
         $room = Test-SfRoom $reg $script:pcCopilot $script:counts
         $null -eq $room | Should -BeTrue -Because 'the room is Not known, never yes or no'
+        # A job with the work type label gets the same words.
+        InModuleScope SoftwareFactory -Parameters @{ r = $reg; t = $script:pcCopilot; n = $script:counts } { param($r, $t, $n) (Get-SfBuilderRoom -Registry $r -WorkType $t -Running $n).Why } | Should -BeExactly $r.Reason
+    }
+
+    It 'the builder room gives no cause of a removed type when <What>' -ForEach @(
+        @{ What = 'a count was not read'; Type = 'copilot-cli-pc-builder'; Count = $null; Room = $null }
+        @{ What = 'the type is no builder in the registry'; Type = 'claude-code-pc-builder'; Count = [long]1; Room = $null }
+        @{ What = 'the type has a limit for each job'; Type = 'copilot-coding-agent'; Count = [long]1; Room = $true }
+    ) {
+        $got = InModuleScope SoftwareFactory -Parameters @{ r = $script:reg; t = $Type; n = @{ 'claude-code-pc-builder' = $Count } } { param($r, $t, $n) Get-SfBuilderRoom -Registry $r -WorkType $t -Running $n }
+        $got.Room | Should -Be $Room
+        $got.Why | Should -BeNullOrEmpty
     }
 
     It 'the known jobs fill the shared limit: the job waits for a place, and not for the owner' {

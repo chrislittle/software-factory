@@ -3941,7 +3941,9 @@ for the limit of one builder:
   job waits for the owner, and the reason says why.
 
 The owner has two ways out. Put the entry back and set it to off, or let the
-jobs finish. The rule holds in each place that counts running builders:
+jobs finish. Then the owner removes `factory:needs-owner` from the job
+ticket: the job does not go on without that. The rule holds in each place
+that counts running builders:
 
 - routing (`Select-SfWorkType`);
 - the builder room of a job that has its work type label
@@ -3955,6 +3957,14 @@ One fixture holds the module and the app to this rule
 (`tests/fixtures/shared-limit-room.json`). A reviewer has no limit, so a
 removed reviewer type holds no builder back. The PC command does not read or
 stop a worker whose type is not in the registry (SF-REGISTRY-REMOVE-2).
+
+The coordinator and the PC command count different records. The coordinator
+counts the job tickets with the label `factory:building`. The PC command
+counts the start records with a claim and no end record, also on a stopped
+job. So the coordinator can move a job to Building while the PC command
+answers Not known and starts nothing. The limit holds, but the job stays at
+Building, and nothing on the job says why. Only the report of the PC command
+says it (SF-REGISTRY-REMOVE-2).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the

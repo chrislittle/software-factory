@@ -1180,8 +1180,15 @@ function builderLimit(reg, key, board) {
   const words = (known === 'Not known' ? 'Limit: Not known' : known) + (l && typeof l.reason === 'string' ? '. ' + l.reason : '');
   if (!l || !Number.isInteger(l.max) || l.max > 8) { return { running, limit: words, pips: null }; }
   const group = l.scope === 'shared' ? reg.types.filter(x => x.limit && x.limit.scope === 'shared' && x.limit.group === l.group).map(x => x.key) : [key];
-  const used = group.reduce((n, k) => n + building(k), 0);
-  const unplaced = l.scope === 'shared' && board.jobs.some(v => isLive(v) && v.stage === 'building' && v.workType && !reg.types.some(x => x.key === v.workType && isBuilder(x)));
+  // The jobs that use a slot, by the labels alone, as Get-SfRunningBuilderCount
+  // counts them: a job whose other labels are wrong has no known stage, and it
+  // still uses its slot. With no worker label, the status names the type.
+  const inUse = [].concat(...board.jobs.filter(v => v.open !== false && (v.labels || []).includes('factory:building')).map(v => {
+    const named = v.labels.filter(x => x.startsWith('worker:')).map(x => x.slice('worker:'.length));
+    return named.length ? named : v.workType ? [v.workType] : [];
+  }));
+  const used = inUse.filter(k => group.includes(k)).length;
+  const unplaced = l.scope === 'shared' && inUse.some(k => !reg.types.some(x => x.key === k && isBuilder(x)));
   if (unplaced && used < l.max) { return { running, limit: words + ' Slots in use: Not known. A job runs on a work type that is not a builder in the registry.', pips: null }; }
   return { running, limit: words, pips: { max: l.max, used } };
 }
