@@ -38,3 +38,51 @@ review.
   `tools/Update-SfCopilotInstructions.ps1` is run.
 - A test holds the rules of the guide that a prompt depends on: the plan
   before a change, the steps that only the owner does, and no secret value.
+
+## Done (2026-12-24)
+
+**What changed.**
+
+- AGENTS.md section 5 names two more risky paths: `docs/agent-guide.md`, and
+  a prompt in `README.md` or `docs/user-guide.md`. A prompt is its
+  `**Prompt: <task>**` line and the text block under it. Other text of the two
+  files stays a change to documents.
+- The sentence that exempts a change to documents makes an exception for the
+  whole list. So does the heading of the independent review.
+- The security-review skill and the agent `sf-security-reviewer` name both
+  paths. Both files told the security pass to skip documents, so the pass
+  would have read nothing. They now leave out only the other documents. The
+  skill also says what to look for in the guide and in a prompt.
+- Design section 16 and its table, `docs/architecture.md` and
+  `docs/owner-actions.md` agree. The decided question left the open actions.
+- `tools/Update-SfCopilotInstructions.ps1` ran.
+- The text of the guide and of the prompts did not change. The product's own
+  floor of risky paths did not change.
+
+**Tests.** `tests/unit/AgentGuide.Tests.ps1` is new, with 30 tests.
+`ReadmeQuickStart.Tests.ps1` already held the words of the prompts, the
+commands of the guide, and that the first run of the install tool is plan
+only. It held no rule of the guide. The new file holds:
+
+- 31 rules of the guide, each as one whole line of its section: what the
+  agent runs, the plan, what it asks first, the steps that only the owner
+  does, no secret value, and what it never does;
+- the order in each task that changes the target: the plan, the owner's yes,
+  the change;
+- each step that a prompt gives to the owner has its rule in the guide;
+- the list of AGENTS.md section 5 and the places that repeat it.
+
+Before the documents changed, 5 of the tests failed: each one on the list or
+on a place that repeats it. The tests of the guide's rules passed at once,
+because the guide has the rules. The mutation checks prove those tests.
+
+**Mutation checks:** 58 applied, 58 caught. 31 removed one rule of the guide
+each. 4 changed the order of a task or its step 4. 2 removed a step from a
+prompt. 12 changed AGENTS.md, the skill, the agent or the design. 9 broke the
+checks in the test file.
+
+**What the test cannot find.** A new sentence that contradicts a rule that is
+still there. The review and the security pass read for that.
+
+**Filed.** SF-OWN-RULES-RISKY-PATH-1: `CLAUDE.md`, `AGENTS.md` and `.claude/`
+are not on the list of this repository, and a target's floor has them.
