@@ -139,7 +139,7 @@ Describe 'Test-SfFactoryReady reads the merge environment only when the target h
             param([bool]$HasWorkflow, [switch]$ReadThrows)
             $paths = @('.factory/work-types.json') + @(if ($HasWorkflow) { '.github/workflows/factory-merge.yml' })
             $reg = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
-            $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; private = $false; hasCommits = $true; paths = $paths; files = @{ '.factory/work-types.json' = $reg }; labels = @(); issues = @(); ghLogin = 'contoso-owner' }
+            $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; private = $false; hasCommits = $true; paths = $paths; files = @{ '.factory/work-types.json' = $reg }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
             InModuleScope SoftwareFactory -Parameters @{ t = $target; f = [bool]$ReadThrows } {
                 param($t, $f)
                 $script:rt = $t; $script:rf = $f

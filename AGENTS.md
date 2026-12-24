@@ -142,8 +142,9 @@ Each of these broke an earlier project, most of them more than once.
 
 ### CI
 
-- CI (`.github/workflows/ci.yml`) runs on GitHub-hosted runners. It runs
-  `./tools/Invoke-SfTests.ps1` and the node tests, and its last job is named
+- CI (`.github/workflows/ci.yml`) runs on GitHub-hosted runners, on
+  Linux and on Windows. It runs `./tools/Invoke-SfTests.ps1` and the node
+  tests on both, and its last job is named
   exactly **`CI result`**: it passes only when every other job passed.
 - **A pull request is green only when `CI result` passed on its head commit.**
   A wait that ends when the test jobs end, before `CI result` exists, reports a
