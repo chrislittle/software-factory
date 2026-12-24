@@ -153,3 +153,9 @@ branches passed alone, and together they had two defects at To sort. Tests in
 
 Two tests of SF-DECIDER-FIRE-1 made three failed reads in 3 minutes. Their
 clock now moves 61 minutes for each run, because the limit is a time.
+
+Mutations for the merge: 14 applied, 13 caught. One was not a break: with no
+check of the login, an event with no GitHub App still matches no source. The
+mutation that breaks that rule is one of the 13. Another survived first and
+showed a gap: with a label event that is Not known, the read wait became the
+owner's for good. It is a failed read now, so the read wait stays.

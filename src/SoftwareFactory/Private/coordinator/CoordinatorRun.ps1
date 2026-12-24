@@ -320,6 +320,8 @@ function Read-SfDeciderAsk {
     $ownLabel = $false
     if ($Labels -ccontains 'factory:needs-owner') {
         $setter = Get-SfReadWaitLabelSetter -Events $labelEvents -Sources $Context.Sources -WrittenAt $status.Comment['updated_at']
+        # Not known is a failed read: the read wait stays, with its mark.
+        if ($setter -ceq 'not-known') { return (& $out $Answer $eventsName) }
         if ($setter -cne 'own') { return (& $out $Answer $null) }
         $ownLabel = $true
     }
