@@ -2,7 +2,7 @@
 
 # Instructions for GitHub Copilot and other assistants
 
-The rules of this repository are in CLAUDE.md (the hard rules), AGENTS.md (how work is claimed, branched, tested, reviewed and merged), docs/design.md (the design, authoritative) and the skills in `.claude/skills/` (one area each). Read them before you change anything. Links are not followed, so the rules every task needs are written out below.
+The rules of this repository are in CLAUDE.md (the hard rules), AGENTS.md (how work is claimed, branched, tested, reviewed and merged), docs/design.md (the design, authoritative) and the skills in `.claude/skills/` (one area each). Read them before you change anything. The rules every task needs are also written out below.
 
 ## Every task
 
