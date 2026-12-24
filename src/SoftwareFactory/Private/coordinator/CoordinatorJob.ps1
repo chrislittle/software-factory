@@ -710,7 +710,7 @@ function Find-SfCoordinatorStatusComment {
         status marker AND comes from a coordinator source of the settings
         file. A comment by anybody else that holds the marker is not it.
         Returns Result: none, one (with Comment) or not-known (two or more:
-        the coordinator writes one and rewrites it).
+        the coordinator writes one and rewrites it), and All: each of them.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$Sources)
@@ -718,9 +718,9 @@ function Find-SfCoordinatorStatusComment {
     $mine = @(@($Comments) | Where-Object {
             $_ -is [System.Collections.IDictionary] -and ([string]$_['body']).Contains($marker) -and (Test-SfTrustedCommentAuthor -Comment $_ -Sources $Sources -Kind coordinator)
         })
-    if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Comment = $null; Count = 0 } }
-    if ($mine.Count -gt 1) { return [pscustomobject]@{ Result = 'not-known'; Comment = $null; Count = $mine.Count } }
-    [pscustomobject]@{ Result = 'one'; Comment = $mine[0]; Count = 1 }
+    if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Comment = $null; Count = 0; All = @() } }
+    if ($mine.Count -gt 1) { return [pscustomobject]@{ Result = 'not-known'; Comment = $null; Count = $mine.Count; All = $mine } }
+    [pscustomobject]@{ Result = 'one'; Comment = $mine[0]; Count = 1; All = $mine }
 }
 
 function Test-SfStatusShowsMerge {

@@ -3058,8 +3058,9 @@ never ends the run for the jobs after it. The rules:
   so the same error can come again. Then the run writes one thing more for
   the job, the label `factory:needs-owner`. It writes no status comment,
   because the read that names the status comment did not work. There is one
-  exception: a status comment with a read wait mark, or a mark that is Not
-  known (section 14.1, A new wait beside an old mark). When the job
+  exception: a read wait mark goes from the status comment before the label,
+  and no label is set when that fails (section 14.1, A new wait beside an old
+  mark). When the job
   ticket has no status comment, the app says that the job waits for the
   owner and that the reason is Not known. The run's line has both errors.
   The hourly run then leaves the job alone, so the same error does not come
@@ -3727,6 +3728,14 @@ The judgement steps all have a fixed set of answers:
     coordinator asks nothing. When the registry entry is off or not built,
     a question record counts for nothing, and the job waits for the owner
     at once.
+  - **After a read wait** (section 14.1; SF-READ-WAIT-TIME-1). The
+    coordinator ends its own read wait, and that wait never needs an owner.
+    So the newest two events of the label do not count when a coordinator
+    source set the label and a coordinator source removed it. The status
+    comment must then show no other wait for the owner. While the label of
+    the read wait is on the job ticket, the run reads the events, the runs
+    and the pause as for a job with no label. If one of these reads fails,
+    the read wait stays.
   - **The order.** First the question record. Then one `workflow_dispatch`
     with the comment id of the question. Then the status: "The coordinator
     asked the decider for the job facts. The job waits for the answer." The
@@ -4195,6 +4204,18 @@ with no literal head (`**/secrets/**`, `*.pem`) makes every entry risky:
 each such job goes to a builder on the PC or in Anthropic's cloud. That is
 strict on purpose. The guard
 still reads the real changed files at the merge.
+
+**A pattern with `!`, `{`, `}` or a comma is refused (decided 2026-12-24 by
+the owner; SF-RISKY-GLOB-1).** The factory has no rule that removes a path
+(`!infra/**`) and no list in braces (`src/{a,b}/k.ps1`). It read each of
+these characters as plain text, so a negation or a list in braces protected
+no path that the owner meant. A plain name such as `infra,old` did protect a
+real folder of that name. The settings reader now refuses the pattern, names it, and says
+how to write it: one path pattern for each path (section 9). The other choice
+was to support lists in braces. The owner chose the refusal, because it is
+the safe choice. The refusal is for each list of path patterns in the
+settings file, and for a file of each schema version. Settings version 10 has
+the rule in its schema.
 
 The floor of risky paths (section 5, Merging) counts for routing too, so
 a job whose Paths line names `CLAUDE.md` or `.claude/agents` is risky: it
@@ -5842,9 +5863,19 @@ Azure region.
 A path pattern names a file or a folder from the root of the repository, with
 / between folders. A pattern with no `*` and no `?` matches that path and
 every path under it. The reader refuses a pattern that cannot match a path,
-and says how to write one. One function answers "is this path risky" for the
-whole factory, from this file and the floor of risky paths (section 5,
-Merging).
+and says how to write one. The reader also refuses a pattern that holds `!`,
+`{`, `}` or a comma (settings version 10; section 7, When a Paths entry is
+risky). The factory reads these characters as plain text, so the pattern
+matches only a path that has the character in its name. The owner writes one
+path pattern for each path, such as `src/a/**` and `src/b/**`. If a real path
+holds one of these characters, the owner writes `?` in its place. A pattern
+with a `?` does not cover the paths under it. So a pattern for a file ends
+with the file name (`docs/a?b.md`), and a pattern for a folder must end with
+`/**` (`infra?old/**`). The rule is the same for the four lists:
+`risk.securityPassPaths`, `risk.layer2ScanPaths`,
+`testRecord.notNeededPaths` and `testRecord.testPaths`. One function answers
+"is this path risky" for the whole factory, from this file and the floor of
+risky paths (section 5, Merging).
 
 The reader fills a default only where this document names one:
 
@@ -6468,6 +6499,8 @@ The steps:
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.
+   - On a public target: limit comments to collaborators, and set the limit
+     again before it ends (The comment limit, below; SF-STRANGER-RUNS-1).
    - Approve the import of an existing backlog, if one is listed (below).
    - Merge the bootstrap pull request. Nothing starts until it is merged.
 
@@ -6632,7 +6665,7 @@ The owner publishes it with his own key; no build session publishes it
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
   decider identity, the merge identity, the Copilot start, the merge
-  environment and the worker
+  environment, the comment limit and the worker
   admin rights, it says
   Passed, Missing or
   Not known. The scripts are Missing when a work
@@ -6651,7 +6684,10 @@ The owner publishes it with his own key; no build session publishes it
   list, `Get-SfDeciderRefusedLogin`); it is Passed otherwise. The bootstrap
   writes no decider source, so this line is Missing after an install. The coordinator is
   Missing when more than one coordinator is on, and the GitHub Actions
-  coordinator is Missing without its workflow or `factory-commit.txt`.
+  coordinator is Missing without its workflow or `factory-commit.txt`. It is
+  also Missing when the workflow does not name an account of the settings
+  file, or when the target is not private and the workflow has no rule about
+  who can start a run with a comment (section 14.5, Who can start a run).
   The merge identity (SF-MERGE-IDENTITY-BYPASS-1; section 5, The merge
   identity) reads the same two answers as branch protection:
   - Passed when a ruleset rule of type `update` applies to the default
@@ -6731,6 +6767,38 @@ The owner publishes it with his own key; no build session publishes it
   repository secret of the same name, with the same rule as the Copilot
   start (`Get-SfEnvironmentKeyDecision`): Passed, Missing with each reason
   (it sends the owner to docs/owner-actions.md, action 14), or Not known.
+- **The comment limit** (SF-STRANGER-RUNS-1). On a public target, any GitHub
+  account can comment on a job ticket. GitHub can limit who comments, opens
+  issues and opens pull requests in a public repository (Settings, Moderation
+  options, Interaction limits;
+  https://docs.github.com/en/communities/moderating-comments-and-conversations/limiting-interactions-in-your-repository,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). The limit covers each coordinator host. GitHub's two pages do
+  not say the same about "collaborators only": this page says that it limits
+  users without write access, and the REST page below says users who are not
+  collaborators. Which one is true for a collaborator who can only read is
+  not verified.
+  - **It ends.** GitHub keeps a limit for one day, three days, one week, one
+    month or six months at most. Then every account can comment again. The
+    owner sets it again. The REST page below says that every limit ends.
+  - **The factory only reads it.** The readiness line Comment limit, after
+    the merge environment, reads `GET repos/<o>/<r>/interaction-limits`
+    (GitHub's REST description, npm `@octokit/openapi-types` 30.0.0, read
+    2026-12-24; https://docs.github.com/en/rest/interactions/repos, read 2026-12-24 by another
+    session of this work; not opened from this container). The answer has `limit` and `expires_at`, or it is empty when
+    there is no limit.
+  - Passed: the target is private (no read), or the limit is
+    `collaborators_only` and it has not ended. The line names the day when
+    it ends.
+  - Missing: no limit, a limit that lets more accounts comment
+    (`existing_users`, `contributors_only`), or a limit that ended.
+  - Not known: a failed read, an answer the factory cannot read, or a target
+    that GitHub does not call public or private.
+  - Not verified: that the limit lets the GitHub Apps of the factory comment
+    (the decider, the reviewer, `claude`, the Copilot cloud agent), and the
+    permission that the read needs: the REST page states none
+    (SF-STRANGER-RUNS-SANDBOX-1). Your actions says the first one to the
+    owner.
 ## 14. Decisions from the architecture review
 
 An independent architecture review read the whole factory on 2026-11-29
@@ -6747,6 +6815,43 @@ no page says "not verified".
 ### 14.1 The boundary retries safe calls, and a failed read is a wait
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
+
+**The list of calls.** A GET changes nothing, so it needs no list. Every other
+call must be on one list in the boundary, `Get-SfGitHubWriteShape`. Decided 2026-12-24 by
+SF-REST-POST-PATHS-1, from finding SR-11 of the security review:
+
+- Each line of the list is one method and one path shape. The whole call must
+  match the line, character by character: `post` is not `POST`. A path with a
+  query string, a `.` or `..` part, or a last line break does not match.
+- The calls on the list, each under `repos/<owner>/<repo>/`:
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `issues` | makes a job ticket, or the control issue |
+| POST | `issues/<n>/comments` | posts a comment |
+| POST | `issues/<n>/labels` | adds labels |
+| POST | `issues/<n>/assignees` | starts the Copilot cloud agent |
+| POST | `labels` | makes a label of the factory |
+| POST | `pulls` | opens a pull request |
+| POST | `git/trees`, `git/commits`, `git/refs` | make the branch of the bootstrap |
+| POST | `actions/workflows/factory-merge.yml/dispatches` | starts the merge workflow |
+| POST | `actions/workflows/factory-test-record.yml/dispatches` | starts the test record workflow |
+| POST | `actions/workflows/factory-decider.yml/dispatches` | starts the decider workflow |
+| PATCH | `issues/comments/<id>` | edits the status comment |
+| DELETE | `issues/<n>/labels/<name>` | removes a label |
+| PUT | `pulls/<n>/merge` | the merge call |
+
+- `Invoke-SfGitHubRest` and `Invoke-SfGitHubCall` both read the list. Each
+  refuses any other call before `gh` runs, and the refusal names the list.
+- `Invoke-SfGitHubRest` does not take PUT at all. Only the merge call sends it.
+- GitHub also has a POST that merges one branch into another
+  (`/repos/{owner}/{repo}/merges`). It is not on the list. GitHub's OpenAPI
+  description names it "Merge a branch"
+  (https://github.com/github/rest-api-description, commit 969698b, read
+  2026-12-24).
+- A new call adds one line to the list and one test case. A test fails when
+  the code makes a call that is not on the list. It also fails when a line of
+  the list has no call.
 
 **Retry.** The boundary's GitHub REST call retries only a call that is safe
 to make twice:
@@ -6845,9 +6950,9 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   change. If the owner removes `factory:needs-owner` while GitHub still
   fails, the count and its time stay: the next run with a failed read makes
   the job wait for the owner again. The first run whose reads all work
-  writes 0. A run that writes no status leaves the count as it is, and the
-  next run whose reads all work writes 0 (for example: GitHub did not confirm
-  the question to the decider, section 6).
+  writes 0. A run that writes no status leaves the count and its time as they
+  are, and the next run whose reads all work writes 0 (for example: GitHub
+  did not confirm the question to the decider, section 6).
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
@@ -6863,7 +6968,8 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
 - If the labels could not be read and the job has no status comment, the run
   cannot write the count. It writes nothing for the job.
 - If the job ticket has two status comments from the coordinator, the run
-  writes no status comment. It adds `factory:needs-owner` only.
+  writes no new status. It adds `factory:needs-owner`. Before that, it takes
+  a read wait mark away in each of the two (below).
 - A run that does not hold the lock writes nothing to the job, so a failed
   lock read cannot use this count. It has its own count: lock notes on the
   lock issue (section 5, A lock read that fails; SF-LOCK-UNKNOWN-1).
@@ -6947,9 +7053,14 @@ not proven, the wait stays.
 - The same rule holds when the stop of a job itself throws (section 5, One
   job that throws). The run reads the comments of the job ticket again. If
   the status comment has the mark, the run writes the status comment with the
-  reason of the stop and no mark, and then sets the label. If that write
-  fails, or if the mark is Not known (the comments cannot be read, or there
-  are two status comments), it sets no label. The run's line says so, and the
+  reason of the stop and no mark, and then sets the label.
+- The same rule holds for a job ticket with two status comments or more from
+  the coordinator, in each step and in each stop. The run takes the mark away
+  in each comment that has one, and changes nothing else in them. Then it sets
+  the label. So when somebody deletes the other comments, no mark stands
+  beside the label.
+- In these cases the run sets no label only when GitHub does not answer the
+  read of the comments or an edit of a mark. The run's line says so, and the
   next run tries again. A status block that the reader refuses holds no mark
   that a run can use: only an edit makes it readable, and an edit moves
   `updated_at` past the label.
@@ -6957,7 +7068,7 @@ not proven, the wait stays.
   the comments of its job ticket. It steps only a job with the mark. For the
   others it makes no claim and no write.
 
-Three small gaps stay. In each one, the coordinator can remove a label that it
+Two small gaps stay. In each one, the coordinator can remove a label that it
 must keep. The owner then sets the label again.
 
 1. GitHub has no call that removes a label only if nobody changed it. If the
@@ -6969,11 +7080,6 @@ must keep. The owner then sets the label again.
    with a cloud scheduled task as the coordinator. If that event comes after
    the mark and before the coordinator's own label, it is the one event, and
    it looks like the coordinator's (SF-READ-WAIT-EVENT-PROBE-1).
-3. A job ticket gets a second status comment within 5 minutes of a mark whose
-   label was never set. The run then sets the label for the two status
-   comments. If somebody deletes the second comment, that label looks like the
-   read wait's own. The coordinator writes one status comment, so this needs a
-   second writer.
 
 **The join with SF-OWNER-LABEL-RULE-1.** That item says that only an owner's
 own event clears `factory:needs-owner`. Its rule would set the label again
@@ -7271,7 +7377,15 @@ holds:
   when it cannot name one CI workflow (none has a `name:` line, more than one
   runs on pull requests, or one cannot be read), or when the name could leave
   its quotes in the YAML. A workflow file the target has already is never
-  changed; when its text is not the template's, Your actions says so.
+  changed; when its text is not the template's, Your actions says so. The
+  workflow gives the run the parameter `-CommentBot`, and not every module
+  copy takes it. The bootstrap knows that a copy takes it only when the copy
+  is new, current or updated in this pull request. A copy that is changed,
+  newer than the factory clone, not in its history or not known is not
+  proven to take it. So when the target has no workflow and has such a copy,
+  the bootstrap does not write the workflow. Your actions says that the
+  bootstrap cannot tell, and its line about the module copy says what the
+  bootstrap found (SF-STRANGER-RUNS-1).
 - `.github/workflows/factory-merge.yml`, the merge workflow, from the
   template `Templates/bootstrap/factory-merge.yml` with no change
   (SF-MERGE-WORKFLOW-1; section 5, The merge identity). It runs the merge
@@ -7418,7 +7532,8 @@ and its write, the pull request stays on the commit that was read (section
   pull request number, or `none`, to the coordinator, which takes only a
   number or `none`.
 - It runs `Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue
-  <number or none> -Lock none`.
+  <number or none> -Lock none -CommentBot <login or empty>`. The login is
+  there only for a comment of a bot (Who can start a run, below).
 - A `workflow_dispatch` run takes the branch that the caller chooses as its
   `GITHUB_REF`, and the checkout with no `ref` follows it. Any account with
   write access can run it on a job branch. Then the run would use that
@@ -7430,6 +7545,80 @@ and its write, the pull request stays on the commit that was read (section
   schedule only on the default branch (events page above). Not measured in
   the sandbox: that the condition lets every other event through
   (SF-ACTIONS-HOST-EVENTS-1).
+- **Who can start a run** (SF-STRANGER-RUNS-1; review finding SR-04). On a
+  public target, any GitHub account can comment, open an issue and open a
+  pull request. The same condition skips the job for a stranger in three
+  cases, and in no other (What stays open, below):
+  - A comment (`issue_comment`): the job runs when the author association of
+    the comment is `OWNER`, `MEMBER` or `COLLABORATOR`, when the login is in
+    the list of accounts of the workflow, or when the author is a bot.
+  - An issue that is opened (`issues`, `opened`): the same rule, for the
+    author of the issue. Every other issue event starts the job.
+  - A pull request (`pull_request_target`): the job runs only when the head
+    branch is in the target itself. The guard takes no pull request from a
+    fork as the pull request of a job (section 5, Merging).
+- **The list of accounts** has each login of `owners` and of
+  `trustedSources` in the settings file that is not a bot. The bootstrap
+  writes it. Why a list: GitHub hides a private organization membership from
+  the author association, and such a member can show as `CONTRIBUTOR`
+  (reported by users of GitHub for pull request events and for a comment,
+  issue 34381 of the Apache Arrow project, a search extract read
+  2026-12-24; not measured here). The cloud builder and the cloud reviewers
+  comment as the owner. Without the list, all their comments could be lost.
+- **The list is a copy, and the settings file can change.** Test-SfFactoryReady
+  compares the two. Its line Coordinator is Missing when a login of the
+  settings file is not in the list. A later bootstrap run says the same in
+  Your actions. The bootstrap does not change a workflow that the target
+  has (SF-ACTIONS-WORKFLOW-UPDATE-1).
+- **A bot is judged in the run, from the settings file of that moment.** The
+  owner adds the decider GitHub App and the reviewer GitHub App after the
+  install (docs/owner-actions.md, actions 11 and 16). A list in the workflow
+  would drop their comments. So the condition lets a bot through, and
+  the workflow gives its login to `Invoke-SfCoordinatorRun -CommentBot`.
+  The run steps no job when no trusted source has that login. This check
+  only decides if a run steps a job. Each reader of a comment still checks
+  the login and the GitHub App (section 5).
+- **Who comments, and what lets each one through:**
+
+  | Who | Posts as | Lets it through |
+  |---|---|---|
+  | The owner, a PC worker, the merge command | an owner's login | the association, or the list |
+  | The Claude cloud builder and reviewers | an owner's login, through the GitHub App `claude` | the association, or the list |
+  | The reviewer or decider GitHub App | `<app>[bot]` | the trusted sources, in the run |
+  | The coordinator (`github-actions[bot]`) | `GITHUB_TOKEN` | nothing: GitHub starts no run (above) |
+  | The Copilot cloud agent | a bot that is no trusted source | nothing: no reader counts its comments. Its pull request and its commits start runs, from a branch in the target |
+  | A collaborator | their login | the association |
+
+- What the fields mean, and their source. `comment.author_association`,
+  `comment.user.login`, `comment.user.type`, `issue.author_association`,
+  `pull_request.head.repo` (null when the fork is deleted) are in GitHub's
+  published webhook description (the npm packages
+  `@octokit/openapi-webhooks-types` 12.2.1 and `@octokit/webhooks-types`
+  7.6.1, read 2026-12-24). `==` and `contains` on an array ignore case
+  (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions,
+  read 2026-12-24 by another session of this work; not opened from this
+  container). `user.type` is optional in the first package. A comment of a
+  bot with no type is judged as a person's comment, so it can be skipped.
+- What stays open:
+  - No sandbox run measured the condition (SF-STRANGER-RUNS-SANDBOX-1).
+  - A comment of a stranger still makes a workflow run whose job is skipped.
+    That such a run takes no place in the queue of 100 waiting runs is not
+    verified. GitHub cancels a run over that number
+    (https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency,
+    read 2026-12-24 by another
+    session of this work; not opened from this container).
+    So if skipped runs take places, a flood of comments can cancel real
+    events (the same item).
+  - An organization member counts as trusted here. GitHub's page says that
+    `MEMBER` is a member of the organization that owns the repository. It
+    does not state write access
+    (https://docs.github.com/en/graphql/reference/issues, read 2026-12-24 by another
+    session of this work; not opened from this container). Such a comment only starts a run.
+  - Other ways of a stranger to start a run are in SF-STRANGER-RUNS-2: a
+    finished CI run of a fork's pull request, the close of an own issue, an
+    issue that a bot opens, an issue from an issue template that sets a
+    label, and each comment on a target whose coordinator or decider is a
+    cloud scheduled task.
 - The condition guards only a branch whose workflow file is unchanged. The
   events page does not say which workflow file a dispatch on a branch runs;
   if it is the branch's file, a branch that changes the file can remove the

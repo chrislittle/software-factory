@@ -274,7 +274,10 @@ function Read-SfDeciderAsk {
         back as it was, with no read, when the decider is not needed, when
         there is an answer, when the settings file names no decider source,
         when a result is Not known, or when the job ticket has the label
-        factory:needs-owner (nothing moves then). When the registry has no
+        factory:needs-owner (nothing moves then). The one label that does not
+        stop the reads is the label of the coordinator's own read wait: that
+        wait ends only when these reads work too (design section 14.1;
+        SF-READ-WAIT-TIME-1). When the registry has no
         decider workflow that may get work, a question counts for nothing.
         Else the reads: the issue events of the job ticket; when no wait for
         the owner is open, the runs of the decider workflow; and before
@@ -294,26 +297,33 @@ function Read-SfDeciderAsk {
     $out = { param($a, $failed) [pscustomobject]@{ Answer = $a; Failed = $failed; Paused = $null; PauseFailed = $false } }
     $none = { param($cause) & $out ([pscustomobject]@{ Result = 'none'; Text = $null; Cause = $cause; Questions = $null }) $null }
     if ($Answer.Result -cnotin 'none', 'waits' -or $null -eq $Answer.Questions) { return (& $out $Answer $null) }
-    if (-not (Test-SfJobFactsNeedDecider -Labels $Labels) -or $Labels -ccontains 'factory:needs-owner') { return (& $out $Answer $null) }
+    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Context.Sources
+    $shown = if ($status.Result -eq 'one') { ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body']) } else { $null }
+    $readWaitShown = ($null -ne $shown -and $shown.Result -eq 'ok' -and (Test-SfReadWaitShown -Status $shown.Status))
+    if (-not (Test-SfJobFactsNeedDecider -Labels $Labels) -or ($Labels -ccontains 'factory:needs-owner' -and -not $readWaitShown)) { return (& $out $Answer $null) }
     if (-not (Test-SfDeciderWorkflowOn -Registry $Context.Registry)) { return (& $none 'The decider gave no answer.') }
 
     # When the status comment shows a wait for the owner: the time of its
-    # last change. A time that cannot be read is now, so the wait stays.
+    # last change. A time that cannot be read is now, so the wait stays. A
+    # read wait is not the owner's: a run that stopped between the end of its
+    # label and the status write leaves it in the comment.
     $now = Get-SfCoordinatorClock
     $waitAt = $null
-    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Context.Sources
-    if ($status.Result -eq 'one') {
-        $shown = ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body'])
-        if ($shown.Result -eq 'ok' -and $shown.Status['needsOwner'] -eq $true) {
-            $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
-            if ($null -eq $waitAt) { $waitAt = $now }
-        }
+    if ($null -ne $shown -and $shown.Result -eq 'ok' -and $shown.Status['needsOwner'] -eq $true -and -not $readWaitShown) {
+        $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
+        if ($null -eq $waitAt) { $waitAt = $now }
     }
     $eventsName = 'the issue events of the job ticket'
     # A plain assignment keeps the list a list.
     try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
     catch { return (& $out $Answer $eventsName) }
-    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt
+    $ownLabel = $false
+    if ($Labels -ccontains 'factory:needs-owner') {
+        $setter = Get-SfReadWaitLabelSetter -Events $labelEvents -Sources $Context.Sources -WrittenAt $status.Comment['updated_at']
+        if ($setter -cne 'own') { return (& $out $Answer $null) }
+        $ownLabel = $true
+    }
+    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt -Sources $Context.Sources -ReadWaitLabel:$ownLabel
     if ($series.State -ceq 'not-known') { return (& $out $Answer $eventsName) }
     if ($series.State -ceq 'none') { return (& $none $series.Cause) }
 
@@ -587,6 +597,11 @@ function Invoke-SfCoordinatorAction {
     $repo = $Context.Repository
     switch ([string]$Action['do']) {
         'labels' {
+            # With two status comments the run writes no status comment
+            # (write-status below), so the step table's rule for a new wait
+            # beside an old mark is kept here: each mark goes before the label
+            # (SF-READ-WAIT-TIME-1). A failed edit throws: no label.
+            if (-not $Read.StatusKnown -and @($Action['add']) -ccontains 'factory:needs-owner') { $null = Clear-SfReadWaitMark -Context $Context -Job $Job }
             Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove'])
             # A work type label this run set: each later read of the job in
             # this run must list it (Read-SfCoordinatorJob; SF-ROUTE-1). The
@@ -1064,36 +1079,41 @@ function Stop-SfCoordinatorJob {
 
 function Clear-SfReadWaitMark {
     <#
-        Takes the read wait mark from the status comment for a stop that
-        threw (design section 14.1; SF-READ-WAIT-TIME-1). The label
-        factory:needs-owner that such a stop sets must never stand beside a
-        mark: a later run would take the label for the read wait's own, and
-        would end the wait. Returns Safe ($true when no mark can stand beside
-        the label) and Wrote ($true when it wrote the status comment, with
-        -Reason and the owner flag).
-        - No status comment, or no mark: Safe, and nothing is written.
-        - A status block that the reader refuses: Safe. Only an edit makes it
+        Takes the read wait mark from every status comment of the coordinator
+        on a job ticket, before the label factory:needs-owner of another wait
+        (design section 14.1; SF-READ-WAIT-TIME-1). Beside a mark, a later run
+        would take that label for the read wait's own, and would end the wait.
+        The two callers have no other status write: a stop that threw, and a
+        label for a job with two status comments.
+        - One status comment with a mark: it also gets -Reason. Returns $true:
+          the reason of the wait is written.
+        - Two or more: an edit of the mark only, in each one that has it.
+          When somebody deletes the others, no mark is left. Returns $false.
+        - No mark: nothing is written. Returns $false.
+        - A status block that the reader refuses stays: only an edit makes it
           readable, and an edit moves updated_at past the label.
-        - Two status comments: Not known, so not Safe. When one is deleted,
-          the other can have a mark.
-        Throws when the comments cannot be read or the write fails: the mark
-        is then Not known, and the caller sets no label.
+        Throws when the comments cannot be read or an edit fails: a mark can
+        then be left, and the caller sets no label.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
-    $answer = { param($safe, $wrote) [pscustomobject]@{ Safe = [bool]$safe; Wrote = [bool]$wrote } }
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter()][AllowNull()][string]$Reason)
     $comments = Read-SfCoordinatorComments -Repository $Context.Repository -Issue $Job
     $found = Find-SfCoordinatorStatusComment -Comments $comments -Sources $Context.Sources
-    if ($found.Result -eq 'none') { return (& $answer $true $false) }
-    if ($found.Result -ne 'one') { return (& $answer $false $false) }
-    $shown = ConvertFrom-SfStatusComment -Body ([string]$found.Comment['body'])
-    if ($shown.Result -ne 'ok' -or -not (Test-SfReadWaitShown -Status $shown.Status)) { return (& $answer $true $false) }
-    # The other reads of the job are not known here: the count, its time
-    # and a stale head stay, and only the mark goes.
-    $keep = @{ failedReadRuns = (Get-SfStatusFailedReadRuns -Status $shown.Status); failedReadSince = (Get-SfStatusTimeText -Status $shown.Status -Field failedReadSince); readWaitAt = $null; staleHead = (Get-SfStatusStaleHead -Status $shown.Status) }
-    $body = ConvertTo-SfStatusComment -Status (Set-SfStatusWait -Status $shown.Status -Context $keep -NeedsOwner $true -Reason $Reason)
-    $null = Set-SfCoordinatorStatusComment -Repository $Context.Repository -Issue $Job -CommentId $found.Comment['id'] -Body $body
-    & $answer $true $true
+    $told = $false
+    foreach ($comment in @($found.All)) {
+        $shown = ConvertFrom-SfStatusComment -Body ([string]$comment['body'])
+        if ($shown.Result -ne 'ok' -or -not (Test-SfReadWaitShown -Status $shown.Status)) { continue }
+        # The other reads of the job are not known here: the count, its
+        # time and a stale head stay.
+        $doc = Copy-SfStatusAsVersion5 -Status $shown.Status
+        $doc['readWaitAt'] = $null
+        $tell = ($found.Result -eq 'one' -and $Reason)
+        if ($tell) { $doc['reason'] = $Reason }
+        $null = Set-SfCoordinatorStatusComment -Repository $Context.Repository -Issue $Job -CommentId $comment['id'] -Body (ConvertTo-SfStatusComment -Status $doc)
+        if ($tell) { $told = $true }
+    }
+    $told
 }
 
 function Invoke-SfCoordinatorJobStop {
@@ -1103,9 +1123,9 @@ function Invoke-SfCoordinatorJobStop {
         the stop never hides the first error, and never ends the round before
         its release. After such an error the job ticket could not be read as
         a job, so the one write left is the needs-owner label. A status
-        comment with a read wait mark loses the mark first, and with a mark
-        that stays or is Not known the label is not set
-        (Clear-SfReadWaitMark; SF-READ-WAIT-TIME-1). Returns
+        comment with a read wait mark loses the mark first, and when that
+        fails the label is not set (Clear-SfReadWaitMark;
+        SF-READ-WAIT-TIME-1). Returns
         Written ($true when every write of the stop worked) and Words (the
         sentences for the run's line, with a space before them). The words
         say that the job waits only when the label is on the job ticket: the
@@ -1122,18 +1142,15 @@ function Invoke-SfCoordinatorJobStop {
     }
     catch {
         $stopError = " The stop of the job also failed. $(Get-SfCoordinatorErrorWords -ErrorRecord $_)"
-        $mark = [pscustomobject]@{ Safe = $false; Wrote = $false }
-        $waits = $false
+        $told = $false
         try {
-            $mark = Clear-SfReadWaitMark -Context $Context -Job $Job -Reason $Reason
-            if ($mark.Safe) {
-                Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Add @('factory:needs-owner')
-                $waits = $true
-            }
+            $told = Clear-SfReadWaitMark -Context $Context -Job $Job -Reason $Reason
+            Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Add @('factory:needs-owner')
+            $waits = $true
         }
         catch { $waits = $false }
         # The status comment and the label are both written: the stop is whole.
-        if ($waits -and $mark.Wrote) { return [pscustomobject]@{ Written = $true; Words = " The job waits for the owner.$stopError" } }
+        if ($waits -and $told) { return [pscustomobject]@{ Written = $true; Words = " The job waits for the owner.$stopError" } }
     }
     if (-not $waits) {
         try { $waits = (Get-SfAppLabelName -Issue (Read-SfCoordinatorIssue -Repository $Context.Repository -Issue $Job)) -ccontains 'factory:needs-owner' }
