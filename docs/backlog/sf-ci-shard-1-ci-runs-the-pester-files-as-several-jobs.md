@@ -129,17 +129,22 @@ with another test run):
 - The full `./tools/Invoke-SfTests.ps1` with no share option, on the same
   files: all 71 files, 6126 passed, 0 failed, 3 skipped in 492 s.
 
-**Not proven yet: one CI run on a pull request.** No pull request existed when
-this was built. The session that coordinates the work writes the measured
-values here, from the run on the head commit of the pull request:
+**Proven by one CI run on a pull request.** Run 51634682918 on head 8f31140,
+2026-12-24. CI tested the merge of that head with main at 1323a9e. The session
+that coordinates the work read the values from the run:
 
-| Value | Before: main at 9ebfd27, 2026-12-18 | With 3 shares |
-|---|---|---|
-| The tests, from the first start to the last end | 10m03s | not measured |
-| Each share | one job | not measured |
-| Files of the shares, added up | 70 | not measured |
-| Count of `*.Tests.ps1` files on the commit | 70 | not measured |
-| Run | 50357037675 | not measured |
+| Value | Before: main at 9ebfd27, 2026-12-18 | Before: main at d54e448, 2026-12-24 | With 3 shares |
+|---|---|---|---|
+| The tests, from the first start to the last end | 10m03s | 17m34s | 4m53s |
+| Each share | one job | one job | 4m52s, 4m52s, 3m35s |
+| Files of the shares, added up | 70 | not read | 23 + 24 + 25 = 72 |
+| Count of `*.Tests.ps1` files on the commit | 70 | not read | 72 |
+| Run | 50357037675 | 51628659551 | 51634682918 |
+
+The three shares reported the same split, 84ca3992d409, so GitHub joined the
+outputs of the matrix jobs. They passed 6159 tests, 0 failed, 3 skipped. This
+is one run. The two runs before it differ by 7 minutes, so the time that the
+change saves is not a fixed value.
 
 New item:
 
