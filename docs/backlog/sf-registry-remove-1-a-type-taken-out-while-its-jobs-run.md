@@ -90,3 +90,44 @@ worker whose type is not in the registry. SF-LIMIT-FIX-ROUND-1: a fix round
 starts its builder with no check of the limit.
 
 **Not verified.** No sandbox run. Every proof is a unit test.
+
+## Fix round (2026-12-24)
+
+The independent review said FIX FIRST. Two must-fixes and three notes:
+
+1. **Must fix, fixed.** A job at Ready with the label of a PC builder waited
+   with "could not count the free builders". The job reader now gives the
+   cause in `builderRoomWhy` (`Get-SfBuilderRoom`), and the step table says
+   it. `builderRoom` keeps its three values. The words are the words of
+   routing, from one function (`Get-SfRoomNotKnownText`). Any other room that
+   is Not known keeps the old words. Tests: `StepTable.Tests.ps1`,
+   `RegistryRemovedType.Tests.ps1`, and the exact words in
+   `Coordinator.Tests.ps1`.
+2. **Must fix, corrected in the documents.** SF-REGISTRY-REMOVE-2 said that
+   the reason on the job tells the owner what to do. That is false for a job
+   at Building. The item now holds the case, and a test it must prove. Design
+   section 7 says that the coordinator and the PC command count different
+   records. The larger fix is SF-REGISTRY-REMOVE-2.
+3. **Note, fixed.** The design and the reason say that the owner removes
+   `factory:needs-owner` to go on.
+4. **Note, fixed.** The app counted a slot only for a job with a known stage.
+   It now counts from the labels, as `Get-SfRunningBuilderCount` does: a job
+   with no round label, two state labels or two work type labels uses its
+   slot. The shared fixture has 5 new cases, which give the labels of each
+   job ticket. A job with no work type label still counts by its status
+   comment, as before: the module does not count it. In
+   `app-review-1.test.js`, job 46 of the sample has two state labels and a
+   type outside the registry, so that test now leaves it out.
+5. **Note, filed.** A start record of a removed type with no claim is now a
+   case of SF-REGISTRY-REMOVE-2.
+
+**Mutation checks of the round: 19 applied, 19 caught.** F1 the step table
+drops the cause; F2 it has no default words; F3 the builder room gives no
+cause; F4 and F5 it gives that cause for a count that was not read, and for a
+type outside the registry; F6 Not known read as no room; F7 full read as
+room; F8 the reason does not name the label; F9 routing does not wait for the
+owner; F10 the job reader leaves the cause out; and in the app J1 removed
+types ignored, J2 Not known also when full, J3 every scope, J4 an entry that
+is no builder, J6 only a known stage counts, J7 a closed job ticket counts,
+J8 no type from the status, J9 only the first work type label, J10 any stage
+counts.
