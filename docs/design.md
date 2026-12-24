@@ -6718,6 +6718,43 @@ no page says "not verified".
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 
+**The list of calls.** A GET changes nothing, so it needs no list. Every other
+call must be on one list in the boundary, `Get-SfGitHubWriteShape`. Decided 2026-12-24 by
+SF-REST-POST-PATHS-1, from finding SR-11 of the security review:
+
+- Each line of the list is one method and one path shape. The whole call must
+  match the line, character by character: `post` is not `POST`. A path with a
+  query string, a `.` or `..` part, or a last line break does not match.
+- The calls on the list, each under `repos/<owner>/<repo>/`:
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `issues` | makes a job ticket, or the control issue |
+| POST | `issues/<n>/comments` | posts a comment |
+| POST | `issues/<n>/labels` | adds labels |
+| POST | `issues/<n>/assignees` | starts the Copilot cloud agent |
+| POST | `labels` | makes a label of the factory |
+| POST | `pulls` | opens a pull request |
+| POST | `git/trees`, `git/commits`, `git/refs` | make the branch of the bootstrap |
+| POST | `actions/workflows/factory-merge.yml/dispatches` | starts the merge workflow |
+| POST | `actions/workflows/factory-test-record.yml/dispatches` | starts the test record workflow |
+| POST | `actions/workflows/factory-decider.yml/dispatches` | starts the decider workflow |
+| PATCH | `issues/comments/<id>` | edits the status comment |
+| DELETE | `issues/<n>/labels/<name>` | removes a label |
+| PUT | `pulls/<n>/merge` | the merge call |
+
+- `Invoke-SfGitHubRest` and `Invoke-SfGitHubCall` both read the list. Each
+  refuses any other call before `gh` runs, and the refusal names the list.
+- `Invoke-SfGitHubRest` does not take PUT at all. Only the merge call sends it.
+- GitHub also has a POST that merges one branch into another
+  (`/repos/{owner}/{repo}/merges`). It is not on the list. GitHub's OpenAPI
+  description names it "Merge a branch"
+  (https://github.com/github/rest-api-description, commit 969698b, read
+  2026-12-24).
+- A new call adds one line to the list and one test case. A test fails when
+  the code makes a call that is not on the list. It also fails when a line of
+  the list has no call.
+
 **Retry.** The boundary's GitHub REST call retries only a call that is safe
 to make twice:
 
