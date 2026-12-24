@@ -79,7 +79,8 @@ and 3 failed on commit bdfea75. In a real terminal, by hand: the colours stay,
 `./` and `. ./` both give exit code 1 on a planted prompt, the session still
 reads its own input after it, and Ctrl+C ends the test process.
 
-Mutation checks, run on the final code: 18 applied, 18 caught.
+Mutation checks: 19 applied, 19 caught. The first 18 ran on commit 767093e, and
+the runner did not change after it.
 
 1. No `-NonInteractive`: 1 test failed.
 2. No empty input: 1 failed.
@@ -99,6 +100,8 @@ Mutation checks, run on the final code: 18 applied, 18 caught.
 16. The watch waits in `WaitForExit`, so the process never ends: 6 failed.
 17. `-Repository` of `New-SfAppServerSession` not mandatory: 1 failed.
 18. The default parameter set of it is the demo: 1 failed.
+19. The planted process keeps `GITHUB_ACTIONS`, with the variable set to true:
+    1 failed.
 
 No test covers that two runs at once get two verdict files. The name of the
 file has a new GUID in it.
@@ -122,6 +125,20 @@ The independent review of commit bdfea75 said FIX FIRST. Its findings:
 5. The new test file was slow. The three prompts share one run now, and so do
    the two reads and the passing file. 9 tests start the runner 11 times,
    where 13 tests started it 14 times.
+
+The re-check of commit 767093e said FIX FIRST, with one finding:
+
+6. The test of the three prompts failed when `GITHUB_ACTIONS` is `true`, so CI
+   could not pass. Pester then writes a group line between the name of a test
+   and its error. Fixed: the planted process starts without that variable. The
+   file passes with `GITHUB_ACTIONS=true` and `CI=true`, with `TF_BUILD=True`,
+   and with none of them. The other patterns of the file each match one line,
+   and `AppDemo.Tests.ps1` reads no output of Pester. The patterns of the
+   prompt test also match the same output with CR LF line ends.
+
+The trap of finding 6 is in the writing-tests skill. The branch adds entries to
+two skills in `.claude/`, which is a risky path (AGENTS.md section 5), so it
+gets the security pass.
 
 The trap of finding 1 is in the powershell-traps skill. The same trap in the
 GitHub boundary and in the runner of the node tests is filed as

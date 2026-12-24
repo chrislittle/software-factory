@@ -29,9 +29,9 @@ BeforeAll {
         param([Parameter(Mandatory)][string[]]$Arguments, [hashtable]$Environment = @{})
         $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
         foreach ($word in @('-NoProfile', '-File') + $Arguments) { $start.ArgumentList.Add($word) }
-        # In CI, Pester writes a group line between the name of a failed test
+        # In GitHub Actions, Pester writes a group line between the name of a failed test
         # and its error. The planted runs write the same text everywhere.
-        foreach ($name in 'GITHUB_ACTIONS', 'TF_BUILD') { $null = $start.Environment.Remove($name) }
+        $null = $start.Environment.Remove('GITHUB_ACTIONS')
         foreach ($name in $Environment.Keys) { $start.Environment[$name] = $Environment[$name] }
         $start.WorkingDirectory = $TestDrive
         $start.UseShellExecute = $false

@@ -31,7 +31,7 @@ suite once, mutation checks). This skill holds the traps.
   here and fail in CI.** Pester writes `::group::Message` between a test's name
   and its error when `GITHUB_ACTIONS` is `true`, and a child process inherits
   that variable (SF-TEST-ONE-FILE-PROMPT-1). Start the child without
-  `GITHUB_ACTIONS` and `TF_BUILD`. Run each test that reads the output of a
+  that variable. Run each test that reads the output of a
   child Pester once with `GITHUB_ACTIONS=true`.
 
 ## The external-call guard
