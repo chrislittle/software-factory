@@ -10,7 +10,9 @@
     reads that file. The tool only reads: every call is gh api with a GET.
 
     It reads:
-    - every issue (all pages), and keeps the job tickets (a factory: label);
+    - every issue (all pages), and keeps the job tickets (a factory: label). The
+      control issue and the lock issue that the settings file names are no
+      job tickets (SF-CONTROL-ISSUE-JOBS-1);
     - the comments of each job ticket, to find its status comment;
     - every pull request (all pages), and keeps each one that says
       "Closes #<issue>" for a job ticket;
@@ -64,4 +66,8 @@ if (-not (Test-Path -LiteralPath $folder)) { $null = New-Item -ItemType Director
 $failed = @($entry.reads.Keys | Where-Object { $entry.reads[$_].result -ne 'ok' })
 $jobCount = if ($null -eq $entry.jobs) { 'Not known' } else { @($entry.jobs).Count }
 Write-Host "Wrote $OutFile. Job tickets: $jobCount." -ForegroundColor Green
+# With no settings file read, the snapshot leaves out no issue (hard rule 13).
+if ($entry.settings.result -ne 'ok' -and $null -ne $entry.jobs -and @($entry.jobs).Count) {
+    Write-Host 'Control issue and lock issue: Not known. The tool has no settings file that it can read, so the count can include them.' -ForegroundColor Yellow
+}
 if ($failed.Count) { Write-Host "These reads failed, and the app shows them as Not known: $($failed -join ', ')." -ForegroundColor Yellow }

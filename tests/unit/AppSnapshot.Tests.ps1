@@ -350,6 +350,112 @@ Describe 'app snapshot: one repository from the reads' {
     }
 }
 
+# SF-CONTROL-ISSUE-JOBS-1: the control issue holds the owner's switches as
+# factory: labels (design section 4, The control issue), and the lock issue
+# holds the coordinator's lock. Neither is ever a job ticket. Their numbers
+# come from the settings file, as in the coordinator's run.
+Describe 'app snapshot: the control issue and the lock issue are no job tickets (SF-CONTROL-ISSUE-JOBS-1)' {
+
+    BeforeAll {
+        # The control issue is 8 and the lock issue is 9: two numbers, so a
+        # reader that leaves out only one of them fails.
+        function New-SfControlSettings {
+            param([AllowNull()][object]$Control = 8, [AllowNull()][object]$Lock = 9)
+            $doc = $script:settingsText | ConvertFrom-Json -AsHashtable
+            $doc['controlIssue'] = $Control
+            if ($null -eq $Lock) { $doc['coordinator'].Remove('lockIssue') } else { $doc['coordinator']['lockIssue'] = $Lock }
+            $doc | ConvertTo-Json -Depth 20
+        }
+        # Jobs 42 and 43, the control issue with the pause, and the lock
+        # issue with a label of a real state. Pull request 70 closes the
+        # control issue, and 71 closes the lock issue and job 43.
+        function New-SfControlReads {
+            param([string]$Settings = (New-SfControlSettings))
+            $reads = New-SfReads
+            $reads.settings.text = $Settings
+            $reads.issues.items = @($reads.issues.items) + @(
+                (New-SfIssue -Number 43 -Labels 'factory:ready'),
+                (New-SfIssue -Number 8 -Labels 'factory:paused', 'factory:release-stop'),
+                (New-SfIssue -Number 9 -Labels 'factory:ready'))
+            foreach ($n in 43, 8, 9) { $reads.comments[$n] = @{ result = 'ok'; reason = $null; items = @() } }
+            $pull = { param($n, $body) @{ number = $n; title = "Pull $n"; html_url = "https://github.com/contoso/target/pull/$n"; state = 'open'; draft = $false; merged_at = $null; body = $body; head = @{ sha = ([string]$n).PadLeft(40, '0') } } }
+            $reads.pulls.items = @($reads.pulls.items) + @((& $pull 70 'Closes #8'), (& $pull 71 "Closes #9`nCloses #43"))
+            $reads
+        }
+    }
+
+    It 'a paused factory shows no job for the control issue or the lock issue, and shows each real job' {
+        $entry = ConvertTo-SfEntry (New-SfControlReads)
+        @($entry.jobs.issue) | Should -Be @(42, 43)
+        # The page shows the pull requests of the jobs: none for issue 8 or 9.
+        @($entry.pullRequests.number) | Should -Be @(50, 71)
+        @($entry.pullRequests[1].closesIssues) | Should -Be @(43)
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'leaves out only the issues that the settings file names: control <Control>, lock <Lock>' -ForEach @(
+        @{ Control = 8; Lock = $null; Want = @(42, 43, 9) }
+        @{ Control = $null; Lock = 9; Want = @(42, 43, 8) }
+        @{ Control = 8; Lock = 8; Want = @(42, 43, 9) }
+        @{ Control = $null; Lock = $null; Want = @(42, 43, 8, 9) }
+    ) {
+        $entry = ConvertTo-SfEntry (New-SfControlReads -Settings (New-SfControlSettings -Control $Control -Lock $Lock))
+        $entry.settings.result | Should -Be 'ok' -Because $entry.settings.reason
+        @($entry.jobs.issue) | Should -Be $Want
+    }
+
+    It 'with no issues read, a pull request that closes only the control issue is still left out' {
+        $reads = New-SfControlReads
+        $reads.issues = @{ result = 'failed'; readAt = '2026-11-28T12:00:01Z'; reason = 'GitHub refused the read: HTTP 403.'; items = $null }
+        $entry = ConvertTo-SfEntry $reads
+        $null -eq $entry.jobs | Should -BeTrue
+        @($entry.pullRequests.number) | Should -Be @(50, 60, 71)
+        @($entry.pullRequests[2].closesIssues) | Should -Be @(43)
+    }
+
+    It 'when the settings file is not known, no issue is left out: <What>' -ForEach @(
+        @{ What = 'the read failed'; Read = @{ result = 'failed'; readAt = '2026-11-28T12:00:04Z'; reason = 'GitHub refused the read: HTTP 500.'; text = $null } }
+        @{ What = 'there is no file'; Read = @{ result = 'none'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = $null } }
+        @{ What = 'the reader refuses the file'; Read = @{ result = 'ok'; readAt = '2026-11-28T12:00:04Z'; reason = $null; text = '{ "schemaVersion": 10, "controlIssue": 42, "coordinator": { "lockIssue": 43 } }' } }
+    ) {
+        # Hard rule 13: a real job never disappears in silence. The refused
+        # file names real jobs, so a reader that trusts it loses them.
+        $reads = New-SfControlReads
+        $reads.settings = $Read
+        $entry = ConvertTo-SfEntry $reads
+        $entry.settings.result | Should -Not -Be 'ok'
+        @($entry.jobs.issue) | Should -Be @(42, 43, 8, 9)
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'the reads ask GitHub for no comments of the two issues, and for no CI result of a pull request that closes only them' {
+        # The lock issue holds the claim and release comments of every run.
+        $script:control = New-SfControlReads
+        $script:asked = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName SoftwareFactory Invoke-SfAppSnapshotRead {
+            $script:asked.Add($Path)
+            $ok = $true
+            $data = if ($Path -ceq 'repos/contoso/target') { @{ default_branch = 'trunk' } }
+            elseif ($Path -like '*/contents/.factory/settings.json*') { @{ encoding = 'base64'; content = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($script:control.settings.text)) } }
+            elseif ($Path -like '*/contents/*') { $ok = $false; $null }
+            elseif ($Path -like '*/issues[?]*') { $ok = $null -ne $script:control.issues.items; $script:control.issues.items }
+            elseif ($Path -like '*/pulls[?]*') { $script:control.pulls.items }
+            else { @() }
+            [pscustomobject]@{ Ok = $ok; Data = $data; Reason = $(if (-not $ok) { 'GitHub refused the read: HTTP 403.' }); NotFound = $false }
+        }
+        $heads = { @($script:asked | Where-Object { $_ -like '*actions/runs[?]head_sha=*' } | ForEach-Object { $_ -replace '.*head_sha=0*([0-9]+)&.*', '$1' }) }
+        $null = InModuleScope SoftwareFactory { Read-SfAppSnapshotReads -Repository 'contoso/target' }
+        @($script:asked | Where-Object { $_ -like '*/comments[?]*' }) | Should -Be @(
+            'repos/contoso/target/issues/42/comments?per_page=100', 'repos/contoso/target/issues/43/comments?per_page=100')
+        & $heads | Should -Be @('2222222222222222222222222222222222222222', '71')
+        # With no issues read, the rule for the pull requests stays.
+        $script:asked.Clear()
+        $script:control.issues.items = $null
+        $null = InModuleScope SoftwareFactory { Read-SfAppSnapshotReads -Repository 'contoso/target' }
+        & $heads | Should -Be @('2222222222222222222222222222222222222222', '6666666666666666666666666666666666666666', '71')
+    }
+}
+
 Describe 'app snapshot: one file for several repositories' {
 
     It 'adds a new repository and replaces the same one' {
@@ -518,6 +624,28 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $null -eq $doc.repositories[0].pullRequests[0].ciResultRuns | Should -BeTrue
         $doc.repositories[0].reads.ciResultRuns.result | Should -Be 'failed'
         $doc.repositories[0].reads.ciResultRuns.reason | Should -Be 'GitHub did not give the CI result runs of pull request #50.'
+    }
+
+    It 'counts no control issue as a job ticket, and says so when the settings file is not known (SF-CONTROL-ISSUE-JOBS-1)' {
+        # target-settings.json names issue 1 as the control and the lock issue.
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $page = ConvertTo-Json -Depth 10 -InputObject @(@((New-SfIssue -Number 42 -Labels 'factory:review')), @((New-SfIssue -Number 1 -Labels 'factory:paused')))
+        $global:SfFakeGhAnswers['repos/contoso/target/issues?state=all&per_page=100'] = @{ code = 0; out = $page }
+        $global:SfFakeGhAnswers['repos/contoso/target/issues/1/comments?per_page=100'] = @{ code = 0; out = '[[]]' }
+        $other = Join-Path $TestDrive 'control.json'
+        $unknown = Join-Path $TestDrive 'control-not-known.json'
+        try {
+            $said = (& $script:tool -Repository 'contoso/target' -OutFile $other 6>&1) -join "`n"
+            $global:SfFakeGhAnswers['repos/contoso/target/contents/.factory/settings.json?ref=trunk'] = @{ code = 1; err = 'gh: Not Found (HTTP 404)' }
+            $saidUnknown = (& $script:tool -Repository 'contoso/target' -OutFile $unknown 6>&1) -join "`n"
+        }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $said | Should -BeLike '*Job tickets: 1.*'
+        $said | Should -Not -BeLike '*Control issue and lock issue: Not known.*'
+        $saidUnknown | Should -BeLike '*Job tickets: 2.*'
+        $saidUnknown | Should -BeLike '*Control issue and lock issue: Not known.*'
+        $doc = [System.IO.File]::ReadAllText($unknown) | ConvertFrom-Json -AsHashtable
+        @($doc.repositories[0].jobs.issue) | Should -Be @(42, 1)
     }
 
     It 'turns a failed gh call into Not known with its reason' {

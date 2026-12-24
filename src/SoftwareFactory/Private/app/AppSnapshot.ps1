@@ -95,6 +95,9 @@ function Test-SfAppJobIssue {
         True when a GitHub issue is a job ticket: it is not a pull request (the
         issues list holds pull requests too, with a pull_request field) and it
         has at least one label that starts with factory: (design section 4).
+        The control issue and the lock issue can pass this test too: a reader
+        that has the settings file also leaves out the issues it names
+        (Select-SfAppJobIssue for the app, SF-CONTROL-ISSUE-JOBS-1).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
@@ -102,6 +105,20 @@ function Test-SfAppJobIssue {
     if ($Issue -isnot [System.Collections.IDictionary]) { return $false }
     if ($Issue.Contains('pull_request') -and $null -ne $Issue['pull_request']) { return $false }
     [bool]@((Get-SfAppLabelName -Issue $Issue) | Where-Object { $_.StartsWith('factory:', [System.StringComparison]::Ordinal) }).Count
+}
+
+function Select-SfAppJobIssue {
+    <#
+        The job tickets of an issues list, for the app: each issue that
+        Test-SfAppJobIssue takes, and that is not in -SkipIssues (the control
+        issue and the lock issue, from ConvertTo-SfAppDocumentRead). When the
+        settings file is not known, -SkipIssues is empty and no issue is left
+        out: a real job never disappears in silence (hard rule 13;
+        SF-CONTROL-ISSUE-JOBS-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter(Mandatory)][AllowEmptyCollection()][long[]]$SkipIssues)
+    @($Issues) | Where-Object { (Test-SfAppJobIssue -Issue $_) -and $SkipIssues -notcontains [long]$_['number'] }
 }
 
 function Get-SfClosedIssueNumber {
@@ -229,27 +246,32 @@ function ConvertTo-SfAppDocumentRead {
         One file the factory reads with its own reader, as the snapshot holds
         it: ok with the document, none when the file is not there, or Not
         known with the reason when the read failed or the reader refused it.
-        Settings gives back the coordinator sources too ($null unless ok).
+        Settings gives back the coordinator sources too ($null unless ok), and
+        SkipIssues: the numbers of the control issue and the lock issue, which
+        are never job tickets (design section 4; the same two that
+        Invoke-SfCoordinatorRun skips). It is empty unless ok.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Read, [Parameter(Mandatory)][ValidateSet('settings', 'registry')][string]$Kind)
     $result = [ordered]@{ result = 'none'; document = $null; reason = $null }
     $sources = $null
-    if ($Read['result'] -eq 'none') { return [pscustomobject]@{ Document = $result; CoordinatorSources = $null } }
+    $skip = [long[]]@()
+    if ($Read['result'] -eq 'none') { return [pscustomobject]@{ Document = $result; CoordinatorSources = $null; SkipIssues = $skip } }
     if ($Read['result'] -ne 'ok') {
         $result.result = 'not-known'
         $result.reason = Get-SfAppShortText -Text ([string]$Read['reason'] ?? 'GitHub did not give the file.') -Max 1000
         if (-not $result.reason) { $result.reason = 'GitHub did not give the file.' }
-        return [pscustomobject]@{ Document = $result; CoordinatorSources = $null }
+        return [pscustomobject]@{ Document = $result; CoordinatorSources = $null; SkipIssues = $skip }
     }
     $text = [string]$Read['text']
     if ($Kind -eq 'settings') {
         try {
-            $null = Read-SfTargetSettings -Json $text
+            $settings = Read-SfTargetSettings -Json $text
             $doc = $text | ConvertFrom-Json -AsHashtable -ErrorAction Stop
             $result.result = 'ok'
             $result.document = $doc
             $sources = @(@($doc['trustedSources']) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'coordinator' })
+            $skip = [long[]]@(@($settings.coordinator.lockIssue, $settings.controlIssue) | Where-Object { $null -ne $_ })
         }
         catch {
             $result.result = 'not-known'
@@ -267,7 +289,7 @@ function ConvertTo-SfAppDocumentRead {
             $result.reason = Get-SfAppShortText -Text $registry.Reason -Max 1000
         }
     }
-    [pscustomobject]@{ Document = $result; CoordinatorSources = $sources }
+    [pscustomobject]@{ Document = $result; CoordinatorSources = $sources; SkipIssues = $skip }
 }
 
 function ConvertTo-SfAppRead {
@@ -303,7 +325,7 @@ function ConvertTo-SfAppSnapshotEntry {
     if ($issuesRead['result'] -eq 'ok') {
         $jobs = [System.Collections.Generic.List[object]]::new()
         $jobNumbers = [System.Collections.Generic.HashSet[int]]::new()
-        foreach ($issue in @($issuesRead['items'] | Where-Object { Test-SfAppJobIssue -Issue $_ })) {
+        foreach ($issue in @(Select-SfAppJobIssue -Issues $issuesRead['items'] -SkipIssues $settings.SkipIssues)) {
             $number = [int]$issue['number']
             $null = $jobNumbers.Add($number)
             $commentsRead = $Reads['comments'][$number]
@@ -337,7 +359,7 @@ function ConvertTo-SfAppSnapshotEntry {
     if ($pullsRead['result'] -eq 'ok') {
         $pulls = [System.Collections.Generic.List[object]]::new()
         foreach ($pull in @($pullsRead['items'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
-            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']))
+            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $settings.SkipIssues -notcontains $_ })
             if ($null -ne $jobNumbers) { $closes = @($closes | Where-Object { $jobNumbers.Contains($_) }) }
             if (-not $closes.Count) { continue }
             $sha = [string]$pull['head']['sha']

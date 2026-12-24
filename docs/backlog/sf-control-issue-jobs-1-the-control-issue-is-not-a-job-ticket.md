@@ -1,8 +1,8 @@
 # SF-CONTROL-ISSUE-JOBS-1: the app and the coordinator leave the control issue out of the job tickets
 
-**OPEN.** Filed 2026-11-29 by SF-MERGE-PROOF-2. Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-control-issue-jobs-1-the-control-issue-is-not-a-job. Filed 2026-11-29 by SF-MERGE-PROOF-2. Kind: code.
 
-> **Open board** | Stage 1: pieces | 28 | **SF-CONTROL-ISSUE-JOBS-1** | **A paused factory makes the control issue look like a job ticket with a state the step table does not know** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CONTROL-ISSUE-JOBS-1** | 2026-12-24. **The app shows no job for the control issue or the lock issue, and says when it cannot tell them apart.** |
 
 ## What it is
 
@@ -45,3 +45,48 @@ N5, J12 and P2 each fail a test. Only the app snapshot half remains.
   lock issue as a job. Done on `feat/sf-coordinator-1`.
 - A mutation check for each reader: the filter removed, and its test fails.
   Done for the coordinator; to do for the app snapshot.
+
+## Done (2026-12-24)
+
+**The coordinator half was on main**, with its two tests in
+`tests/unit/Coordinator.Tests.ps1`. The worker start on an event
+(`WorkerStartOnEvent.ps1`) and `Invoke-SfPcWorkerRun` skip the same two
+numbers.
+
+**The app half.** The app now skips the same two numbers, `controlIssue` and
+`coordinator.lockIssue`, as `SkipIssues`:
+
+- `ConvertTo-SfAppDocumentRead` gives `SkipIssues` from the settings file.
+- `Select-SfAppJobIssue` picks the job tickets. The snapshot entry and the
+  GitHub reads both use it, so the export tool and `Start-SfApp` do too.
+- A pull request that closes only one of the two issues is not in the
+  snapshot, also when the read of the issues failed.
+- The app does not read the comments of the two issues. The lock issue can
+  have many.
+
+The page has no read of its own: its live source answers Not known. Each
+count and link on the page comes from the jobs of the snapshot, so the page
+needs no filter. A snapshot file that the old tool wrote keeps the control
+issue until the tool runs again.
+
+**When the settings file is not known** (a failed read, no file, or a file
+that the reader refuses), the two numbers are not known. The snapshot then
+leaves out no issue, because a real job must not disappear in silence.
+Problems and the export tool say: "Control issue and lock issue: Not known."
+The coordinator does nothing in that case, as before.
+
+**The pause and the release stop** have their own reads, by the number in the
+settings file (`Read-SfCoordinatorPause`, the merge proof and the owner
+action). This change does not touch them.
+
+**Tests.** `tests/unit/AppSnapshot.Tests.ps1`: 10 new cases. The control and
+the lock issue have different numbers in them. `tests/js/app.test.js`: 1 new
+test. The first run failed each case that needs the new rule. The three
+cases with no known settings file, and the case that names no issue, passed
+before the change: they hold the rule that no job disappears.
+
+**Mutation checks.** @@MUT@@
+
+**Filed.** SF-INTAKE-CONTROL-ISSUE-1: intake and the count of running
+builders do not leave out the two issues. Only labels or text that a person
+writes on them reach that.

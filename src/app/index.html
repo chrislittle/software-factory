@@ -982,6 +982,12 @@ function problemsOf(board, entry) {
       out.push({ text: name + ': Not known. ' + (plainReason(entry[key].reason) || 'The reader refused it.'), link: null });
     }
   }
+  // The snapshot leaves out the control issue and the lock issue that the
+  // settings file names. With no such file read, it leaves out none, so a
+  // real job never disappears in silence (SF-CONTROL-ISSUE-JOBS-1).
+  if (board.jobs.length && !(entry.settings && entry.settings.result === 'ok')) {
+    out.push({ text: 'Control issue and lock issue: Not known. The app has no settings file that it can read, so each of the two can show as a job ticket.', link: null });
+  }
   for (const j of board.jobs) {
     // A closed issue is history, not a problem of the work now.
     if (j.open === false) { continue; }
