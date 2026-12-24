@@ -1113,7 +1113,7 @@ no decider and moves no state label. The job waits for the owner.
   the last 10 minutes, the run writes nothing. A later run reads again. After
   10 minutes a higher count does not hold the reason back. Not verified: that
   GitHub lists a comment late, and that the count then holds it. If neither
-  shows the comment, a second comment is possible.
+  shows the comment, a second comment is possible (SF-NO-ITEM-SANDBOX-1).
 - **After the owner corrects the title** and removes the label, the job goes
   on, and the coordinator writes the status comment. The old comment stays, and
   no part changes it. Its text says that it no longer applies when the title
