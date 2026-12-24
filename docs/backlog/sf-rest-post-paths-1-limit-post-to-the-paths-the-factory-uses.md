@@ -43,9 +43,9 @@ Found again by SF-SECURITY-REVIEW-1 (SR-11), 2026-11-29: the review asks for the
 **How much of SR-11 is here: all of it.** `Invoke-SfGitHubCall` now has the
 same check for every method. PUT is possible only for
 `repos/<owner>/<repo>/pulls/<n>/merge`, and `Invoke-SfGitHubMergeCall` did not
-change. PATCH and DELETE keep their two shapes. Each is stricter in two ways:
-a last line break no longer matches, and a label name must be escaped text, so
-it cannot hold a query string.
+change. PATCH and DELETE keep their two shapes. In each, a last line break no
+longer matches. In DELETE, a label name must also be escaped text, so it cannot
+hold a query string.
 
 **The list, with the caller of each line.** Every path starts with
 `repos/<owner>/<repo>/`.
@@ -83,7 +83,8 @@ POST `/repos/{owner}/{repo}/merge-upstream`, also changes a branch. The list
 holds neither.
 
 **Tests.** `tests/unit/GitHubRest.Tests.ps1`: each line sent through both
-functions; every line with a suffix, a prefix, a last line break, a query
+functions (the PUT line only through `Invoke-SfGitHubCall`, because
+`Invoke-SfGitHubRest` does not take PUT; a test holds that); every line with a suffix, a prefix, a last line break, a query
 string, another letter case, `.` and `..` parts and wrong numbers refused in
 both; the merge paths, `git/refs/heads/x` and other known calls refused;
 another spelling of a method; the refusal text. The test of
