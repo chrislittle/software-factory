@@ -28,7 +28,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). The guard reads only version 5.", "const": 5 },
+    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). Version 6 added continueOnError to ciResultJob (SF-CI-CONTINUE-ON-ERROR-1). The guard reads only version 6.", "const": 6 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -97,7 +97,7 @@
       "minLength": 1
     },
     "ciResultJob": {
-      "description": "The CI result job of the CI workflow, as the head commit holds it (SF-CI-RESULT-NEEDS-1). found false: the file at the head commit has no job named CI result, or the file is not there. missingNeeds: each other job of the workflow that the CI result job does not need. hasAlways: the job runs with if: always(). Null when it could not be read.",
+      "description": "The CI result job of the CI workflow, as the head commit holds it (SF-CI-RESULT-NEEDS-1). found false: the file at the head commit has no job named CI result, or the file is not there. missingNeeds: each other job of the workflow that the CI result job does not need. hasAlways: the job runs with if: always(). continueOnError: each job of the workflow, the CI result job too, that has continue-on-error on the job or on a step with a value other than false (SF-CI-CONTINUE-ON-ERROR-1); null when the factory could not read that. Null when it could not be read.",
       "oneOf": [
         {
           "type": "object",
@@ -107,12 +107,13 @@
         },
         {
           "type": "object",
-          "required": ["found", "missingNeeds", "hasAlways"],
+          "required": ["found", "missingNeeds", "hasAlways", "continueOnError"],
           "additionalProperties": false,
           "properties": {
             "found": { "const": true },
             "missingNeeds": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" } },
-            "hasAlways": { "type": "boolean" }
+            "hasAlways": { "type": "boolean" },
+            "continueOnError": { "type": ["array", "null"], "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" } }
           }
         },
         { "type": "null" }
