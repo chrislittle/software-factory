@@ -979,7 +979,7 @@ function New-SfBootstrapPlan {
     .DESCRIPTION
         -Target: what the boundary read (repository, defaultBranch,
         hasCommits, paths, files: path -> text, labels, issues,
-        openBootstrapPullRequest, bootstrapBranchExists). -Tools: gh, claudeCode, copilotCli
+        openBootstrapPullRequest, bootstrapBranches). -Tools: gh, claudeCode, copilotCli
         (true/false) and copilotCodingAgent (found, not-found, not-known).
         -Owner: acceptUnproven, the to-prove work types the owner sets on
         knowingly; tools, the owner's -Tools choice (claude, copilot, both,
@@ -1010,7 +1010,10 @@ function New-SfBootstrapPlan {
     $accept = @($Owner['acceptUnproven'] | Where-Object { $_ })
     $paths = @($Target['paths'])
     $stopReasons = [System.Collections.Generic.List[string]]::new()
-    $actions = [System.Collections.Generic.List[string]]::new()
+    # One entry is one text (one line), or a list of texts (one for each
+    # line). ConvertTo-SfPlainAction joins them, so a line break inside a name
+    # from GitHub never makes a line (SF-BOOTSTRAP-VOUCH-2).
+    $actions = [System.Collections.Generic.List[object]]::new()
     $notes = [System.Collections.Generic.List[string]]::new()
     # NeedsFactorySource: the GitHub Actions coordinator is on, so the
     # caller reads the factory source and plans again (SF-ACTIONS-BOOTSTRAP-1).
@@ -1023,7 +1026,7 @@ function New-SfBootstrapPlan {
         param($roleCheck)
         [pscustomobject]@{
             Repository = $repo; Stop = $true; StopReasons = $stopReasons.ToArray(); Labels = @(); Files = @(); CiResult = $null
-            Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = $actions.ToArray(); Notes = $notes.ToArray(); RoleCheck = $roleCheck
+            Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = @($actions | ForEach-Object { ConvertTo-SfPlainAction $_ }); Notes = $notes.ToArray(); RoleCheck = $roleCheck
             NeedsFactorySource = $needsSource; NeedsCopilotStart = $needsCopilotStart
         }
     }
@@ -1138,11 +1141,6 @@ function New-SfBootstrapPlan {
     $mergeWorkflowPlan = $null
     if ($actionsOn) {
         $needsSource = $true
-        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci
-        if ($workflowPlan.State -eq 'stop') {
-            $stopReasons.Add($workflowPlan.Sentence)
-            return (& $stopped $roleCheck)
-        }
         # The Copilot start workflow runs the same copy when this pull request
         # writes it (its environment is ready), and the sentences name both.
         $copyFor = @('actions'; if ($copilotWorkflowPlan -and $copilotWorkflowPlan.State -ne 'refused') { 'copilot' })
@@ -1223,6 +1221,15 @@ function New-SfBootstrapPlan {
         return (& $stopped $roleCheck)
     }
     if ($proposed) { $files.Add([pscustomobject]@{ path = $settingsPath; text = $settingsText; change = $settingsChange }) }
+    # The coordinator workflow names the owners and the trusted sources of
+    # the settings file, so its plan comes after that file (SF-STRANGER-RUNS-1).
+    if ($actionsOn) {
+        $workflowPlan = Get-SfCoordinatorWorkflowPlan -Target $Target -Ci $ci -Settings $settings -CopyState $copyPlan.State
+        if ($workflowPlan.State -eq 'stop') {
+            $stopReasons.Add($workflowPlan.Sentence)
+            return (& $stopped $roleCheck)
+        }
+    }
 
     $entries = @($registry['workTypes'])
     $usable = @($entries | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
@@ -1253,14 +1260,24 @@ function New-SfBootstrapPlan {
     # One pull request, never a second one while the first is open.
     $open = $Target['openBootstrapPullRequest']
     $pullRequest = $null
-    $branchInTheWay = (-not $open) -and ($Target['bootstrapBranchExists'] -eq $true)
+    $branchPlan = Get-SfBootstrapBranchPlan -Repository $repo -DefaultBranch ([string]$Target['defaultBranch']) -Branches $Target['bootstrapBranches']
+    $branchInTheWay = (-not $open) -and (-not $branchPlan.Name)
     if ($open) {
+        # Two open pull requests can both be merged, and the merge line names
+        # one commit only (SF-BOOTSTRAP-BRANCH-REUSE-1).
+        $others = @($open['others'] | Where-Object { $_ })
+        if ($others.Count) {
+            $listed = @(@{ number = $open['number']; branch = $open['branch'] }) + $others | ForEach-Object { "#$($_.number) from $($_.branch)" }
+            $stopReasons.Add("More than one bootstrap pull request is open in ${repo}: $($listed -join ', ').")
+            $stopReasons.Add('Check them, and close each one that you do not merge. The bootstrap makes nothing while more than one is open.')
+            return (& $stopped $roleCheck)
+        }
         # The bootstrap vouches only for a pull request it made, unchanged:
-        # anyone with write access can open one from factory/bootstrap whose
+        # anyone with write access can open one from a bootstrap branch whose
         # settings name them as a trusted source (security pass).
-        $own = Test-SfBootstrapPullRequestOwn -Open $open -Login ([string]$Target['ghLogin']) -Files $files.ToArray()
+        $own = Test-SfBootstrapPullRequestOwn -Open $open -Login ([string]$Target['ghLogin']) -DefaultBranch ([string]$Target['defaultBranch']) -Files $files.ToArray()
         if (-not $own.Own) {
-            $stopReasons.Add("A pull request from factory/bootstrap is open in ${repo}: #$($open['number']). The bootstrap did not make it, or it changed after the bootstrap made it.")
+            $stopReasons.Add("A pull request from $($open['branch']) is open in ${repo}: #$($open['number']). The bootstrap did not make it, or it changed after the bootstrap made it.")
             foreach ($r in $own.Reasons) { $stopReasons.Add($r) }
             $stopReasons.Add('Check that pull request before any merge. The bootstrap makes nothing while it is open.')
             return (& $stopped $roleCheck)
@@ -1286,7 +1303,7 @@ function New-SfBootstrapPlan {
             'Issues: Read and write is to prove. The App probe measures whether labels need it.'
             "To install it: open the App, select Install App, then Only select repositories, then $repo."
             'The bootstrap cannot read whether the App is installed. The factory does not merge until it is.'
-        ) -join "`n")
+        ))
     # The needs come from the catalogue; an entry of the target's own
     # registry that the catalogue does not have has no need here.
     $catalogNeed = @{}
@@ -1300,7 +1317,7 @@ function New-SfBootstrapPlan {
         # The PC task starts the workers of every PC work type (design
         # section 7, the owner's PC; SF-WORKER-START-PC-1).
         $pcNeeds = [string[]]@($pcTypes | ForEach-Object { $catalogNeed[[string]$_['key']] } | Where-Object { $_ })
-        $actions.Add((Get-SfPcWorkerTaskAction -Repository $repo -Needs $pcNeeds))
+        $actions.Add(@((Get-SfPcWorkerTaskAction -Repository $repo -Needs $pcNeeds) -split "`n"))
     }
     switch ($Tools['copilotCodingAgent']) {
         'found' { $notes.Add("The bootstrap found the Copilot coding agent in the assignees of $repo. This way to read it is to prove.") }
@@ -1416,15 +1433,19 @@ function New-SfBootstrapPlan {
                 ) -join ' '))
         # GitHub Actions minutes (design section 14.5, Cost). The workflow
         # has no schedule: the hourly backstop is the owner's choice.
-        $actions.Add((@(
-                    'The GitHub Actions coordinator runs on GitHub events, and each run uses GitHub Actions minutes.'
-                    'In a private repository, these minutes count against the minutes that your GitHub plan includes.'
-                    "The coordinator workflow has no hourly backstop. To add one, put these lines under on: in $(Get-SfCoordinatorWorkflowPath):"
-                    (Get-SfCoordinatorScheduleText).TrimEnd("`n")
-                    'The backstop starts about 720 short runs each month.'
-                ) -join "`n"))
+        # A workflow that is held back has no lines to add a schedule to.
+        if ($workflowPlan.State -cne 'held') {
+            $actions.Add(@(
+                        'The GitHub Actions coordinator runs on GitHub events, and each run uses GitHub Actions minutes.'
+                        'In a private repository, these minutes count against the minutes that your GitHub plan includes.'
+                        "The coordinator workflow has no hourly backstop. To add one, put these lines under on: in $(Get-SfCoordinatorWorkflowPath):"
+                        ((Get-SfCoordinatorScheduleText).TrimEnd("`n") -split "`n")
+                        'The backstop starts about 720 short runs each month.'
+                    ))
+        }
         switch ($workflowPlan.State) {
             'differs' { $actions.Add($workflowPlan.Sentence) }
+            'held' { $actions.Add($workflowPlan.Sentence) }
         }
         # The merge workflow merges nothing until the owner gives it the
         # merge GitHub App and chooses it in the settings file (design
@@ -1461,7 +1482,7 @@ function New-SfBootstrapPlan {
         if ($copilotLine.Result -ceq 'Not known') {
             $actions.Add("Until the Copilot start is known, the bootstrap does not write $(Get-SfCopilotStartWorkflowPath). Run the bootstrap again.")
         }
-        $actions.Add((Get-SfCopilotStartTokenAction -Repository $repo -DefaultBranch ([string]$Target['defaultBranch'])))
+        $actions.Add(@((Get-SfCopilotStartTokenAction -Repository $repo -DefaultBranch (ConvertTo-SfPlainText ([string]$Target['defaultBranch']))) -split "`n"))
     }
     elseif ($copilotCopyStop) {
         # The environment is ready, so the readiness line Copilot start says
@@ -1532,21 +1553,25 @@ function New-SfBootstrapPlan {
         }
     }
     $actions.Add((Get-SfBranchProtectionAction -Branch ([string]$Target['defaultBranch']) -Protection $Target['branchProtection']))
+    # SF-STRANGER-RUNS-1 (design section 13, The comment limit).
+    $limitAction = Get-SfCommentLimitAction -Repository $repo -Private $Target['private']
+    if ($limitAction) { $actions.Add($limitAction) }
     foreach ($c in @($usable | Where-Object { @($_['roles']) -contains 'coordinator' })) {
         if ($c['key'] -cin 'routines-coordinator', 'azure-functions-coordinator') {
             foreach ($problem in @(Get-SfCoordinatorSettingsProblem -Settings $settings -Coordinator $c['key'])) { $actions.Add("$problem Add it to $settingsPath.") }
         }
     }
     if ($open) {
-        $actions.Add("Merge the bootstrap pull request #$($open['number']). Nothing starts until it is merged. The bootstrap opens no second pull request.")
+        $actions.Add((Get-SfBootstrapMergeAction -Repository $repo -Number $open['number'] -Commit ([string]$open['headCommit'])))
     }
     elseif ($branchInTheWay) {
-        $actions.Add("The branch factory/bootstrap is in $repo, with no open pull request. Delete the branch, then run the bootstrap again. The bootstrap does not write over it.")
+        foreach ($line in $branchPlan.Actions) { $actions.Add($line) }
     }
     elseif ($files.Count) {
-        $actions.Add('Merge the bootstrap pull request. Nothing starts until it is merged.')
+        $actions.Add((Get-SfBootstrapMergeAction -Repository $repo))
+        if ($branchPlan.Note) { $notes.Add($branchPlan.Note) }
         $controlLines = @(if ($makeControl) { "The bootstrap made the issue '$controlTitle' for the labels factory:paused and factory:release-stop. Its number is controlIssue in $settingsPath."; '' })
-        $fileLines = @(Get-SfBootstrapFileLine -Files $files.ToArray() | ForEach-Object { "- $_" })
+        $fileLines = @(Get-SfBootstrapFileLine -Files $files.ToArray() | ForEach-Object { "- $(ConvertTo-SfPlainText $_)" })
         $body = @(
             @(
                 'The Software Factory bootstrap made this pull request. It writes only factory files and the CI result job. It changes no other file.'
@@ -1556,10 +1581,10 @@ function New-SfBootstrapPlan {
                 ''
             ) + $controlLines + @(
                 '## Your actions'
-                ($actions | ForEach-Object { '- ' + ($_ -replace "`n", ' ') })
+                ($actions | ForEach-Object { '- ' + ((ConvertTo-SfPlainAction $_) -replace "`n", ' ') })
             )
         ) -join "`n"
-        $pullRequest = [pscustomobject]@{ branch = 'factory/bootstrap'; base = [string]$Target['defaultBranch']; title = 'Put the Software Factory into this repository'; body = $body }
+        $pullRequest = [pscustomobject]@{ branch = $branchPlan.Name; base = [string]$Target['defaultBranch']; title = 'Put the Software Factory into this repository'; body = $body }
     }
 
     [pscustomobject]@{
@@ -1572,7 +1597,7 @@ function New-SfBootstrapPlan {
         Import      = $import
         PullRequest = $pullRequest
         ControlIssue = [pscustomobject]@{ Number = $(if ($null -ne $settings.controlIssue) { [long]$settings.controlIssue } else { $foundControl }); Make = [bool]($makeControl -and $pullRequest); Later = [bool]$controlLater; Title = $controlTitle; Body = (Get-SfControlIssueBody) }
-        YourActions = $actions.ToArray()
+        YourActions = @($actions | ForEach-Object { ConvertTo-SfPlainAction $_ })
         Notes       = $notes.ToArray()
         RoleCheck   = $roleCheck
         NeedsFactorySource = $needsSource
@@ -1589,35 +1614,183 @@ function New-SfBootstrapStop {
         Import = @(); PullRequest = $null; ControlIssue = $null; YourActions = @(); Notes = @(); RoleCheck = $null
     }
 }
-function ConvertTo-SfPlainTitle {
+
+function Get-SfBootstrapBranchName {
     <#
-        A title from an issue or a backlog file, with every control and
-        format character taken out, so text anybody can write cannot change
-        the terminal or the report (security pass).
+        THE LIST of the branch names the bootstrap may use, in the order it
+        takes them (SF-BOOTSTRAP-BRANCH-REUSE-1): factory/bootstrap, then
+        factory/bootstrap-2 to factory/bootstrap-9. The list is fixed: two
+        runs at one time take the same name, and GitHub refuses to make a
+        branch that is there, so only one of them opens a pull request. That
+        holds only while no bootstrap branch is deleted between the reads of
+        the two runs. After such a deletion they can take two names and open
+        two pull requests. The next run finds both and stops.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param()
+    'factory/bootstrap'
+    foreach ($n in 2..9) { "factory/bootstrap-$n" }
+}
+
+function Get-SfBootstrapBranchHistory {
+    <#
+        in-default, not-in-default or not-known: whether the default branch
+        holds the head commit of a bootstrap branch. -Compare is GitHub's
+        compare with the branch head as the base and the head commit of the
+        default branch as the head. The two facts it gives must agree: the
+        status (ahead or identical, against behind or diverged) and the merge
+        base, which is the branch head only when the default branch holds it
+        (the guard's rule for "main is merged in"). Anything else is
+        not-known. The status words and merge_base_commit are in GitHub's
+        OpenAPI description (github/rest-api-description at commit 969698b,
+        "Compare two commits", read 2026-12-24).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$BranchHead, [Parameter(Mandatory)][AllowNull()][object]$Compare)
+    $mergeBase = Get-SfMergeProofValue -Object $Compare -Keys 'merge_base_commit', 'sha'
+    if (-not (Test-SfCommitId $BranchHead) -or -not (Test-SfCommitId $mergeBase)) { return 'not-known' }
+    $status = Get-SfMergeProofValue -Object $Compare -Keys 'status'
+    $isBase = $mergeBase -ceq $BranchHead
+    if ($isBase -and $status -cin 'ahead', 'identical') { return 'in-default' }
+    if (-not $isBase -and $status -cin 'behind', 'diverged') { return 'not-in-default' }
+    'not-known'
+}
+
+function Get-SfBootstrapBranchPlan {
+    <#
+        The branch for the next bootstrap pull request, from the branches
+        that are there (bootstrapBranches of Read-SfBootstrapTarget): Name
+        (the first free name, or $null when none may be used), Actions (what
+        the owner does when Name is $null) and Note (why the name is not the
+        first one). One branch whose commit is not in the default branch, or
+        not known to be, stops every name: it can be the work of a run that
+        stopped, and a second branch would be a second bootstrap
+        (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$DefaultBranch,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Branches
+    )
+    $actions = @(foreach ($b in $Branches) {
+            if ($b['history'] -ceq 'in-default') { continue }
+            if ($b['history'] -ceq 'not-in-default') {
+                @(
+                    "The branch $($b['name']) is in $Repository, with no open pull request. $DefaultBranch does not have its commit $($b['commit'])."
+                    'A squash merge or a rebase merge of its pull request can leave the branch like this.'
+                    'If its pull request is not merged, look at the commit first. The commit can be lost when you delete the branch.'
+                    'Delete the branch, then run the bootstrap again. The bootstrap does not write over it.'
+                ) -join ' '
+                continue
+            }
+            @(
+                "Not known: the branch $($b['name']) is in $Repository, and the bootstrap could not read if $DefaultBranch has its commit."
+                [string]$b['reason']
+                'Run the bootstrap again. It opens no pull request while this is not known.'
+                'If the answer stays the same, look at the commits of the branch. Delete the branch when you do not need them.'
+            ) -join ' '
+        })
+    if ($actions.Count) { return [pscustomobject]@{ Name = $null; Actions = $actions; Note = $null } }
+    $names = @(Get-SfBootstrapBranchName)
+    $taken = @($Branches | ForEach-Object { [string]$_['name'] })
+    $free = @($names | Where-Object { $taken -cnotcontains $_ })
+    # The commit that was read, not the branch: a push can come after the read.
+    $merged = "$DefaultBranch has these commits: $(@($Branches | ForEach-Object { "$($_['commit']) of $($_['name'])" }) -join ', '). Delete one of these branches only while GitHub shows that commit as its head."
+    if (-not $free.Count) {
+        $full = "Every branch name of the bootstrap is in $Repository, from $($names[0]) to $($names[-1]). $merged Then run the bootstrap again."
+        return [pscustomobject]@{ Name = $null; Actions = @($full); Note = $null }
+    }
+    $note = if ($taken.Count) { "The new pull request comes from the branch $($free[0]). $merged" } else { $null }
+    [pscustomobject]@{ Name = $free[0]; Actions = @(); Note = $note }
+}
+
+function Get-SfBootstrapMergeAction {
+    <#
+        The Your actions line that asks for the merge of the bootstrap pull
+        request (SF-BOOTSTRAP-VOUCH-2). With a full commit id it names the
+        commit the bootstrap checked, or made (-Made: this run opened the pull
+        request), so a later push does not get the owner's merge. With no full
+        id it names none: a plan has made no commit yet. gh pr view --help
+        (gh 2.89.0) lists the field headRefOid.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Repository, [AllowNull()][object]$Number = $null, [AllowEmptyString()][string]$Commit = '', [switch]$Made)
+    if (-not (Test-SfCommitId $Commit)) {
+        return 'Merge the bootstrap pull request. Nothing starts until it is merged. The report of the run that opens it names the commit to merge.'
+    }
+    @(
+        "Merge the bootstrap pull request #$Number only when GitHub shows the commit $Commit as its head."
+        if ($Made) { 'The bootstrap made that commit.' } else { 'The bootstrap checked that commit.' }
+        'Compare the full commit id. If GitHub shows another commit, do not merge. Run the bootstrap again.'
+        'Nothing starts until it is merged.'
+        if (-not $Made) { 'The bootstrap opens no second pull request.' }
+        "To see the head, run: gh pr view $Number --repo $Repository --json headRefOid"
+    ) -join ' '
+}
+
+function ConvertTo-SfPlainText {
+    <#
+        One line of text that can hold a name from GitHub (a path, a title, a
+        label, a login, an error), safe to print: a line break or a tab
+        becomes one space, and every other control and format character goes
+        out (SF-BOOTSTRAP-VOUCH-2). \p{Cf} does not match a character above
+        U+FFFF, which .NET holds as two chars, so each pair is looked up.
+        It is for text that a person reads, never for a value that is compared
+        or written as a file.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-    ($Text -replace '[\p{Cc}\p{Cf}]', '').Trim()
+    $Text -replace '[\t\r\n\f\v\u0085\u2028\u2029]+', ' ' -replace '[\p{Cc}\p{Cf}]', '' -replace '[\uD800-\uDBFF][\uDC00-\uDFFF]', {
+        if ([System.Globalization.CharUnicodeInfo]::GetUnicodeCategory([char]::ConvertToUtf32($_.Value, 0)) -eq [System.Globalization.UnicodeCategory]::Format) { '' } else { $_.Value }
+    }
+}
+
+function ConvertTo-SfPlainAction {
+    <# One entry of Your actions as text: each of its lines goes through ConvertTo-SfPlainText. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$Action)
+    @(@($Action) | ForEach-Object { ConvertTo-SfPlainText ([string]$_) }) -join "`n"
+}
+
+function ConvertTo-SfPlainTitle {
+    <#
+        A title from an issue or a backlog file as plain text
+        (ConvertTo-SfPlainText), with no space at its ends, so text anybody
+        can write cannot change the terminal or the report (security pass).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
+    (ConvertTo-SfPlainText $Text).Trim()
 }
 
 function Test-SfBootstrapPullRequestOwn {
     <#
     .SYNOPSIS
-        Says whether an open pull request from factory/bootstrap is the one
+        Says whether an open pull request from a bootstrap branch is the one
         the bootstrap made, unchanged.
     .DESCRIPTION
         Own only when all hold: its author is the account gh runs as
-        (-Login); it has exactly one commit, whose one parent is in the
-        default branch's history; and its files are exactly the planned
-        paths, each added or modified, with exactly the planned text. A fact
-        that could not be read is not a match. Returns Own and Reasons (one
-        plain sentence for each failed check).
+        (-Login); it merges into the default branch (-DefaultBranch); it has
+        exactly one commit, headCommit, whose one parent is
+        in the default branch's history; and the files of that commit are
+        exactly the planned paths, each added or modified, with exactly the
+        planned text. A fact that could not be read is not a match, and
+        without headCommit the facts belong to no known commit
+        (SF-BOOTSTRAP-VOUCH-2). Returns Own and Reasons (a plain sentence for
+        each failed check). A commit that fails gets no check of its files.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Open,
         [Parameter(Mandatory)][AllowEmptyString()][string]$Login,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$DefaultBranch,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Files
     )
     $reasons = [System.Collections.Generic.List[string]]::new()
@@ -1625,33 +1798,42 @@ function Test-SfBootstrapPullRequestOwn {
     if (-not $Login -or -not $author -or $author -ne $Login) {
         $reasons.Add("Its author is $(if ($author) { $author } else { 'not known' }), not the account gh runs as ($(if ($Login) { $Login } else { 'not known' })).")
     }
+    $into = [string]$Open['base']
+    if (-not $into) { $reasons.Add('The branch it merges into is Not known. GitHub did not give it.') }
+    elseif (-not $DefaultBranch) { $reasons.Add('The default branch is Not known, so the branch it merges into cannot be checked.') }
+    elseif (-not [string]::Equals($into, $DefaultBranch, [System.StringComparison]::Ordinal)) { $reasons.Add("It merges into the branch $into, not into the default branch $DefaultBranch.") }
     if ($Open['commitCount'] -ne 1) { $reasons.Add("It has $(if ($null -ne $Open['commitCount']) { $Open['commitCount'] } else { 'a count that is not known of' }) commits, not one.") }
+    elseif (-not (Test-SfCommitId $Open['headCommit'])) { $reasons.Add('The commit to check is Not known. A push can have changed the pull request during the read. Run the bootstrap again.') }
     elseif ($Open['parentInDefault'] -ne $true) { $reasons.Add('Its commit does not start from a commit of the default branch.') }
-
-    $prFiles = $Open['files']
-    if ($null -eq $prFiles) { $reasons.Add('Its files could not be read.') }
+    elseif ($null -eq $Open['files']) { $reasons.Add('Its files could not be read.') }
     else {
-        $byPath = @{}
+        $prFiles = $Open['files']
+        # Paths keep their case: Git holds two paths that differ only in
+        # case as two files. get_Keys(), not .Keys: PowerShell reads .Keys as
+        # the entry of a file named Keys.
+        $byPath = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($pf in @($prFiles)) { $byPath[[string]$pf['path']] = $pf }
-        $planned = @{}
-        $deleted = @{}
+        $planned = [hashtable]::new([System.StringComparer]::Ordinal)
+        $deleted = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($f in $Files) {
             $planned[[string]$f.path] = [string]$f.text
             # SF-ACTIONS-BOOTSTRAP-1: an update of the module copy removes
             # the files the newer factory commit no longer has.
             if ($f.change -eq 'delete') { $deleted[[string]$f.path] = $true }
         }
-        $extra = @($byPath.Keys | Where-Object { -not $planned.ContainsKey($_) } | Sort-Object)
-        $missing = @($planned.Keys | Where-Object { -not $byPath.ContainsKey($_) } | Sort-Object)
+        $extra = @($byPath.get_Keys() | Where-Object { -not $planned.ContainsKey($_) } | Sort-Object)
+        $missing = @($planned.get_Keys() | Where-Object { -not $byPath.ContainsKey($_) } | Sort-Object)
         if ($extra.Count) { $reasons.Add("It changes files the bootstrap did not plan: $($extra -join ', ').") }
         if ($missing.Count) { $reasons.Add("It lacks files the bootstrap plans: $($missing -join ', ').") }
-        foreach ($path in @($planned.Keys | Where-Object { $byPath.ContainsKey($_) } | Sort-Object)) {
+        foreach ($path in @($planned.get_Keys() | Where-Object { $byPath.ContainsKey($_) } | Sort-Object)) {
             $pf = $byPath[$path]
             if ($deleted.ContainsKey($path)) {
                 if ($pf['status'] -cne 'removed') { $reasons.Add("It keeps $path, which the bootstrap plans to remove.") }
                 continue
             }
-            if ($pf['status'] -notin 'added', 'modified' -or $null -eq $pf['text'] -or [string]$pf['text'] -cne $planned[$path]) {
+            # Not -cne: PowerShell's text compare skips characters such as a
+            # zero-width joiner or an escape, so a changed text would pass.
+            if ($pf['status'] -notin 'added', 'modified' -or $null -eq $pf['text'] -or -not [string]::Equals([string]$pf['text'], $planned[$path], [System.StringComparison]::Ordinal)) {
                 $reasons.Add("The text of $path in it is not the text the bootstrap plans.")
             }
         }

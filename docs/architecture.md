@@ -194,6 +194,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 
 - **Code.** [`Public/Invoke-SfCoordinatorRun.ps1`](../src/SoftwareFactory/Public/Invoke-SfCoordinatorRun.ps1) is the entry point. [`Private/coordinator/`](../src/SoftwareFactory/Private/coordinator/) holds the run, the job reader, the lock and the host check. [`Private/external/CoordinatorGitHub.ps1`](../src/SoftwareFactory/Private/external/CoordinatorGitHub.ps1) holds its GitHub calls.
 - **How a run starts.** The Claude Code cloud scheduled task runs the fixed prompt [`src/routines/coordinator.prompt.md`](../src/routines/coordinator.prompt.md). When `command -v pwsh` finds no PowerShell, the prompt downloads one pinned PowerShell file and checks its hash. Then it runs the entry point. The GitHub Actions workflow runs the template [`factory-coordinator.yml`](../src/SoftwareFactory/Templates/bootstrap/factory-coordinator.yml), which the install copies into the target.
+- **Who can start a run.** On the GitHub Actions host, the workflow skips its job for a stranger's comment, a stranger's new issue, and a pull request event of a fork. Other ways stay open, for example the finished CI run of a fork's pull request ([SF-STRANGER-RUNS-2](backlog/sf-stranger-runs-2-the-other-ways-a-stranger-starts-a-run.md)). The run steps no job for a comment of a bot that is no trusted source ([design section 14.5](design.md#145-the-coordinator-host-is-a-choice-in-the-registry), SF-STRANGER-RUNS-1). The cloud scheduled task has no such rule.
 - **Which jobs.** A run for an issue steps that job. A run with no issue (`-Issue none`) does intake first, then reads the open issues and steps each job ticket at To sort, Ready, Building, Review or CI that does not wait for the owner (`Select-SfJobsToStep`). So it steps at To sort the job ticket that intake made in the same run ([SF-INTAKE-HOURLY-1](backlog/sf-intake-hourly-1-the-hourly-run-does-not-step-a-job-at-to-sort.md)).
 - **Reads.**
   - the settings file and the registry, from the default branch;
@@ -309,7 +310,7 @@ The install puts the factory into a repository with one pull request ([design se
 - **Writes.**
   - each factory label that the target does not have;
   - the Factory control issue, if there is none;
-  - one pull request from `factory/bootstrap`, with the settings file, the registry, the agent definitions and the `CI result` job;
+  - one pull request from `factory/bootstrap`, or from the next free name on the list to `factory/bootstrap-9` when the branch of an earlier run is still there and was merged with a merge commit (after a squash merge or a rebase merge, the owner deletes that branch first), with the settings file, the registry, the agent definitions and the `CI result` job;
   - in that pull request, for the GitHub Actions host, the coordinator workflow and the module copy;
   - in that pull request, the start, status and stop scripts of each work type that is on and gets a start record, from the templates that the catalogue names. It never changes a script that the target has;
   - in that pull request, when the Copilot cloud agent is on and the environment `factory-copilot-start` is ready, the workflow `factory-copilot-start.yml`, the three scripts of the work type and the module copy. Only then does it read that environment, with [`Private/external/FactoryReadyGitHub.ps1`](../src/SoftwareFactory/Private/external/FactoryReadyGitHub.ps1). The read never gets a secret's value.
@@ -375,26 +376,27 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 
 ### 3.12 CI and the gates
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu runners.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu and Windows runners.
 
 - The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer. The time limit of each job is 30 minutes.
+- The job `windows` is a matrix of 3 jobs on `windows-latest`. Each job runs `./tools/Invoke-SfTests.ps1` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer and the node tests. The time limit is the same.
 - Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
-- The job `js` runs the node tests.
-- The job `CI result` needs both, with `if: always()`. It passes only when every other job gave success, every share reported the same split, and the files of the shares add up to every test file.
+- The job `js` runs the node tests on Ubuntu.
+- The job `CI result` needs the three, with `if: always()`. It passes only when every other job gave success. On each system, every share must report the same split, and the files of the shares must add up to every test file. The two systems must count the same test files.
 - Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
 
 [`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
 
 | Gate | What it refuses |
 |---|---|
-| PSScriptAnalyzer | an analyzer error in `src/` or `tools/` |
+| PSScriptAnalyzer | an analyzer error or a syntax error in `src/` or `tools/`, a file that the analyzer did not read, or an analyzer that did not finish |
 | [`SourceHygiene`](../tests/unit/SourceHygiene.Tests.ps1) | a control character in a file |
 | [`NoLiveIdentifiers`](../tests/unit/NoLiveIdentifiers.Tests.ps1) | a real email, an id that looks real, a GitHub URL that names a real account |
 | [`Boundary`](../tests/unit/Boundary.Tests.ps1) | an external call outside the boundary folders |
 | [`Ledger`](../tests/unit/Ledger.Tests.ps1) | a malformed item file or board line |
 | [`CopilotInstructions`](../tests/unit/CopilotInstructions.Tests.ps1) | a generated Copilot file that does not match its sources |
 | [`CoordinatorNoMerge`](../tests/unit/CoordinatorNoMerge.Tests.ps1) | a code path of the coordinator that can reach the merge call |
-| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` job that is not 30 minutes |
+| [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` or the `windows` job that is not 30 minutes |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
@@ -507,7 +509,6 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - On the GitHub Actions host, the coordinator cannot open the pull request with its `pull-requests: read` token: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md).
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).
-- Private vulnerability reporting was off on 2026-12-24. [SECURITY.md](../SECURITY.md) says how to report a defect while it is off. The owner switches it on ([owner action 18](owner-actions.md)).
 - The fixes from the whole-system review of security and practice. The [review report](reviews/2026-11-30-security-and-engineering-review.md) lists each finding and the item that holds it.
 
 ## 6. The technology, and its trade-offs
@@ -534,7 +535,6 @@ The factory is two things: a PowerShell 7 module, and one HTML page with plain J
 - An installed module would not find the schemas it reads ([SF-MODULE-PACKAGE-1](backlog/sf-module-package-1-the-published-module-carries-what-it-reads.md)).
 - There is no signed installer. Nobody has measured the install on a clean PC for a security warning ([SF-INSTALL-CLEAN-PC-1](backlog/sf-install-clean-pc-1-the-install-on-a-clean-pc.md)).
 - `Start-SfApp` is measured on Windows only ([SF-APP-LOCAL-2](backlog/sf-app-local-2-start-sfapp-on-every-system.md)).
-- The factory's CI tests on Linux only ([SF-CI-WINDOWS-1](backlog/sf-ci-windows-1-ci-runs-the-tests-on-windows.md)).
 
 The independent security and engineering review looked at this delivery choice ([the review report](reviews/2026-11-30-security-and-engineering-review.md), section 4).
 It recommends that the module stays the engine, and that a small signed Windows desktop app goes around it later. The owner decides ([SF-DELIVERY-ROUTE-1](backlog/sf-delivery-route-1-how-the-owner-installs-the-app.md)).

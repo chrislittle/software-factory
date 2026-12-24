@@ -1,8 +1,8 @@
 # SF-PRIVATE-REPORTING-1: a person can start a private report of a security defect of the factory
 
-**OPEN.** Filed 2026-12-24 by SF-SHARING-FILES-1. Kind: owner setting. Waits for the owner (docs/owner-actions.md, action 18).
+**DONE 2026-12-24.** PR: docs/sf-private-reporting-1-the-private-report-is-on. Filed 2026-12-24 by SF-SHARING-FILES-1. Kind: owner setting.
 
-> **Open board** | Waiting on the owner | 18 | **SF-PRIVATE-REPORTING-1** | **Private vulnerability reporting is off, so a reporter cannot start a private report of a security defect** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-PRIVATE-REPORTING-1** | 2026-12-24. **Private vulnerability reporting is on for the factory's repository** |
 
 ## What it is
 
@@ -34,3 +34,21 @@ repository setting.
   factory's repository answers `"enabled": true`.
 - The line about private vulnerability reporting in `docs/architecture.md`,
   "What is not in place yet", is gone, and action 18 is under Done.
+
+## Done (2026-12-24)
+
+The setting is on. The text above is the record from before.
+
+- **Measured.** On 2026-12-24 at 19:58 UTC,
+  `gh api repos/<owner>/<repo>/private-vulnerability-reporting` for the
+  factory's repository answered `"enabled": true`. An earlier read on the
+  same day answered `false`.
+- **Not measured.** Nobody opened the report form as a reporter.
+- `docs/architecture.md`: the line in "What is not in place yet" is gone.
+- `docs/owner-actions.md`: action 18 is under Done. No other action was
+  renumbered, because other documents name them.
+- `SECURITY.md` did not change. Its sentences are true while the setting is
+  on. Its other route stays for a reporter who does not see the form.
+- **Tests.** No rule changed, so there is no new test and no mutation check.
+  This is a change to documents only. The build ran the test files that read
+  these documents, not the full suite. CI runs the full suite.
