@@ -9,8 +9,8 @@ function ConvertTo-SfBootstrapReport {
         -Applied says whether every label and the pull request were made.
         -PullRequestUrl names the pull request the run opened. -Made says
         what the run really made when a step failed: Labels (the names
-        made), Step and Kind (the call that failed, and whether it was a read
-        or a write), BranchMade, PullRequestMade and Error. A failed run never
+        made), Step and Kind (the step that failed, and whether it was a read,
+        a write, or a check that made no call), BranchMade, PullRequestMade and Error. A failed run never
         says that nothing was made when something was (SF-BOOTSTRAP-1 review).
     #>
     [CmdletBinding()]
@@ -28,9 +28,10 @@ function ConvertTo-SfBootstrapReport {
         foreach ($r in $Plan.StopReasons) { $out.Add("- $r") }
     }
     elseif ($failed) {
-        $what = if ($Made['Kind'] -eq 'read') { 'A read from GitHub failed' } else { 'GitHub refused a write' }
+        $isCheck = $Made['Kind'] -eq 'check'
+        $what = if ($isCheck) { 'A check of the bootstrap failed' } elseif ($Made['Kind'] -eq 'read') { 'A read from GitHub failed' } else { 'GitHub refused a write' }
         $out.Add("The bootstrap stopped in $($Plan.Repository). $what at this step: $($Made['Step']).")
-        $out.Add("GitHub said: $($Made['Error'])")
+        $out.Add("$(if ($isCheck) { 'The bootstrap' } else { 'GitHub' }) said: $($Made['Error'])")
         $labelsMade = @($Made['Labels'])
         $out.Add("It made $($labelsMade.Count) of $(@($Plan.Labels).Count) labels.")
         foreach ($l in $labelsMade) { $out.Add("- $l") }
