@@ -1,8 +1,8 @@
 # SF-CI-CONTINUE-ON-ERROR-1: a CI job with continue-on-error can fail while the CI result proof reads it as passed
 
-**OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-14). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-ci-continue-on-error-1-guard-refuses-it. Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-14). Kind: code.
 
-> **Open board** | Stage 1: pieces | 99 | **SF-CI-CONTINUE-ON-ERROR-1** | **The guard does not see a CI job marked continue-on-error, so a failed test job can count as passed** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-CONTINUE-ON-ERROR-1** | 2026-12-24. **The guard refuses a merge when a job of the CI workflow has continue-on-error, on the job or on a step, and names the job** |
 
 ## What it is
 
@@ -35,3 +35,50 @@ SR-14) asks for:
   refused; on the job level and on the step level; `false` passes.
 - A mutation check of the refusal (CLAUDE.md hard rule 12).
 - The security reviewer template holds the two checks, with a test.
+
+## Done (2026-12-24)
+
+**What changed.**
+
+- The guard refuses a merge when a job of the CI workflow at the head commit
+  has `continue-on-error` on the job or on a step. It names each job, the
+  `CI result` job too. Only the plain word `false` passes.
+- Merge proof version 6: `ciResultJob.continueOnError` holds the job ids, or
+  null when the factory cannot read it. Null refuses as Not known.
+- A new reader, `Read-SfWorkflowYaml`
+  (`src/SoftwareFactory/Private/bootstrap/WorkflowYaml.ps1`), reads the whole
+  workflow into a tree. It accepts only the YAML shapes that it knows. The
+  design (section 5, How the factory reads a workflow for the guard) lists
+  the shapes that it does not read.
+- The bootstrap names each such job in Your actions, also when it adds the
+  `CI result` job. The readiness check says Not known when the factory cannot
+  read it. The words "Change the job by hand" are now "Change the workflow by
+  hand", because the job to change can be another job.
+- The security reviewer's agent definition for a target, and the factory's
+  own security-review skill, name the two checks.
+
+**GitHub's documentation.** Read 2026-12-24 from the page source in
+`github/docs` at commit `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`. The pages
+Workflow syntax and Contexts say that a failed step with the key gets the
+conclusion `success`, and that the key on a job lets the workflow run pass.
+They do not say what `needs.<job_id>.result` is for a failed job with the key
+on the job. That is **not verified**. The refusal does not depend on it.
+
+**Tests.** `tests/unit/CiContinueOnError.Tests.ps1` (new, 118 cases): the
+values, the forms of the key, anchors and aliases, the same words in a place
+that does not count, the shapes that are Not known, and real workflows. New
+cases in `Guard`, `GuardAttacks`, `MergeProof`, `Bootstrap`, `FactoryReady`
+and `ActionsBootstrap`. By hand, not in the suite: 53000 random changes of
+three workflows, each read by this reader, by PyYAML 6.0.3 and by the npm
+package `yaml`. For each text that this reader accepted and the other reader
+accepted too, the two named the same jobs.
+
+**Mutation checks.** @@MUT@@
+
+**Left open.**
+
+- SF-CI-CONTINUE-ON-ERROR-SANDBOX-1: the sandbox run, and what `CI result`
+  reads for a failed job with the key on the job.
+- SF-CI-CALLED-FILES-1: a reusable workflow or an action that the CI uses is
+  not read.
+- SF-CI-RESULT-STEP-1 (filed before): the step of the `CI result` job.

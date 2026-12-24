@@ -52,7 +52,6 @@ function Read-SfWorkflowYaml {
         for ($i = $state.Row; $i -lt $state.Lines.Count; $i++) {
             if ($state.Lines[$i] -cmatch '^(---|\.\.\.)( |$)') { throw (New-SfYamlError $i 'starts or ends a YAML document') }
         }
-        if (-not (Move-SfYamlToContent $state)) { throw [System.FormatException]::new('it is empty') }
         # A mapping at column 0 ends only at the end of the text.
         $root = Read-SfYamlMap $state 0 0
         [pscustomobject]@{ Readable = $true; Reason = $null; Root = $root }
