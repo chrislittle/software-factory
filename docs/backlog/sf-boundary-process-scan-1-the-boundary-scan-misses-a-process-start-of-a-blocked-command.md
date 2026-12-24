@@ -1,8 +1,8 @@
 # SF-BOUNDARY-PROCESS-SCAN-1: the boundary scan does not find a blocked command that a step starts through .NET or a variable
 
-**OPEN.** Filed 2026-12-08 by SF-PC-TOOL-SIGNIN-1 (review note). Kind: code, tests only.
+**DONE 2026-12-24.** PR: fix/sf-boundary-process-scan-1-process-starts-are-found. Filed 2026-12-08 by SF-PC-TOOL-SIGNIN-1 (review note). Kind: code, tests only.
 
-> **Open board** | Stage 1: pieces | 113 | **SF-BOUNDARY-PROCESS-SCAN-1** | **The boundary scan does not find gh, git, claude or another blocked command started through .NET or through a variable** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-BOUNDARY-PROCESS-SCAN-1** | 2026-12-24. **The boundary scan finds a process started through .NET and a command that a variable names.** |
 
 ## What is wrong
 
@@ -38,3 +38,69 @@ variable. The two .NET forms are not named there.
 - The repository check still passes, or each finding is moved into the
   boundary folder.
 - A mutation check for each new rule of the scan.
+
+## Done (2026-12-24)
+
+Only `tests/unit/Boundary.Tests.ps1` changed. No file in `src/` changed.
+
+**What `src/` held before the change** (read through the parser):
+
+- `Process` and `ProcessStartInfo`: used in the boundary folder only.
+- `Start-Process`: one use, in the boundary folder. `New-Object` and
+  `Invoke-Expression`: no use.
+- `& $variable` outside the boundary folder: 615 calls. Each variable but
+  one has exactly one write in its function, a literal script block. The one
+  other is a `[scriptblock]` parameter (`WorkTypeScriptPlan.ps1`).
+- `& (Get-Module SoftwareFactory) { ... }`: one call (`AppServerRequest.ps1`).
+- `. $sfLoadFile.FullName`: one line, in the module loader.
+
+**Decision 1: each use of the two .NET types counts,** whatever program it
+names. The name of the program can come from a variable, a hashtable or a
+`FileName` set later. A scan that counts only a blocked name passes those with
+no word. The scan reads the type with and without `System.`, after
+`using namespace`, with its assembly, in an array or a list, in a cast from a
+hashtable, in `New-Object`, and as its full name in a string.
+
+**Decision 2: a call through a variable counts unless the code shows that it
+runs a script block.** The header of the test file lists the forms the scan
+leaves alone. It proves a variable by its writes, in the way that
+`tests/unit/_NoMergeCallGate.ps1` does. One named exception exists: the load
+line of the module loader, in that file and as it is written. It runs the
+files that the scan reads. A test fails when the loader does not have the
+line once.
+
+By the same decision, `Start-Process`, `New-Object` and `Invoke-Expression`
+count when their first argument is a run-time value. SF-GATES-2 reads
+`-FilePath` by its name.
+
+**The repository check found no violation** in `src/` with the new rules.
+
+**Tests.** 69 new tests: 52 planted calls that the scan must find, 12 planted
+forms that it must leave alone, 3 forms inside the boundary folder, and 2 for
+the module loader. 47 of the 52 planted calls were written before the code.
+46 of them failed then with "but got 0". The scan already found the other one,
+`gh` inside a script block that a variable holds. 5 planted calls came later,
+2 of them from the mutation checks.
+
+**Mutation checks.** 37 applied, 37 caught:
+
+- M1 to M9, the types in code and in a string: the rule off, each type
+  removed, each limit of the name removed, the name found inside a sentence.
+- M10 to M13, a run-time value or a short type name in `New-Object`,
+  `Invoke-Expression` and `Start-Process`; M34, each first argument is plain.
+- M14, a run-time command name is skipped; M15 to M17, the loader exception
+  in every file, for the whole loader, and removed.
+- M18 to M20, a literal block refused, any brackets allowed, a module with any
+  argument allowed.
+- M21 to M33, M35 and M37, the proof of a variable: a scoped name, the scope
+  of a write, a second write, a loop, `[ref]`, a parameter, the parameter's
+  type, `+=`, a value that is no block, a write after the call, a write in a
+  branch, the function around the call, a list write, the block of a
+  parameter, and a type on the left side.
+- M36, the boundary folder is read.
+
+In the first run M19 and M37 survived, and M30 did not parse as meant. M19 and
+M37 each have a planted case now, and all 37 ran again.
+
+**Left out:** SF-BOUNDARY-INDIRECT-CALLS-1 holds the forms that the scan still
+does not see. A run on 2026-12-24 planted 16 of them, and the scan found none.
