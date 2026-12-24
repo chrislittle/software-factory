@@ -16,4 +16,4 @@ Read both in full before you change a file. If this page and one of them disagre
 ## The licence of your change
 
 The repository has the [MIT licence](LICENSE). GitHub's terms say that you license what you add under the same terms
-([GitHub Terms of Service, section D.6](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license), read 2026-12-24).
+([GitHub Terms of Service, section D.6](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license); the source of the page was read 2026-12-24, and the live page was not opened).

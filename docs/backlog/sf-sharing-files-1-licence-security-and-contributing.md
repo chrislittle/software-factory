@@ -78,9 +78,11 @@ three rules of the licence check.
 - A module package built from `src/SoftwareFactory` alone does not hold
   `LICENSE`. SF-MODULE-PACKAGE-1 now names it.
 
-**Sources.** The network of the build session refused `docs.github.com`. The
-session read the GitHub pages in their public source, `github/docs`, at a
-commit of 2026-12-23. The addresses in the files come from the paths there.
+**Sources.** The network of the build session refused `docs.github.com`, so
+no live page was opened. The build read the pages in GitHub's documentation
+source, `github/docs`, at a commit of 2026-12-23, and the independent review
+read the draft advisory page there too. The addresses in the files come from
+the paths there. Not verified: that each live page has the same text.
 
 **Not verified yet.** GitHub shows the licence on the repository page only
 after the merge. The coordinating session reads it then with
@@ -91,7 +93,7 @@ after the merge. The coordinating session reads it then with
 - Must fix: owner action 18 and SF-PRIVATE-REPORTING-1 said that the owner
   has no private place for the details while the setting is off. That was
   false. The owner can open a draft security advisory and add the reporter
-  (GitHub's pages, read 2026-12-24, are cited there). Now both say that a
+  (the sources are cited there). Now both say that a
   reporter cannot start a private report, and give the owner's route.
 - Note 1: a text on line 2 of `LICENSE` passed. Now the first three lines are
   compared exactly, and the hash holds all the others.
@@ -104,4 +106,7 @@ after the merge. The coordinating session reads it then with
 
 `tests/unit/SharingFiles.Tests.ps1` now has 16 tests. Three of them failed
 before the fixes. The licence check now has two rules, not three.
-Mutation checks of this round: @@N@@
+Mutation checks of this round: 12 applied, 12 caught: two texts planted in
+`LICENSE`, the wait for a private place, a telephone number and a contact
+address on the web in `SECURITY.md`, and seven breaks of the licence check
+and the contact check.

@@ -609,7 +609,8 @@ and what waits for it.
     - What was measured: the setting was off on 2026-12-24 (GitHub's REST
       interface answered `"enabled": false`).
     - Do this (GitHub, Configuring private vulnerability reporting for a
-      repository, read 2026-12-24):
+      repository; the documentation source was read 2026-12-24, and the live
+      page was not opened):
       1. Open the software-factory repository on GitHub. Click **Settings**.
       2. In the sidebar, click **Advanced Security**.
       3. Next to **Private vulnerability reporting**, click **Enable**.
@@ -618,15 +619,13 @@ and what waits for it.
       reporter cannot start a private report. The reporter opens an issue
       with no details.
     - If such an issue comes before then, open a draft security advisory for
-      the details (GitHub, Creating a repository security advisory, read
-      2026-12-24):
-      1. Open the repository. Click **Security and quality**.
-      2. In the left sidebar, click **Advisories**.
-      3. Click **New draft security advisory**. Fill in the form.
-      4. Click **Create draft security advisory**.
-      5. Open the advisory. Under **Collaborators**, type the GitHub name of
-         the reporter, and click the plus button (GitHub, Adding a
-         collaborator to a repository security advisory, read 2026-12-24).
+      the details. GitHub says: "You can create a draft security advisory to
+      privately discuss and fix a security vulnerability". Then add the
+      reporter to the advisory as a collaborator. (GitHub's documentation
+      source of the pages Creating a repository security advisory, read
+      2026-12-24 by the independent review, and Adding a collaborator to a
+      repository security advisory, read 2026-12-24. The live pages were
+      not opened.)
 
 ## Done
 

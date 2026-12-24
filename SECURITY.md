@@ -29,7 +29,7 @@ Send the details only there.
 GitHub's documentation gives these routes:
 [Privately reporting a security vulnerability](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately),
 [Creating a repository security advisory](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/create-repository-advisory) and
-[Adding a collaborator to a repository security advisory](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/add-collaborators) (each read 2026-12-24).
+[Adding a collaborator to a repository security advisory](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/fix-reported-vulnerabilities/add-collaborators) (the source of each page was read 2026-12-24; the live pages were not opened).
 
 ## What to put in the report
 
