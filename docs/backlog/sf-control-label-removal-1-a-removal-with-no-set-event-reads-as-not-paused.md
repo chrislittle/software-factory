@@ -27,7 +27,8 @@ owner's label counts as a pause. So the fix is not a copy of
 (`Private/mergecommand/MergeWorkflow.ps1`) answers Not known at the first
 removal by an account that it cannot read, also when an owner removed the
 label after it. The decider's rules read that answer, so a later removal by
-the owner does not free the job. A later own removal by an owner is a clear
+the owner does not free the job. The coordinator's ask for a merge workflow
+reads it too, in two places (`CoordinatorRun.ps1`). The fix tests each reader. A later own removal by an owner is a clear
 answer, and it must count. Found by reading, 2026-12-24. No test shows it yet.
 
 ## What it must prove
