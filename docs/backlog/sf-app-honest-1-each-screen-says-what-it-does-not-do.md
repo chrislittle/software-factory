@@ -144,7 +144,8 @@ change that reads another document with a field of the same name. Its message
 now says what to do. Its exceptions are one table, one line for each document,
 by the name of its variable or of its file, in any order. Planted cases show
 that an exception works, and that a true reader still fails. Mutation checks:
-9 applied, 9 caught.
+8 applied, 8 caught. One passed at first (an exception for every field) and got a
+test. The words of the message have no mutation: they show only in a failure.
 
 **Looked at** in Chromium with the demo, at 1280 and 600 pixels wide.
 

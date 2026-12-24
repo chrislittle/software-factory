@@ -149,6 +149,7 @@ test('a field of the registry is marked as not used exactly when no code of the 
   eq([named('$release.product'), except('$release.product'), except("$Release['product']")], [1, 0, 0], 'another document, with no exception and with one');
   eq([except("$item.Entry['product']"), except("$release.product; $x = $item.Entry['product']"), except("$releaseNote['product']")], [1, 1, 1], 'a true reader still fails');
   eq([except("'z', 'product', 'a'", 'List.ps1'), except("'z', 'product', 'a'", 'Other.ps1'), except("$entry['product']", 'List.ps1')], [0, 1, 1], 'a list of names, in its own file only');
+  eq(typeMentions('paidBy', [{ name: 'x', code: '$release.paidBy' }], [{ field: 'product', what: 'planted', holder: 'release' }]).length, 1, 'an exception is for its own field');
   const files = moduleCode();
   const unread = TYPE_FIELDS.filter(f => !typeReaders(f, files).length);
   ok(unread.length > 0 && unread.length < 8, 'fields with no reader: ' + unread.join(', '));
