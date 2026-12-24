@@ -160,6 +160,10 @@ test('the job panel says only what was read about pull requests', () => {
 test('a Build station says how many run now, and its limit from the registry', () => {
   const entry = repo(true);
   entry.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:claude-code-pc-builder', 'round:1'];
+  // Job 46 has two state labels, one of them Building, and a work type that
+  // the registry does not hold. It makes the slots Not known
+  // (SF-REGISTRY-REMOVE-1; app-removed-type.test.js holds that case).
+  entry.jobs = entry.jobs.filter(j => j.issue !== 46);
   const stages = app.liveStages(app.boardOf(entry), entry, ALL);
   const st = stationOf(stages, 'building:claude-code-pc-builder');
   eq(st.running, 1, 'one open job builds');

@@ -457,7 +457,8 @@ function Get-SfNextStep {
           workers        every worker started for the job: @{ kind =
                          builder|reviewer|security-reviewer; round;
                          startCommit; state = running|finished|failed }
-          builderRoom    $true, $false, or $null when not known
+          builderRoom    $true, $false, or $null when not known; then the key
+                         builderRoomWhy can hold the reason for the owner
           ciRunners      fixed, on-demand, or $null
           lock           held, not-held or not-known (the lock between two
                          coordinator runs, SF-ROUTINE-PROBES-1)
@@ -843,7 +844,7 @@ function Get-SfNextStep {
             if ($workerLabels.Count -eq 0) { return (Get-SfRouteStep -Context $ctx -Routing $(if ($Job.Contains('routing')) { $Job['routing'] } else { $null })) }
             $placeStop = & $riskyPlaceStop
             if ($null -ne $placeStop) { return $placeStop }
-            if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not count the free builders.') }
+            if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown $(if ($Job['builderRoomWhy']) { [string]$Job['builderRoomWhy'] } else { 'Not known: the coordinator could not count the free builders.' })) }
             if (-not $Job['builderRoom']) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'No builder of this work type has room.') }
             $scriptStop = & $scriptsStop @('builder')
             if ($null -ne $scriptStop) { return $scriptStop }
