@@ -20,6 +20,9 @@
 #      (design section 5, A lock read that fails; SF-LOCK-UNKNOWN-1): the
 #      run posts a lock note when it posts no release, and a run that holds
 #      the lock and counts 3 notes makes the job wait for the owner.
+# An error that no step expects stops its job only (design section 5, One job
+# that throws; SF-RUN-JOB-ISOLATION-1): the job waits for the owner, the run
+# posts its release, and the run goes on to the next job.
 # With -Lock none (the GitHub Actions host, design section 14.5; SF-ACTIONS-
 # HOST-1) the run leaves out step 1, the lock read of step 2, and step 5: the
 # workflow's concurrency group lets one run go at a time.
@@ -92,6 +95,22 @@ function Get-SfCoordinatorActionWords {
     "The coordinator could not $what. The step stopped."
 }
 
+function Get-SfCoordinatorErrorWords {
+    <#
+        Names an error for the run's line: its type, and the file and the
+        line of the code (design section 5, One job that throws;
+        SF-RUN-JOB-ISOLATION-1). Never the message: it can hold text from a
+        job ticket, which any account can write on a public repository.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Management.Automation.ErrorRecord]$ErrorRecord)
+    $words = "Error: $($ErrorRecord.Exception.GetType().Name)"
+    $script = if ($null -ne $ErrorRecord.InvocationInfo) { $ErrorRecord.InvocationInfo.ScriptName }
+    if ($script) { $words += " in $(($script -split '[\\/]')[-1]), line $($ErrorRecord.InvocationInfo.ScriptLineNumber)" }
+    "$words."
+}
+
 function Get-SfTestRecordRunFinishedWords {
     <# The sentence for a test record run that finished with no record for the head commit (SF-TEST-RECORD-WRITER-1). #>
     [CmdletBinding()]
@@ -119,14 +138,18 @@ function Read-SfCoordinatorLock {
         worked also gives NotKnownCount: the lock notes of the job after its
         last release (Get-SfLockNotKnownCount; SF-LOCK-UNKNOWN-1), and
         Comments: the comments it read, to count again after the owner's
-        last answer.
+        last answer. An answer that the code cannot take (an error in the
+        decision or the count) is Not known too, so no error leaves here
+        while the run holds a claim (SF-RUN-JOB-ISOLATION-1).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][long]$ClaimId)
-    try { $comments = Read-SfCoordinatorComments -Repository $Context.Repository -Issue $Context.LockIssue }
+    try {
+        $comments = Read-SfCoordinatorComments -Repository $Context.Repository -Issue $Context.LockIssue
+        $decision = Get-SfLockDecision -Comments $comments -Job $Job -ClaimId $ClaimId -Sources $Context.Sources -Now (Get-SfCoordinatorClock) -StaleAfterSeconds $Context.Limits.StaleAfterSeconds
+        $decision | Add-Member -NotePropertyName NotKnownCount -NotePropertyValue (Get-SfLockNotKnownCount -Comments $comments -Job $Job -Sources $Context.Sources)
+    }
     catch { return [pscustomobject]@{ Result = 'not-known'; Winner = $null; Reason = 'Not known: the coordinator could not read the lock issue.'; NotKnownCount = $null; Comments = $null } }
-    $decision = Get-SfLockDecision -Comments $comments -Job $Job -ClaimId $ClaimId -Sources $Context.Sources -Now (Get-SfCoordinatorClock) -StaleAfterSeconds $Context.Limits.StaleAfterSeconds
-    $decision | Add-Member -NotePropertyName NotKnownCount -NotePropertyValue (Get-SfLockNotKnownCount -Comments $comments -Job $Job -Sources $Context.Sources)
     $decision | Add-Member -NotePropertyName Comments -NotePropertyValue @($comments)
     $decision
 }
@@ -794,16 +817,20 @@ function Stop-SfCoordinatorJob {
         Makes the job wait for the owner with the coordinator's reason: reads
         the job fresh, runs the step table with stopReason, and does its
         actions (the needs-owner label, then the status). Each write that
-        fails is left: the run then says so in its result.
+        fails is left: the run then says so in its result. Returns Written
+        ($true when every write worked) and OwnerLabel ($true when this stop
+        wrote the needs-owner label): the status write can fail after the
+        label write, so one answer cannot stand for the other.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
     $all = $true
+    $ownerLabel = $false
     $read = Read-SfCoordinatorJob -Context $Context -Job $Job
-    if ($read.PostedMissing) { return $false }
+    if ($read.PostedMissing) { return [pscustomobject]@{ Written = $false; OwnerLabel = $false } }
     # With no comment list the status comment is not known: a new one would
     # be a second (design section 14.1). Nothing is written.
-    if (-not $read.CommentsRead) { return $false }
+    if (-not $read.CommentsRead) { return [pscustomobject]@{ Written = $false; OwnerLabel = $false } }
     if (@($read.Repair).Count) {
         # A label change the failed step left half done: repair it first, so
         # the step table can read one state and write the status.
@@ -818,10 +845,47 @@ function Stop-SfCoordinatorJob {
     $doc['stopReason'] = $Reason
     $next = Get-SfNextStep -Job $doc
     foreach ($a in @($next.Actions)) {
-        try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
+        try {
+            Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read
+            if ($a['do'] -ceq 'labels' -and @($a['add']) -ccontains 'factory:needs-owner') { $ownerLabel = $true }
+        }
         catch { $all = $false }
     }
-    $all
+    [pscustomobject]@{ Written = $all; OwnerLabel = $ownerLabel }
+}
+
+function Invoke-SfCoordinatorJobStop {
+    <#
+        Stop-SfCoordinatorJob for a round, in a try of its own (design
+        section 5, One job that throws; SF-RUN-JOB-ISOLATION-1): an error in
+        the stop never hides the first error, and never ends the round before
+        its release. After such an error the job ticket could not be read as
+        a job, so the one write left is the needs-owner label. Returns
+        Written ($true when every write of the stop worked) and Words (the
+        sentences for the run's line, with a space before them). The words
+        say that the job waits only when the label is on the job ticket: the
+        stop wrote it, or, after a stop that failed, a fresh read shows it
+        (a label from before, or a write whose answer was lost).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
+    $stopError = ''
+    try {
+        $stop = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $Reason
+        if ($stop.Written) { return [pscustomobject]@{ Written = $true; Words = ' The job waits for the owner.' } }
+        $waits = $stop.OwnerLabel
+    }
+    catch {
+        $stopError = " The stop of the job also failed. $(Get-SfCoordinatorErrorWords -ErrorRecord $_)"
+        try { Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Add @('factory:needs-owner'); $waits = $true }
+        catch { $waits = $false }
+    }
+    if (-not $waits) {
+        try { $waits = (Get-SfAppLabelName -Issue (Read-SfCoordinatorIssue -Repository $Context.Repository -Issue $Job)) -ccontains 'factory:needs-owner' }
+        catch { $waits = $false }
+    }
+    $label = if ($waits) { 'The job waits for the owner. The coordinator could not write that to the job ticket.' } else { 'The coordinator could not make the job wait for the owner.' }
+    [pscustomobject]@{ Written = $false; Words = " $label$stopError" }
 }
 
 function Invoke-SfCoordinatorJobRound {
@@ -917,12 +981,20 @@ function Invoke-SfCoordinatorJobRound {
     # finding 1).
     $reported = $false
     $outcome = $null
-    $lockWords = if ($noLock) { $null } else { Get-SfLockNotKnownReport -Context $Context -Job $Job -Lock $lock }
+    $lockWords = $null
+    $lockError = ''
+    try { if (-not $noLock) { $lockWords = Get-SfLockNotKnownReport -Context $Context -Job $Job -Lock $lock } }
+    catch {
+        # The notes can be at the limit, so this wait for the owner follows
+        # the same rule: no release when it is not written
+        # (SF-RUN-JOB-ISOLATION-1, review round 1, note a).
+        $lockWords = 'The coordinator could not do a step. The step stopped.'
+        $lockError = " $(Get-SfCoordinatorErrorWords -ErrorRecord $_)"
+    }
     if ($null -ne $lockWords) {
-        $written = $false
-        try { $written = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $lockWords } catch { $written = $false }
-        if (-not $written) { return (& $done "$lockWords The coordinator could not write that to the job ticket. It posted no release, so the next run that holds the lock tries again." 0 0) }
-        $outcome = "$lockWords The job waits for the owner."
+        $stop = Invoke-SfCoordinatorJobStop -Context $Context -Job $Job -Reason $lockWords
+        if (-not $stop.Written) { return (& $done "$lockWords$lockError$($stop.Words) It posted no release, so the next run that holds the lock tries again." 0 0) }
+        $outcome = "$lockWords$lockError$($stop.Words)"
         $reported = $true
     }
 
@@ -1058,19 +1130,19 @@ function Invoke-SfCoordinatorJobRound {
       catch {
         # Nothing above should throw; if it does, the step stops like a
         # failed action, never with the lock held and no word to the owner.
-        $outcome = @{ failed = 'The coordinator could not do a step. The step stopped.' }
+        $outcome = @{ failed = 'The coordinator could not do a step. The step stopped.'; error = " $(Get-SfCoordinatorErrorWords -ErrorRecord $_)" }
         break
       }
     }
 
     if ($outcome -eq 'limit') {
         $reason = "The coordinator stopped after $($limits.MaxSteps) steps in one run. The step table did not give a wait."
-        $written = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $reason
-        $outcome = "The run reached the step limit of $($limits.MaxSteps). The job waits for the owner." + $(if (-not $written) { ' The coordinator could not write that to the job ticket.' } else { '' })
+        $stop = Invoke-SfCoordinatorJobStop -Context $Context -Job $Job -Reason $reason
+        $outcome = "The run reached the step limit of $($limits.MaxSteps).$($stop.Words)"
     }
     elseif ($outcome -is [hashtable]) {
-        $written = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $outcome.failed
-        $outcome = "$($outcome.failed) The run stopped after $steps steps, and the job waits for the owner." + $(if (-not $written) { ' The coordinator could not write that to the job ticket.' } else { '' })
+        $stop = Invoke-SfCoordinatorJobStop -Context $Context -Job $Job -Reason $outcome.failed
+        $outcome = "$($outcome.failed)$($outcome.error) The run stopped after $steps steps.$($stop.Words)"
     }
 
     # ---- 5. the release, only while the run still holds the lock ----
@@ -1130,7 +1202,12 @@ function Invoke-SfCoordinatorJob {
     $lines = [System.Collections.Generic.List[string]]::new()
     # The round limit is the break at the end of the loop, so the line of the
     # last round says that no round follows.
-    for ($round = 1; $true; $round++) {
+    # One job that throws never ends the run for the jobs after it (design
+    # section 5, One job that throws; SF-RUN-JOB-ISOLATION-1): the catch keeps
+    # the lines of the rounds before the error. It writes nothing on GitHub:
+    # the run does not know at this place whether it holds the lock.
+    try {
+      for ($round = 1; $true; $round++) {
         $r = Invoke-SfCoordinatorJobRound -Context $Context -Job $Job
         $lines.Add($r.Line)
         if ($r.Released -le 0) { break }
@@ -1147,6 +1224,8 @@ function Invoke-SfCoordinatorJob {
             break
         }
         $lines.Add('A claim came before the release. The coordinator claims the job again.')
+      }
     }
+    catch { $lines.Add("Not known: the coordinator stopped the job on an error. $(Get-SfCoordinatorErrorWords -ErrorRecord $_) The next run reads the job again.") }
     "Job ${Job}: " + ($lines -join ' ')
 }

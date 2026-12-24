@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: The security pass over one branch - look only for high-confidence defects the branch adds, argue against each, and report in one shape. Use when you do a security review of a branch, a pull request or a diff here, mainly when the diff touches the GitHub App or its key, the guard or the merge code, anything that writes to GitHub, the Azure Functions app or its infra, a cloud scheduled task prompt or worker script that can act, or CI.
+description: The security pass over one branch - look only for high-confidence defects the branch adds, argue against each, and report in one shape. Use when you do a security review of a branch, a pull request or a diff here, mainly when the diff touches the GitHub App or its key, the guard or the merge code, anything that writes to GitHub, the Azure Functions app or its infra, a cloud scheduled task prompt or worker script that can act, the agent guide or a prompt that the owner copies, or CI.
 ---
 
 # Security review
@@ -55,6 +55,12 @@ PERMISSIONS
 - **A forged signal.** A label, a status or a check result that the
   coordinator trusts, while any user or workflow can set it. Who can set each
   label the step table reads?
+- **A weaker agent guide or prompt.** An agent on the owner's PC follows
+  `docs/agent-guide.md`, and the prompts in `README.md` and
+  `docs/user-guide.md`, with the owner's `gh` sign-in. A change that removes or
+  weakens a rule there is a defect: the plan before a change, a step that only
+  the owner does, no secret value. So is a new command that writes, or a new
+  source of the factory. The defect reaches each owner who copies the prompt.
 - **Secrets.** A private key, a token or a connection string written to a file,
   a log, an issue, a comment, an error message or a test. The GitHub App's
   private key leaves Key Vault. A token with a wider scope or a longer life
@@ -93,9 +99,10 @@ kinds so they apply here:
 Denial of service, rate limits, resource exhaustion (except the kind above:
 one job's value that stops the work for all); a lack of hardening with no
 concrete exploit; theoretical races (a race a caller can repeat is not);
-outdated libraries; test-only files; docs; log wording. Environment variables
-and CLI flags set by the owner are trusted. The app is not a boundary - GitHub
-and the guard are.
+outdated libraries; test-only files; docs other than the agent guide and the
+prompts that the owner copies; log wording. Environment variables and CLI flags
+set by the owner are trusted. The app is not a boundary - GitHub and the guard
+are.
 
 ## Method
 

@@ -198,13 +198,13 @@ test('an empty canDo says the builder takes any job with no special need, never 
   const t = types.groups.flatMap(g => g.rows).find(x => x.key === 'copilot-coding-agent');
   eq(t.canDo, [WORDS], 'work types: the words for an empty list');
   const panel = app.typeDrawerBody(t);
-  ok(panel.includes('<dt>Can take</dt><dd><span class="tag">' + app.esc(WORDS) + '</span></dd>'), 'the work type panel shows the words');
+  ok(panel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd><span class="tag">' + app.esc(WORDS) + '</span></dd>'), 'the work type panel shows the words');
   // Routing gives no job to a reviewer: its empty list never reads as "any job".
   const rev = types.groups.flatMap(g => g.rows).find(x => x.key === 'claude-reviewer');
   eq(rev.canDo, [], 'a reviewer keeps an empty list');
   const revPanel = app.typeDrawerBody(rev);
-  ok(revPanel.includes('<dt>Can take</dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the reviewer panel says it is not a builder');
-  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take</dt><dd>None</dd>'), 'the reviewer panel shows neither the words nor None');
+  ok(revPanel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the reviewer panel says it is not a builder');
+  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd>None</dd>'), 'the reviewer panel shows neither the words nor None');
   // An old registry whose list held only sizes reads as empty too.
   const old = JSON.parse(JSON.stringify(REGISTRY));
   old.schemaVersion = 2;

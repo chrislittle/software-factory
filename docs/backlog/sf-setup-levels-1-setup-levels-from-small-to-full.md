@@ -26,6 +26,8 @@ There is one setup only. A team cannot start small and add parts later.
   what it adds.
 - Make the install ask for a level and write only the setup of that level.
 - Make Your actions show only the lines of the chosen level.
+- Say the plans that each level needs, with a link to the table of plans,
+  `docs/plans.md` (SF-PLAN-TABLE-1).
 
 ## What it must prove
 

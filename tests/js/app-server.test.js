@@ -154,7 +154,8 @@ test('a spent or wrong launch token is refused, and the address bar is still cle
 });
 
 test('a session answer not in the app-session shape is no session', async () => {
-  for (const doc of [{ schemaVersion: 2, session: TOKEN }, { schemaVersion: 1, session: 'x' }, { schemaVersion: 1 }, [TOKEN]]) {
+  for (const doc of [{ schemaVersion: 2, session: TOKEN }, { schemaVersion: 1, session: 'x' }, { schemaVersion: 1 }, [TOKEN],
+    [Object.assign({}, SESSION_DOC, { session: TOKEN })]]) {
     const got = await data.openServerSession(served('#launch=' + LAUNCH), fakeHistory([]), fakeStore(), async () => answer(200, JSON.stringify(doc)));
     eq(got.ok, false, JSON.stringify(doc));
   }
