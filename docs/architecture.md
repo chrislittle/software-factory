@@ -389,7 +389,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 
 | Gate | What it refuses |
 |---|---|
-| PSScriptAnalyzer | an analyzer error in `src/` or `tools/` |
+| PSScriptAnalyzer | an analyzer error or a syntax error in `src/` or `tools/`, a file that the analyzer did not read, or an analyzer that did not finish |
 | [`SourceHygiene`](../tests/unit/SourceHygiene.Tests.ps1) | a control character in a file |
 | [`NoLiveIdentifiers`](../tests/unit/NoLiveIdentifiers.Tests.ps1) | a real email, an id that looks real, a GitHub URL that names a real account |
 | [`Boundary`](../tests/unit/Boundary.Tests.ps1) | an external call outside the boundary folders |
