@@ -40,8 +40,9 @@ The factory has four places.
   For a work type in Anthropic's cloud, the coordinator then adds the label `start:<kind>`.
   That label event starts the work type's own cloud scheduled task, which runs `Invoke-SfCloudWorkerStart` ([SF-WORKER-START-CLOUD-1](backlog/sf-worker-start-cloud-1-the-cloud-scheduled-task-of-a-cloud-work-type.md)).
   This start ran once in the sandbox, and it is not proven end to end ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
-  No factory code starts a worker on the PC or on a GitHub-hosted runner yet ([SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md), [SF-WORKER-START-GITHUB-1](backlog/sf-worker-start-github-1-the-scripts-of-the-copilot-cloud-agent.md)).
-  There, a worker session starts outside the factory code today.
+  On the PC, `Invoke-SfPcWorkerRun` reads the start records of the PC work types and runs their scripts ([SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md)).
+  The owner's task on the PC, or the owner, runs that command. A Claude Code builder on the PC pushed a branch in the sandbox. The stop and the GitHub Copilot CLI builder are to prove ([SF-PC-WORKER-SANDBOX-1](backlog/sf-pc-worker-sandbox-1-the-pc-command-starts-a-builder-by-hand-in-the-sandbox.md)).
+  No factory code starts Claude Code on a GitHub-hosted runner yet ([SF-ACTION-BUILDER-1](backlog/sf-action-builder-1-the-claude-code-github-action-builder.md)).
   The builder agent that the install writes reads its start record, pushes the branch, and posts the end record.
   The reviewer agent posts its report as one comment, its record. The first line is `Verdict: SHIP` or `Verdict: FIX FIRST`.
   The security reviewer agent writes `Verdict: CLEAN` or `Verdict: FIX FIRST`.
@@ -100,6 +101,7 @@ At CI, the coordinator asks the guard when `CI result` passed, main is merged in
 - A refusal with a Not known check makes the job wait for the owner. A plain refusal makes the job wait at CI.
 - On an allow, the job stays at CI, and what follows depends on `mergeCall` in the settings file:
   - `owner-command` or `not-decided` (the default): the status comment names the commit and the exact merge command for the owner;
+  - `merge-workflow`, with `factoryMergesByItself` true: the GitHub Actions coordinator asks the merge workflow of the target to run the merge command. It is built and not measured ([SF-MERGE-WORKFLOW-1](backlog/sf-merge-workflow-1-the-merge-workflow-holds-the-merge-app-token.md)). With the cloud scheduled task, the owner runs the merge command;
   - `azure-functions`: the job waits at CI for the Azure Functions app, which is not built;
   - `coordinator-routine`: the job waits for the owner, and the reason tells the owner to set `owner-command`.
 - The coordinator never makes the merge call. If the step table gives the merge action, the coordinator stops the step.
@@ -114,7 +116,7 @@ The app's Your actions does not list a job that the guard allowed yet ([SF-READY
 | An item file to To sort | Intake runs only in the run with no issue (a finished CI run, the hourly run or a dispatch), and no `push` starts it: [SF-INTAKE-TRIGGER-1](backlog/sf-intake-trigger-1-a-new-item-file-waits-for-the-run-with-no-issue.md). No sandbox run: [SF-INTAKE-SANDBOX-1](backlog/sf-intake-sandbox-1-intake-runs-in-the-sandbox.md). A DONE item file with no job ticket is read again in each run: [SF-INTAKE-CLOSED-READS-1](backlog/sf-intake-closed-reads-1-a-closed-item-file-with-no-job-ticket-is-read-in-each-run.md) |
 | To sort to Ready | No decider: [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md) |
 | Routing | The coordinator writes the job fact labels at To sort, but no decider gives its answers yet, so the job waits for the owner: [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md). No workflow runs the decider's prompt: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md). On the GitHub Actions host, a run that stops between the owner flag and the status comment leaves no reason until the owner acts: [SF-OWNER-FLAG-NO-RUN-1](backlog/sf-owner-flag-no-run-1-a-job-with-the-owner-flag-and-no-reason-gets-no-run.md). A pinned work type that cannot take the job: [SF-ROUTE-PIN-1](backlog/sf-route-pin-1-the-owner-sets-the-work-type-of-one-job.md) |
-| Ready to Building | No part starts a builder on the PC: [SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md). The cloud worker start ran once in the sandbox, and its test tools are not proven in a live run: [SF-CLOUD-TEST-TOOLS-1](backlog/sf-cloud-test-tools-1-a-cloud-worker-gets-pester-and-psscriptanalyzer-from-pinned-files.md). Two runs can pass a builder limit: [SF-LIMIT-RACE-1](backlog/sf-limit-race-1-two-runs-can-pass-a-builder-limit.md) |
+| Ready to Building | On the PC, the stop of a worker and the GitHub Copilot CLI builder are not proven: [SF-PC-WORKER-SANDBOX-1](backlog/sf-pc-worker-sandbox-1-the-pc-command-starts-a-builder-by-hand-in-the-sandbox.md). The start of the GitHub Copilot cloud agent is not proven: [SF-COPILOT-AGENT-START-NO-PC-1](backlog/sf-copilot-agent-start-no-pc-1-the-copilot-cloud-agent-starts-with-no-pc.md). The cloud worker start ran once in the sandbox, and its test tools are not proven in a live run: [SF-CLOUD-TEST-TOOLS-1](backlog/sf-cloud-test-tools-1-a-cloud-worker-gets-pester-and-psscriptanalyzer-from-pinned-files.md). Two runs can pass a builder limit: [SF-LIMIT-RACE-1](backlog/sf-limit-race-1-two-runs-can-pass-a-builder-limit.md) |
 | Building to Review | Nothing wakes the coordinator when a worker ends: [SF-WAKE-LABEL-1](backlog/sf-wake-label-1-every-worker-ends-with-a-wake-label.md). A builder that never ends: [SF-WORKER-TIME-LIMIT-1](backlog/sf-worker-time-limit-1-each-work-type-has-a-time-limit.md). A GitHub Copilot cloud agent's end record does not count: [SF-BUILDER-SOURCE-1](backlog/sf-builder-source-1-a-builder-end-record-has-its-own-trusted-source.md). A branch with 300 changed files or more waits for the owner: [SF-BRANCH-RISK-LARGE-1](backlog/sf-branch-risk-large-1-a-branch-with-300-changed-files-waits-for-the-owner.md). The reviewers start before CI ends, also on a head that the builder said is red: [SF-REVIEW-AFTER-CI-1](backlog/sf-review-after-ci-1-the-reviewers-start-before-ci-ends-on-a-red-head.md) |
 | Review to CI | A reviewer on the PC posts with no GitHub App, so its record does not match the trusted source: [SF-REVIEWER-SOURCE-MATCH-1](backlog/sf-reviewer-source-match-1-a-pc-reviewer-does-not-match-its-trusted-source.md). A reviewer with no verdict never ends: [SF-REVIEWER-END-RECORD-1](backlog/sf-reviewer-end-record-1-the-reviewer-templates-name-the-end-record.md). The layer-2 scan record has no fixed form: [SF-SCAN-RECORD-1](backlog/sf-scan-record-1-security-pass-and-scan-records.md). Opening the pull request is not measured on the cloud scheduled task: [SF-PR-OPEN-ROUTINE-1](backlog/sf-pr-open-routine-1-a-cloud-scheduled-task-opens-the-pull-request.md), and the GitHub Actions workflow can only read pull requests: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md) |
 | CI to Building | No limit on CI failures: [SF-CI-FAIL-LIMIT-1](backlog/sf-ci-fail-limit-1-ci-failures-have-a-limit.md). The `CI result` job does not wake the coordinator: [SF-BOOTSTRAP-CI-WAKE-1](backlog/sf-bootstrap-ci-wake-1-the-ci-result-job-wakes-the-coordinator.md) |
@@ -124,19 +126,17 @@ The app's Your actions does not list a job that the guard allowed yet ([SF-READY
 ## 3. Each part
 
 Each part below says what it is, where its code is, what it reads, what it writes, and how it is tested.
-A test count is the count of `It` blocks in the file on 2026-12-04.
-An `It` block with `-ForEach` runs once for each case, so Pester runs more tests than this count.
 
 ### 3.1 The module and its layout
 
 The module is `src/SoftwareFactory`.
 The loader [`SoftwareFactory.psm1`](../src/SoftwareFactory/SoftwareFactory.psm1) loads every `.ps1` file under `Private/` and `Public/`.
 It refuses a function name that two files define, and it exports only the functions of `Public/`.
-The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd1) lists the same exported functions, at version 0.1.0.
+The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd1) lists the same exported functions.
 
 | Folder | What it holds |
 |---|---|
-| `Public/` | The 19 exported cmdlets, for example `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Get-SfCoordinatorSettingsProblem`, `Test-SfMergeAllowed`, `Invoke-SfJobMerge`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Start-SfApp` |
+| `Public/` | The exported cmdlets. The owner or a host runs: `Invoke-SfBootstrap`, `Test-SfFactoryReady`, `Invoke-SfCoordinatorRun`, `Invoke-SfCloudWorkerStart`, `Invoke-SfPcWorkerRun`, `Invoke-SfJobMerge`, `Start-SfApp`. A script or a workflow of the factory runs: `Invoke-SfPcWorkerScript`, `Invoke-SfCopilotAgentStart`, `Invoke-SfCopilotAgentScript`, `Test-SfCopilotStartSender`, `Test-SfMergeJobStart`. A worker runs `Get-SfWorkerJobText`, which prints its task. No workflow runs `Invoke-SfTestRecordRun` and `Publish-SfTestRecord` yet ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md)). The rules and the readers: `Test-SfMergeAllowed`, `Read-SfTargetSettings`, `Test-SfRiskyPath`, `Get-SfCoordinatorSettingsProblem` |
 | `Private/external/` | Every call that leaves the process: `gh`, `git`, the local listener of the control panel, the run of a worker script (section 4) |
 | `Private/guard/` | The guard: pure rules on one merge proof |
 | `Private/mergeproof/` | `New-SfMergeProof`: turns the GitHub answers into the merge proof |
@@ -148,12 +148,15 @@ The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd
 | `Private/bootstrap/` | The install plan, the CI result job, the coordinator workflow, the readiness check |
 | `Private/app/` | The local server of the control panel and the app snapshot |
 | `Private/retry/` | The retry rule for GitHub calls (design section 14.1) |
-| `Private/workers/` | The worker script contract, and the rules of a cloud worker start: the start label, the claim and the start decision |
+| `Private/workers/` | The worker script contract, and the rules of a worker start in Anthropic's cloud, on the PC and for the GitHub Copilot cloud agent |
+| `Private/intake/` | Which item files get a job ticket |
+| `Private/github/` | The rule for a GitHub list with pages |
+| `Private/testrecord/` | The two test runs, their verdict and the test record |
 | `Templates/bootstrap/` | The files the install copies: agent definitions, the backlog README, the coordinator workflow, the work-type catalogue, and the start, status and stop scripts of each work type that has templates |
 
 The tools in `tools/` are thin scripts over the module: `Install-SfFactory.ps1`, `Merge-SfJob.ps1`, `Export-SfAppSnapshot.ps1`, and the developer tools.
 
-Tests: [`Module.Tests.ps1`](../tests/unit/Module.Tests.ps1) (14) and [`ModulePackage.Tests.ps1`](../tests/unit/ModulePackage.Tests.ps1) (6).
+Tests: [`Module.Tests.ps1`](../tests/unit/Module.Tests.ps1) and [`ModulePackage.Tests.ps1`](../tests/unit/ModulePackage.Tests.ps1).
 
 ### 3.2 The guard and the merge proof
 
@@ -161,8 +164,8 @@ The guard is tested code that decides every merge by rules ([design section 5, M
 No model output can open it.
 
 - **Code.** [`Public/Test-SfMergeAllowed.ps1`](../src/SoftwareFactory/Public/Test-SfMergeAllowed.ps1) is the entry point. [`Private/guard/`](../src/SoftwareFactory/Private/guard/) holds `Get-SfGuardDecision` and its helpers. [`Private/mergeproof/New-SfMergeProof.ps1`](../src/SoftwareFactory/Private/mergeproof/New-SfMergeProof.ps1) builds the proof.
-- **Reads.** One merge proof as JSON (schema `merge-proof` v5). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
-- **Writes.** One guard decision as JSON (schema `guard-decision` v3): allow or refuse, the head commit, and one reason for each check that refuses or is Not known. An allow has no reasons.
+- **Reads.** One merge proof as JSON (schema `merge-proof`). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
+- **Writes.** One guard decision as JSON (schema `guard-decision`): allow or refuse, the head commit, and one reason for each check that refuses or is Not known. An allow has no reasons.
 - **The checks, each for the exact head commit:**
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
   - the `CI result` job needs every other job;
@@ -170,13 +173,13 @@ No model output can open it.
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;
   - the security pass and the layer-2 scan record are there, when the settings file needs them;
   - main is merged in, and main is green;
-  - a test record shows that the new test fails on the merge base and passes on the head, only when main's settings file has a `testRecord` section. The test record workflow writes it (SF-TEST-RECORD-WRITER-1), but no install has its GitHub App yet, so this check is off ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md));
+  - a test record shows that the new test fails on the merge base and passes on the head, only when main's settings file has a `testRecord` section. The code that writes it is built (SF-TEST-RECORD-WRITER-1), but no workflow runs that code and no install has its GitHub App yet, so this check is off ([SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md));
   - the job does not wait for the owner;
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
-- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) (61) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1) (93). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
-- **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) (99) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): 80 attacks, one at least for each check of the guard decision schema. 69 change fields of a passing proof, 10 are the whole text of a proof, and one makes a check of the guard throw (SF-GUARD-ATTACK-TESTS-RAW-1). Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
+- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
+- **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): bad merge proofs, one at least for each check of the guard decision schema. Most cases change fields of a passing proof, some are the whole text of a proof, and one makes a check of the guard throw (SF-GUARD-ATTACK-TESTS-RAW-1). Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
 
 ### 3.3 The coordinator and its lock
 
@@ -212,7 +215,7 @@ Invoke-SfCoordinatorRun -Repository <owner>/<repo> -Issue <issue> -Lock none
 - **Limits.** No step after 7 minutes, a claim is stale after 30 minutes, and 5 steps for one job in one run.
 - **Failed reads.** A read that GitHub does not answer adds 1 to `failedReadRuns` in the status comment. At 3 runs in a row, the job waits for the owner.
 - **Failed lock reads** ([SF-LOCK-UNKNOWN-1](backlog/sf-lock-unknown-1-a-lock-read-that-keeps-failing-reaches-the-owner.md), design section 5). A run that cannot read the lock issue writes nothing to the job. If it posts no release, it posts a lock note. A note comes from a run that could not read the lock issue, from a lock read that was Not known, or from a run that did steps and could not post its release. A run that holds the lock and counts 3 notes after the job's last release and after the owner's last answer makes the job wait for the owner, with the reason "Lock: Not known". The owner's answer is the time an owner last removed `factory:needs-owner` from the job ticket, read from its issue events. A run that held the lock at its last read that worked, with a claim younger than 15 minutes, posts its release after a failed read.
-- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1) (343), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1) (32). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1) (64). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) (19) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) (15) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) (13) parses the coordinator's code and fails on any path to the merge call.
+- **Tests.** [`Coordinator.Tests.ps1`](../tests/unit/Coordinator.Tests.ps1), with kill-resume tests. [`CoordinatorLock.Tests.ps1`](../tests/unit/CoordinatorLock.Tests.ps1). [`JobReader.Tests.ps1`](../tests/unit/JobReader.Tests.ps1). [`CoordinatorRoutine.Tests.ps1`](../tests/unit/CoordinatorRoutine.Tests.ps1) reads the prompt. [`ActionsHost.Tests.ps1`](../tests/unit/ActionsHost.Tests.ps1) reads the workflow template. [`CoordinatorNoMerge.Tests.ps1`](../tests/unit/CoordinatorNoMerge.Tests.ps1) parses the coordinator's code and fails on any path to the merge call.
 
 ### 3.4 The step table
 
@@ -227,8 +230,8 @@ It makes no call to GitHub.
   - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step);
   - at each worker start, whether the scripts of its work type are on the default branch ([`WorkerScriptGate.ps1`](../src/SoftwareFactory/Private/steps/WorkerScriptGate.ps1)). With no answer, the step table asks the coordinator to read them (`ask-scripts`). A missing script starts no worker, and the job waits for the owner.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
-- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status` v3) between two HTML comment markers, under plain lines for the owner.
-- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1) (240), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1) (19), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1) (59), [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) (11) and [`WorkerScriptGate.Tests.ps1`](../tests/unit/WorkerScriptGate.Tests.ps1) (27). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
+- **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status`) between two HTML comment markers, under plain lines for the owner.
+- **Tests.** [`StepTable.Tests.ps1`](../tests/unit/StepTable.Tests.ps1), [`JobStatusComment.Tests.ps1`](../tests/unit/JobStatusComment.Tests.ps1), [`DoneMeans.Tests.ps1`](../tests/unit/DoneMeans.Tests.ps1), [`BranchRisk.Tests.ps1`](../tests/unit/BranchRisk.Tests.ps1) and [`WorkerScriptGate.Tests.ps1`](../tests/unit/WorkerScriptGate.Tests.ps1). The fixture `tests/fixtures/job-labels.json` holds the label rule for the step table and the app.
 
 ### 3.5 Routing
 
@@ -243,20 +246,20 @@ It is tested code, never a model.
   - the registry, and the jobs that run for each builder.
 - **Writes.** One `worker:<type>` label. The job stays at Ready. Routing writes no `risk:` label. The intake step writes `risk:risky` for a risky Paths entry. At Building and at Review, the branch risk step writes `risk:risky` when the branch changes a risky path that its item did not name ([design section 5](design.md#5-the-factory-coordinator), The branch risk step; `BranchRisk.ps1`).
 - **Rules.** A feature goes to no builder: it waits for the owner. For one job, the first builder in the routing order that is on, can take the job and runs where the settings let its complexity run gets it. A fact that routing cannot read is Not known, and the job waits for the owner.
-- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1) (58).
+- **Tests.** [`Route.Tests.ps1`](../tests/unit/Route.Tests.ps1).
 
-The coordinator writes the scope, complexity and risk labels at To sort, from the risk rules and the decider's answers (design section 4, The intake step; `JobFacts.ps1`; [`JobFacts.Tests.ps1`](../tests/unit/JobFacts.Tests.ps1) (51)). The writer of the item file writes the `Paths` and `Needs` lines.
+The coordinator writes the scope, complexity and risk labels at To sort, from the risk rules and the decider's answers (design section 4, The intake step; `JobFacts.ps1`; [`JobFacts.Tests.ps1`](../tests/unit/JobFacts.Tests.ps1)). The writer of the item file writes the `Paths` and `Needs` lines.
 
 ### 3.6 The work-type registry and the catalogue
 
-The registry is `.factory/work-types.json` in the target (schema `work-types` v3).
+The registry is `.factory/work-types.json` in the target (schema `work-types`).
 It is the one place that says which tool fills each role.
 
 - **Code.** [`Private/registry/WorkTypeRegistry.ps1`](../src/SoftwareFactory/Private/registry/WorkTypeRegistry.ps1) reads it, and [`RegistryRoles.ps1`](../src/SoftwareFactory/Private/registry/RegistryRoles.ps1) checks that each role has a choice.
-- **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds 21 entries. The install copies it. Only the starter set is on: the work types of the first end-to-end run ([design section 7, The starter set](design.md); [SF-WORKTYPE-STARTER-SET-1](backlog/sf-worktype-starter-set-1-a-built-in-starter-set-of-work-types.md)). A work type whose tool the owner does not have is off. The owner adds another work type with `-AcceptUnproven <key>`.
+- **The catalogue.** [`work-types.catalog.json`](../src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json) holds each work type. The install copies it. Only the starter set is on: the work types of the first end-to-end run ([design section 7, The starter set](design.md); [SF-WORKTYPE-STARTER-SET-1](backlog/sf-worktype-starter-set-1-a-built-in-starter-set-of-work-types.md)). A work type whose tool the owner does not have is off. The owner adds another work type with `-AcceptUnproven <key>`.
 - **Proof values.** Each entry is `proven`, `to-prove` or `not-built`. No owner can accept a `not-built` entry, and routing never uses one.
 - **Writes.** Nothing. The owner changes the registry with a pull request.
-- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1) (57), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1) (42), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) (21) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1) (28).
+- **Tests.** [`Registry.Tests.ps1`](../tests/unit/Registry.Tests.ps1), [`WorkerScripts.Tests.ps1`](../tests/unit/WorkerScripts.Tests.ps1), [`ModelFamily.Tests.ps1`](../tests/unit/ModelFamily.Tests.ps1) and [`StarterSet.Tests.ps1`](../tests/unit/StarterSet.Tests.ps1).
 
 | Role | Catalogue entries (proof value); the entry of the starter set in bold |
 |---|---|
@@ -264,7 +267,7 @@ It is the one place that says which tool fills each role.
 | Reviewer | **Claude cloud reviewer** (to prove; no scripts yet, [SF-CLOUD-REVIEWERS-1](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md)); Claude reviewer on the PC, GitHub Copilot code review, GitHub Copilot CLI reviewer (each to prove) |
 | Security reviewer | **Claude cloud security reviewer** (to prove; no scripts yet); Claude security reviewer on the PC, GitHub Copilot CLI security reviewer (each to prove) |
 | Coordinator | **GitHub Actions workflow** (to prove; the first end-to-end run uses it); Claude Code cloud scheduled task (to prove); Azure Functions app (not built) |
-| Decider | **The decider workflow** (not built), a GitHub Actions workflow of the target, writes the answer with the decider GitHub App's token; an answer from any other place counts for nothing ([design section 5](design.md#the-deciders-identity-sf-decider-source-1)). The model in it: Claude through the Claude Code GitHub Action, or GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. The decider's prompt ([`decider.prompt.md`](../src/SoftwareFactory/Templates/decider.prompt.md)) and the code that writes its answer comment ([`DeciderRun.ps1`](../src/SoftwareFactory/Private/steps/DeciderRun.ps1); [`DeciderPrompt.Tests.ps1`](../tests/unit/DeciderPrompt.Tests.ps1) (83)) are built: the model writes only the answer data, and the factory's code writes the comment ([SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md)). No decider writes an answer yet: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md), [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md) |
+| Decider | **The decider workflow** (not built), a GitHub Actions workflow of the target, writes the answer with the decider GitHub App's token; an answer from any other place counts for nothing ([design section 5](design.md#the-deciders-identity-sf-decider-source-1)). The model in it: Claude through the Claude Code GitHub Action, or GitHub Copilot CLI (each to prove). The coordinator reads the answer of a trusted decider source, and waits 30 minutes for it. The decider's prompt ([`decider.prompt.md`](../src/SoftwareFactory/Templates/decider.prompt.md)) and the code that writes its answer comment ([`DeciderRun.ps1`](../src/SoftwareFactory/Private/steps/DeciderRun.ps1); [`DeciderPrompt.Tests.ps1`](../tests/unit/DeciderPrompt.Tests.ps1)) are built: the model writes only the answer data, and the factory's code writes the comment ([SF-DECIDER-PROMPT-1](backlog/sf-decider-prompt-1-the-decider-writes-its-answer-comment.md)). No decider writes an answer yet: [SF-DECIDER-WORKFLOW-1](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md), [SF-DECIDER-FIRE-1](backlog/sf-decider-fire-1-the-coordinator-asks-the-decider-at-to-sort.md) |
 | Layer-2 scan | Claude Security branch scan (proven) |
 | Release security scan | **Claude Security** (proven); the target's code scanning (to prove) |
 
@@ -275,7 +278,7 @@ The factory has script templates for the builders in `Templates/bootstrap/work-t
 
 ### 3.7 The settings file
 
-The settings file is `.factory/settings.json` in the target (schema `target-settings` v7).
+The settings file is `.factory/settings.json` in the target (schema `target-settings`).
 It holds what is special to one target.
 
 - **Code.** [`Public/Read-SfTargetSettings.ps1`](../src/SoftwareFactory/Public/Read-SfTargetSettings.ps1) and [`Private/settings/`](../src/SoftwareFactory/Private/settings/). [`Public/Test-SfRiskyPath.ps1`](../src/SoftwareFactory/Public/Test-SfRiskyPath.ps1) is the one classifier of risky paths.
@@ -289,8 +292,8 @@ It holds what is special to one target.
   - `complexity`: the definition of a simple and of a complex job, and where a builder of each may run. Version 8 changed the default places of a complex job; an older file keeps the PC only;
   - the Factory control issue and the lock issue.
 - **Reads, by the factory.** The coordinator and the merge proof read it from the default branch, never from a pull request branch.
-- **Rules.** The reader reads versions 2 to 8. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
-- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1) (88).
+- **Rules.** The reader reads each version from 2 to the newest. It refuses a file with an unknown schema version or with a required setting that is not there. It names each reason.
+- **Tests.** [`Settings.Tests.ps1`](../tests/unit/Settings.Tests.ps1).
 
 ### 3.8 The install, or bootstrap
 
@@ -311,7 +314,7 @@ The install puts the factory into a repository with one pull request ([design se
   - in that pull request, when the Copilot cloud agent is on and the environment `factory-copilot-start` is ready, the workflow `factory-copilot-start.yml`, the three scripts of the work type and the module copy. Only then does it read that environment, with [`Private/external/FactoryReadyGitHub.ps1`](../src/SoftwareFactory/Private/external/FactoryReadyGitHub.ps1). The read never gets a secret's value.
 - **Never.** It never pushes to the default branch, stores a secret, asks for the Copilot start token or starts a worker.
 - **The readiness check.** `Test-SfFactoryReady` reads the target and writes nothing. It says Passed, Missing or Not known for each part.
-- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1) (88), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1) (37), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1) (61), [`CopilotStartBootstrap.Tests.ps1`](../tests/unit/CopilotStartBootstrap.Tests.ps1) (26; Pester runs 36 cases), [`WorkTypeScriptBootstrap.Tests.ps1`](../tests/unit/WorkTypeScriptBootstrap.Tests.ps1) (24; Pester runs 31 cases), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1) (73), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1) (28).
+- **Tests.** [`Bootstrap.Tests.ps1`](../tests/unit/Bootstrap.Tests.ps1), [`BootstrapRun.Tests.ps1`](../tests/unit/BootstrapRun.Tests.ps1), [`ActionsBootstrap.Tests.ps1`](../tests/unit/ActionsBootstrap.Tests.ps1), [`CopilotStartBootstrap.Tests.ps1`](../tests/unit/CopilotStartBootstrap.Tests.ps1), [`WorkTypeScriptBootstrap.Tests.ps1`](../tests/unit/WorkTypeScriptBootstrap.Tests.ps1), [`InstallNovice.Tests.ps1`](../tests/unit/InstallNovice.Tests.ps1), [`FactoryReady.Tests.ps1`](../tests/unit/FactoryReady.Tests.ps1).
 
 ### 3.9 The merge command
 
@@ -326,7 +329,7 @@ The merge command is the one way that the factory makes a merge call today ([des
 - **Writes, in this order.** The merge call, with the commit that the guard allowed. Then the label `factory:merged`, then the removal of `factory:ci`, then the status comment.
 - **One writer.** The labels and the status comment go through the coordinator's writers in `CoordinatorGitHub.ps1`. The merge command has no writer of its own for them.
 - **Rules.** If a commit came after the check, GitHub refuses the merge. A merge call with no answer is Not known, and a second run reads before it acts.
-- **Tests.** [`MergeCommand.Tests.ps1`](../tests/unit/MergeCommand.Tests.ps1) (67).
+- **Tests.** [`MergeCommand.Tests.ps1`](../tests/unit/MergeCommand.Tests.ps1).
 
 ### 3.10 The control panel and its demo mode
 
@@ -339,33 +342,34 @@ Start-SfApp -Repository <owner>/<repo>
 
 - **The data interface.** [`src/app/external/data.js`](../src/app/external/data.js) has four sources. The server source reads a fresh snapshot from `Start-SfApp`. The snapshot source reads a file from `tools/Export-SfAppSnapshot.ps1`. The live source answers Not known. The demo source reads example data.
 - **The local server.** `Start-SfApp` listens on 127.0.0.1 only and serves a fixed list of files. [`Private/app/`](../src/SoftwareFactory/Private/app/) holds its rules. [`Private/external/AppServerListener.ps1`](../src/SoftwareFactory/Private/external/AppServerListener.ps1) and [`AppSnapshotGitHub.ps1`](../src/SoftwareFactory/Private/external/AppSnapshotGitHub.ps1) hold the listener and the reads.
-- **Reads.** Every issue, the comments of each job ticket, every pull request, the `CI result` runs, and the two factory files (schema `app-snapshot` v1).
-- **Writes.** Only two owner actions, pause and resume: one label on the Factory control issue (schemas `app-action` and `app-action-answer` v1). The server checks first that `gh` runs as an account in `owners`.
+- **Reads.** Every issue, the comments of each job ticket, every pull request, the `CI result` runs, and the two factory files (schema `app-snapshot`).
+- **Writes.** Only two owner actions, pause and resume: one label on the Factory control issue (schemas `app-action` and `app-action-answer`). The server checks first that `gh` runs as an account in `owners`.
 - **The demo mode.** `Start-SfApp -Demo`, or `src/app/demo.html` as a local file, shows the same page with the example data in `src/app/demo/`. It reads nothing from GitHub and writes nothing.
-- **Tests.** [`AppServer.Tests.ps1`](../tests/unit/AppServer.Tests.ps1) (77), [`AppSnapshot.Tests.ps1`](../tests/unit/AppSnapshot.Tests.ps1) (34), [`AppDemo.Tests.ps1`](../tests/unit/AppDemo.Tests.ps1) (22). The node tests in [`tests/js/`](../tests/js/) lift the page's own functions with `_harness.js`: 8 files, 167 tests.
+- **Tests.** [`AppServer.Tests.ps1`](../tests/unit/AppServer.Tests.ps1), [`AppSnapshot.Tests.ps1`](../tests/unit/AppSnapshot.Tests.ps1), [`AppDemo.Tests.ps1`](../tests/unit/AppDemo.Tests.ps1). The node tests in [`tests/js/`](../tests/js/) lift the page's own functions with `_harness.js`.
 
 ### 3.11 The schemas: contract-first
 
 Every document that crosses a part boundary has a JSON schema (draft 2020-12) in [`schemas/`](../schemas/), with a valid sample in `schemas/samples/`.
 No live PowerShell object crosses a boundary.
 
-| Schema | Version | Written by | Read by |
-|---|---|---|---|
-| `target-settings` | 4 | the install; the owner | the coordinator, the merge proof, the app |
-| `work-types` | 2 | the install; the owner | the coordinator, routing, the app |
-| `job-status` | 3 | the coordinator; the merge command | the coordinator, the app |
-| `merge-proof` | 4 | `New-SfMergeProof` | the guard |
-| `guard-decision` | 3 | the guard | the step table, the merge command |
-| `app-snapshot` | 1 | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
-| `app-session` | 1 | `Start-SfApp` | the page |
-| `app-action` | 1 | the page | `Start-SfApp` |
-| `app-action-answer` | 1 | `Start-SfApp` | the page |
-| `worker-script-input` | 1 | `New-SfWorkerScriptInput` | a start, status or stop script |
-| `worker-script-result` | 1 | a start, status or stop script | `ConvertFrom-SfWorkerScriptResult` |
-| `job-facts-answer` | 1 | the decider's model, then `New-SfDeciderAnswerComment` | the coordinator (`Get-SfJobFactsAnswer`, `ConvertFrom-SfJobFactsAnswer`) |
-| `decider-input` | 1 | `New-SfDeciderInput` | the decider's model |
+| Schema | Written by | Read by |
+|---|---|---|
+| `target-settings` | the install; the owner | the coordinator, the merge proof, the app |
+| `work-types` | the install; the owner | the coordinator, routing, the app |
+| `job-status` | the coordinator; the merge command | the coordinator, the app |
+| `merge-proof` | `New-SfMergeProof` | the guard |
+| `guard-decision` | the guard | the step table, the merge command |
+| `app-snapshot` | `Start-SfApp`, `tools/Export-SfAppSnapshot.ps1` | the page |
+| `app-session` | `Start-SfApp` | the page |
+| `app-action` | the page | `Start-SfApp` |
+| `app-action-answer` | `Start-SfApp` | the page |
+| `test-run-result` | `Invoke-SfTestRecordRun` | `Publish-SfTestRecord` |
+| `worker-script-input` | `New-SfWorkerScriptInput` | a start, status or stop script |
+| `worker-script-result` | a start, status or stop script | `ConvertFrom-SfWorkerScriptResult` |
+| `job-facts-answer` | the decider's model, then `New-SfDeciderAnswerComment` | the coordinator (`Get-SfJobFactsAnswer`, `ConvertFrom-SfJobFactsAnswer`) |
+| `decider-input` | `New-SfDeciderInput` | the decider's model |
 
-A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](schema-changes.md) and a test.
+Each schema file gives its own version in `schemaVersion`. A schema change bumps it, with an entry in [`schema-changes.md`](schema-changes.md) and a test.
 [`Schemas.Tests.ps1`](../tests/unit/Schemas.Tests.ps1) checks each schema against its samples.
 
 ### 3.12 CI and the gates
@@ -393,6 +397,7 @@ A schema change bumps `schemaVersion`, with an entry in [`schema-changes.md`](sc
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
+| [`DocumentState`](../tests/unit/DocumentState.Tests.ps1) | a link in README.md, the user guide, the agent guide or a list of open work in this document that calls a closed item not finished; an exported cmdlet, a schema or a permission of the coordinator workflow that this document does not name |
 | [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide and the prompts |
 
 ### 3.13 The cloud worker start
@@ -407,7 +412,7 @@ It is not proven end to end ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md
 - **Writes.** Up to 3 claim comments on the job ticket, one for each try. With a start script answer of `refused` or `failed`, the end record with `failed`.
 - **Rules.** A start record counts only from a coordinator source of the settings file. Only the run with the lowest claim starts the worker. A read that fails is Not known, and the command starts nothing.
 - **Not proven yet.** The test tools of the prompt in a live cloud run ([SF-CLOUD-TEST-TOOLS-1](backlog/sf-cloud-test-tools-1-a-cloud-worker-gets-pester-and-psscriptanalyzer-from-pinned-files.md)), and a stop of a cloud worker ([SF-CLOUD-WORKER-STOP-1](backlog/sf-cloud-worker-stop-1-a-stopped-job-does-not-stop-a-worker-in-anthropics-cloud.md)).
-- **Tests.** [`CloudWorkerStart.Tests.ps1`](../tests/unit/CloudWorkerStart.Tests.ps1) (59) and [`CloudWorkerRoutine.Tests.ps1`](../tests/unit/CloudWorkerRoutine.Tests.ps1) (46), which reads the prompt. [`WorkerJobText.Tests.ps1`](../tests/unit/WorkerJobText.Tests.ps1) (56), which also reads each worker prompt and agent definition.
+- **Tests.** [`CloudWorkerStart.Tests.ps1`](../tests/unit/CloudWorkerStart.Tests.ps1) and [`CloudWorkerRoutine.Tests.ps1`](../tests/unit/CloudWorkerRoutine.Tests.ps1), which reads the prompt. [`WorkerJobText.Tests.ps1`](../tests/unit/WorkerJobText.Tests.ps1), which also reads each worker prompt and agent definition.
 
 ## 4. Where state lives, and the external call boundary
 
@@ -437,7 +442,7 @@ That is a hard rule (CLAUDE.md hard rule 2), and the `Boundary` gate fails on a 
 - `GitHubRest.ps1` holds `Invoke-SfGitHubRest`, the one general call to the GitHub REST interface through `gh api`.
 - It retries a safe call up to 3 times: a GET, a label add, a label remove and a comment edit ([design section 14.1](design.md#141-the-boundary-retries-safe-calls-and-a-failed-read-is-a-wait)).
 - It never retries a new comment, a new pull request or the merge call. An error after such a call is Not known.
-- Each part has its own boundary file: `CoordinatorGitHub.ps1`, `MergeProofGitHub.ps1`, `MergeCommandGitHub.ps1`, `BootstrapGitHub.ps1`, `FactoryReadyGitHub.ps1`, `AppSnapshotGitHub.ps1`, `AppServerListener.ps1`, `FactorySource.ps1` and `WorkerScriptRun.ps1` (it runs a worker script in a new `pwsh` process, with a time limit).
+- Each part has its own boundary file in that folder, for example `CoordinatorGitHub.ps1` and `MergeProofGitHub.ps1`. `WorkerScriptRun.ps1` runs a worker script in a new `pwsh` process, with a time limit.
 
 **Why this makes the tests possible.** Every other function is pure logic.
 A test replaces the boundary functions with Pester mocks, and drives the logic with GitHub answers of a real shape.
@@ -473,7 +478,8 @@ The install writes `factoryMergesByItself` false.
 - The pause counts only from an owner's own label write, with no GitHub App.
 - A check that could not run is Not known. The guard refuses it, and the job waits for the owner.
 
-**The coordinator workflow** has `issues: write`, `pull-requests: read`, `contents: read` and `actions: read`, and nothing else.
+**The coordinator workflow** has `issues: write`, `pull-requests: read`, `contents: read` and `actions: write`, and nothing else.
+The `actions: write` permission lets it ask the merge workflow to run ([design section 14.5](design.md#145-the-coordinator-host-is-a-choice-in-the-registry)).
 It uses `pull_request_target` and checks out only `.factory/module/` from the default branch, never the pull request's code.
 Event text reaches the script only through environment variables.
 
@@ -536,7 +542,8 @@ It recommends that the module stays the engine, and that a small signed Windows 
 ## 7. What is not built yet
 
 - The decider, which sorts each new item: [SF-DECIDER-1](backlog/sf-decider-1-the-decider.md).
-- The part that starts the workers on the PC, and the start of the GitHub Copilot cloud agent: [SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md), [SF-WORKER-START-GITHUB-1](backlog/sf-worker-start-github-1-the-scripts-of-the-copilot-cloud-agent.md). The install writes the scripts of each work type that has templates; the reviewers have none yet: [SF-CLOUD-REVIEWERS-1](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md).
+- The end record of the GitHub Copilot cloud agent: [SF-WORKER-START-GITHUB-1](backlog/sf-worker-start-github-1-the-scripts-of-the-copilot-cloud-agent.md).
+- The scripts of the reviewers. The install writes the scripts of each work type that has templates; the reviewers have none yet: [SF-CLOUD-REVIEWERS-1](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md).
 - The coordinator's merge call: [SF-COORDINATOR-MERGE-1](backlog/sf-coordinator-merge-1-the-coordinator-makes-the-merge-call.md), [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - A wake label at the end of each worker: [SF-WAKE-LABEL-1](backlog/sf-wake-label-1-every-worker-ends-with-a-wake-label.md).
 - A time limit for each worker run: [SF-WORKER-TIME-LIMIT-1](backlog/sf-worker-time-limit-1-each-work-type-has-a-time-limit.md).
