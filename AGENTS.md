@@ -272,6 +272,11 @@ review and before the pull request:
 - a prompt that the owner copies, in `README.md` or `docs/user-guide.md`: a
   `**Prompt: <task>**` line and the text block under it, also a new one or one
   that is removed. Other text of these two files is not a risky path;
+- the rule files of this repository: `CLAUDE.md`, `AGENTS.md`, and each file in
+  `.claude/` (the skills, the saved agents and the settings). They say what each
+  builder and each reviewer does. No edit is too small: a branch that adds one
+  entry to `.claude/skills/review-traps/SKILL.md` gets the review and the
+  security pass. A work item file in `docs/backlog/` is not a rule file;
 - CI: anything under `.github/`.
 
 **Its brief gives the worktree and the diff range, and nothing more:** no
