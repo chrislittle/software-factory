@@ -402,7 +402,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
 | [`DocumentState`](../tests/unit/DocumentState.Tests.ps1) | a link in README.md, the user guide, the agent guide or a list of open work in this document that calls a closed item not finished; an exported cmdlet, a schema or a permission of the coordinator workflow that this document does not name |
-| [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide and the prompts |
+| [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide, the prompts and the rule files of this repository |
 
 ### 3.13 The cloud worker start
 
