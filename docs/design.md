@@ -1437,6 +1437,31 @@ again, so it keeps the reason the owner was asked for. If the comment does
 not show the wait, the step table writes it with the reason of the owner
 wait, or "The job waits for the owner." when there is none.
 
+**A wait whose reason needs the guard** (SF-OWNER-WAIT-REASON-1, decided
+2026-12-24; the owner can reverse it). A run at CI can stop between the
+needs-owner label and the status write. The next run for the job then finds
+the label, and a status comment that does not show the wait:
+
+- The step table asks the guard again, and the coordinator runs the step table
+  with the answer. The status comment gets the guard's reason.
+- The step writes the status comment only. If the guard allows now, or the
+  answer would start a worker or a workflow run, nothing of that happens. The
+  label stays until the owner removes it.
+- The guard refuses each job with this label ("The job waits for the owner.").
+  The step table leaves that one refusal out: it is not why the job waits.
+  The guard is not changed.
+- If the guard gives no other reason that needs the owner, the status comment
+  says "The job waits for the owner." and does not name the guard. This is
+  the case when the owner set the label.
+- If the head commit moved, the run writes nothing, and the next run asks
+  again. If the coordinator cannot ask the guard, the step stops, and the
+  status comment says so.
+- After that write the status comment shows the wait, so later runs do not
+  ask the guard for the job.
+- Two kinds of wait still lose their reason at this stop: a wait that comes
+  after an allow, and a missing script of a builder that a test record sends
+  the job back to (SF-OWNER-WAIT-ALLOW-1).
+
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
 head commit, makes the job wait for the owner. A refusal of checks that the
@@ -1531,9 +1556,8 @@ step", the step table acts on the test record:
   the owner, when the step needs it.
 
 A stop between the needs-owner label and the status write keeps the label,
-and the next run writes "The job waits for the owner." in place of the
-guard's reason. That gap is the same for every owner wait at the guard step
-(SF-OWNER-WAIT-REASON-1).
+and the next run for the job asks the guard again and writes the reason (A
+wait whose reason needs the guard, above).
 
 **The status comment** holds one fenced json block (schema `job-status`)
 between `<!-- software-factory:job-status -->` and

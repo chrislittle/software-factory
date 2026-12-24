@@ -631,6 +631,10 @@ function Get-SfNextStep {
     #   the status write, found by review), the status is written: with the
     #   reason of the owner wait the step table works out without the label,
     #   else "The job waits for the owner." (the owner set the label by hand).
+    #   When that reason needs the guard's answer, the step asks the guard,
+    #   and the coordinator runs this step again with it
+    #   (SF-OWNER-WAIT-REASON-1). Only the status is ever written here, so no
+    #   answer of the guard merges, starts or clears anything.
     if ($hasOwnerLabel) {
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
@@ -638,12 +642,37 @@ function Get-SfNextStep {
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
+        # The guard refuses a job with this label. That refusal is not why the
+        # job waits, so it is left out here. With no other refusal, the guard
+        # gives no reason for the wait.
+        $guardSaid = $Job['guardDecision']
+        $onlyFlagRefused = $false
+        if ($null -ne $guardSaid -and (Test-SfGuardDecisionShape -Decision $guardSaid) -and $guardSaid['decision'] -ceq 'refuse' -and ($null -eq $guardSaid['headCommit'] -or $guardSaid['headCommit'] -ceq $branchHead)) {
+            $others = @($guardSaid['reasons'] | Where-Object { -not (Test-SfGuardRefusalIsOwnerFlag -Reason $_) })
+            if ($others.Count -lt @($guardSaid['reasons']).Count) {
+                $onlyFlagRefused = ($others.Count -eq 0)
+                $rest = [ordered]@{}
+                foreach ($k in $guardSaid.Keys) { $rest[$k] = $guardSaid[$k] }
+                $rest['reasons'] = $others
+                $without['guardDecision'] = if ($onlyFlagRefused) { $null } else { $rest }
+            }
+        }
         $inner = Get-SfNextStep -Job $without
+        # The reason needs the guard's answer (SF-OWNER-WAIT-REASON-1): the
+        # step gives the question only, with no status write.
+        if ($inner.Step -ceq 'ask-guard' -and -not $onlyFlagRefused) {
+            return [pscustomobject]@{
+                Step = 'ask-guard'; Wait = $false; NeedsOwner = $false; Reason = $inner.Reason
+                Actions = @($inner.Actions | Where-Object { $_.do -eq 'ask-guard' }); Status = $null
+            }
+        }
         # The reason may be a scripts check that has no answer yet
         # (SF-WORKTYPE-SCRIPTS-GATE-1): the ask writes nothing, and the
         # coordinator runs this step again with the answer, so the owner
-        # reads why the job waits.
-        if ($inner.Step -ceq 'ask-scripts') { return $inner }
+        # reads why the job waits. After the guard's answer the step does not
+        # ask: the scripts step drops that answer, so the two questions would
+        # follow each other to the step limit (SF-GUARD-SCRIPTS-LOOP-1).
+        if ($inner.Step -ceq 'ask-scripts' -and $null -eq $guardSaid) { return $inner }
         if ($inner.NeedsOwner) {
             return [pscustomobject]@{
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason

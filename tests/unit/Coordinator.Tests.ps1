@@ -1734,7 +1734,8 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
                 $g = New-SfFakeGitHub
                 Use-SfFakeGitHub $g
                 Use-SfCiJobRead
-                Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Change { param($p) $p.securityPass = @{ found = $false } } }
+                # The proof holds the owner flag of the model, as the writer reads it.
+                Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Change { param($p) $p.securityPass = @{ found = $false }; $p.labels = @(@($p.labels) + @($script:gh.issues['7'].labels | Where-Object { $_ -ceq 'factory:needs-owner' })) } }
                 $g.killAt = $KillAt
                 for ($i = 0; $i -lt 4; $i++) {
                     $before = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.writes
@@ -1774,17 +1775,72 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
             $want = Get-SfStatusDoc $script:stallRuns
             $doc.needsOwner | Should -BeTrue
             $doc.state | Should -BeExactly 'ci'
-            if ($K -eq 3) {
-                # Known gap (SF-OWNER-WAIT-REASON-1): the stop is after the
-                # owner flag and before the status write. The next run sees
-                # the flag, does not ask the guard, and writes "The job waits
-                # for the owner." Every other field is the clean one.
-                $doc.reason | Should -BeExactly 'The job waits for the owner.'
-                $want.reason = 'The job waits for the owner.'
-            }
+            # SF-OWNER-WAIT-REASON-1: also after a stop between the owner
+            # flag and the status write (K 3), the guard is asked again.
+            $doc.reason | Should -BeExactly 'The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.'
             ($doc | ConvertTo-Json -Depth 5 -Compress) | Should -BeExactly ($want | ConvertTo-Json -Depth 5 -Compress)
             if ($K -eq 4) { @(Get-SfLockLines $w)[-1] | Should -BeLike 'claim job 7 token *' -Because 'the stopped write is the release: the claim stays until it is stale' }
             else { @(Get-SfLockLines $w)[-1] | Should -BeExactly 'release job 7' }
+        }
+    }
+
+    Context 'the owner flag is set at CI, and the status does not show the wait (SF-OWNER-WAIT-REASON-1)' {
+        BeforeEach {
+            $script:flagGh = New-SfFakeGitHub
+            Use-SfFakeGitHub $script:flagGh
+            Use-SfCiJobRead -MergeCall 'merge-workflow'
+            $script:flagGh.issues['7'].labels.Add('factory:needs-owner')
+            $script:flagHead = 'd' * 40
+            $script:flagChange = $null
+            $script:flagAsks = 0
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson {
+                $script:flagAsks++
+                New-SfProofJson -Head $script:flagHead -Change {
+                    param($p)
+                    $p.labels = @(@($p.labels) + 'factory:needs-owner')
+                    if ($script:flagChange) { & $script:flagChange $p }
+                }
+            }
+            Mock -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall { throw 'the coordinator made the merge call' }
+            Mock -ModuleName SoftwareFactory Request-SfMergeWorkflowRun { throw 'the coordinator asked the merge workflow' }
+        }
+
+        It 'the owner set the flag by hand and the guard has no other refusal: the reason does not name the guard, and later runs do not ask the guard' {
+            $null = Invoke-SfRun
+            $doc = Get-SfStatusDoc $script:flagGh
+            $doc.reason | Should -BeExactly 'The job waits for the owner.'
+            $doc.needsOwner | Should -BeTrue
+            $script:flagAsks | Should -Be 2 -Because 'one question before the claim, and one after it'
+            $writes = $script:flagGh.writes
+            foreach ($n in 1..3) { $script:flagGh.clock = $script:flagGh.clock.AddMinutes(60); $null = Invoke-SfRun }
+            $script:flagAsks | Should -Be 2 -Because 'the status shows the wait'
+            $script:flagGh.writes | Should -Be $writes
+            $script:flagGh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a stale head writes nothing and posts no claim; the next run gives the guard''s reason' {
+            $script:flagChange = { param($p) $p.securityPass = @{ found = $false } }
+            $script:flagHead = 'e' * 40
+            $line = Invoke-SfRun
+            $line | Should -BeLike '*The head commit moved while the coordinator asked the guard.*'
+            Get-SfStatusBody $script:flagGh | Should -BeNullOrEmpty
+            @(Get-SfLockLines $script:flagGh).Count | Should -Be 0
+            $script:flagHead = 'd' * 40
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $script:flagGh).reason | Should -BeExactly 'The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.'
+            $script:flagGh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        }
+
+        It 'a guard that cannot be asked: the status says so one time, and later runs do not ask again' {
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { $script:flagAsks++; throw 'the writer failed' }
+            $null = Invoke-SfRun
+            $doc = Get-SfStatusDoc $script:flagGh
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeExactly 'The coordinator could not ask the guard. The step stopped.'
+            $script:flagGh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $script:flagAsks | Should -Be 2
+            $null = Invoke-SfRun
+            $script:flagAsks | Should -Be 2
         }
     }
 
@@ -5084,17 +5140,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $w.pullPosts.Count | Should -Be 1 -Because 'GitHub took exactly one POST of a new pull request'
             $got.Labels | Should -BeExactly $want.Labels
             $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
-            $wantStatus = $want.Status
-            if ($K -eq 19) {
-                # Known gap (SF-OWNER-WAIT-REASON-1): a run stopped between
-                # the needs-owner label and its status write at the guard
-                # step. The next run sees the label and recomputes the reason
-                # without the guard, so the owner reads "The job waits for the
-                # owner." in place of the guard's reason. Every other field
-                # is the clean one.
-                $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', ('"reason":"The job waits for the owner.' + $script:familyFact + '"')
-            }
-            $got.Status | Should -BeExactly $wantStatus
+            # Also for write 19, the status write after the needs-owner label
+            # at the guard step (SF-OWNER-WAIT-REASON-1).
+            $got.Status | Should -BeExactly $want.Status
             if ($K -eq 20) {
                 # The stopped write is the last release: the claim stays until
                 # it is stale, and the next run that acts takes it over (design
@@ -5112,11 +5160,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $w.pullPosts.Count | Should -Be 1
             $got.Labels | Should -BeExactly $want.Labels
             $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
-            $wantStatus = $want.Status
-            # SF-OWNER-WAIT-REASON-1, as above: write 14 is the status write
-            # after the needs-owner label at the guard step.
-            if ($K -eq 14) { $wantStatus = $wantStatus -replace '"reason":"The guard refused the merge\.[^"]*"', ('"reason":"The job waits for the owner.' + $script:familyFact + '"') }
-            $got.Status | Should -BeExactly $wantStatus
+            # Also for write 14, the status write after the needs-owner label
+            # at the guard step (SF-OWNER-WAIT-REASON-1).
+            $got.Status | Should -BeExactly $want.Status
             $w.issues['1'].comments.Count | Should -Be 0
         }
 
