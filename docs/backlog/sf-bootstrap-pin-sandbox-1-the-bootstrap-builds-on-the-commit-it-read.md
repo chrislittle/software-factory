@@ -21,7 +21,10 @@ GitHub for. No run has measured GitHub's answers:
   of the default branch;
 - what GitHub shows and does for that pull request when the later push and
   the bootstrap change the same lines of one file. The design expects a
-  conflict and a refused merge, and that is not verified.
+  conflict and a refused merge, and that is not verified;
+- the reads of the open bootstrap pull request (SF-BOOTSTRAP-VOUCH-2): the
+  `sha` of its one entry in the commit list, and the file trees of that
+  commit and of its parent.
 
 ## What it must prove
 
@@ -34,4 +37,7 @@ GitHub for. No run has measured GitHub's answers:
 - The same run again, with a push that changes a line that the bootstrap also
   changes. What the pull request shows, and the answer to a merge, are written
   down.
+- A second run finds the pull request of the first run unchanged, and its
+  merge line names the head commit that GitHub shows. After a push to
+  `factory/bootstrap`, the next run does not vouch for the pull request.
 - The measured answers and their date go into `docs/design.md` section 13.

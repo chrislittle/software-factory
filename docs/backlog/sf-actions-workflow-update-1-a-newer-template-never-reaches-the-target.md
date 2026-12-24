@@ -14,6 +14,9 @@ text is not the template's. So a fix to the template (a new trigger, a new
 permission, a new action pin) reaches no target that already runs the
 GitHub Actions coordinator, while its module copy moves to the new commit.
 The module and the workflow can then disagree.
+One case matters since SF-STRANGER-RUNS-1: the new template gives the run the
+parameter `-CommentBot`, and a module copy older than that item fails on it.
+So the workflow is updated only together with a copy that takes it.
 
 The bootstrap cannot tell an old template from a workflow the owner changed:
 nothing records which template the workflow came from.
