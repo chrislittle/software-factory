@@ -16,6 +16,9 @@ server). If the connection stays open and no answer comes, the Pause part
 keeps the words "Start-SfApp writes to GitHub. The answer comes here." The
 owner does not know if the factory is paused.
 
+SF-APP-PAUSE-STATE-1 (2026-12-24) limits one effect only: a write with no
+answer makes the answers of later actions Not known for at most 250 seconds.
+
 ## What it must prove
 
 - A node test gives `sendOwnerAction` a fetch that does not answer. At the
