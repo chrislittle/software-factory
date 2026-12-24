@@ -961,7 +961,8 @@ Describe 'the merge call: the one PUT, in the boundary' {
         # that is the word alone, or the value of -X, --method, -Method or a
         # fetch method. The word in a sentence ("Put the Software Factory
         # into this repository", the bootstrap's pull request title) is not a
-        # method.
+        # method. The list of calls (Get-SfGitHubWriteShape) has one line for
+        # the merge call, a method and a path in one string: it sends nothing.
         $putPattern = '(?i)([''"]put[''"]|(^|[\s(])(-x|--method|-method)[\s=:]+[''"]?put\b|\bmethod\s*:\s*[''"]put\b)'
         $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.mjs', '*.html')
         $files.Count | Should -BeGreaterThan 10
@@ -986,8 +987,8 @@ Describe 'the merge call: the one PUT, in the boundary' {
 
     It 'no code in src/ names the merges path (POST repos/<owner>/<repo>/merges merges a branch)' {
         # GitHub's "Merge a branch" (docs.github.com/en/rest/branches/branches,
-        # read 2026-11-29) merges with a POST, which the general call sends.
-        # The factory merges only through the merge call, so no code names it.
+        # read 2026-11-29) merges with a POST. The boundary refuses it (it is
+        # not on the list of calls: GitHubRest.Tests.ps1), and no code names it.
         $mergesPattern = '(?i)/merges(?![a-z0-9_-])'
         $files = @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src') -Recurse -File -Include '*.ps1', '*.psm1', '*.js', '*.mjs', '*.html')
         $files.Count | Should -BeGreaterThan 10

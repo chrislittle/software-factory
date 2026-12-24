@@ -141,8 +141,9 @@ Each of these broke an earlier project, most of them more than once.
 
 ### CI
 
-- CI (`.github/workflows/ci.yml`) runs on GitHub-hosted runners. It runs
-  `./tools/Invoke-SfTests.ps1` and the node tests, and its last job is named
+- CI (`.github/workflows/ci.yml`) runs on GitHub-hosted runners, on
+  Linux and on Windows. It runs `./tools/Invoke-SfTests.ps1` and the node
+  tests on both, and its last job is named
   exactly **`CI result`**: it passes only when every other job passed.
 - **A pull request is green only when `CI result` passed on its head commit.**
   A wait that ends when the test jobs end, before `CI result` exists, reports a
@@ -228,7 +229,7 @@ A check that still passes when the code it guards is broken is not a check.
 Report each mutation and its result in the pull request. Every refusal of the
 guard has its own mutation (hard rule 12).
 
-### Independent review - required before every PR that changes code
+### Independent review - required before every PR that changes code or a risky path
 
 The builder reviews what it meant; somebody else reviews what it did.
 
@@ -266,6 +267,11 @@ review and before the pull request:
 - the Azure Functions app and its infrastructure (`src/function/`, `infra/`);
 - a cloud scheduled task (formerly routine) prompt or a worker start script that can act (push, label, merge,
   comment) (`src/routines/`, the start scripts of the work-type registry);
+- the agent guide, `docs/agent-guide.md`: an agent on the owner's PC follows it
+  with the owner's `gh` sign-in (design section 16);
+- a prompt that the owner copies, in `README.md` or `docs/user-guide.md`: a
+  `**Prompt: <task>**` line and the text block under it, also a new one or one
+  that is removed. Other text of these two files is not a risky path;
 - CI: anything under `.github/`.
 
 **Its brief gives the worktree and the diff range, and nothing more:** no
@@ -285,7 +291,7 @@ pushed branch; `sf-reviewer` is the independent reviewer, read-only;
 `sf-security-reviewer` is the security pass. Give the builder and the reviewer
 only what is special about the item: the item ID, the worktree, the files
 other open branches own, and where to look hardest. A change to documents only
-is exempt from the review.
+is exempt from the review, but not when it touches a path of the list above.
 
 ---
 

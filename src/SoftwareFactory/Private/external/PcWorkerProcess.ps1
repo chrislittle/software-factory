@@ -48,7 +48,8 @@ $here = $PSScriptRoot
 $log = Join-Path $here 'worker.log'
 $code = 1
 try {
-    $command = [System.IO.File]::ReadAllText((Join-Path $here 'worker-command.json')) | ConvertFrom-Json -AsHashtable
+    $command = [System.IO.File]::ReadAllText((Join-Path $here 'worker-command.json')) | ConvertFrom-Json -AsHashtable -NoEnumerate
+    if ($command -isnot [System.Collections.IDictionary]) { throw 'worker-command.json is not one JSON object.' }
     Set-Location -LiteralPath $command['workingDirectory']
     $toolArgs = [string[]]@($command['arguments'])
     @() | & $command['filePath'] @toolArgs *> $log

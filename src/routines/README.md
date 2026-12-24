@@ -19,6 +19,10 @@ One routine for each target repository.
 - Triggers: the target's issue events and pull request events, and the
   hourly schedule `41 * * * *` (the backstop; measured in
   SF-ROUTINE-PROBES-1).
+- On a public target, any GitHub account can comment, and each comment
+  starts a run from the owner's Claude plan. The owner limits comments to
+  collaborators (design section 13, The comment limit). The routine itself
+  does not stop a stranger (SF-STRANGER-RUNS-2).
 - Tools: Bash, Read, Glob and Grep.
 - Connectors: none. Make the routine with `clear_mcp_connections: true`.
 - Environment: the "Default" cloud environment. The coordinator needs
@@ -68,6 +72,14 @@ event can find no start record, and it starts nothing.
 Why the prompt holds no job detail: the command `Invoke-SfCloudWorkerStart`
 reads the job ticket and decides the start. The session works only when the
 first line that the command prints is `Start: yes`.
+
+Why the worker reads its job with `Get-SfWorkerJobText`: any GitHub account
+can comment on a job ticket of a public target. The command prints only the
+start record of the coordinator and the trusted records of the job (design
+section 7, What a worker reads as its task; SF-WORKER-UNTRUSTED-TEXT-1).
+Paste a prompt with this command into each cloud worker task before the
+target gets agent definitions that name the command. A worker with an older
+prompt and the new definitions posts the end record with `failed`.
 
 Why two events start one worker: each run posts a claim comment on the job
 ticket, waits, and reads the job ticket again. Only the lowest claim starts

@@ -80,7 +80,7 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         $r.Doc.workerId | Should -BeExactly 'process 4242'
         Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter {
             $FilePath -ceq '/example/bin/claude' -and $WorkingDirectory -ceq (Join-Path $folder 'clone') -and $Folder -ceq $folder -and $Arguments[0] -ceq '-p' -and
-            $Arguments[1].Contains('gh api repos/contoso/target/issues/comments/5001')
+            $Arguments[1].Contains('Get-SfWorkerJobText -Repository contoso/target -Issue 7 -StartRecord 5001)')
         }
         $saved = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json -AsHashtable
         $saved.id | Should -Be 4242
@@ -88,6 +88,15 @@ Describe 'the start script answer (Invoke-SfPcWorkerScript -Script start)' {
         # The result is an answer for its input.
         $read = InModuleScope SoftwareFactory -Parameters @{ j = $r.Json; i = (New-SfTestInput) } { param($j, $i) ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i }
         $read.Result | Should -BeExactly 'ok'
+    }
+
+    It 'a module path that the brief cannot quote starts no worker, and the answer says why' {
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { throw 'no start in this test' }
+        Mock -ModuleName SoftwareFactory Get-SfPcModuleArgument { $null }
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly 'failed'
+        $r.Doc.reason | Should -BeExactly 'The folder path of the factory module on this PC has a character that a command cannot hold safely. Move the module to a folder with letters, digits and spaces only. The script started no worker.'
+        Should -Invoke -ModuleName SoftwareFactory Start-SfPcWorkerProcess -Times 0 -Exactly
     }
 
     It 'the worker runs the program that the sign-in read finds: <Tool> runs /example/bin/<Program>' -ForEach @(
@@ -580,7 +589,7 @@ Describe 'the tool and the brief of a PC worker' {
         $brief | Should -Match '"end worker builder round 1 commit none result failed"'
         # The start record by its comment id only, as the cloud worker reads
         # it: a newer comment with the same first line is never the task.
-        $brief | Should -Match 'gh api repos/contoso/target/issues/comments/5001\.'
+        $brief | Should -Match 'Get-SfWorkerJobText -Repository contoso/target -Issue 12 -StartRecord 5001\)'
         $brief | Should -Not -Match 'newest'
         $brief | Should -Not -Match 'issues/12/comments'
         $brief | Should -Not -Match 'start worker '
@@ -593,7 +602,7 @@ Describe 'the tool and the brief of a PC worker' {
         $in = (New-SfTestInput -Kind $Kind -WorkType 'claude-reviewer') | ConvertFrom-Json -AsHashtable
         $in['startCommit'] = 'a' * 40
         $brief = InModuleScope SoftwareFactory -Parameters @{ i = $in } { param($i) Get-SfPcWorkerBrief -InputDocument $i -AgentFile '.claude/agents/factory-reviewer.md' -StartRecordId 5002 }
-        $brief | Should -Match 'gh api repos/contoso/target/issues/comments/5002\.'
+        $brief | Should -Match 'Get-SfWorkerJobText -Repository contoso/target -Issue [0-9]+ -StartRecord 5002\)'
         foreach ($w in $Words.Split('|')) { $brief | Should -Match ([regex]::Escape($w)) }
         $brief | Should -Match 'Record line:'
         $brief | Should -Match 'Post no end record after it\.'
@@ -809,6 +818,7 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
     }
 
+    # On Windows only: only Windows finds a claude.cmd as the claude command.
     It 'a claude.cmd with no script beside it starts no worker: the start answers failed, and says why' -Skip:(-not $IsWindows) {
         $dir = New-SfTestNpmFolder -BatchOnly
         $folder = New-SfTestFolder -Clone
