@@ -96,6 +96,35 @@ Mutation checks of the round: 30 applied, 30 caught. Two survived the first run,
 and each showed a weak test: the advice to add the job after an unread file,
 and a file on main with no text.
 
+**Review round 2 (commit `f2f4cb2c`: one thing to fix, in the words).** Each
+finding was checked in the code and seen to fail in a test before the fix.
+
+1. The agent guide's list of forms left out ordinary ones. It now has a line
+   for each reason that the factory can give. One test holds the list and the
+   reader together. It reads each reason from the code, and each one must have
+   a case. Each case names its line of the guide, a form that the reader
+   refuses, and the same thing in a form that it reads.
+2. A job name with an escape in quotes (`"Publish \"docs\""`) is now read. The
+   reader only checked the escapes before, so it now decodes them. Only a job
+   name uses that text: each other check still refuses an escape. A name that
+   an escape makes into `CI result` is Not known.
+3. An empty `name:` stays Not known, and the guide names it. GitHub's
+   documentation does not say what GitHub shows for it.
+4. "Names the line" is now "the line or the job" in the guide, in the guard's
+   reason and in the design.
+5. The guard's reason names three files at most. It counts the others, and
+   each name in another form or longer than 100 characters.
+6. The merge proof reads each workflow file on main one time.
+7. The bootstrap gives the reason for a file that it cannot read one time.
+
+Found on the way: the guide said that a tab is allowed in each block text. A
+tab before the first letter of a line is not. A comment after `jobs:` made the
+file Not known, and a comment after `on:` hid the `pull_request` trigger from
+the bootstrap. Both are now read.
+
+Mutation checks of the round: 37 applied, 37 caught. The full suite did not
+run on this commit: the coordinator runs it after the next change.
+
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
 (SF-BOOTSTRAP-CI-WAKE-1).
