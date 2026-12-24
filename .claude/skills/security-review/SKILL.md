@@ -1,6 +1,6 @@
 ---
 name: security-review
-description: The security pass over one branch - look only for high-confidence defects the branch adds, argue against each, and report in one shape. Use when you do a security review of a branch, a pull request or a diff here, mainly when the diff touches the GitHub App or its key, the guard or the merge code, anything that writes to GitHub, the Azure Functions app or its infra, a cloud scheduled task prompt or worker script that can act, the agent guide or a prompt that the owner copies, or CI.
+description: The security pass over one branch - look only for high-confidence defects the branch adds, argue against each, and report in one shape. Use when you do a security review of a branch, a pull request or a diff here, mainly when the diff touches the GitHub App or its key, the guard or the merge code, anything that writes to GitHub, the Azure Functions app or its infra, a cloud scheduled task prompt or worker script that can act, the agent guide or a prompt that the owner copies, the rule files of this repository, or CI.
 ---
 
 # Security review
@@ -102,7 +102,8 @@ kinds so they apply here:
 Denial of service, rate limits, resource exhaustion (except the kind above:
 one job's value that stops the work for all); a lack of hardening with no
 concrete exploit; theoretical races (a race a caller can repeat is not);
-outdated libraries; test-only files; docs other than the agent guide and the
+outdated libraries; test-only files; docs other than the rule files of this
+repository (`CLAUDE.md`, `AGENTS.md` and `.claude/`), the agent guide and the
 prompts that the owner copies; log wording. Environment variables and CLI flags
 set by the owner are trusted. The app is not a boundary - GitHub and the guard
 are.
