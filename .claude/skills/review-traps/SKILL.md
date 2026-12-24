@@ -233,6 +233,13 @@ reviewer reports it under NEW TRAP KINDS).
 - A file held by a hash of only part of it, so the skipped lines are
   unchecked. Spot: list the lines the hash leaves out, and plant a text on
   each one.
+- Two readers put on one shared rule that gives one value two meanings: `$null`
+  is "a word I cannot read" to a scan of the code, and "no word" at run time.
+  Spot: run the old inputs of each reader through the merged rule, and compare
+  the answers with the old rule.
+- A regular expression that reads tags or quotes out of mixed text loses its
+  place on an odd quote or a `<` in a script, and skips what comes after. Spot:
+  plant the forbidden tag after a script that holds one unpaired quote.
 
 ## Words built at run time
 
