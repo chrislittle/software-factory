@@ -38,8 +38,10 @@ function Invoke-SfPcWorkerRun {
              already-running  nothing more;
              Not known        the command writes nothing.
         The status script of a Claude Code builder names the tool calls that
-        Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
-        the report line of the worker, cleaned, and never into an end record.
+        Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). The status script of a
+        Copilot CLI builder says that they are Not known
+        (SF-PC-COPILOT-DENIALS-1). The reason goes into the report line of
+        the worker, cleaned, and never into an end record.
         The worker folder (SF-PC-WORKER-PATH-1): a path of the clone that is
         too long posts no claim (Get-SfPcWorkerPathProblem), and a clone that
         fails gives git's reason in the line of the worker.
