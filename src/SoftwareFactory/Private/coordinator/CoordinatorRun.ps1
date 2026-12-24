@@ -274,7 +274,10 @@ function Read-SfDeciderAsk {
         back as it was, with no read, when the decider is not needed, when
         there is an answer, when the settings file names no decider source,
         when a result is Not known, or when the job ticket has the label
-        factory:needs-owner (nothing moves then). When the registry has no
+        factory:needs-owner (nothing moves then). The one label that does not
+        stop the reads is the label of the coordinator's own read wait: that
+        wait ends only when these reads work too (design section 14.1;
+        SF-READ-WAIT-TIME-1). When the registry has no
         decider workflow that may get work, a question counts for nothing.
         Else the reads: the issue events of the job ticket; when no wait for
         the owner is open, the runs of the decider workflow; and before
@@ -294,26 +297,33 @@ function Read-SfDeciderAsk {
     $out = { param($a, $failed) [pscustomobject]@{ Answer = $a; Failed = $failed; Paused = $null; PauseFailed = $false } }
     $none = { param($cause) & $out ([pscustomobject]@{ Result = 'none'; Text = $null; Cause = $cause; Questions = $null }) $null }
     if ($Answer.Result -cnotin 'none', 'waits' -or $null -eq $Answer.Questions) { return (& $out $Answer $null) }
-    if (-not (Test-SfJobFactsNeedDecider -Labels $Labels) -or $Labels -ccontains 'factory:needs-owner') { return (& $out $Answer $null) }
+    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Context.Sources
+    $shown = if ($status.Result -eq 'one') { ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body']) } else { $null }
+    $readWaitShown = ($null -ne $shown -and $shown.Result -eq 'ok' -and (Test-SfReadWaitShown -Status $shown.Status))
+    if (-not (Test-SfJobFactsNeedDecider -Labels $Labels) -or ($Labels -ccontains 'factory:needs-owner' -and -not $readWaitShown)) { return (& $out $Answer $null) }
     if (-not (Test-SfDeciderWorkflowOn -Registry $Context.Registry)) { return (& $none 'The decider gave no answer.') }
 
     # When the status comment shows a wait for the owner: the time of its
-    # last change. A time that cannot be read is now, so the wait stays.
+    # last change. A time that cannot be read is now, so the wait stays. A
+    # read wait is not the owner's: a run that stopped between the end of its
+    # label and the status write leaves it in the comment.
     $now = Get-SfCoordinatorClock
     $waitAt = $null
-    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Context.Sources
-    if ($status.Result -eq 'one') {
-        $shown = ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body'])
-        if ($shown.Result -eq 'ok' -and $shown.Status['needsOwner'] -eq $true) {
-            $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
-            if ($null -eq $waitAt) { $waitAt = $now }
-        }
+    if ($null -ne $shown -and $shown.Result -eq 'ok' -and $shown.Status['needsOwner'] -eq $true -and -not $readWaitShown) {
+        $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
+        if ($null -eq $waitAt) { $waitAt = $now }
     }
     $eventsName = 'the issue events of the job ticket'
     # A plain assignment keeps the list a list.
     try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
     catch { return (& $out $Answer $eventsName) }
-    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt
+    $ownLabel = $false
+    if ($Labels -ccontains 'factory:needs-owner') {
+        $setter = Get-SfReadWaitLabelSetter -Events $labelEvents -Sources $Context.Sources -WrittenAt $status.Comment['updated_at']
+        if ($setter -cne 'own') { return (& $out $Answer $null) }
+        $ownLabel = $true
+    }
+    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt -Sources $Context.Sources -ReadWaitLabel:$ownLabel
     if ($series.State -ceq 'not-known') { return (& $out $Answer $eventsName) }
     if ($series.State -ceq 'none') { return (& $none $series.Cause) }
 

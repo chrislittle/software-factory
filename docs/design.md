@@ -3676,6 +3676,14 @@ The judgement steps all have a fixed set of answers:
     coordinator asks nothing. When the registry entry is off or not built,
     a question record counts for nothing, and the job waits for the owner
     at once.
+  - **After a read wait** (section 14.1; SF-READ-WAIT-TIME-1). The
+    coordinator ends its own read wait, and that wait never needs an owner.
+    So the newest two events of the label do not count when a coordinator
+    source set the label and a coordinator source removed it. The status
+    comment must then show no other wait for the owner. While the label of
+    the read wait is on the job ticket, the run reads the events, the runs
+    and the pause as for a job with no label. If one of these reads fails,
+    the read wait stays.
   - **The order.** First the question record. Then one `workflow_dispatch`
     with the comment id of the question. Then the status: "The coordinator
     asked the decider for the job facts. The job waits for the answer." The

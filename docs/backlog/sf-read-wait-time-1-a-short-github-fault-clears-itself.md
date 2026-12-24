@@ -136,3 +136,20 @@ which was added.
 
 Each test of this round failed first for its reason. Mutations: 12 applied,
 12 caught.
+
+**The merge of main with SF-DECIDER-FIRE-1** (after review round 2). Both
+branches passed alone, and together they had two defects at To sort. Tests in
+`Coordinator.Tests.ps1` and `DeciderAsk.Tests.ps1` showed them first.
+
+1. The coordinator reads nothing for the decider while the job ticket has
+   `factory:needs-owner`. So the run that ends a read wait saw "The decider
+   gave no answer" as a second reason, and the job stayed with the owner. The
+   run now does these reads when the label is the read wait's own. If one of
+   them fails, the read wait stays.
+2. A label that no owner removed is a wait that no owner ended, so the job
+   would wait for the owner again and never ask the decider. The pair of
+   events of the coordinator's own read wait does not count now. The status
+   comment must show no other wait for the owner.
+
+Two tests of SF-DECIDER-FIRE-1 made three failed reads in 3 minutes. Their
+clock now moves 61 minutes for each run, because the limit is a time.

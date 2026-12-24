@@ -175,12 +175,24 @@ function Get-SfReadWaitLabelSetter {
     $one = $after[0].Event
     if ($one['event'] -cne 'labeled') { return 'other' }
     if (($after[0].Time - $written).TotalMinutes -gt (Get-SfReadWaitLimit).LabelMinutes) { return 'other' }
-    $as = @{ user = $one['actor']; performed_via_github_app = $one['performed_via_github_app'] }
-    $login = if ($one['actor'] -is [System.Collections.IDictionary]) { $one['actor']['login'] } else { $null }
+    if (Test-SfCoordinatorLabelEvent -LabelEvent $one -Sources $Sources) { return 'own' }
+    'other'
+}
+
+function Test-SfCoordinatorLabelEvent {
+    <#
+        True when a coordinator source made this label event. The rule, and
+        why an event with no GitHub App is not the coordinator's, is in
+        Get-SfReadWaitLabelSetter.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$LabelEvent, [Parameter()][AllowNull()][object[]]$Sources)
+    $as = @{ user = $LabelEvent['actor']; performed_via_github_app = $LabelEvent['performed_via_github_app'] }
     if ($null -eq $as.performed_via_github_app) {
-        if ($login -cne (Get-SfActionsHostLogin)) { return 'other' }
+        $login = if ($LabelEvent['actor'] -is [System.Collections.IDictionary]) { $LabelEvent['actor']['login'] } else { $null }
+        if ($login -cne (Get-SfActionsHostLogin)) { return $false }
         $as.performed_via_github_app = @{ slug = (Get-SfActionsHostApp) }
     }
-    if (Test-SfTrustedCommentAuthor -Comment $as -Sources $Sources -Kind coordinator) { return 'own' }
-    'other'
+    [bool](Test-SfTrustedCommentAuthor -Comment $as -Sources $Sources -Kind coordinator)
 }
