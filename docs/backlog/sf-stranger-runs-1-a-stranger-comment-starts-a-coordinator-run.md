@@ -127,4 +127,5 @@ on the two sentences, 1 on the condition for an opened issue).
    changed, newer, not in the history, and three that are not known.
 2. The design gave only "older" as the reason. Corrected.
 
-Mutation checks of this round: @@MUT@@
+Mutation checks of this round: 5 applied, 5 caught (2 on the new words, 3 on
+the line about the copy that they point to).
