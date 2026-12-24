@@ -28,7 +28,7 @@ Measured 2026-11-29 on `factory-sandbox-new`: pull request 1 was merged, and
 ## Done (2026-12-24)
 
 The branch is stacked on `fix/sf-bootstrap-vouch-2-name-the-checked-commit`,
-which is stacked on SF-BOOTSTRAP-BASE-RACE-1.
+which was stacked on SF-BOOTSTRAP-BASE-RACE-1 (merged since).
 
 **The choice.** A fresh branch name, not a move of the old branch. The
 existing POST to `git/refs` makes it, so there is no new write path and no
@@ -37,7 +37,10 @@ branch moves. The item allows both ways.
 **The names.** `Get-SfBootstrapBranchName` is the one fixed list:
 `factory/bootstrap`, then `factory/bootstrap-2` to `factory/bootstrap-9`. The
 bootstrap takes the first free one. Two runs at one time take the same name,
-and the second one gets a refused write and opens no pull request. When all
+and the second one gets a refused write and opens no pull request. That holds
+only while no bootstrap branch is deleted between the reads of the two runs.
+After such a deletion they can open two pull requests, and the next run finds
+both and stops. When all
 nine are there and merged, the bootstrap asks the owner to delete them.
 
 **The history read.** The bootstrap compares the head commit of each branch
@@ -78,4 +81,41 @@ when its branch is not found: it has a test now.
 fields and status words are from GitHub's OpenAPI description
 (github/rest-api-description at commit 969698b, read 2026-12-24).
 
-**New item.** SF-BOOTSTRAP-REUSE-SANDBOX-1.
+**New items.** SF-BOOTSTRAP-REUSE-SANDBOX-1, and SF-SETTINGS-VERSION-WORDS-1
+from the review.
+
+**Review, round 1 (2 to fix, both Low; all handled).**
+
+- The claim that two runs never open two pull requests was too wide. The
+  design, the help of `Get-SfBootstrapBranchName` and this file now give its
+  limit: no bootstrap branch is deleted between the reads. A test plays the
+  deletion, and proves that the next run stops and names both.
+- The README and `docs/architecture.md` promised a new name after every
+  merge. They now limit it to a merge commit, and name the delete step.
+- Note: the line that lets the owner delete a merged branch now names the
+  commit that was read, and so does the line for nine merged branches (test).
+- Note: a pull request counts only when its head repository is the target. A
+  missing repository name stops the run as Not known (tests).
+- Note: "settings version 4" in the documents was there before:
+  SF-SETTINGS-VERSION-WORDS-1.
+- The review-traps skill has the new kind.
+
+The test file now has 45 tests. Mutation checks of this round: 7 applied, 7
+caught.
+
+**The re-check of round 1 (1 to fix, Medium; fixed).** The new check of the
+head repository compared it with the name that the owner typed. For a renamed
+target the open pull request then did not count, and the owner was told to
+delete its branch. Now the read stops when GitHub gives the target another
+name, and gives that name. A missing name is Not known. Letter case does not
+matter, and a test holds that. The test file has 48 tests. The 2 tests of
+the stop failed before the fix. Mutation checks: 4 applied, 4 caught (no
+compare of the name; a missing name accepted; each of the two compares made
+to see letter case). That GitHub answers to an old name is not verified.
+
+The re-check of that commit found one more false sentence (Low): for a
+renamed target, each readiness line starts with "GitHub did not answer". The
+words were there before, for each other reason that stops the read, and two
+other open branches change that file. Filed as SF-READY-READ-ERROR-WORDS-1.
+
+**The security pass** said CLEAN for the branch and for the last commit.

@@ -584,13 +584,13 @@ Describe 'a second run, and a newer factory commit' {
         $source = New-SfFakeSource -Commit $script:commitB -Files $script:filesB -RecordedCommit $script:commitA -RecordedFiles $script:filesA
         $plan = Get-SfCopilotPlan -Target $after -Source $source
         $status = @{ add = 'added'; change = 'modified'; delete = 'removed' }
-        $open = @{ number = 9; branch = 'factory/bootstrap'; author = 'contoso-owner'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
+        $open = @{ number = 9; branch = 'factory/bootstrap'; author = 'contoso-owner'; base = 'main'; headCommit = ('a1' * 20); commitCount = 1; parentInDefault = $true
             files = @($plan.Files | ForEach-Object { @{ path = $_.path; status = $status[$_.change]; text = $(if ($_.change -eq 'delete') { $null } else { $_.text }) } }) }
-        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own = InModuleScope SoftwareFactory -Parameters @{ o = $open; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own.Own | Should -BeTrue -Because ($own.Reasons -join ' ')
         # A planned delete that the pull request keeps is not the bootstrap's.
         $kept = $open.Clone(); $kept.files = @($open.files | ForEach-Object { if ($_.status -eq 'removed') { @{ path = $_.path; status = 'modified'; text = 'x' } } else { $_ } })
-        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -Files $f }
+        $own2 = InModuleScope SoftwareFactory -Parameters @{ o = $kept; f = $plan.Files } { param($o, $f) Test-SfBootstrapPullRequestOwn -Open $o -Login 'contoso-owner' -DefaultBranch 'main' -Files $f }
         $own2.Own | Should -BeFalse
         ($own2.Reasons -join ' ') | Should -Match 'Old\.ps1'
     }
@@ -660,7 +660,7 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(
@@ -853,13 +853,13 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
             Mock Invoke-SfGitHubRest {
                 $b64 = { param($s) @{ content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($s)) } }
                 switch -Regex ($Path) {
-                    '^repos/contoso/app$' { return @{ default_branch = 'main' } }
+                    '^repos/contoso/app$' { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
                     'git/ref/heads/main$' { return @{ object = @{ sha = 'b' * 40 } } }
                     'git/commits/b{40}$' { return @{ tree = @{ sha = '7' * 40 } } }
                     'git/trees/7{40}$' { return @{ truncated = $false; tree = @(@{ path = 'README.md'; type = 'blob'; sha = 'r1' }) } }
                     'labels$' { return @() }
                     'issues$' { return @() }
-                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40 }; user = @{ login = 'contoso-owner' } }) }
+                    '/pulls$' { return @(@{ number = 4; html_url = 'https://example.com/pull/4'; head = @{ sha = 'a' * 40; repo = @{ full_name = 'contoso/app' } }; user = @{ login = 'contoso-owner' } }) }
                     'pulls/4/commits$' { return @(@{ sha = 'a' * 40; parents = @(@{ sha = 'd' * 40 }) }) }
                     'git/commits/a{40}$' { return @{ tree = @{ sha = '5' * 40 } } }
                     'git/commits/d{40}$' { return @{ tree = @{ sha = '6' * 40 } } }

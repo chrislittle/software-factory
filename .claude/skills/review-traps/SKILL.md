@@ -104,6 +104,10 @@ reviewer reports it under NEW TRAP KINDS).
   folder order, hashtable order or culture sort).
 - A ruling softened by a late exception: the exception needs its own source
   and a gate that still names it.
+- A builder loosens a rule about sources with an exception in its own test, so
+  the gate passes on what the rule refuses. Spot: read the rule as the owner
+  or the item gave it, and plant a cell or a line that breaks it. The test
+  must fail on it.
 - A change to where a part runs, or a new trigger, updates `docs/design.md`.
 
 ## Unknown turned into an answer
@@ -125,6 +129,11 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A rule that the design states is told to the owner as a thing the factory
+  does ("the factory keeps it off"), while no code enforces or checks it.
+  Spot: for each "the factory keeps, blocks or checks", find the line in src/
+  that does it. With no such line, tell the owner what to do and that nothing
+  checks it.
 - A decider answer outside the fixed set read as one of the set. Spot: what
   the parser does with an empty, extra or unknown answer.
 - An absolute negative ("nobody can", "there is no way") concluded from one
@@ -149,6 +158,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A lock checked in one direction: one run asks the lock, another acts
   without it. Spot: for each change to a job, which lock it HOLDS, and whether
   every other writer asks that lock.
+- A claim that two runs exclude each other because both compute the same free
+  name, while something the product invites (a deletion) makes them compute two
+  names. Spot: for each name a run computes from what is there, list what can
+  change that set between the reads of two runs, and check that a later run
+  finds both results.
 - An exemption that works only while a process is alive ("a paused factory
   still finishes merges"), while the pause stops every such process.
 - A periodic pass that writes the same line on every tick while nothing

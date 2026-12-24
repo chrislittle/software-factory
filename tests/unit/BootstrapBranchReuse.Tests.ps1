@@ -22,7 +22,7 @@ BeforeAll {
             does not know throws, so a compare with another commit fails.
         #>
         param([hashtable]$Refs = @{}, [object[]]$Pulls = @(), [hashtable]$Compare = @{})
-        $state = @{ refs = $Refs; pulls = [System.Collections.Generic.List[object]]::new(); compare = $Compare; calls = [System.Collections.Generic.List[string]]::new(); onRefs = $null; nextPull = 20; files = @(); controlIssue = $false }
+        $state = @{ refs = $Refs; pulls = [System.Collections.Generic.List[object]]::new(); compare = $Compare; calls = [System.Collections.Generic.List[string]]::new(); onRefs = $null; nextPull = 20; files = @(); controlIssue = $false; fullName = 'contoso/app' }
         foreach ($one in $Pulls) { $state.pulls.Add($one) }
         InModuleScope SoftwareFactory -Parameters @{ s = $state } {
             param($s)
@@ -58,7 +58,7 @@ BeforeAll {
                 if ($Method -ne 'GET') { throw "The bootstrap sent $Method $Path." }
                 switch ($Path) {
                     'user' { return @{ login = 'contoso-owner' } }
-                    'repos/contoso/app' { return @{ default_branch = 'main'; private = $false } }
+                    'repos/contoso/app' { return @{ full_name = $g.fullName; default_branch = 'main'; private = $false } }
                 }
                 switch ($at) {
                     '/git/ref/heads/main' { return @{ object = @{ sha = 'b' * 40 } } }
@@ -68,7 +68,7 @@ BeforeAll {
                     '/issues' { return @(if ($g.controlIssue) { @{ number = 42; title = 'Factory control'; html_url = 'u'; user = @{ login = 'contoso-owner' }; labels = @() } }) }
                     '/pulls' {
                         if ($Query['state'] -ne 'open' -or -not $Paginate) { throw 'The search must read every open pull request.' }
-                        return @($g.pulls | Where-Object { "contoso:$($_.branch)" -ceq $Query['head'] } | ForEach-Object { @{ number = $_.number; html_url = 'u'; head = @{ sha = $_.sha }; user = @{ login = $_.author } } })
+                        return @($g.pulls | Where-Object { "contoso:$($_.branch)" -ceq $Query['head'] } | ForEach-Object { @{ number = $_.number; html_url = 'u'; base = @{ ref = 'main' }; head = @{ sha = $_.sha; repo = $(if ($_.ContainsKey('repo')) { $_.repo } else { @{ full_name = 'contoso/app' } }) }; user = @{ login = $_.author } } })
                     }
                 }
                 # The commit that the bootstrap made, c, from the head of main.
@@ -164,7 +164,7 @@ Describe 'a second run after the first pull request is merged, with its branch s
         $g.refs['factory/bootstrap-2'] | Should -BeExactly ('c' * 40)
         @($g.calls | Where-Object { $_ -notmatch '^(GET|POST) ' }).Count | Should -Be 0
         $text = $r.Report -join "`n"
-        $text | Should -Match 'The new pull request comes from the branch factory/bootstrap-2\. You can delete factory/bootstrap: main has the commits\.'
+        $text | Should -Match "The new pull request comes from the branch factory/bootstrap-2\. main has these commits: $('1' * 40) of factory/bootstrap\. Delete one of these branches only while GitHub shows that commit as its head\."
         $text | Should -Not -Match 'does not write over it'
     }
 
@@ -197,7 +197,7 @@ Describe 'a second run after the first pull request is merged, with its branch s
         $r = Invoke-SfRun
         Get-SfWrites $g 'git/refs' | Should -Be 0
         Get-SfWrites $g 'pulls' | Should -Be 0
-        ($r.Report -join "`n") | Should -Match 'Every branch name of the bootstrap is in contoso/app, from factory/bootstrap to factory/bootstrap-9\. main has the commits of each one\. Delete these branches'
+        ($r.Report -join "`n") | Should -Match 'Every branch name of the bootstrap is in contoso/app, from factory/bootstrap to factory/bootstrap-9\. main has these commits: 1{40} of factory/bootstrap, .*1{40} of factory/bootstrap-9\. Delete one of these branches only while GitHub shows that commit as its head\. Then run'
     }
 }
 
@@ -292,6 +292,58 @@ Describe 'an open pull request is found, whatever its branch, and never doubled'
         $next = Invoke-SfRun -PlanOnly
         $next.Plan.PullRequest | Should -BeNullOrEmpty
         ($next.Plan.YourActions -join "`n") | Should -Match 'The branch factory/bootstrap-2 is in contoso/app, with no open pull request'
+    }
+
+    It 'when a merged branch is deleted between the reads of two runs, two open, and the next run stops and names both' {
+        $g = New-SfFakeGitHub -Refs @{ 'factory/bootstrap' = '1' * 40 } -Compare @{ ('1' * 40) = (New-SfCompare 'ahead' ('1' * 40)) }
+        # Run B planned factory/bootstrap-2. Before its branch write, the
+        # owner deletes the merged branch and run A runs from start to end.
+        $g.onRefs = { param($state) $state.onRefs = $null; $state.refs.Remove('factory/bootstrap'); $null = & $state.otherRun }
+        $g.otherRun = { Invoke-SfRun }
+        (Invoke-SfRun).Applied | Should -BeTrue
+        @($g.pulls | ForEach-Object { $_.branch }) | Should -Be @('factory/bootstrap', 'factory/bootstrap-2')
+        $before = @($g.calls | Where-Object { $_ -match '^POST' }).Count
+        $next = Invoke-SfRun
+        $next.Plan.Stop | Should -BeTrue
+        ($next.Report -join "`n") | Should -Match 'More than one bootstrap pull request is open in contoso/app: #21 from factory/bootstrap, #22 from factory/bootstrap-2\.'
+        @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be $before
+    }
+
+    It 'a pull request from the same branch name of another repository of the owner does not count' {
+        $null = New-SfFakeGitHub -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40; repo = @{ full_name = 'contoso/app-fork' } })
+        (Invoke-SfRun -PlanOnly).Plan.PullRequest.branch | Should -BeExactly 'factory/bootstrap'
+    }
+
+    It 'stops as Not known when GitHub gives <Case> for the pull request' -ForEach @(@{ Case = 'no head repository'; Repo = $null }, @{ Case = 'a head repository with no name'; Repo = @{ full_name = '' } }) {
+        $g = New-SfFakeGitHub -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40; repo = $Repo })
+        $r = Invoke-SfRun
+        $r.Plan.Stop | Should -BeTrue
+        ($r.Report -join "`n") | Should -Match 'Not known: GitHub did not say which repository holds the branch factory/bootstrap of the pull request #8'
+        @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be 0
+    }
+
+    # A renamed target: with the old name, its own open pull request did not
+    # count, and the owner was told to delete its branch (re-check of round 1).
+    It 'stops with <Want> when GitHub names the repository <Name>' -ForEach @(
+        @{ Name = 'contoso/app-new'; Want = 'GitHub now gives contoso/app the name contoso/app-new\. Run this again with the name contoso/app-new' }
+        @{ Name = ''; Want = 'Not known: GitHub gave no full name for contoso/app' }
+    ) {
+        $g = New-SfFakeGitHub -Refs @{ 'factory/bootstrap' = 'f' * 40 } -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40; repo = @{ full_name = 'contoso/app-new' } })
+        $g.fullName = $Name
+        $r = Invoke-SfRun
+        $r.Plan.Stop | Should -BeTrue
+        $report = $r.Report -join "`n"
+        $report | Should -Match $Want
+        $report | Should -Not -Match 'Delete the branch'
+        @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be 0
+    }
+
+    It 'the letter case of the repository name does not matter' {
+        $g = New-SfFakeGitHub -Refs @{ 'factory/bootstrap' = 'f' * 40 } -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40; repo = @{ full_name = 'Contoso/App' } })
+        $g.fullName = 'Contoso/App'
+        $r = Invoke-SfRun -PlanOnly
+        ($r.Report -join "`n") | Should -Match '#8'
+        $r.Plan.PullRequest | Should -BeNullOrEmpty
     }
 
     It 'a pull request that opens between the two reads is found: the branches are read first' {

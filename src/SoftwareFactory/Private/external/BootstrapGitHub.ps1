@@ -153,8 +153,10 @@ function Read-SfBootstrapCommitChange {
     $old = Read-SfBootstrapCommitTree -Repository $Repository -Commit $Parent
     if ($null -eq $new -or $null -eq $old) { return $null }
     $facts = [System.Collections.Generic.List[object]]::new()
-    foreach ($path in @($old.Keys | Where-Object { -not $new.ContainsKey($_) })) { $facts.Add(@{ path = $path; status = 'removed'; text = $null }) }
-    foreach ($path in @($new.Keys)) {
+    # get_Keys(), not .Keys: for a table with an entry named Keys, PowerShell
+    # reads .Keys as that entry, and a repository can hold a file named Keys.
+    foreach ($path in @($old.get_Keys() | Where-Object { -not $new.ContainsKey($_) })) { $facts.Add(@{ path = $path; status = 'removed'; text = $null }) }
+    foreach ($path in @($new.get_Keys())) {
         $now = $new[$path]
         $status = 'added'
         if ($old.ContainsKey($path)) {
@@ -222,7 +224,7 @@ function Read-SfBootstrapTarget {
         commit), paths (every file),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
-        openBootstrapPullRequest (with its branch, author, commits, parent and files,
+        openBootstrapPullRequest (with its branch, author, base branch, commits, parent and files,
         and headCommit, the one commit that all of these belong to, or $null
         when they do not belong to one; others names every further open pull
         request from a branch of the bootstrap),
@@ -238,6 +240,13 @@ function Read-SfBootstrapTarget {
     $repo = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository"
     $branch = [string]$repo['default_branch']
     if (-not $branch) { throw "Not known: GitHub gave no default branch for $Repository." }
+    # A renamed target can still answer to its old name (not verified). The old
+    # name would go into the files, and the target's own pull request would
+    # not count below, so the run stops and gives the new name
+    # (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    $fullName = $repo['full_name']
+    if ($fullName -isnot [string] -or -not $fullName) { throw "Not known: GitHub gave no full name for $Repository." }
+    if ($fullName -ne $Repository) { throw "GitHub now gives $Repository the name $fullName. Run this again with the name $fullName." }
 
     $head = Read-SfBootstrapHead -Repository $Repository -Branch $branch
     $hasCommits = $null -ne $head
@@ -286,7 +295,14 @@ function Read-SfBootstrapTarget {
     $branches = @(if ($hasCommits) { Read-SfBootstrapBranch -Repository $Repository })
     $firstName = @(Get-SfBootstrapBranchName)[0]
     $pulls = @(foreach ($name in @(@($firstName) + @($branches | ForEach-Object { $_.name }) | Select-Object -Unique)) {
-            foreach ($pull in @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:$name" } -Paginate)) { @{ branch = $name; pull = $pull } }
+            foreach ($pull in @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:$name" } -Paginate)) {
+                # The search names the owner, not the repository. The field
+                # is in GitHub's OpenAPI description (github/rest-api-description
+                # at commit 969698b, "List pull requests", read 2026-12-24).
+                $from = Get-SfMergeProofValue -Object $pull -Keys 'head', 'repo', 'full_name'
+                if ($from -isnot [string] -or -not $from) { throw "Not known: GitHub did not say which repository holds the branch $name of the pull request #$($pull['number'])." }
+                if ($from -eq $Repository) { @{ branch = $name; pull = $pull } }
+            }
         })
     # The account gh runs as, and, for an open bootstrap pull request, what
     # the plan needs to say whether the bootstrap made it unchanged: its
@@ -325,6 +341,8 @@ function Read-SfBootstrapTarget {
             others          = @($pulls | Select-Object -Skip 1 | ForEach-Object { @{ number = $_.pull['number']; branch = $_.branch } })
             url             = [string]$first['html_url']
             author          = [string]$first['user']['login']
+            # The branch it merges into, or empty when GitHub gave none.
+            base            = $(if ($first['base'] -is [System.Collections.IDictionary]) { [string]$first['base']['ref'] } else { '' })
             headCommit      = $headCommit
             commitCount     = $commits.Count
             parentInDefault = $parentInDefault
