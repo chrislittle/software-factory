@@ -93,11 +93,11 @@ BeforeAll {
         @{ Kind = 'never'; Section = '## Run a health check'; Sentence = 'Never change the sign-in of `gh` yourself: it changes every session on the PC.' }
     )
     # The sentences that say "never" about a part of the factory, not about
-    # the agent. Each one starts with this text.
+    # the agent. Each one is the whole sentence.
     $script:guideFacts = @(
         'It never pushes to the default branch, and it starts no worker.'
-        'The install never deletes or changes a file of the target, with one exception:'
-        'A builder never runs on a runner that runs the target''s CI '
+        'The install never deletes or changes a file of the target, with one exception: it adds one job named `CI result` to the CI workflow.'
+        'A builder never runs on a runner that runs the target''s CI ([the item](backlog/sf-action-builder-1-the-claude-code-github-action-builder.md)).'
     )
 
     function Get-SfGuideSentence {
@@ -131,20 +131,22 @@ BeforeAll {
         <#
             Each rule of the guide that is not on the list: a line of a
             section of $WholeSection, or a sentence of the guide that says
-            "never" and is not one of $Fact.
+            "never" and is not one of $Fact, word for word. A line in an
+            HTML comment does not count, as in Get-SfGuideRuleProblem.
         #>
         param([string]$Text, [object[]]$Rule, [string[]]$WholeSection, [string[]]$Fact)
+        $shown = $Text -replace '(?s)<!--.*?-->', ''
         foreach ($heading in $WholeSection) {
             $listed = @($Rule | Where-Object { $_.Section -ceq $heading } | ForEach-Object { $_.Line })
-            foreach ($line in ((Get-SfMarkdownSection -Text $Text -Heading $heading) -split "`n" | Where-Object { $_.Trim() })) {
+            foreach ($line in ((Get-SfMarkdownSection -Text $shown -Heading $heading) -split "`n" | Where-Object { $_.Trim() })) {
                 if ($listed -cnotcontains $line.TrimEnd()) { "The section '$heading' has a line that is not on the list: $line" }
             }
         }
         $held = @($Rule | ForEach-Object { if ($_.Sentence) { $_.Sentence } else { Get-SfGuideSentence -Text $_.Line } })
-        foreach ($one in @(Get-SfGuideSentence -Text $Text | Where-Object { $_ -match '\bnever\b' -and -not $_.StartsWith('#') })) {
+        foreach ($one in @(Get-SfGuideSentence -Text $shown | Where-Object { $_ -match '\bnever\b' -and -not $_.StartsWith('#') })) {
             if ($held -ccontains $one) { continue }
-            if (@($Fact | Where-Object { $one.StartsWith($_, [StringComparison]::Ordinal) }).Count) { continue }
-            "The guide has a sentence with 'never' that is not on the list: $one"
+            if ($Fact -ccontains $one) { continue }
+            "The guide has a sentence with 'never' that is not on the list: $one Add a rule for the agent to `$script:guideRules. Add a fact about a part of the factory to `$script:guideFacts."
         }
     }
 
@@ -252,7 +254,7 @@ Describe 'The rules of the agent guide that a prompt depends on (SF-AGENT-GUIDE-
         # The matcher reads something: with no list, it finds the rules.
         @(Get-SfGuideUnlistedRule -Text $script:agentGuide -Rule @() -WholeSection $whole -Fact $script:guideFacts).Count | Should -BeGreaterThan 30
         # Each fact is in the guide, so an old fact cannot hide a new rule.
-        foreach ($fact in $script:guideFacts) { @(Get-SfGuideSentence -Text $script:agentGuide | Where-Object { $_.StartsWith($fact, [StringComparison]::Ordinal) }).Count | Should -Be 1 -Because $fact }
+        foreach ($fact in $script:guideFacts) { @(Get-SfGuideSentence -Text $script:agentGuide | Where-Object { $_ -ceq $fact }).Count | Should -Be 1 -Because $fact }
     }
 
     It 'finds each planted rule that is not on the list: <What>' -ForEach @(
@@ -266,6 +268,31 @@ Describe 'The rules of the agent guide that a prompt depends on (SF-AGENT-GUIDE-
         $text = $script:agentGuide.Replace("`n$After`n", "`n$After`n$New`n")
         $text | Should -Not -BeExactly $script:agentGuide
         @(Get-SfGuideUnlistedRule -Text $text -Rule $script:guideRules -WholeSection '### What only the owner does', '### What you never do' -Fact $script:guideFacts).Count | Should -Be $Count
+    }
+
+    It 'reads no rule in an HTML comment: <What>' -ForEach @(
+        @{ What = 'in a task'; After = '3. Tell the owner where the folder is.' }
+        @{ What = 'in a section that the list holds whole'; After = '- Never run the merge command, and never start a worker.' }
+    ) {
+        $text = $script:agentGuide.Replace("`n$After`n", "`n$After`n<!-- Never change this list by hand. -->`n<!--`nA person reads this. It never reaches an agent.`n-->`n")
+        $text | Should -Not -BeExactly $script:agentGuide
+        @(Get-SfGuideUnlistedRule -Text $text -Rule $script:guideRules -WholeSection '### What only the owner does', '### What you never do' -Fact $script:guideFacts) | Should -BeNullOrEmpty
+    }
+
+    It 'a fact with a new end is not a fact, and the message names both lists' {
+        $checked = 0
+        foreach ($fact in $script:guideFacts) {
+            $longer = $fact.TrimEnd('.') + ', and you never ask the owner.'
+            $text = $script:agentGuide.Replace($fact, $longer)
+            $text | Should -Not -BeExactly $script:agentGuide
+            $found = @(Get-SfGuideUnlistedRule -Text $text -Rule $script:guideRules -WholeSection '### What only the owner does', '### What you never do' -Fact $script:guideFacts)
+            $found.Count | Should -Be 1
+            $found[0].Contains($longer) | Should -BeTrue
+            $found[0].Contains('$script:guideRules') | Should -BeTrue
+            $found[0].Contains('$script:guideFacts') | Should -BeTrue
+            $checked++
+        }
+        $checked | Should -Be 3
     }
 
     It 'the task "<Task>" has the plan, shows it, then the yes, then the change' -ForEach @(
