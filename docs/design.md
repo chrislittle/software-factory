@@ -5923,7 +5923,9 @@ The steps:
    commit and runs it again. The bootstrap reads the head commit of the
    default branch once, and reads the file list and every file at that
    commit. A missing or malformed commit id is Not known, and the bootstrap
-   stops (SF-BOOTSTRAP-BASE-RACE-1).
+   stops. An answer with no file list, or with no text for a file, is Not
+   known too. It is never an empty target or an empty file
+   (SF-BOOTSTRAP-BASE-RACE-1).
 2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
    (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
    target has the Copilot cloud agent, and whether a Claude cloud scheduled task can reach
@@ -6009,11 +6011,19 @@ The steps:
    commit. While that pull request is open, or that branch is there, the
    bootstrap opens no second one. The bootstrap builds that commit on the
    commit that step 1 read, and does not read the head again. So a push to
-   the default branch during the run is not in the plan, and the bootstrap
-   does not write over it. If the push and the plan change the same lines,
-   the pull request has a conflict, and it cannot merge as it is. The owner
-   then closes the pull request, deletes the branch and runs the bootstrap
-   again. The bootstrap does not say this yet (SF-BOOTSTRAP-CONFLICT-1).
+   the default branch during the run is not in the plan, and it is not in the
+   bootstrap's commit. Two cases follow:
+   - The push and the plan change the same lines. Not verified: that GitHub
+     then shows a conflict on the pull request and refuses the merge
+     (SF-BOOTSTRAP-PIN-SANDBOX-1).
+   - A force push takes commits out of the default branch during the run. The
+     bootstrap's commit still has them as ancestors. A merge commit of the
+     pull request then brings the removed commits back into the default
+     branch.
+
+   In both cases, the owner closes the pull request, deletes the branch
+   `factory/bootstrap` and runs the bootstrap again. The bootstrap does not
+   say this yet (SF-BOOTSTRAP-CONFLICT-1).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The

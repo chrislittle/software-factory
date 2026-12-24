@@ -18,7 +18,10 @@ GitHub for. No run has measured GitHub's answers:
   answer stops the run as Not known;
 - the file list that `git/trees/<tree id>` gives for the tree id of a commit;
 - a new branch and a pull request from a commit that is no longer the head
-  of the default branch.
+  of the default branch;
+- what GitHub shows and does for that pull request when the later push and
+  the bootstrap change the same lines of one file. The design expects a
+  conflict and a refused merge, and that is not verified.
 
 ## What it must prove
 
@@ -28,4 +31,7 @@ GitHub for. No run has measured GitHub's answers:
   bootstrap's read and before its write. The parent of the bootstrap's commit
   is the commit that was read, and the pull request does not remove or change
   the push.
+- The same run again, with a push that changes a line that the bootstrap also
+  changes. What the pull request shows, and the answer to a merge, are written
+  down.
 - The measured answers and their date go into `docs/design.md` section 13.
