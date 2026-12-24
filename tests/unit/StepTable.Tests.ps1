@@ -2460,6 +2460,29 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             $out.Status.needsOwner | Should -BeTrue
         }
 
+        It 'a step that nothing does while the flag is on (<Step>) ends the search' -ForEach @(
+            @{ Step = 'open-pull-request'; State = 'review'; Pull = 'open' }
+            @{ Step = 'record-merge'; State = 'ci'; Pull = 'merged' }
+        ) {
+            $job = New-SfStallJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:2') }
+            $job.pullRequest.state = $Pull
+            $job.branchRisk = @{ result = 'normal'; reason = 'x' }
+            (Get-SfStep $job).Step | Should -BeExactly $Step -Because 'without the flag this is the step'
+            $job.labels = @($job.labels) + 'factory:needs-owner'
+            $out = Get-SfStep $job
+            $out.Reason | Should -BeExactly $script:byHandWords
+            Get-SfDoOrder $out | Should -BeExactly 'write-status'
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Status.state | Should -BeExactly $State
+            $out.Status.merge | Should -BeNullOrEmpty
+        }
+
+        It 'at Merged nothing is written: the status needs its merge record' {
+            $out = Get-SfStep (New-SfStallJob @{ labels = @('factory:merged', 'worker:pc-claude', 'round:2', 'factory:needs-owner') })
+            $out.Step | Should -BeExactly 'wait'
+            @($out.Actions).Count | Should -Be 0
+        }
+
         It 'a failed read: the count is written as without the flag, run 3 gives its reason, and one good read asks the guard again' {
             $job = New-SfStallJob @{ labels = $script:flagged; failedReads = @('the branch') }
             foreach ($n in 1, 2) {
