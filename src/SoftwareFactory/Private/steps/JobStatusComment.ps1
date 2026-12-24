@@ -34,10 +34,10 @@ function Get-SfJobStatusMarker {
 }
 
 function Get-SfJobStatusSchemaText {
-    <# The job-status schema, read from schemas/ in the same clone as the module. #>
+    <# The job-status schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
     [CmdletBinding()]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'job-status.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/job-status.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 

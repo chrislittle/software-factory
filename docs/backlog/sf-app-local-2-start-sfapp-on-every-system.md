@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-LOCAL-1. Kind: probe and code.
 
-> **Open board** | Open work | 21 | **SF-APP-LOCAL-2** | **Start-SfApp is measured on Windows only, its Ctrl+C stop is not measured, and an installed module has no page to serve** |
+> **Open board** | Open work | 21 | **SF-APP-LOCAL-2** | **Start-SfApp is measured on Windows only, and its Ctrl+C stop is not measured** |
 
 ## What it is
 
@@ -41,3 +41,10 @@ Gallery).
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
+
+## Added 2026-12-24 (SF-MODULE-PACKAGE-1)
+
+The package now holds each file that Start-SfApp serves, and
+`tests/unit/ModulePackage.Tests.ps1` fails when one is missing. It also
+answers a request from the package in a process of its own, with no real
+port. The live proof with an installed module stays open.
