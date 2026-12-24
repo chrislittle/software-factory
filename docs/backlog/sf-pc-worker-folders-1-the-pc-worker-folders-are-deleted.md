@@ -61,7 +61,7 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, @T@ tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 104 tests, one of
 them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` has 4 new tests.
 
@@ -106,9 +106,11 @@ The independent review said FIX FIRST. Each finding and what changed:
    `exit.json` holds an exit code. SF-PC-WORKER-START-TIME-1 is filed for the
    status and stop scripts.
 
-Mutation checks of the fix round, over all the rules: @M@.
+Mutation checks of the fix round, over all the rules: 91 applied, 91 caught. Two were
+not caught at first: the last read of the delete through a new link, and the
+refusal of a link whose kind PowerShell does not name. Each got a test.
 
-Full suite on Linux after main was merged in: @S@.
+Full suite on Linux after main was merged in: not yet run.
 
 Known limits:
 

@@ -17,7 +17,7 @@ does not know which folder to look at.
 
 - The report gives the owner the place of each such folder, in few words, and
   says that the owner can delete it when no worker runs. A name in that line
-  comes from the disk, so it is only shown when its form is safe. A test.
+  comes from the PC, so it is only shown when its form is safe. A test.
 - The command still deletes no such folder by itself. A test.
 - The line does not fill the report when there are many. A test.
 - A mutation check for each rule.
