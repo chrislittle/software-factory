@@ -261,6 +261,13 @@ Describe 'an open pull request is found, whatever its branch, and never doubled'
         @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be 0
     }
 
+    It 'finds the one of factory/bootstrap also when the read of that branch finds nothing' {
+        $g = New-SfFakeGitHub -Pulls @(@{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40 })
+        $r = Invoke-SfRun
+        ($r.Report -join "`n") | Should -Match 'A pull request from factory/bootstrap is open in contoso/app: #8\.'
+        @($g.calls | Where-Object { $_ -match '^POST' }).Count | Should -Be 0
+    }
+
     It 'stops when two are open, names both, and gives no merge line' {
         $g = New-SfFakeGitHub -Refs @{ 'factory/bootstrap' = 'f' * 40; 'factory/bootstrap-2' = 'e' * 40 } -Pulls @(
             @{ number = 8; branch = 'factory/bootstrap'; author = 'contoso-owner'; sha = 'f' * 40 }

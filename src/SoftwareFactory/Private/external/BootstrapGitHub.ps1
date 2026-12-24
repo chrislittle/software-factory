@@ -178,7 +178,8 @@ function Read-SfBootstrapBranch {
     <#
         Which branch names of the bootstrap are in the target
         (SF-BOOTSTRAP-BRANCH-REUSE-1): a list of name and commit (the head
-        of the branch, or $null when GitHub gave no commit id). A name that
+        of the branch as GitHub gave it: Read-SfBootstrapBranchHistory checks
+        that it is a commit id). A name that
         answers HTTP 404 is free. Every name is read, because a branch with a
         later name can be there when an earlier one is gone. Any other failed
         read throws.
@@ -188,8 +189,7 @@ function Read-SfBootstrapBranch {
     foreach ($name in @(Get-SfBootstrapBranchName)) {
         try { $ref = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$name" }
         catch { if ($_.Exception.Message -notmatch 'HTTP 404\b') { throw }; continue }
-        $commit = $ref.object.sha
-        @{ name = $name; commit = $(if (Test-SfCommitId $commit) { $commit } else { $null }) }
+        @{ name = $name; commit = $ref.object.sha }
     }
 }
 
