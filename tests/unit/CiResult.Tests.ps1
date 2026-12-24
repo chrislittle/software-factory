@@ -122,17 +122,35 @@ Describe 'the shares of the tests job' {
     }
 
     It 'gives each job its share and the count of the matrix, and the runner gets them' {
-        $script:testsJob | Should -Contain '        id: pester'
-        $script:testsJob | Should -Contain '          SF_SHARD: ${{ matrix.shard }}'
-        $script:testsJob | Should -Contain '          SF_SHARD_COUNT: ${{ strategy.job-total }}'
-        $run = @($script:testsJob | Where-Object { $_ -match '^        run: \./tools/Invoke-SfTests\.ps1 ' })
-        $run.Count | Should -Be 1
-        # The command itself runs, on a stand-in for the runner.
+        # The whole step, line by line: one more argument (-TestsOnly, or
+        # -TestPath) would run less than every check, and every job would pass.
+        $stepAt = [Array]::IndexOf($script:testsJob, '      - name: Gates and Pester tests')
+        $stepAt | Should -BeGreaterThan 0
+        $step = @($script:testsJob[($stepAt + 1)..($script:testsJob.Count - 1)] | Where-Object { $_.Trim() })
+        $step | Should -Be @(
+            '        id: pester'
+            '        shell: pwsh'
+            '        env:'
+            '          SF_SHARD: ${{ matrix.shard }}'
+            '          SF_SHARD_COUNT: ${{ strategy.job-total }}'
+            '        run: ./tools/Invoke-SfTests.ps1 -NoJs -Shard $env:SF_SHARD -ShardCount $env:SF_SHARD_COUNT -ShardReport $env:GITHUB_OUTPUT'
+        )
+        $run = @($step | Where-Object { $_ -match '^        run: ' })
+        # The command itself runs, on a stand-in for the runner. The stand-in
+        # has CmdletBinding: a plain param() drops an unknown argument in
+        # silence.
         $dir = Join-Path $TestDrive 'wiring'
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $dir 'tools'))
-        [System.IO.File]::WriteAllText((Join-Path $dir 'tools' 'Invoke-SfTests.ps1'), 'param([switch]$NoJs, [int]$Shard, [int]$ShardCount, [string]$ShardReport) "$NoJs $Shard $ShardCount $ShardReport"')
+        [System.IO.File]::WriteAllText((Join-Path $dir 'tools' 'Invoke-SfTests.ps1'), '[CmdletBinding()] param([switch]$NoJs, [int]$Shard, [int]$ShardCount, [string]$ShardReport) "$NoJs $Shard $ShardCount $ShardReport"')
         [System.IO.File]::WriteAllText((Join-Path $dir 'step.ps1'), ('Set-Location -LiteralPath $PSScriptRoot; $env:SF_SHARD = "2"; $env:SF_SHARD_COUNT = "5"; $env:GITHUB_OUTPUT = "out-file"; ' + ($run[0] -replace '^\s*run: ', '')))
         & pwsh -NoProfile -NonInteractive -File (Join-Path $dir 'step.ps1') | Should -BeExactly 'True 2 5 out-file'
+    }
+
+    It 'no job and no step can fail in silence, or be skipped by a condition' {
+        # continue-on-error makes a failed job or step pass. The one condition
+        # is the one that runs CI result when a job it needs fails.
+        @($script:lines | Where-Object { $_ -notmatch '^\s*#' -and $_ -match '\bcontinue-on-error\b' }) | Should -BeNullOrEmpty
+        @($script:lines | Where-Object { $_ -match '^\s*(- )?["'']?if["'']?\s*:' }) | Should -Be @('    if: ${{ always() }}')
     }
 
     It 'the split check reads the outputs of the tests job' {
