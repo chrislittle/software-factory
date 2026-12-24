@@ -84,6 +84,10 @@ compare with case; the name anywhere in the text; `toLowerCase` (it reads the
 Kelvin sign as k); `jobView` back to the old compare. The Coordinator ones ran
 on a copy of its test file that holds only the 4 `It` blocks of this check.
 
+**Full suite.** The first run had one failure: the merge call gate refused
+`[string]::Equals` in `Read-SfCoordinatorJob`. The code now uses `-contains`,
+and the gate did not change. The second run: 8038 passed, 0 failed.
+
 **Filed.** SF-LABEL-CASE-PROBE-1 (how GitHub compares label names, and the
 other labels) and SF-CULTURE-COMPARE-1 (a risky path in capitals with the
 Turkish language settings).
