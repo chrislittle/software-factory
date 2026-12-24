@@ -163,7 +163,7 @@ function Get-SfPcWorkerLinkProblem {
         there. A link whose target is gone is there too (GetAttributes reads
         the link). Through a link, the move, the delete and the clone would
         act in another place (SF-PC-OWN-END-DENIALS-1, review finding of
-        2026-12-24).
+        2026-12-24). Get-SfPcFolderLinkWords adds what the owner can do.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -175,8 +175,8 @@ function Get-SfPcWorkerLinkProblem {
         catch [System.IO.DirectoryNotFoundException] { $there = [System.IO.Path]::GetDirectoryName($there) }
         catch { break }
     }
-    $problem = if ($there) { Get-SfPcFolderLinkProblem -Path $there } else { 'Not known: the command could not read a folder in the path of the worker folder.' }
-    if ($problem) { "$problem If the worker folder itself is the link, remove that link." }
+    if (-not $there) { return 'Not known: the command could not read a folder in the path of the worker folder.' }
+    Get-SfPcFolderLinkProblem -Path $there
 }
 
 function Get-SfPcCloneFailureWords {

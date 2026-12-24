@@ -1184,6 +1184,8 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
     BeforeAll {
         $script:deniedWords = 'Claude Code denied 1 tool call: Bash "gh api repos/contoso/target/issues/7".'
         $script:deniedLine = "Issue 7, builder, round 1: $script:deniedWords"
+        $script:linkLine = 'Issue 7, builder, round 1: Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder {0} itself is the link, remove that link. '
+        function Get-SfTestFolderName { param([string]$Folder) '{0}/{1}' -f [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)), [System.IO.Path]::GetFileName($Folder) }
         function New-SfTestLog {
             <# worker.log: the JSON result of Claude Code, with one denial for each command. #>
             param([string[]]$Command = @('gh api repos/contoso/target/issues/7'), [string]$Tool = 'Bash')
@@ -1595,12 +1597,21 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         if ($State -ceq 'with no target') { [System.IO.Directory]::Delete($outside, $true) }
         $before = @(Get-ChildItem -LiteralPath $script:workerRoots -Recurse -Force -Filter 'worker.log' | ForEach-Object { $_.FullName })
         $r = Invoke-SfTestRun
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder itself is the link, remove that link. The command posted no claim.'
+        @($r.Report) | Should -Contain (($script:linkLine -f (Get-SfTestFolderName $folder)) + 'The command posted no claim.')
         @(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
         $script:h.clones.Count | Should -Be 0
         $r.Started | Should -Be 0
         @(Get-ChildItem -LiteralPath $script:workerRoots -Recurse -Force -Filter 'worker.log' | ForEach-Object { $_.FullName }) | Should -Be $before
         [System.IO.Directory]::Exists($outside) | Should -Be ($State -cne 'with no target')
+    }
+
+    It 'a path that cannot be read posts no claim, and the line does not speak of a link to remove' {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $folder = Get-SfTestWorkerFolder
+        Mock -ModuleName SoftwareFactory Test-SfPcLink { throw 'Access denied.' }
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: the command could not read a folder in the path of the worker folder. Make sure that your account can read the worker folder $(Get-SfTestFolderName $folder) and each folder above it. The command posted no claim."
+        $script:h.comments['7'].Count | Should -Be 1
     }
 
     It 'a job folder that becomes a link while the command waits after its claim: no move, no clone, no worker' {
@@ -1610,7 +1621,7 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $script:outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
         $script:h.onWait = { [System.IO.Directory]::Move($script:jobFolder, $script:outside); New-SfTestLink -Path $script:jobFolder -Target $script:outside }
         $r = Invoke-SfTestRun
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: Not known: a folder in the path of the worker folder is a link. Set SF_PC_WORKER_ROOT to the full path with no link. If the worker folder itself is the link, remove that link. The command cleared nothing and wrote no end record.'
+        @($r.Report) | Should -Contain (($script:linkLine -f (Get-SfTestFolderName $folder)) + 'The command cleared nothing and wrote no end record.')
         $script:h.clones.Count | Should -Be 0
         $script:h.scriptRuns.Count | Should -Be 0
         [System.IO.Directory]::GetFileSystemEntries($script:outside).Count | Should -Be 1

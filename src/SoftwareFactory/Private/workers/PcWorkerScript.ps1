@@ -117,6 +117,20 @@ function Write-SfPcWorkerFolderFile {
     [System.IO.File]::WriteAllText((Join-Path $Folder 'worker-folder.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
 }
 
+function Get-SfPcFolderLinkWords {
+    <#
+        The report words for a reason of Get-SfPcFolderLinkProblem, with what
+        the owner can do about that reason. They name the worker folder by its
+        last two names, never by the full path, which can hold a person's name.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Problem, [Parameter(Mandatory)][string]$Folder)
+    $name = "$([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder)))/$([System.IO.Path]::GetFileName($Folder))"
+    if ($Problem -clike '* is a link.*') { return "$Problem If the worker folder $name itself is the link, remove that link." }
+    "$Problem Make sure that your account can read the worker folder $name and each folder above it."
+}
+
 function Read-SfPcStartRecordFile {
     <# The start record id in start-record.json of a worker folder, when the file is for -Job; else $null. #>
     [CmdletBinding()]

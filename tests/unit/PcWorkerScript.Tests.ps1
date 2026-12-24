@@ -432,9 +432,11 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             & $mkfifo.Source (Join-Path $folder 'worker.log')
             $LASTEXITCODE | Should -Be 0
             # In another process with a time limit: an open would wait with no end.
-            $manifest = Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1'
+            # The one file of the reader is enough: an import of the module takes
+            # many seconds on a busy machine.
+            $reader = Join-Path $script:repoRoot 'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
             $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
-            foreach ($word in '-NoProfile', '-NonInteractive', '-Command', "Import-Module '$manifest'; & (Get-Module SoftwareFactory) { (Read-SfPcWorkerDenials -Folder '$folder').Why }") { $start.ArgumentList.Add($word) }
+            foreach ($word in '-NoProfile', '-NonInteractive', '-Command', ". '$reader'; (Read-SfPcWorkerDenials -Folder '$folder').Why") { $start.ArgumentList.Add($word) }
             $start.UseShellExecute = $false
             $start.CreateNoWindow = $true
             $start.RedirectStandardOutput = $true
