@@ -40,6 +40,15 @@ BeforeAll {
         }
     }
     $script:mark = InModuleScope SoftwareFactory { Get-SfPackageMarkName }
+    $script:sign = InModuleScope SoftwareFactory { Get-SfFactorySign }
+    function New-SfTestClone {
+        <# A folder with the sign of the factory, and the module folder in it. Returns the root. #>
+        param([string]$Root = (New-SfTestFolder))
+        foreach ($rel in $script:sign.Path, 'src/SoftwareFactory/SoftwareFactory.psd1') {
+            New-SfTestFile (Join-Path $Root $rel) ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot $rel)))
+        }
+        $Root
+    }
 
     function Find-SfOutsideRead {
         <#
@@ -106,8 +115,23 @@ Describe 'the layout of the module' {
     It 'reads the Windows path of a module copy the same' {
         (Get-SfLayoutOf 'C:\work\app\.factory\module\src\SoftwareFactory').Kind | Should -BeExactly 'module-copy'
         # Both folder names make a module copy: one alone does not.
-        (Get-SfLayoutOf 'C:\work\module\src\SoftwareFactory').Kind | Should -BeExactly 'clone'
-        (Get-SfLayoutOf 'C:\work\.factory\other\src\SoftwareFactory').Kind | Should -BeExactly 'clone'
+        foreach ($name in 'module', '.factory/other') {
+            $clone = New-SfTestClone (Join-Path (New-SfTestFolder) $name)
+            (Get-SfLayoutOf (Join-Path $clone 'src/SoftwareFactory')).Kind | Should -BeExactly 'clone' -Because $name
+        }
+    }
+
+    It 'the sign of the factory is in this repository, and only a file with its text is the sign' {
+        [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $script:sign.Path)) | Should -Match ([regex]::Escape($script:sign.Text))
+        $root = New-SfTestClone
+        $folder = Join-Path $root 'src/SoftwareFactory'
+        (Get-SfLayoutOf $folder).Kind | Should -BeExactly 'clone'
+        # The module in the src folder of any other repository: with no
+        # schema, or with a schema of that repository at the same path.
+        [System.IO.File]::WriteAllText((Join-Path $root $script:sign.Path), '{ "$id": "https://example.com/other/schemas/job-status.schema.json" }')
+        (Get-SfLayoutOf $folder).Kind | Should -BeExactly 'unknown'
+        [System.IO.File]::Delete((Join-Path $root $script:sign.Path))
+        (Get-SfLayoutOf $folder).Kind | Should -BeExactly 'unknown'
     }
 
     It 'reads a folder with the mark as a package, with its own folder as the root: <_>' -ForEach @(
@@ -154,8 +178,14 @@ Describe 'the path of a factory file' {
     }
 
     It 'names a file that a clone does not hold' {
+        $root = New-SfTestClone
+        { Get-SfPathFrom (Join-Path $root 'src/SoftwareFactory') 'schemas/a.schema.json' } | Should -Throw '*schemas/a.schema.json*The clone of the factory is not complete*'
+    }
+
+    It 'reads no file of an unrelated repository that holds the module in src' {
         $root = New-SfTestFolder
-        { Get-SfPathFrom (Join-Path $root 'src/SoftwareFactory') 'schemas/a.schema.json' } | Should -Throw '*schemas/a.schema.json*clone*'
+        New-SfTestFile (Join-Path $root 'schemas/a.schema.json')
+        { Get-SfPathFrom (Join-Path $root 'src/SoftwareFactory') 'schemas/a.schema.json' } | Should -Throw '*not a clone of the factory, a module copy of a target or an installed package*'
     }
 
     It 'refuses a folder with no mark, also when the file is beside it' {
@@ -227,12 +257,13 @@ Describe 'the factory source needs a clone' {
         # repository around it.
         $outer = New-SfTestFolder
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $outer '.git'))
-        (Read-SfSourceFrom (Join-Path $outer 'inner/src/SoftwareFactory')).Reason | Should -Match 'has no \.git'
+        $inner = New-SfTestClone (Join-Path $outer 'inner')
+        (Read-SfSourceFrom (Join-Path $inner 'src/SoftwareFactory')).Reason | Should -Match 'has no \.git'
     }
 
     It 'the root of a clone is the folder with .git, a folder or the file of a worktree' {
         foreach ($kind in 'folder', 'file') {
-            $root = New-SfTestFolder
+            $root = New-SfTestClone
             if ($kind -eq 'folder') { $null = [System.IO.Directory]::CreateDirectory((Join-Path $root '.git')) } else { New-SfTestFile (Join-Path $root '.git') 'gitdir: x' }
             $got = InModuleScope SoftwareFactory -Parameters @{ f = (Join-Path $root 'src/SoftwareFactory') } {
                 param($f); $script:tfolder = $f
@@ -241,6 +272,134 @@ Describe 'the factory source needs a clone' {
             }
             $got | Should -BeExactly $root -Because "the .git is a $kind"
         }
+    }
+}
+
+Describe 'the factory source reads only a commit of the factory' {
+    # Real git, in small repositories under TestDrive. A path that is only the
+    # same as the factory's proves nothing: the commit itself has the sign.
+    BeforeAll {
+        function Invoke-SfTestGit {
+            param([string]$Root, [Parameter(ValueFromRemainingArguments)][string[]]$Rest)
+            $out = & git -C $Root -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false @Rest
+            if ($LASTEXITCODE -ne 0) { throw "git $Rest ended with code $LASTEXITCODE" }
+            $out
+        }
+        function New-SfTestRepository {
+            <# A clone of a small factory at one commit on origin/main, changed by -Before first. #>
+            param([string]$Root = (New-SfTestClone), [scriptblock]$Before = { })
+            $null = & $Before $Root
+            Invoke-SfTestGit $Root init -q
+            Invoke-SfTestGit $Root add -A
+            Invoke-SfTestGit $Root commit -q -m x
+            Invoke-SfTestGit $Root update-ref refs/remotes/origin/main HEAD
+            $Root
+        }
+        function Read-SfSourceOf {
+            param([string]$Root, [string]$Recorded)
+            InModuleScope SoftwareFactory -Parameters @{ f = (Join-Path $Root 'src/SoftwareFactory'); r = $Recorded } {
+                param($f, $r); $script:tfolder = $f
+                Mock Get-SfModuleFolder { $script:tfolder }
+                Read-SfFactoryModuleSource -RecordedCommit $r
+            }
+        }
+        $script:manifestRel = 'src/SoftwareFactory/SoftwareFactory.psd1'
+        $script:manifestText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $script:manifestRel))
+        $script:moduleId = [string](Import-PowerShellDataFile -LiteralPath (Join-Path $script:repoRoot $script:manifestRel)).GUID
+    }
+
+    It 'reads a commit of the factory, in a clone and in a worktree of it' {
+        $root = New-SfTestRepository
+        $tree = Join-Path (New-SfTestFolder) 'tree'
+        Invoke-SfTestGit $root worktree add -q --detach $tree
+        Join-Path $tree '.git' | Should -Exist
+        [System.IO.File]::Exists((Join-Path $tree '.git')) | Should -BeTrue
+        foreach ($place in $root, $tree) {
+            $s = Read-SfSourceOf $place
+            $s.State | Should -BeExactly 'ok' -Because $s.Reason
+            @($s.Files | ForEach-Object { $_.path } | Sort-Object) | Should -Be @($script:sign.Path, $script:manifestRel | Sort-Object)
+        }
+    }
+
+    It 'reads a clone that a link names' {
+        $root = New-SfTestRepository
+        $link = Join-Path (New-SfTestFolder) 'link'
+        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $link -Target $root
+        $s = Read-SfSourceOf $link
+        $s.State | Should -BeExactly 'ok' -Because $s.Reason
+    }
+
+    It 'is Not known, with no file, when the commit <Case>' -ForEach @(
+        @{ Case = 'has no manifest of the module'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = $null; Want = 'has no src/SoftwareFactory/SoftwareFactory\.psd1' }
+        @{ Case = 'has the manifest of another module'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = "@{ GUID = '00000000-0000-0000-0000-000000000000' }"; Want = 'not the id of the factory module' }
+        @{ Case = 'has a manifest with no id'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = "@{ ModuleVersion = '0.1.0' }"; Want = 'not the id of the factory module' }
+        @{ Case = 'has the id in a comment only'; File = 'src/SoftwareFactory/SoftwareFactory.psd1'; New = 'comment'; Want = 'not the id of the factory module' }
+        @{ Case = 'has no schema of the factory'; File = 'schemas/job-status.schema.json'; New = $null; Want = 'has no schemas/job-status\.schema\.json' }
+        @{ Case = 'has another schema at that path'; File = 'schemas/job-status.schema.json'; New = '{}'; Want = 'not the schema of the factory' }
+    ) {
+        # The folder has the files of the factory. The commit does not.
+        $root = New-SfTestClone
+        $file = Join-Path $root $File
+        $good = [System.IO.File]::ReadAllText($file)
+        New-SfTestFile (Join-Path $root 'src/SoftwareFactory/other.ps1')
+        if ($null -eq $New) { [System.IO.File]::Delete($file) }
+        else { [System.IO.File]::WriteAllText($file, $(if ($New -eq 'comment') { "<#`nGUID = '$script:moduleId'`n#>`n@{ ModuleVersion = '0.1.0' }" } else { $New })) }
+        $null = New-SfTestRepository $root
+        [System.IO.File]::WriteAllText($file, $good)
+        $s = Read-SfSourceOf $root
+        $s.State | Should -BeExactly 'not-known'
+        $s.Reason | Should -Match $Want
+        @($s.Files).Count | Should -Be 0
+        $s.Commit | Should -BeNullOrEmpty
+    }
+
+    It 'is Not known when git answers for the repository around the folder' {
+        # An empty .git folder is no repository, so git goes up to the outer one.
+        $outer = New-SfTestRepository
+        $inner = New-SfTestClone (Join-Path $outer 'inner')
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $inner '.git'))
+        $s = Read-SfSourceOf $inner
+        $s.State | Should -BeExactly 'not-known'
+        $s.Reason | Should -Match 'not the root of a git repository'
+        @($s.Files).Count | Should -Be 0
+    }
+
+    It 'is Not known when the folder is in no repository' {
+        $root = New-SfTestClone
+        New-SfTestFile (Join-Path $root '.git') 'gitdir: none'
+        (Read-SfSourceOf $root).Reason | Should -Match 'not the root of a git repository'
+    }
+
+    It 'reads its own clone when <_> names another repository' -ForEach @('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY') {
+        $root = New-SfTestRepository
+        $head = [string](Invoke-SfTestGit $root rev-parse HEAD)
+        $other = New-SfTestRepository -Before { param($r) New-SfTestFile (Join-Path $r 'schemas/other.json') }
+        $name = $_
+        $value = switch ($name) { 'GIT_WORK_TREE' { $other } 'GIT_OBJECT_DIRECTORY' { Join-Path $other '.git/objects' } default { Join-Path $other '.git' } }
+        $old = [Environment]::GetEnvironmentVariable($name)
+        try {
+            [Environment]::SetEnvironmentVariable($name, $value)
+            $s = Read-SfSourceOf $root
+        }
+        finally { [Environment]::SetEnvironmentVariable($name, $(if ($null -eq $old) { [NullString]::Value } else { $old })) }
+        $s.State | Should -BeExactly 'ok' -Because $s.Reason
+        $s.Commit | Should -BeExactly $head
+    }
+
+    It 'still reads the files of an older recorded commit that had no id' {
+        $root = New-SfTestClone
+        $file = Join-Path $root $script:manifestRel
+        [System.IO.File]::WriteAllText($file, "@{ ModuleVersion = '0.1.0' }")
+        $null = New-SfTestRepository $root
+        $old = [string](Invoke-SfTestGit $root rev-parse HEAD)
+        [System.IO.File]::WriteAllText($file, $script:manifestText)
+        Invoke-SfTestGit $root commit -q -a -m y
+        Invoke-SfTestGit $root update-ref refs/remotes/origin/main HEAD
+        $s = Read-SfSourceOf $root $old
+        $s.State | Should -BeExactly 'ok' -Because $s.Reason
+        $s.Recorded.commit | Should -BeExactly $old
+        $s.Recorded.relation | Should -BeExactly 'older'
+        @($s.Recorded.blobs.Keys) | Should -Contain $script:manifestRel
     }
 }
 

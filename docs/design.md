@@ -7312,23 +7312,36 @@ package holds it when SF-RELEASE-RECORD-1 is built. The rules:
 
 - The repository keeps one copy of each file. The package folder is made
   outside the clone and is never committed.
-- Only a file that git tracks goes into the package. The tool says not to
-  publish when a file of the package has a change that no commit holds.
+- The tool reads the files from the commit that the clone is at, never from
+  the files on the PC. It checks the bytes of each file against its blob id.
+  So a local file or a change that no commit holds is never in the package.
+  The tool says when the clone has such a change.
+- The tool refuses a commit with a link in these files. It also refuses a
+  commit that is not a commit of the factory (the last rule of this list).
+- The tool prints the commit. It does not check that the commit is on `main`:
+  the publish step refuses one that is not (SF-GALLERY-PUBLISH-1).
 - One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
   other part of the module makes a path that leaves the module folder, and
   a test holds that.
-- The function knows three places of the module, each from a definite sign:
+- The function knows three places of the module, each from a sign. The name
+  `src/SoftwareFactory` alone is no sign: any repository can have it.
 
   | Place | The sign | Where the files are |
   |---|---|---|
   | an installed package | the mark is in the module folder | in the module folder |
   | the module copy of a target (section 14.5) | the module is at `.factory/module/src/SoftwareFactory` | in `.factory/module/` |
-  | a clone of the factory | the module is at `src/SoftwareFactory` | in the root of the clone |
+  | a clone of the factory | the module is at `src/SoftwareFactory`, and `schemas/job-status.schema.json` beside `src/` has the id of the factory's schema | in the root of the clone |
 
 - In any other place, or when the file is not there, the function stops and
   names the file. It never takes a file from another place on the PC.
 - The manifest has one fixed module id. It is a random value and names
   nobody. The identifier test allows that one id in that one file.
+- The factory source gives files only from a commit of the factory. The
+  root of the clone must be the top folder of a git repository. The commit
+  must hold the module manifest with the id of the module that runs, and the
+  factory's own schema. Anything else is Not known, and no file is given. An
+  older commit that a target's copy names can be from before the id, so it is
+  read only to compare.
 
 **An installed module cannot write the module copy of a target.** The module
 copy is the code of one commit on the factory's `main` (section 14.5), and

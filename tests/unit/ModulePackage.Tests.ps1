@@ -98,7 +98,7 @@ Describe 'the package folder' {
             'src/app/demo/demo-snapshot.js'
             'src/app/external/data.js'
             'src/app/index.html'
-            Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'schemas') -Filter '*.schema.json' -File | ForEach-Object { "schemas/$($_.Name)" }
+            & git -C $script:repoRoot ls-tree --name-only HEAD -- schemas/ | Where-Object { $_ -like '*.schema.json' }
         )
     }
 
@@ -109,19 +109,22 @@ Describe 'the package folder' {
         $script:build.Text | Should -Match $head
     }
 
-    It 'holds every tracked file of the module, the files the module reads, and nothing else' {
-        $module = @(& git -C $script:repoRoot ls-files -- src/SoftwareFactory | ForEach-Object { $_.Substring('src/SoftwareFactory/'.Length) })
+    It 'holds every file of the module in the commit, the files the module reads, and nothing else' {
+        $module = @(& git -C $script:repoRoot ls-tree -r --name-only HEAD -- src/SoftwareFactory | ForEach-Object { $_.Substring('src/SoftwareFactory/'.Length) })
         $module.Count | Should -BeGreaterThan 60
         $script:added.Count | Should -BeGreaterThan 15
         @(Get-SfRelFiles $script:package) | Should -Be @($module + $script:added | Sort-Object)
     }
 
-    It 'each file has the bytes of the clone''s file' {
+    It 'each file has the bytes of the file in the commit' {
         $checked = 0
+        $ids = @{}
+        foreach ($line in & git -C $script:repoRoot ls-tree -r HEAD) { $about, $name = $line -split "`t", 2; $ids[$name] = ($about -split ' ')[2] }
         foreach ($rel in Get-SfRelFiles $script:package) {
             if ($rel -ceq $script:mark) { continue }
-            $from = if ($script:added -ccontains $rel) { Join-Path $script:repoRoot $rel } else { Join-Path $script:repoRoot 'src/SoftwareFactory' $rel }
-            (Get-FileHash -LiteralPath (Join-Path $script:package $rel)).Hash | Should -Be (Get-FileHash -LiteralPath $from).Hash -Because $rel
+            $from = if ($script:added -ccontains $rel) { $rel } else { "src/SoftwareFactory/$rel" }
+            $ids[$from] | Should -Match '^[0-9a-f]{40}$' -Because $from
+            InModuleScope SoftwareFactory -Parameters @{ b = [System.IO.File]::ReadAllBytes((Join-Path $script:package $rel)) } { param($b) Get-SfGitBlobIdOfBytes -Bytes $b } | Should -BeExactly $ids[$from] -Because $rel
             $checked++
         }
         $checked | Should -BeGreaterThan 60
@@ -165,29 +168,54 @@ Describe 'the package folder of a clone with local files' {
     # A small clone, so this test puts no file into the real one.
     BeforeAll {
         $script:small = Join-Path $TestDrive 'small'
+        function Invoke-SfSmallGit {
+            <#
+                git in the small clone only. Some of these calls delete files
+                (reset, clean): with no folder they would run in the
+                repository that holds this test.
+            #>
+            if (-not $script:small -or -not [System.IO.File]::Exists((Join-Path $script:small 'tools/Build-SfModulePackage.ps1'))) { throw 'There is no small clone.' }
+            & git -C $script:small @args
+            if ($LASTEXITCODE -ne 0) { throw "git $args ended with code $LASTEXITCODE." }
+        }
         foreach ($rel in @(& git -C $script:repoRoot ls-files -co --exclude-standard -- src/SoftwareFactory src/app schemas docs/agent-guide.md LICENSE tools/Build-SfModulePackage.ps1)) {
             $to = Join-Path $script:small $rel
             $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($to))
             [System.IO.File]::Copy((Join-Path $script:repoRoot $rel), $to)
         }
-        & git -C $script:small init -q
-        & git -C $script:small add -A
-        & git -C $script:small -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m 'x'
+        Invoke-SfSmallGit init -q
+        Invoke-SfSmallGit add -A
+        Invoke-SfSmallGit -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m 'x'
         function Invoke-SfSmallTool {
             param([string]$Name)
             $folder = Join-Path $TestDrive $Name
             $out = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $script:small 'tools/Build-SfModulePackage.ps1') -OutputFolder $folder 2>&1 | ForEach-Object { [string]$_ })
             [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n"); Package = (Join-Path $folder 'SoftwareFactory') }
         }
+        function Invoke-SfWithCommit {
+            <# The tool on one more commit, made by -Change. The commit is gone afterwards. #>
+            param([string]$Name, [scriptblock]$Change)
+            $before = [string](Invoke-SfSmallGit rev-parse HEAD)
+            try {
+                $null = & $Change
+                Invoke-SfSmallGit -c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit -q -m $Name
+                Invoke-SfSmallTool $Name
+            }
+            finally { Invoke-SfSmallGit reset -q --hard $before }
+        }
+        function Get-SfSmallCommitted {
+            param([string]$Rel)
+            [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $Rel))
+        }
     }
 
-    It 'says that a commit holds each file when that is true' {
+    It 'says nothing about changes when a commit holds each file' {
         $clean = Invoke-SfSmallTool 'clean'
         $clean.ExitCode | Should -Be 0 -Because $clean.Text
-        $clean.Text | Should -Not -Match 'Do not publish'
+        $clean.Text | Should -Not -Match 'no commit holds'
     }
 
-    It 'leaves out a file that git does not track, and says not to publish' {
+    It 'leaves out a file that git does not track, and says so' {
         [System.IO.File]::WriteAllText((Join-Path $script:small 'src/SoftwareFactory/Private/local.txt'), 'local')
         [System.IO.File]::WriteAllText((Join-Path $script:small 'schemas/local.schema.json'), '{}')
         [System.IO.File]::WriteAllText((Join-Path $script:small 'src/app/snapshot.json'), '{}')
@@ -197,54 +225,142 @@ Describe 'the package folder of a clone with local files' {
             Join-Path $run.Package 'Private/local.txt' | Should -Not -Exist
             Join-Path $run.Package 'schemas/local.schema.json' | Should -Not -Exist
             Join-Path $run.Package 'src/app/snapshot.json' | Should -Not -Exist
-            $run.Text | Should -Match 'Do not publish'
+            $run.Text | Should -Match 'Not in the package: 3 changes .*that no commit holds'
         }
         finally { foreach ($rel in 'src/SoftwareFactory/Private/local.txt', 'schemas/local.schema.json', 'src/app/snapshot.json') { [System.IO.File]::Delete((Join-Path $script:small $rel)) } }
     }
 
-    It 'says not to publish when <_> has a change that no commit holds' -ForEach @(
-        'LICENSE', 'docs/agent-guide.md', 'schemas/work-types.schema.json', 'src/app/index.html', 'src/SoftwareFactory/SoftwareFactory.psm1'
+    It 'packs the bytes of the commit when <Rel> has a change that no commit holds, and says so' -ForEach @(
+        @{ Rel = 'LICENSE'; To = 'LICENSE' }
+        @{ Rel = 'docs/agent-guide.md'; To = 'docs/agent-guide.md' }
+        @{ Rel = 'schemas/work-types.schema.json'; To = 'schemas/work-types.schema.json' }
+        @{ Rel = 'src/app/index.html'; To = 'src/app/index.html' }
+        @{ Rel = 'src/SoftwareFactory/SoftwareFactory.psm1'; To = 'SoftwareFactory.psm1' }
     ) {
-        [System.IO.File]::AppendAllText((Join-Path $script:small $_), "`n")
-        try { (Invoke-SfSmallTool "changed-$([System.IO.Path]::GetFileName($_))").Text | Should -Match 'Do not publish' }
-        finally { [System.IO.File]::Copy((Join-Path $script:repoRoot $_), (Join-Path $script:small $_), $true) }
+        [System.IO.File]::AppendAllText((Join-Path $script:small $Rel), 'changed')
+        try {
+            $run = Invoke-SfSmallTool "changed-$([System.IO.Path]::GetFileName($Rel))"
+            $run.ExitCode | Should -Be 0 -Because $run.Text
+            $run.Text | Should -Match 'Not in the package: 1 changes .*that no commit holds'
+            [System.IO.File]::ReadAllText((Join-Path $run.Package $To)) | Should -BeExactly (Get-SfSmallCommitted $Rel)
+        }
+        finally { Invoke-SfSmallGit checkout -q -- $Rel }
     }
 
-    It 'stops when git does not track a file of the list' {
-        & git -C $script:small rm -q --cached docs/agent-guide.md
+    It 'packs the bytes of the commit when git is told to see no change, for the files, the list and the version' {
+        # AppServer.ps1 holds the list of the app files: a change of the list
+        # that no commit holds does not count either.
+        $rels = 'LICENSE', 'src/SoftwareFactory/Private/app/AppServer.ps1', 'src/SoftwareFactory/SoftwareFactory.psd1'
+        Invoke-SfSmallGit update-index --assume-unchanged @rels
         try {
-            $run = Invoke-SfSmallTool 'untracked'
-            $run.ExitCode | Should -Not -Be 0
-            $run.Text | Should -Match 'docs/agent-guide\.md'
-            $run.Text | Should -Match 'does not track'
-            $run.Package | Should -Not -Exist
+            [System.IO.File]::WriteAllText((Join-Path $script:small $rels[0]), 'changed')
+            [System.IO.File]::WriteAllText((Join-Path $script:small $rels[1]), 'function Get-SfAppServerFileMap { param([switch]$Demo) @{} }')
+            [System.IO.File]::WriteAllText((Join-Path $script:small $rels[2]), $((Get-SfSmallCommitted $rels[2]) -replace "(ModuleVersion\s*=\s*)'[^']+'", '$1''99.0.0'''))
+            $run = Invoke-SfSmallTool 'assumed'
+            $run.ExitCode | Should -Be 0 -Because $run.Text
+            [System.IO.File]::ReadAllText((Join-Path $run.Package 'LICENSE')) | Should -BeExactly (Get-SfSmallCommitted 'LICENSE')
+            Join-Path $run.Package 'src/app/index.html' | Should -Exist
+            $run.Text | Should -Match "Version: $([regex]::Escape($script:manifest.ModuleVersion))\b"
         }
-        finally { & git -C $script:small add docs/agent-guide.md }
+        finally {
+            Invoke-SfSmallGit update-index --no-assume-unchanged @rels
+            Invoke-SfSmallGit checkout -q -- @rels
+        }
+    }
+
+    It 'refuses a commit with a link at <_>, and leaves no package folder' -ForEach @('src/SoftwareFactory/Private/link.txt', 'schemas/link.schema.json', 'docs/agent-guide.md') {
+        $rel = $_
+        $outside = Join-Path $TestDrive 'outside.txt'
+        [System.IO.File]::WriteAllText($outside, 'a file outside the clone')
+        $run = Invoke-SfWithCommit "link-$([System.IO.Path]::GetFileName($rel))" {
+            # The blob of a link holds the path it names.
+            $names = Join-Path $TestDrive 'link-names.txt'
+            [System.IO.File]::WriteAllText($names, $outside)
+            $blob = Invoke-SfSmallGit hash-object -w --no-filters $names
+            Invoke-SfSmallGit update-index --add --cacheinfo "120000,$blob,$rel"
+        }
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match "$([regex]::Escape($rel)) is not a plain file \(mode 120000"
+        $run.Package | Should -Not -Exist
+    }
+
+    It 'stops when the commit does not hold a file of the list' {
+        $run = Invoke-SfWithCommit 'without' { Invoke-SfSmallGit rm -q --cached docs/agent-guide.md }
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match 'docs/agent-guide\.md'
+        $run.Text | Should -Match 'does not hold'
+        $run.Package | Should -Not -Exist
     }
 
     It 'stops when the module folder holds a second copy of a file of the list' {
-        $second = Join-Path $script:small 'src/SoftwareFactory/docs/agent-guide.md'
-        $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($second))
-        [System.IO.File]::WriteAllText($second, 'second')
-        & git -C $script:small add src/SoftwareFactory/docs/agent-guide.md
-        try {
-            $run = Invoke-SfSmallTool 'second'
-            $run.ExitCode | Should -Not -Be 0
-            $run.Text | Should -Match 'one copy of each file'
-            $run.Package | Should -Not -Exist
+        $run = Invoke-SfWithCommit 'second' {
+            $second = Join-Path $script:small 'src/SoftwareFactory/docs/agent-guide.md'
+            $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($second))
+            [System.IO.File]::WriteAllText($second, 'second')
+            Invoke-SfSmallGit add src/SoftwareFactory/docs/agent-guide.md
         }
-        finally { & git -C $script:small rm -q -f src/SoftwareFactory/docs/agent-guide.md }
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match 'one copy of each file'
+        $run.Package | Should -Not -Exist
     }
 
-    It 'stops, and leaves no package folder, when a file of the list is missing' {
-        [System.IO.File]::Delete((Join-Path $script:small 'docs/agent-guide.md'))
-        try {
-            $run = Invoke-SfSmallTool 'missing'
-            $run.ExitCode | Should -Not -Be 0
-            $run.Text | Should -Match 'docs/agent-guide\.md'
-            $run.Package | Should -Not -Exist
+    It 'stops when the commit is not a commit of the factory' {
+        $run = Invoke-SfWithCommit 'other' {
+            $file = Join-Path $script:small 'src/SoftwareFactory/SoftwareFactory.psd1'
+            [System.IO.File]::WriteAllText($file, "@{ ModuleVersion = '0.1.0' }")
+            Invoke-SfSmallGit add src/SoftwareFactory/SoftwareFactory.psd1
+            # The folder has the id of the factory. The commit does not.
+            [System.IO.File]::Copy($script:manifestPath, $file, $true)
         }
-        finally { [System.IO.File]::Copy((Join-Path $script:repoRoot 'docs/agent-guide.md'), (Join-Path $script:small 'docs/agent-guide.md'), $true) }
+        $run.ExitCode | Should -Not -Be 0
+        $run.Text | Should -Match 'not the id of the factory module'
+        $run.Package | Should -Not -Exist
+    }
+
+    It 'stops when git answers for the repository around the clone' {
+        $outer = Join-Path $TestDrive 'outer'
+        $inner = Join-Path $outer 'inner'
+        $null = [System.IO.Directory]::CreateDirectory($outer)
+        & git -C $outer init -q
+        Copy-Item -LiteralPath $script:small -Destination $inner -Recurse -Force
+        [System.IO.Directory]::Move((Join-Path $inner '.git'), (Join-Path $TestDrive 'moved-git'))
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $inner '.git'))
+        $folder = Join-Path $TestDrive 'nested'
+        $out = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $inner 'tools/Build-SfModulePackage.ps1') -OutputFolder $folder 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        $LASTEXITCODE | Should -Not -Be 0
+        $out | Should -Match 'not the root of a git repository'
+        Join-Path $folder 'SoftwareFactory' | Should -Not -Exist
+    }
+
+    It 'refuses a folder that a link takes into the clone: <_>' -ForEach @('to the clone', 'to a folder of it', 'in the way') {
+        $kind = $_
+        $place = Join-Path $TestDrive "linked-$($kind -replace ' ', '-')"
+        $null = [System.IO.Directory]::CreateDirectory($place)
+        $type = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+        $target = if ($kind -eq 'to a folder of it') { Join-Path $script:small 'docs' } else { $script:small }
+        $null = New-Item -ItemType $type -Path (Join-Path $place 'link') -Target $target
+        # A link to a link, with a folder that is not there below it.
+        if ($kind -eq 'in the way') { $null = New-Item -ItemType $type -Path (Join-Path $place 'second') -Target $place }
+        $name = switch ($kind) { 'in the way' { 'second/link/new/deep' } default { 'link' } }
+        $out = @(& pwsh -NoProfile -NonInteractive -File (Join-Path $script:small 'tools/Build-SfModulePackage.ps1') -OutputFolder (Join-Path $place $name) 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        $code = $LASTEXITCODE
+        $left = @(Invoke-SfSmallGit status --porcelain)
+        Invoke-SfSmallGit clean -fdq
+        $code | Should -Not -Be 0
+        $out | Should -Match 'inside the clone'
+        $left | Should -BeNullOrEmpty
+    }
+
+    It 'makes the package when the clone itself is started through a link' {
+        $link = Join-Path $TestDrive 'clone-link'
+        $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $link -Target $script:small
+        $tool = Join-Path $link 'tools/Build-SfModulePackage.ps1'
+        $null = & pwsh -NoProfile -NonInteractive -File $tool -OutputFolder (Join-Path $TestDrive 'by-link') 2>&1
+        $LASTEXITCODE | Should -Be 0
+        $out = @(& pwsh -NoProfile -NonInteractive -File $tool -OutputFolder (Join-Path $script:small 'inside') 2>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        $LASTEXITCODE | Should -Not -Be 0
+        $out | Should -Match 'inside the clone'
+        Invoke-SfSmallGit clean -fdq
     }
 }
 

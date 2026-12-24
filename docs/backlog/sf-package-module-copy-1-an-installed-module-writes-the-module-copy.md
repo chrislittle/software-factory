@@ -42,8 +42,8 @@ a package does: today it is Not known, and nothing is written over.
   file, as a plan from the clone at that commit.
 - A changed, a missing and an added file of the installed module each give
   Not known, and no copy. A mutation check for each.
-- A package from a clone with a change that no commit holds, or at a commit
-  that is not on `main`, names no commit, and the plan says so.
+- A package from a commit that is not on `main` names no commit, and the plan
+  says so.
 - The bootstrap of an installed module runs no git.
 - The change is in `src/SoftwareFactory/Private/external/`, so it gets the
   security pass (AGENTS.md section 5).

@@ -6,7 +6,10 @@
 # one of three places, and each place has the files at the same paths below
 # one root:
 #
-#   clone        <root>/src/SoftwareFactory, beside <root>/schemas and the rest
+#   clone        <root>/src/SoftwareFactory, beside <root>/schemas and the rest.
+#                The sign: a schema of <root> has the id of the factory's
+#                schema (Get-SfFactorySign). A folder name is no sign: any
+#                repository can hold a module in src/.
 #   module-copy  <target>/.factory/module/src/SoftwareFactory, beside schemas/
 #   package      the installed module: the root is the module folder itself.
 #                tools/Build-SfModulePackage.ps1 copies the files into it.
@@ -30,6 +33,16 @@ function Get-SfPackageMarkName {
     'factory-package.txt'
 }
 
+function Get-SfFactorySign {
+    <#
+        The sign of the factory repository: the file at Path holds Text, the
+        id that the factory gives its own schema.
+    #>
+    [CmdletBinding()]
+    param()
+    [pscustomobject]@{ Path = 'schemas/job-status.schema.json'; Text = 'https://example.com/software-factory/schemas/job-status.schema.json' }
+}
+
 function Get-SfModuleFolder {
     <# The folder of this module: the one with SoftwareFactory.psd1. #>
     [CmdletBinding()]
@@ -45,8 +58,9 @@ function Get-SfModuleLayout {
         that the paths of the factory files start from ($null for unknown).
 
         The mark file says package, before anything else: a package can lie
-        in any folder, also in one named src. With no mark, the names of the
-        folders decide, and no other place is a guess at one of the three.
+        in any folder, also in one named src. .factory/module is the folder
+        that only the factory writes. A clone has the sign of the factory
+        beside src/. Any other place is unknown, never a guess.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$ModuleFolder)
@@ -59,7 +73,10 @@ function Get-SfModuleLayout {
     if ($parts.Count -lt 3 -or $parts[-1] -ine 'SoftwareFactory' -or $parts[-2] -ine 'src') { return (& $answer 'unknown' $null) }
     $root = [System.IO.Path]::GetFullPath("$ModuleFolder/../..")
     if ($parts.Count -ge 4 -and "$($parts[-4])/$($parts[-3])" -ieq '.factory/module') { return (& $answer 'module-copy' $root) }
-    & $answer 'clone' $root
+    $sign = Get-SfFactorySign
+    $signFile = "$root/$($sign.Path)"
+    if ((Test-Path -LiteralPath $signFile) -and [System.IO.File]::ReadAllText($signFile).Contains($sign.Text)) { return (& $answer 'clone' $root) }
+    & $answer 'unknown' $null
 }
 
 function Get-SfFactoryFilePath {

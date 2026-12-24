@@ -40,3 +40,10 @@ It needs SF-GALLERY-PUBLISH-1 (the module on the PowerShell Gallery).
 Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
 
 Question 9: the review recommends one PowerShell Gallery module with `Start-SfApp` on 127.0.0.1, no desktop shell before v1, and no Claude artifact as a second home. It says to decide signing only from the result of this item.
+
+## Added 2026-12-24 (SF-MODULE-PACKAGE-1)
+
+Finding 10 is closed in part: the package holds each file that the module
+reads, and the manifest has a module id. The module is not published
+(SF-GALLERY-PUBLISH-1), and a first install from the package needs a clone
+(SF-PACKAGE-MODULE-COPY-1).

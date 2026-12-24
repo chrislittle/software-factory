@@ -75,14 +75,15 @@ published, and no tool of this item calls the PowerShell Gallery.
 `Get-SfFactoryFilePath` or `Get-SfFactoryCloneRoot`
 (`src/SoftwareFactory/Private/layout/FactoryFile.ps1`). The design section
 14.6, What the package holds, has the three places of the module and the sign
-of each. A missing file is an error that names it.
+of each. A clone needs the factory's own schema beside `src/`. A missing file is an error that names it.
 
 **The package.** `tools/Build-SfModulePackage.ps1` makes the folder: the
-tracked files of the module, the schemas, the files that `Start-SfApp`
+files of the module in the commit of the clone, the schemas, the files that `Start-SfApp`
 serves, `docs/agent-guide.md`, `LICENSE` and the mark `factory-package.txt`. The
 repository keeps one copy of each file. The tool refuses a folder in the
-clone and a folder that is there. It says "Do not publish" when a file has a
-change that no commit holds.
+clone, also through a link, and a folder that is there. It takes the bytes
+from the commit, checks each against its blob id, and refuses a link. It says
+when the clone has a change that no commit holds.
 
 **The release record.** There is none yet (SF-RELEASE-RECORD-1 is open), and
 this item makes none. That item puts it in the module folder, and the tool
@@ -90,7 +91,8 @@ packs each file there.
 
 **The factory source.** An installed package, a module copy, a folder with no
 mark and a folder with no `.git` of its own are each Not known, and no git
-runs. The plan says it in plain words. The bootstrap of an installed module
+runs. In a clone, git must answer for the clone itself, and the commit must be
+a commit of the factory. The plan says it in plain words. The bootstrap of an installed module
 then stops when the GitHub Actions coordinator is on: SF-PACKAGE-MODULE-COPY-1.
 
 **The module id.** One random value in the manifest.
@@ -127,4 +129,38 @@ with `Install-PSResource`: SF-GALLERY-PUBLISH-1 has both as proofs.
 agent guide says what an installed module holds, and the README names the path
 of the guide.
 
-**New item.** SF-PACKAGE-MODULE-COPY-1.
+**New item.** SF-PACKAGE-MODULE-COPY-1. SF-MODULE-COPY-LICENSE-1.
+SF-MERGE-COMMAND-INSTALLED-1.
+
+## Review round 1 (2026-12-24)
+
+The review said FIX FIRST. The security pass was CLEAN, with one note.
+
+1. **Must fix, done.** A module at `src/SoftwareFactory` of any repository was
+   read as a clone, so files of another repository could go into a target.
+   The first version of this item claimed a definite sign, and the sign was
+   a folder name. Now the resolver needs the factory's own schema beside
+   `src/`. The factory source needs git to answer for the clone itself, and a
+   commit with the module id and that schema. The id is still in one file.
+   git also gets no variable that names another repository (`GIT_DIR` and
+   the like).
+2. **Must fix, done.** The package tool listed files with git and copied them
+   from the working tree, so a link took in a file from outside the clone.
+   Now it reads the blobs of one commit, and refuses each mode but 100644 and
+   100755. The version and the list of app files come from the commit too.
+   The words "Do not publish" are gone: a change that no commit holds is not
+   in the package, and the tool says that.
+3. **Must fix, done.** SF-DELIVERY-ROUTE-1 said that the module cannot be
+   published. SF-PC-DESKTOP-TASK-RUN-1 and SF-INSTALL-CLEAN-PC-1 had
+   sentences of the same kind. Records of a past date stay as they are.
+4. **Note, done.** The check that the output folder is outside the clone
+   follows links, also in a folder above.
+5. **Note, done.** The help comments of `DeciderRun.ps1` and `JobFacts.ps1`,
+   and two of `BootstrapPlan.ps1`.
+6. **Filed.** SF-MODULE-COPY-LICENSE-1 and SF-MERGE-COMMAND-INSTALLED-1.
+7. **Security note.** SF-GALLERY-PUBLISH-1 now says that the publish step
+   refuses a commit that is not on `origin/main`.
+8. The review-traps skill has the two new kinds.
+
+**Tests.** `ModuleLayout` has 56 (39 before) and `ModulePackage` 40 (31
+before). The new tests use real git in small repositories. MUTLINE

@@ -199,6 +199,15 @@ reviewer reports it under NEW TRAP KINDS).
 - A "complete list" of call sites that leaves one out, because another call
   in the same file is on the list. Spot: run the search again, and match each
   hit by its line, never by its file.
+- A "definite sign" that is only a folder name or a path: a check that says
+  "this is our repository" because a folder has the right name, so another
+  repository with that folder is read as ours. Spot: ask what the sign is in
+  a repository that is not ours. The sign must be content that only ours has,
+  in the same commit that is then read.
+- A tool that lists files with git but copies them from the working tree: a
+  tracked link takes in a file from outside, and a change that git is told to
+  ignore goes in too. Spot: follow each path from the list to the read. The
+  bytes must come from the commit (`cat-file`), with the mode checked.
 - A reserved value that only the app refuses, while a direct call at the
   boundary lets it through. A hidden button does not count.
 - A file held by a hash of only part of it, so the skipped lines are

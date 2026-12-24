@@ -58,9 +58,16 @@ Finding 10 (blocks v1): the one install method cannot ship. The module reads fil
 ## Added 2026-12-24 (SF-MODULE-PACKAGE-1)
 
 `tools/Build-SfModulePackage.ps1` makes the folder to publish. The publish
-tool of this item uses that folder, never `src/SoftwareFactory`. It refuses
-to publish when the build tool says "Do not publish". The build tool prints
-the commit, and the publish tool checks that it is the commit of the tag.
+tool of this item uses that folder, never `src/SoftwareFactory`. The build
+tool takes the files from the commit of the clone, so a change that no commit
+holds is never in the folder. It prints the commit, and the publish tool
+checks that it is the commit of the tag.
+
+**The publish step must refuse a commit that is not on `origin/main`** (the
+security pass of SF-MODULE-PACKAGE-1). The build tool only prints the commit.
+A package from another branch would hold code that no review merged. The
+publish tool fetches `origin/main` first, and it refuses when git cannot say.
+A test and a mutation check hold this refusal.
 
 Two more proofs:
 

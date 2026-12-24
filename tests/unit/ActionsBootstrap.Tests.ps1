@@ -622,6 +622,9 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
         Mock -ModuleName SoftwareFactory Get-SfFactoryMainState { @{ OnMain = $true; Ref = 'origin/main'; Reason = '' } }
         Mock -ModuleName SoftwareFactory Get-SfFactoryCommitRelation { 'older' }
         Mock -ModuleName SoftwareFactory Get-SfFactoryCloneRoot { 'C:\work\software-factory' }
+        # ModuleLayout.Tests.ps1 proves these two with real repositories.
+        Mock -ModuleName SoftwareFactory Assert-SfFactoryCloneTop { }
+        Mock -ModuleName SoftwareFactory Assert-SfFactoryCommit { }
     }
 
     It 'New-SfBootstrapPullRequest sends a deleted file as a tree entry with a null sha, and no content' {
@@ -946,6 +949,7 @@ Describe 'the factory source: only a commit on main, only an older copy, never a
         InModuleScope SoftwareFactory -Parameters @{ on = $OnMain } {
             param($on); $script:ton = $on
             Mock Get-SfFactoryCloneRoot { 'C:\work\software-factory' }
+            Mock Assert-SfFactoryCloneTop { }
             Mock Get-SfFactoryMainState { @{ OnMain = $script:ton; Ref = 'origin/main'; Reason = $(if ($null -eq $script:ton) { 'git did not say whether the commit is on origin/main.' } else { '' }) } }
             Mock Invoke-SfGitBytes {
                 $joined = $Arguments -join ' '

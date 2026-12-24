@@ -23,7 +23,7 @@
 # Every function is pure: no call leaves the process (hard rule 2).
 
 function Get-SfJobFactsAnswerSchemaText {
-    <# The job-facts-answer schema, read from schemas/ in the same clone as the module. #>
+    <# The job-facts-answer schema (Get-SfFactoryFilePath says where it is). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
