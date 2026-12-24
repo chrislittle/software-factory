@@ -175,4 +175,18 @@ clock step, and the random order has a fixed seed. On the code of 03fdaa44, 10
 of the 163 tests failed, 3 of them only for changed words. The old test of the
 list passed only because its second run had a faster clock.
 
-**Mutation checks.** @@N@@
+**Measured** (Linux, the real clock, 4,000 planted folders with a
+`worker-folder.json` of about 45 KB, no mark written): the true worker was
+named in 8 of 12 runs, and the step took 10 seconds in each. The review saw 0
+of 3 before.
+
+**Mutation checks.** 16 applied, 16 caught. Two passed at first, and got a
+test: the worker folders of one job in a fixed order, and one limit for the
+status lines and the list. The others: one limit for the list and the logs, no
+limit for each of the three parts, no limit of the run, the lines in the order
+of the path, the said folders first, the job folders in a fixed order, other
+names not counted (two places), the look at the clock gone (two places), no
+limit of 20 lines, and a cut list not said.
+
+This round ran the touched test files, Ledger, Boundary, SourceHygiene and
+FactoryWords. CI runs the full suite on the head.

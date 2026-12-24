@@ -1605,12 +1605,14 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
     # by chance.
     It 'a list of folders that takes all its time does not stop the reads, and a worker is named in a later run: <Name>' -ForEach @(
         @{ Name = 'worker folders'; Form = '000000000000/builder-1-{0:x8}' }
+        @{ Name = 'worker folders of the same job'; Form = '<job>/builder-1-{0:x8}' }
         @{ Name = 'job folders'; Form = '{0:x12}' }
         @{ Name = 'other names in the worker root'; Form = 'other-{0}' }
         @{ Name = 'other names in a job folder'; Form = '000000000000/other-{0}' }
     ) {
         Use-SfTestSeed 1
-        $null = New-SfTestWorkerFolder
+        $folder = New-SfTestWorkerFolder
+        $Form = $Form.Replace('<job>', [System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($folder)))
         foreach ($n in 1..240) { $null = [System.IO.Directory]::CreateDirectory((Join-Path $env:SF_PC_WORKER_ROOT ($Form -f $n))) }
         # Three reads of the clock are over any part of 10 seconds: a run looks at 100 folders at most, of 242.
         $script:h.tick = [TimeSpan]::FromSeconds(9)
@@ -1659,6 +1661,8 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
 
     It 'the logs of the workers of the plan do not take the time of the other logs' {
         $null = New-SfTestWorkerFolder
+        # The list has its own time too: it reaches the end of these folders.
+        foreach ($n in 1..200) { $null = [System.IO.Directory]::CreateDirectory((Join-Path $env:SF_PC_WORKER_ROOT "other-$n")) }
         $got = InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable) } {
             param($r, $n, $g)
             Mock Read-SfPcOwnDenials {
@@ -1671,6 +1675,7 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
             $lines
         }
         $got | Should -Contain 'Issue 7, builder, round 1: Claude Code denied 1 tool call: Bash "git push".'
+        $got | Should -Not -Contain $script:cutLine
     }
 
     It 'reads no log for a line of a status script after the time limit: the line stays, and gets no mark' {
