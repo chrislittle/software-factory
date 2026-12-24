@@ -19,6 +19,8 @@ schema in `/schemas`. Never pass live PowerShell objects across a boundary.
 | Guard decision | the guard | the coordinator, the status comment, the app |
 | App snapshot (what the app shows, read from GitHub at one time) | `tools/Export-SfAppSnapshot.ps1`, `Start-SfApp` | the app's snapshot source, the app's server source |
 | App action, and its answer (one owner action from the page that `Start-SfApp` serves) | the app; `Start-SfApp` | `Start-SfApp`; the app |
+| The decider's answer about the job facts (job-facts-answer) | the decider's model, then `New-SfDeciderAnswerComment` | the coordinator |
+| The decider's input (decider-input: the job ticket, its item file and the definitions of complexity) | `New-SfDeciderInput` | the decider's model |
 | Worker script input, and the worker script result (what a start, status or stop script of a work type gets and answers) | the part that runs the script in the work type's place; the script | the script; the part that ran it |
 
 Each has `schemas/<name>.schema.json` (draft 2020-12) and a valid sample in
