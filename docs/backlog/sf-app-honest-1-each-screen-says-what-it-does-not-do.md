@@ -21,8 +21,8 @@ But:
   and `agentFile`, and `layer2ScanPaths` on the Routing rules screen.
 - Model text is out of date: the catalog says the GitHub Copilot CLI
   builder's model is "to be measured", but in the one run of
-  SF-COPILOT-CLI-1 an organization setting fixed it; the design's table of workers says the reviewer is "Claude Opus" and "to be
-  proven", while the catalog says Claude Opus 5.5 on the PC.
+  SF-COPILOT-CLI-1 an organization setting fixed it; the design's
+  table of workers says the reviewer is "Claude Opus" and "to be proven", while the catalog says Claude Opus 5.5 on the PC.
 
 ## What it must prove
 
