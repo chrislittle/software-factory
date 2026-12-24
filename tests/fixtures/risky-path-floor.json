@@ -1,0 +1,33 @@
+{
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the floor of risky paths, which always need the security pass (design section 5, Merging; SF-APP-RISKY-FLOOR-1). tests/unit/Settings.Tests.ps1 holds Get-SfRiskyPathFloor to it, and tests/js/app-risky-floor.test.js holds the app's RISKY_PATH_FLOOR to it. The order is the order of Get-SfRiskyPathFloor.",
+  "paths": [
+    ".github/**",
+    ".factory/**",
+    ".claude/**",
+    "**/.claude/**",
+    "CLAUDE.md",
+    "**/CLAUDE.md",
+    "AGENTS.md",
+    "**/AGENTS.md",
+    "CONTRIBUTING.md",
+    "CLAUDE.local.md",
+    "**/CLAUDE.local.md",
+    "GEMINI.md",
+    "**/GEMINI.md",
+    "AGENTS.override.md",
+    "**/AGENTS.override.md",
+    "AGENTS.local.md",
+    "**/AGENTS.local.md",
+    "AGENT.md",
+    "**/AGENT.md",
+    "REVIEW.md",
+    "**/REVIEW.md",
+    ".mcp.json",
+    ".cursor/**",
+    ".agents/**",
+    ".codex/**",
+    ".windsurfrules",
+    ".windsurf/**",
+    ".devin/**"
+  ]
+}

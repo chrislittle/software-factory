@@ -292,10 +292,10 @@ Routing rules shows which builder gets a job.
 - **The complexity of a job** shows the definition of simple and of complex, and where a builder of each may run. The settings file holds them. "Not set" means that the default of the file's version applies.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
-- **Risky paths** come from the settings file. A job that changes a risky path gets a security pass.
-- A second list names the paths that also need your layer-2 scan.
-- The factory also has risky paths of its own. No setting takes one of them away.
-- The builders come from `.factory/work-types.json`. The complexity and the risky paths come from `.factory/settings.json`. The page cannot change them. To change a value, change the file with a pull request.
+- **The factory's own risky paths** always need the security pass. The settings file cannot remove one of them.
+- **Risky paths, from the settings file** shows two lists. A job that changes a path of one of them gets a security pass.
+- The second list names the paths that need the security pass and your layer-2 scan.
+- The builders come from `.factory/work-types.json`. The complexity and the other risky paths come from `.factory/settings.json`. The page cannot change them. To change a value, change the file with a pull request.
 
 ### Version rules
 
@@ -339,6 +339,7 @@ Settings shows how much the factory does without you, from the settings file.
 - **The pause** is the one thing that you can change from the page. Section 7 tells you how.
 - **The settings file** lists each setting with its field: for example the control issue, the owners, the trusted sources, the paid tests, and who makes the merge call.
 - If who makes the merge call is not set or not decided, you merge with your merge command.
+- **The factory's own risky paths** are at the bottom. They always need the security pass. The settings file cannot remove one of them.
 - The limits of each version are on the Version rules screen. The complexity of a job is on the Routing rules screen.
 - The factory does not use the spend limits yet. They stop nothing. [Coming](backlog/sf-spend-limit-1-the-coordinator-counts-its-runs.md).
 - The page cannot change these values. The file `.factory/settings.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
