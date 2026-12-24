@@ -320,7 +320,7 @@ function Get-SfJobFactsWrite {
 
     if ($unknown.Count -or $intakeWhy) {
         $why = [System.Collections.Generic.List[string]]::new()
-        $why.AddRange($unknown)
+        foreach ($u in $unknown) { $why.Add($u) }
         if ($unknown.Count -and $add.Count) { $why.Add('The coordinator wrote the other job facts.') }
         if ($intakeWhy) { $why.Add($intakeWhy) }
         elseif ($acceptRisk) { $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.') }
