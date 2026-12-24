@@ -821,6 +821,69 @@ Describe 'the shared PC limit' {
         $script:h.scriptRuns.Count | Should -Be 0
         ($r.Report -join "`n") | Should -Match 'Not known'
     }
+
+    # SF-REGISTRY-REMOVE-1: the owner takes a PC work type out of the registry
+    # while its workers run. Their start records and claims are still there,
+    # and the command counts them.
+    It 'a claimed worker on <What>: <Word>' -ForEach @(
+        @{ What = 'a removed PC builder type, with places free'; Known = 3; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $true; Starts = 0; Word = 'no builder starts, and the places are Not known'; Line = 'Not known: builders run on a work type that is not a builder in the registry\. The free places of the shared limit are not known\. Put the work type back and set it to off, or let those builders finish\. The command starts no builder\.' }
+        @{ What = 'a removed PC builder type, with the limit full'; Known = 4; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $true; Starts = 0; Word = 'the worker waits for a place'; Line = 'The limit is 4 PC builders, and at least 4 run\.' }
+        @{ What = 'a removed type, with no claim'; Known = 3; Type = 'claude-code-pc-builder'; Remove = $true; Kind = 'builder'; Claim = $false; Starts = 1; Word = 'it never started, so a builder starts'; Line = 'the command started the worker' }
+        @{ What = 'a removed reviewer type'; Known = 3; Type = 'claude-reviewer'; Remove = $true; Kind = 'reviewer'; Claim = $true; Starts = 1; Word = 'a reviewer uses no place, so a builder starts'; Line = 'the command started the worker' }
+        @{ What = 'a cloud builder type of the registry'; Known = 3; Type = 'claude-cloud-builder'; Remove = $false; Kind = 'builder'; Claim = $true; Starts = 1; Word = 'it uses no place of the shared limit, so a builder starts'; Line = 'the command started the worker' }
+    ) {
+        if ($Remove) {
+            $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+            $before = @($doc.workTypes).Count
+            $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -ne $Type })
+            @($doc.workTypes).Count | Should -Be ($before - 1)
+            $script:h.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 10
+        }
+        Add-SfTestIssue -Hub $script:h -Number 30 -Labels @("factory:$(if ($Kind -eq 'builder') { 'building' } else { 'review' })", 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 30 -WorkType $Type -Kind $Kind -RulesCommit $(if ($Kind -eq 'builder') { '' } else { 'd' * 40 })
+        if ($Claim) {
+            $body = InModuleScope SoftwareFactory -Parameters @{ k = $Kind; w = $Type; c = $(if ($Kind -eq 'builder') { $null } else { $script:commitA }) } {
+                param($k, $w, $c) New-SfWorkerClaimLine -Worker ([ordered]@{ kind = $k; round = 1; startCommit = $c; workType = $w }) -Token ('t' * 32)
+            }
+            # The coordinator source and the owner may end a builder; the
+            # reviewer's own source may end a reviewer.
+            $by = @{ App = $null }
+            if ($Kind -ne 'builder') {
+                $src = @(($script:settingsText | ConvertFrom-Json -AsHashtable).trustedSources | Where-Object { $_.kind -eq 'reviewer' })[0]
+                $by = @{ Login = $src.login; App = $src.performedViaGitHubApp }
+            }
+            $null = Add-SfTestComment -Hub $script:h -Issue 30 -Body $body -At $script:start.AddMinutes(-20) @by
+        }
+        # The known builders: another PC type of the shared group.
+        for ($n = 1; $n -le $Known; $n++) {
+            Add-SfTestIssue -Hub $script:h -Number (20 + $n) -Labels @('factory:building', "worker:$script:copilotBuilder", 'round:1')
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue (20 + $n) -WorkType $script:copilotBuilder
+            $null = Add-SfTestComment -Hub $script:h -Issue (20 + $n) -Body (New-SfTestClaimBody -WorkType $script:copilotBuilder) -App $null -At $script:start.AddMinutes(-2)
+        }
+        Add-SfTestIssue -Hub $script:h -Number 7
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7 -WorkType $script:copilotBuilder
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be $Starts
+        (Get-SfTestFirstLines -Hub $script:h -Issue 7 -Prefix 'claim worker ').Count | Should -Be $Starts
+        @($r.Report | Where-Object { $_ -match "^Issue 7, builder, round 1: $Line" }).Count | Should -Be 1 -Because ($r.Report -join "`n")
+    }
+
+    It 'a removed type stops no reviewer: a reviewer has no limit' {
+        $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+        $doc.workTypes = @($doc.workTypes | Where-Object { $_.key -ne $script:pcBuilder })
+        $script:h.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 10
+        Add-SfTestIssue -Hub $script:h -Number 30
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 30
+        $null = Add-SfTestComment -Hub $script:h -Issue 30 -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-20)
+        # The PC posts as the source that may end a reviewer.
+        $settings = $script:settingsText | ConvertFrom-Json -AsHashtable
+        foreach ($s in $settings.trustedSources) { if ($s.kind -eq 'reviewer') { $s.login = $script:h.login; $s.performedViaGitHubApp = $null } }
+        $script:h.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+        Add-SfTestIssue -Hub $script:h -Number 7 -Labels @('factory:review', 'round:1')
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7 -Kind 'reviewer' -WorkType 'claude-reviewer' -RulesCommit ('d' * 40)
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1 -Because ($r.Report -join "`n")
+    }
 }
 
 Describe 'what stops a start' {

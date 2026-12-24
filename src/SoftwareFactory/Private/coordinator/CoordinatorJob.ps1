@@ -805,10 +805,11 @@ function Test-SfBuilderRoom {
     <#
         Whether a builder of one work type has room for one more job: $true,
         $false, or $null when not known (no registry the reader accepted, a
-        work type that is not a builder in it, or a running count that was
-        not read). A type that may get no new work (off, or not proven and
-        not accepted) has no room. The limit is the one Select-SfWorkType
-        uses (Get-SfWorkTypeInUse).
+        work type that is not a builder in it, a running count that was
+        not read, or a shared limit while jobs run on a type that is not a
+        builder in it). A type that may get no new work (off, or not proven
+        and not accepted) has no room. The limit is the one Select-SfWorkType
+        uses (Get-SfWorkTypeRoom).
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][AllowEmptyString()][string]$WorkType, [Parameter()][AllowNull()][System.Collections.IDictionary]$Running)
@@ -821,9 +822,9 @@ function Test-SfBuilderRoom {
         if (($v -isnot [int] -and $v -isnot [long]) -or $v -lt 0) { return $null }
     }
     if (-not (Test-SfWorkTypeUsable -Entry $entry[0])) { return $false }
-    $inUse = Get-SfWorkTypeInUse -Registry $Registry -Entry $entry[0] -Running $Running
-    if ($null -eq $inUse) { return $true }
-    $inUse -lt [long]$entry[0]['limit']['max']
+    $room = Get-SfWorkTypeRoom -Registry $Registry -Entry $entry[0] -Running $Running
+    if ($room.Result -ceq 'not-known') { return $null }
+    $room.Result -ceq 'room'
 }
 
 function Get-SfStartWorkType {
