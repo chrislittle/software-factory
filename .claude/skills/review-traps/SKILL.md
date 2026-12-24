@@ -110,6 +110,10 @@ reviewer reports it under NEW TRAP KINDS).
 
 - A failed read stored as `$null`, then a `[bool]` cast or a truthiness test
   reads it as no. Spot: a catch that sets `$null`, and its consumer.
+- A `$null` that meant one thing ("no commit") keeps its truthiness test
+  after a new flag takes over that meaning, so an empty answer skips the block
+  and reads as "nothing there". Spot: when a flag is added, check each old
+  `if ($value)`: it asks the flag, and an empty value throws.
 - A "could not read" path that gives the same result as "checked and clean":
   CI status not found read as passed, a review not found read as SHIP.
 - A lookup that finds nothing still writes the success state, with a note

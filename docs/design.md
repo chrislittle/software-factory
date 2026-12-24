@@ -6011,7 +6011,12 @@ The steps:
    and the factory files if a run already put them there. A new project has
    none of these. A repository with no commit stops the bootstrap: a pull
    request needs a commit on the default branch, so the owner makes a first
-   commit and runs it again.
+   commit and runs it again. The bootstrap reads the head commit of the
+   default branch once, and reads the file list and every file at that
+   commit. A missing or malformed commit id is Not known, and the bootstrap
+   stops. An answer with no file list, or with no text for a file, is Not
+   known too. It is never an empty target or an empty file
+   (SF-BOOTSTRAP-BASE-RACE-1).
 2. **Tools.** The bootstrap reads the tools on the PC it runs on: `gh`
    (required), Claude Code and GitHub Copilot CLI. It asks GitHub whether the
    target has the Copilot cloud agent, and whether a Claude cloud scheduled task can reach
@@ -6095,7 +6100,23 @@ The steps:
 
    The pull request comes from one new branch, `factory/bootstrap`, with one
    commit. While that pull request is open, or that branch is there, the
-   bootstrap opens no second one.
+   bootstrap opens no second one. The bootstrap builds that commit on the
+   commit that step 1 read, and does not read the head again. So a push to
+   the default branch during the run is not in the plan, and it is not in the
+   bootstrap's commit. Two cases follow:
+   - The push and the plan change the same lines. Not verified: that GitHub
+     then shows a conflict on the pull request and refuses the merge
+     (SF-BOOTSTRAP-PIN-SANDBOX-1).
+   - A force push takes commits out of the default branch during the run. The
+     bootstrap's commit still has them as ancestors. A merge commit of the
+     pull request then brings the removed commits back into the default
+     branch.
+
+   In both cases, the owner closes the pull request, deletes the branch
+   `factory/bootstrap` and runs the bootstrap again. The run that opened the
+   pull request does not see either case. A second run stops in the second
+   case, because the commit does not start from a commit of the default
+   branch. No run gives these three steps yet (SF-BOOTSTRAP-CONFLICT-1).
 6. **Your actions.** The bootstrap lists what only the owner can do for this
    target:
    - Make or install the factory's GitHub App on the target (section 5, The
@@ -7022,8 +7043,10 @@ Measured 2026-11-29 in `factory-sandbox-new` (pull request 5): GitHub took
 the whole copy, 87 files, in one tree request and one commit. Not measured:
 what a pull request's file list shows for a module file that moves with no
 change (the reader takes `renamed` as the old path removed and the new path
-added). The target's default branch can move between the bootstrap's read
-and its write (SF-BOOTSTRAP-BASE-RACE-1).
+added). When the target's default branch moves between the bootstrap's read
+and its write, the pull request stays on the commit that was read (section
+13, step 5; SF-BOOTSTRAP-BASE-RACE-1). No sandbox run has measured that yet
+(SF-BOOTSTRAP-PIN-SANDBOX-1).
 **The coordinator workflow** (SF-ACTIONS-HOST-1,
 `.github/workflows/factory-coordinator.yml` in the target):
 
