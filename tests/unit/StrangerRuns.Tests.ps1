@@ -225,9 +225,11 @@ Describe 'the list of accounts in the coordinator workflow' {
     }
 
     It 'sees an account that only one of the two lists names as missing' {
-        $at = $script:text.IndexOf(',"contoso-reviewer"')
-        $one = $script:text.Remove($at, ',"contoso-reviewer"'.Length)
-        @(Get-SfProblem $one) | Should -Match 'does not name contoso-reviewer\. '
+        # The first list is for a comment, the second for an opened issue.
+        $drop = ',"contoso-reviewer"'
+        foreach ($at in $script:text.IndexOf($drop), $script:text.LastIndexOf($drop)) {
+            @(Get-SfProblem $script:text.Remove($at, $drop.Length)) | Should -Match 'does not name contoso-reviewer\. '
+        }
     }
 
     It 'says that a workflow with no rule about comments lets any account start a run, on a target that is not private' {

@@ -71,7 +71,11 @@ expression), and drives the list, the plan, the limit line, its read and Your
 actions. Cases were added to `Coordinator.Tests.ps1` and
 `ActionsHost.Tests.ps1`.
 
-Mutation checks: @@MUT@@
+Mutation checks: 41 applied, 41 caught. 12 on the condition and the workflow, 2 on
+the bot check of the run, 11 on the list, the plan and the readiness compare,
+16 on the limit line, its read and Your actions. One mutation survived at
+first (only one of the two lists was tested for a missing account); the test
+now takes an account out of each list.
 
 What stays open:
 
