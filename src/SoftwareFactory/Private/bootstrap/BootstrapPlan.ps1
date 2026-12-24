@@ -910,7 +910,9 @@ function Get-SfCiPlan {
         cannot read) and stop (an added job would fail on every pull request
         or not run on some, or no free name for a new workflow: the plan
         stops). Also the CI runners its jobs use, and for add and new-workflow
-        the Action that the owner must do in a workflow, or $null.
+        the Action that the owner must do in a workflow, or $null. Unclear
+        names each workflow that the guard cannot read, with what to do, or
+        is $null: the guard then refuses each merge, whatever the state.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Target)
@@ -920,13 +922,17 @@ function Get-SfCiPlan {
     $runners = @($reads | Where-Object { $_.Read.Readable } | ForEach-Object { $_.Read.Jobs } | ForEach-Object RunsOn |
             Where-Object { $_ -and -not $_.StartsWith('${{') -and -not $_.StartsWith('[') } | Sort-Object -Unique)
     if (-not $runners.Count) { $runners = @('ubuntu-latest') }
-    $result = { param($state, $wf, $sentence, $file, $action) [pscustomobject]@{ State = $state; Workflow = $wf; Sentence = $sentence; File = $file; Runners = $runners; Action = $action } }
+    $result = { param($state, $wf, $sentence, $file, $action) [pscustomobject]@{ State = $state; Workflow = $wf; Sentence = $sentence; File = $file; Runners = $runners; Action = $action; Unclear = $unclearText } }
 
     # The CI result job of each workflow, by the guard's own rule. A file that
     # the factory cannot read could hold the job, so the guard then does not
     # know which workflow is the CI (Get-SfMergeProofCiWorkflowPath).
     $states = @(foreach ($r in $reads) { [pscustomobject]@{ Path = $r.Path; Read = $r.Read; State = (Get-SfCiResultJobState -Path $r.Path -Read $r.Read) } })
     $unclear = @($states | Where-Object { -not $_.State.Known })
+    $unclearText = if ($unclear.Count) { @($unclear | ForEach-Object { $_.State.Sentence }) -join ' ' } else { $null }
+    # The guard accepts only the factory's own job, so each advice to add it
+    # names the place that shows it (SF-CI-RESULT-STEP-1, review round 1).
+    $byHand = "add the CI result job by hand, as the section The CI result job of the factory's docs/agent-guide.md shows it"
     # The line reader's name is for the owner's words only: it says which file
     # he meant when the tree reader does not read that file.
     $withJob = @($states | Where-Object { $_.State.Count -or (-not $_.State.Known -and @($_.Read.Jobs | Where-Object { $_.Name -ceq 'CI result' }).Count) })
@@ -944,36 +950,40 @@ function Get-SfCiPlan {
     $unreadable = @($reads | Where-Object { -not $_.Read.Readable })
     if ($unreadable.Count) {
         $u = $unreadable[0]
-        return (& $result 'not-known' $u.Path "CI: Not known. The bootstrap cannot read $($u.Path): $($u.Read.Reason). It changed no workflow." $null)
+        return (& $result 'not-known' $u.Path "CI: Not known. The bootstrap cannot read $($u.Path): $($u.Read.Reason). It changed no workflow. $unclearText" $null)
     }
     # A trigger this reader cannot read may run on pull requests, with
     # filters: the plan stops as not known (review round 2).
     $notRead = @($reads | Where-Object { $_.Read.TriggerNotRead })
     if ($notRead.Count) {
         $nr = $notRead[0]
-        return (& $result 'stop' $nr.Path "CI: Not known. $($nr.Path): $($nr.Read.TriggerNotRead), and the bootstrap does not read that form. It cannot tell which pull requests start a run. Write the trigger as a block, or add the CI result job by hand." $null)
+        return (& $result 'stop' $nr.Path "CI: Not known. $($nr.Path): $($nr.Read.TriggerNotRead), and the bootstrap does not read that form. It cannot tell which pull requests start a run. Write the trigger as a block, or $byHand. $unclearText".TrimEnd() $null)
     }
     $onPr = @($reads | Where-Object { $_.Read.OnPullRequest })
     if ($onPr.Count -gt 1) {
         $names = ($onPr | ForEach-Object Path) -join ', '
-        return (& $result 'several-workflows' $null "These workflows run on pull requests: $names. The bootstrap adds the CI result job to one workflow only, so it changed none." $null)
+        return (& $result 'several-workflows' $null "These workflows run on pull requests: $names. The bootstrap adds the CI result job to one workflow only, so it changed none. $unclearText".TrimEnd() $null)
     }
     if ($onPr.Count -eq 1) {
         # Shapes where an added CI result job fails on every pull request, or
-        # does not run on some (SF-BOOTSTRAP-1 review). The plan stops; the
-        # owner adds the job by hand or changes the workflow.
+        # does not run on some (SF-BOOTSTRAP-1 review). The plan stops, and the
+        # owner changes the workflow. The job by hand is a way out only where
+        # the guard then accepts it.
         $wf = $onPr[0]
         $why = [System.Collections.Generic.List[string]]::new()
         foreach ($j in @($wf.Read.Jobs | Where-Object { $_.If -and $_.If -notmatch '^\s*(\$\{\{\s*)?always\(\)(\s*\}\})?\s*$' })) {
-            $why.Add("CI: Not known. The job $($j.Id) in $($wf.Path) has its own if: condition. On a pull request where it does not run, CI result fails. Add the CI result job by hand, or remove the condition.")
+            $why.Add("CI: Not known. The job $($j.Id) in $($wf.Path) has its own if: condition. On a pull request where it does not run, CI result fails. Remove the condition, or move the job to another workflow.")
         }
         foreach ($filter in @($wf.Read.PullRequestFilters)) {
-            $why.Add("CI: Not known. The pull_request trigger in $($wf.Path) has the filter $filter. A pull request outside the filter gets no CI result. Remove the filter, or add the CI result job by hand.")
+            $why.Add("CI: Not known. The pull_request trigger in $($wf.Path) has the filter $filter. A pull request outside the filter gets no CI result, and the factory does not merge it. Remove the filter, or $byHand.")
         }
         if ($wf.Read.DefaultsWorkingDirectory) {
-            $why.Add("CI: Not known. $($wf.Path) sets a working directory for every run step in its defaults. The CI result job has no checkout, so its step cannot start there. Add the CI result job by hand, or remove that working directory.")
+            $why.Add("CI: Not known. $($wf.Path) sets a working directory for every run step in its defaults. The CI result job has no checkout, so its step cannot start there. Move that working directory to the defaults of the jobs that use it.")
         }
-        if ($why.Count) { return (& $result 'stop' $wf.Path ($why -join ' ') $null) }
+        if ($why.Count) {
+            if ($unclearText) { $why.Add($unclearText) }
+            return (& $result 'stop' $wf.Path ($why -join ' ') $null)
+        }
         $text = Add-SfCiResultJob -Read $onPr[0].Read
         # The job goes in, and the guard can still refuse each merge: a job has
         # continue-on-error, or the workflow has env at its top level. The
@@ -986,11 +996,11 @@ function Get-SfCiPlan {
     }
     $free = @('.github/workflows/ci.yml', '.github/workflows/factory-ci.yml' | Where-Object { @($Target['paths']) -notcontains $_ })
     if (-not $free.Count) {
-        return (& $result 'stop' $null 'CI: Not known. No workflow runs on pull requests, and the names ci.yml and factory-ci.yml are both taken in .github/workflows. Add the CI result job by hand, or free one of the names.' $null)
+        return (& $result 'stop' $null "CI: Not known. No workflow runs on pull requests, and the names ci.yml and factory-ci.yml are both taken in .github/workflows. Free one of the names, or write a workflow that runs on pull requests and $byHand. $unclearText".TrimEnd() $null)
     }
     $newPath = $free[0]
     $text = New-SfCiWorkflowText -DefaultBranch $Target['defaultBranch']
-    & $result 'new-workflow' $newPath "No workflow runs on pull requests. The bootstrap adds $newPath with the job CI result." ([pscustomobject]@{ path = $newPath; text = $text; change = 'add' }) $(if ($unclear.Count) { @($unclear | ForEach-Object { $_.State.Sentence }) -join ' ' } else { $null })
+    & $result 'new-workflow' $newPath "No workflow runs on pull requests. The bootstrap adds $newPath with the job CI result." ([pscustomobject]@{ path = $newPath; text = $text; change = 'add' }) $unclearText
 }
 
 function New-SfBootstrapPlan {
@@ -1356,8 +1366,8 @@ function New-SfBootstrapPlan {
         'present-incomplete' { $actions.Add("$($ci.Sentence) Change the workflow by hand. The bootstrap does not change it.") }
         'present-not-known' { $actions.Add("$($ci.Sentence) Change the workflow by hand. The bootstrap does not change it.") }
         'add' { if ($ci.Action) { $actions.Add($ci.Action) } }
-        'several-workflows' { $actions.Add("$($ci.Sentence) Add a job named CI result that needs every other job, in one workflow.") }
-        'not-known' { $actions.Add("$($ci.Sentence) Add a job named CI result that needs every other job.") }
+        'several-workflows' { $actions.Add("$($ci.Sentence) In one workflow, add the job that the section The CI result job of the factory's docs/agent-guide.md shows. The guard accepts no other.") }
+        'not-known' { $actions.Add("$($ci.Sentence) Then add the job that the section The CI result job of the factory's docs/agent-guide.md shows. The guard accepts no other.") }
         'new-workflow' { $actions.Add("The new workflow $($ci.Workflow) checks only the factory files. Add the tests of $repo as jobs in it. CI result must need each one."); if ($ci.Action) { $actions.Add($ci.Action) } }
     }
     if ($newSettings) {

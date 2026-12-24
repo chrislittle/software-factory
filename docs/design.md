@@ -1710,13 +1710,24 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     the readiness check say so before the first merge. This is a choice of the
     factory, and the owner can reverse it.
   - **Which job.** The job whose `name` is exactly `CI result`, plain or in
-    quotes. Two such jobs are Not known. A name with a backslash in quotes,
-    or as a block text, makes the file Not known. A name with an expression
+    quotes. Two such jobs are Not known. A name with a backslash in quotes
+    makes the file Not known. A name as a block text is read. When it, or a
+    name over more than one line, differs from `CI result` only in its spaces
+    and line breaks, the file is Not known. A name with an expression
     is another name. GitHub can show such a job as `CI result` too: the guard
     then needs both to pass, because every job with that name in the runs
     counts.
-  - **A key two times**, in the job, in one of its steps or at the top of the
-    workflow, is Not known: which one counts is not known.
+  - **A key two times** makes the file Not known, in every mapping of it. YAML
+    asks for unique keys (YAML 1.2.2, section 3.2.1.1), and which one GitHub
+    takes is not known. A job id is such a key: a second `ci-result:` block
+    can hide the first. At the top of the workflow, in `jobs`, in the job and
+    in its steps, two keys that differ only in case count as one key.
+  - **A workflow file on main that the factory cannot read** can hold the job,
+    so the CI workflow is Not known and the guard refuses each merge. The
+    merge proof names each such file (`ciWorkflowsNotRead`), and the guard's
+    reason names it too. The bootstrap says it in each state of the CI, and
+    the readiness check says Not known. Both give the line. The owner merges
+    the correction, because the guard refuses each merge until then.
   - **Not known in the proof.** When the file is there and its text does not
     show one clear `CI result` job, `ciResultJob.found` is null. The guard's
     reason then says how to write the file.
@@ -6507,8 +6518,10 @@ The steps:
      request or not run on some: a job with its own `if:` condition, a
      `pull_request` trigger with a branch, path or type filter, or a working
      directory in the workflow's top-level defaults. It names each one, and
-     the owner adds the job by hand or changes the workflow. A job added
-     later is the guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
+     the owner changes the workflow. The bootstrap names the job by hand as a
+     way out only where the guard then accepts that job, and it names the
+     section of the agent guide that shows the job. A job added later is the
+     guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
      CI has `continue-on-error`, the bootstrap still adds the job, and Your
      actions names each such job, because the guard refuses each merge until
      the owner removes it (SF-CI-CONTINUE-ON-ERROR-1). It does the same for

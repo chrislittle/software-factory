@@ -151,6 +151,24 @@ function Get-SfMergeProofCiWorkflowPath {
     $withJob[0]
 }
 
+function Get-SfMergeProofCiWorkflowNotRead {
+    <#
+        The path of each workflow file on main that the factory cannot read,
+        so that it could hold the CI result job unseen: the guard's reason
+        names them (SF-CI-RESULT-STEP-1, review round 1). $null when the
+        files were not read.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$WorkflowFiles)
+    if ($WorkflowFiles -isnot [System.Collections.IList]) { return $null }
+    $paths = [System.Collections.Generic.List[string]]::new()
+    foreach ($file in $WorkflowFiles) {
+        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return $null }
+        if (-not (Find-SfCiResultJob -Tree (Read-SfWorkflowTree -Read (Read-SfWorkflowJobs -Text $file['text']))).Known) { $paths.Add($file['path']) }
+    }
+    , $paths.ToArray()
+}
+
 function Get-SfMergeProofCiResultJob {
     <#
         The CI result job of the CI workflow as the head commit holds it, by
@@ -463,6 +481,8 @@ function New-SfMergeProof {
 
     # ---- the CI workflow on main, and its CI result job at the head ----
     $ciWorkflowPath = if ($mainHead) { Get-SfMergeProofCiWorkflowPath -WorkflowFiles $Answers['mainWorkflowFiles'] } else { $null }
+    # Only a path that is not known needs the reason.
+    $ciWorkflowsNotRead = if (-not $mainHead) { $null } elseif ($ciWorkflowPath) { , @() } else { Get-SfMergeProofCiWorkflowNotRead -WorkflowFiles $Answers['mainWorkflowFiles'] }
     $ciResultJob = $null
     if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IDictionary]) {
         $ciResultJob = Get-SfMergeProofCiResultJob -File $Answers['headWorkflowFiles'][$ciWorkflowPath] -Path $ciWorkflowPath
@@ -517,6 +537,7 @@ function New-SfMergeProof {
         mergeBaseCommit          = $mergeBase
         mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -WorkflowRuns $Answers['mainWorkflowRuns'] -RunJobs $Answers['mainRunJobs'] } else { $null })
         ciWorkflowPath           = $ciWorkflowPath
+        ciWorkflowsNotRead       = $ciWorkflowsNotRead
         ciResultJob              = $ciResultJob
         labels                   = $labels
         factoryPaused            = $factoryPaused

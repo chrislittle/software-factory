@@ -72,7 +72,7 @@ BeforeAll {
         topKey    = 'The workflow has a key at its top level that the factory does not accept. Keep only name, run-name, on, permissions, concurrency, cache-mode, defaults and jobs.'
     }
     $script:lead = 'refused: CI result: the CI result job on the head commit is not in the form that the guard accepts. '
-    $script:unclear = 'notKnown: CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'
+    $script:unclear = 'notKnown: CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'
     $script:noAlways = 'refused: CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
 }
 
@@ -347,6 +347,21 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         @{ What = 'the workflow has a top key two times'; Edit = { Edit-SfTestText "jobs:`n" "name: CI`njobs:`n" } }
         @{ What = 'the workflow has jobs two times'; Edit = { $script:good + "jobs:`n  x:`n    runs-on: x`n" } }
         @{ What = 'the workflow has jobs two times, in another case'; Edit = { $script:good + "Jobs:`n  x:`n    runs-on: x`n" } }
+        # Review round 1: one job id two times. GitHub's choice is not known,
+        # so neither block may be left out of the answer.
+        @{ What = 'a second CI result block with its name as an expression comes after'; Edit = { $script:good + "  ci-result:`n    name: `${{ 'CI result' }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n" } }
+        @{ What = 'a second CI result block with its name as an expression comes before'; Edit = { Edit-SfTestText "  lint:`n" "  ci-result:`n    name: `${{ 'CI result' }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n  lint:`n" } }
+        @{ What = 'another job is there two times'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n  tests:`n" } }
+        @{ What = 'another job is there two times, in another case'; Edit = { (Edit-SfTestText 'needs: [lint, tests]' 'needs: [lint, tests, Tests]').Replace("  tests:`n", "  Tests:`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n  tests:`n") } }
+        @{ What = 'the check step has run two times, in another case'; Edit = { Edit-SfTestText '        shell: pwsh' "        Run: exit 0`n        shell: pwsh" } }
+        @{ What = 'the workflow has name two times, in another case'; Edit = { Edit-SfTestText "jobs:`n" "Name: CI`njobs:`n" } }
+        @{ What = 'the env of the check step has its variable two times'; Edit = { Edit-SfTestText '          SF_NEEDS:' "          SF_NEEDS: x`n          SF_NEEDS:" } }
+        @{ What = 'a mapping in brackets has a key two times'; Edit = { Edit-SfTestText '      - run: ./lint.sh' '      - { run: ./lint.sh, run: ./x.sh }' } }
+        @{ What = 'the env of another job has a key two times'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    env:`n      A: b`n      A: c`n" } }
+        # An empty line in a plain value is a line break in YAML, not a space.
+        @{ What = 'the name of the job goes over an empty line'; Edit = { Edit-SfTestText 'name: CI result' "name: CI`n`n      result" } }
+        @{ What = 'the name of another job is the name in a folded text'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: >`n      CI`n      result`n" } }
+        @{ What = 'the name of another job has a space more'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: `"CI result `"`n" } }
         @{ What = 'two jobs have the name'; Edit = { Edit-SfTestText "  tests:`n" "  tests:`n    name: CI result`n" } }
         @{ What = 'the job is an alias'; Edit = { (Edit-SfTestText '  ci-result:' "  base:`n    env:`n      A: &j { name: CI result, needs: [lint, tests] }`n  ci-result:`n    *j`n  old:").Replace("    name: CI result`n", '') } }
         @{ What = 'the name of the job has an escape'; Edit = { Edit-SfTestText 'name: CI result' 'name: "CI\x20result"' } }
@@ -372,11 +387,57 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
     }
 
     It 'reads the name of a job through an alias, and says no job when the name is only like it: <Name>' -ForEach @(
-        @{ Name = 'ci result' }, @{ Name = "CI$([char]0x200B) result" }, @{ Name = '"CI result "' }, @{ Name = "`${{ 'CI result' }}" }
+        @{ Name = 'ci result' }, @{ Name = "CI$([char]0x200B) result" }, @{ Name = "`${{ 'CI result' }}" }
     ) {
         Get-SfTestAnswer (Edit-SfTestText 'name: CI result' "name: $Name") | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
         $alias = (Edit-SfTestText "  lint:`n" "  lint:`n    env:`n      A: &n CI result`n").Replace('    name: CI result', '    name: *n')
         Get-SfTestAnswer $alias | Should -BeExactly 'allow'
+    }
+
+    It 'allows a job with an ordinary name as a block text: <Name>' -ForEach @(@{ Name = ">-`n      Build and`n      test" }, @{ Name = "|`n      Build" }, @{ Name = ">`n      CI`n`n      results" }, @{ Name = "Build`n`n      it" }) {
+        Get-SfTestAnswer (Edit-SfTestText "  tests:`n" "  tests:`n    name: $Name`n") | Should -BeExactly 'allow'
+    }
+
+    It 'refuses a value of the job that goes over an empty line: <What>' -ForEach @(
+        @{ What = 'if'; Find = 'if: ${{ always() }}'; Put = "if: `${{ always()`n`n      }}"; Want = 'noAlways' }
+        @{ What = 'the value of the variable'; Find = 'SF_NEEDS: ${{ toJSON(needs) }}'; Put = "SF_NEEDS: `${{`n`n            toJSON(needs) }}"; Want = 'step' }
+    ) {
+        $reason = if ($Want -ceq 'step') { $script:lead + $script:want.step } else { $script:noAlways }
+        Get-SfTestAnswer (Edit-SfTestText $Find $Put) | Should -BeExactly $reason
+        # On two lines with no empty line, YAML gives the one text.
+        Get-SfTestAnswer (Edit-SfTestText $Find $Put.Replace("`n`n", "`n")) | Should -BeExactly 'allow'
+    }
+
+    It 'gives the text of a plain value that goes over lines, as YAML folds it' {
+        $read = InModuleScope SoftwareFactory { Read-SfWorkflowYaml -Text "a: b`n  c`n`n  d`n`n   `n  e`nf: 'x'`n" }
+        $read.Root.Pairs[0].Value.Value | Should -BeExactly "b c`nd`n`ne"
+        (InModuleScope SoftwareFactory { Read-SfWorkflowYaml -Text "a: 'b`n`n  c'`n" }).Readable | Should -BeFalse
+        (InModuleScope SoftwareFactory { Read-SfWorkflowYaml -Text "a: |`n  b`n`n  c`n" }).Root.Pairs[0].Value.Value | Should -BeExactly "b`n`nc"
+    }
+
+    It 'names the line of a key that is there two times' {
+        (InModuleScope SoftwareFactory { Read-SfWorkflowYaml -Text "a: 1`nb:`n  c: 1`n  d: 2`n  c: 3`n" }).Reason | Should -BeExactly 'line 5 has a key that is there two times'
+    }
+
+    # Review round 1: every workflow file of main is read, so one that the
+    # factory cannot read stops each merge. The guard must name it.
+    It 'names each workflow file on main that the factory cannot read, and where the fix is' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.workflows] = @($answers[$script:keys.workflows]) + @(@{ name = 'release.yml'; path = '.github/workflows/release.yml'; type = 'file' })
+        $good = "on: push`njobs:`n  a:`n    name: >-`n      Release`n    runs-on: x`n    steps:`n      - run: './a.sh`n          b'`n"
+        foreach ($commit in $script:mainHead, $script:head) { $answers["$script:repo/contents/.github/workflows/release.yml?ref=$commit"] = New-SfTestContent -Path '.github/workflows/release.yml' -Text $good }
+        $proof = Invoke-SfTestProof $answers
+        $proof.ciWorkflowPath | Should -BeNullOrEmpty
+        @($proof.ciWorkflowsNotRead) | Should -Be @('.github/workflows/release.yml')
+        $want = "Not known. The guard cannot read these workflow files on main: .github/workflows/release.yml. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line."
+        $texts = @((Invoke-SfTestGuardOn $proof).reasons | ForEach-Object text)
+        $texts | Should -Contain "CI result: $want"
+        $texts | Should -Contain "CI result on main: $want"
+        # The same file with its text on one line stops nothing.
+        foreach ($commit in $script:mainHead, $script:head) { $answers["$script:repo/contents/.github/workflows/release.yml?ref=$commit"] = New-SfTestContent -Path '.github/workflows/release.yml' -Text $good.Replace("'./a.sh`n          b'", './a.sh b') }
+        $proof = Invoke-SfTestProof $answers
+        $proof.ciWorkflowPath | Should -BeExactly $script:ciPath
+        (ConvertTo-Json $proof.ciWorkflowsNotRead -Compress) | Should -BeExactly '[]'
     }
 
     It 'does not find the CI workflow on main by a name that is only in a value, and finds it by the tree' {

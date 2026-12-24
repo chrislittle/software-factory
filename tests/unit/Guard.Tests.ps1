@@ -214,11 +214,19 @@ Describe 'the guard: each refusal alone' {
         @{ What = 'a job with continue-on-error has a name that is not a job id'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.continueOnError = @('lint <b>now</b>') } }
 
+        # ---- the workflow files on main that nobody could read (SF-CI-RESULT-STEP-1) ----
+        @{ What = 'the proof does not say which workflow files on main were not read'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'; Owner = $true
+           Change = { param($pr) $pr.Remove('ciWorkflowsNotRead') } }
+        @{ What = 'the proof names the CI workflow, and also a file on main that was not read'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = "CI result: Not known. The guard cannot read these workflow files on main: .github/workflows/release.yml. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line."; Owner = $true
+           Change = { param($pr) $pr.ciWorkflowsNotRead = @('.github/workflows/release.yml') } }
+        @{ What = 'a file on main that was not read has a path that is not one of a workflow'; Want = 'ciResult:notKnown, mainGreen:notKnown'; Text = 'CI result: Not known. The guard could not read which workflow on main has the CI result job.'; Owner = $true
+           Change = { param($pr) $pr.ciWorkflowsNotRead = @('.github/workflows/a.yml', '.github/workflows/<b>now</b>.yml') } }
+
         # ---- the CI result job is the factory's own (SF-CI-RESULT-STEP-1) ----
         # CiResultJob.Tests.ps1 has each difference, from the workflow text.
         @{ What = 'the CI result job on the head has another check'; Want = 'ciResult:refused'; Text = "CI result: the CI result job on the head commit is not in the form that the guard accepts. The first step of the CI result job is not the check of this factory version. It can be the check of an older version. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."; Owner = $true
            Change = { param($pr) $pr.ciResultJob.differences = @('step') } }
-        @{ What = 'the text of the CI workflow on the head is not clear'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'; Owner = $true
+        @{ What = 'the text of the CI workflow on the head is not clear'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob = @{ found = $null } } }
         @{ What = 'the CI result job does not say what differs'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.Remove('differences') } }

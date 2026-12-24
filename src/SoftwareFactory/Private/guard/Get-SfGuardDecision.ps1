@@ -81,7 +81,7 @@ function Get-SfGuardDecision {
         # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
             'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'testRecord', 'gaming', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
-            'ciWorkflowPath', 'ciResultJob', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
+            'ciWorkflowPath', 'ciWorkflowsNotRead', 'ciResultJob', 'labels', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
         $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
             $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
@@ -101,8 +101,8 @@ function Get-SfGuardDecision {
         # no workflow job, so the proof does not hold it (SF-MERGE-PROOF-1,
         # SF-CI-RESULT-READ-1; design section 5, Merging).
         $ciPath = $Proof['ciWorkflowPath']
-        $ciPathKnown = ($ciPath -is [string]) -and $ciPath.Length -gt 0
-        $noCiPathText = 'Not known. The guard could not read which workflow on main has the CI result job.'
+        $noCiPathText = Get-SfCiWorkflowUnknownText -Path $ciPath -NotRead $Proof['ciWorkflowsNotRead']
+        $ciPathKnown = -not $noCiPathText
         if (-not $ciPathKnown) {
             $reasons.Add((New-SfGuardReason -Check ciResult -Outcome notKnown -Text "CI result: $noCiPathText"))
         }

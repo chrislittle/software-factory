@@ -221,6 +221,13 @@ The owner makes these changes in the CI workflow of the target:
 
 The names `lint` and `tests` are examples.
 
+**The forms that the factory reads.** The factory reads every workflow file on the default branch, because each one can hold the job. If it cannot read one file, the guard refuses each merge. The health check names the file and the line. The owner changes that line and merges the change:
+
+- Write each text in quotes on one line. For a longer text, use `|`.
+- Use a tab, a tag such as `!!str`, or a number after `|` or `>` in no place outside a block text.
+- Use each key one time in its block, and each job id one time.
+- Keep a file at 200,000 characters or less, and a line at 20,000 or less.
+
 ## Update to the newest release
 
 [The design](design.md#15-how-the-factory-changes) says how the factory changes. Most of that section is not built.

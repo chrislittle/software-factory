@@ -17,7 +17,9 @@ at the head commit, with the workflow around it, and the factory's own job.
 Its values are a fixed list: `workflowEnv`, `workflowDefaults`, `workflowKey`,
 `jobKey`, `runsOn`, `timeout`, `step` and `laterStep`. An empty list says that
 nothing differs. `found` can also be null: the file is there, and its text
-does not show one clear `CI result` job. `missingNeeds` and `hasAlways` now
+does not show one clear `CI result` job. `ciWorkflowsNotRead` is a new
+necessary field: each workflow file on main that the factory could not read.
+It is null when GitHub did not give the files. `missingNeeds` and `hasAlways` now
 come from the tree of the file, and `hasAlways` is true only for exactly
 `always()`. The writer is `New-SfMergeProof` (`Get-SfCiResultJobState`).
 
@@ -25,7 +27,9 @@ come from the tree of the file, and `hasAlways` is true only for exactly
 then passes when a job it needs fails (design section 5, Merging). A version 6
 proof did not show it. A line inside a value could also fake `needs` and `if`
 (SF-CI-RESULT-READ-TREE-1). The guard refuses the merge for each difference,
-and refuses as Not known when `found` is null.
+and refuses as Not known when `found` is null. A file on main that the
+factory cannot read can hold the job, so the guard refuses as Not known when
+`ciWorkflowsNotRead` has a file, and names it.
 
 **Old documents.** The guard refuses a version 6 proof as Not known ("The
 guard knows only merge proof version 7."). A merge proof is built fresh for

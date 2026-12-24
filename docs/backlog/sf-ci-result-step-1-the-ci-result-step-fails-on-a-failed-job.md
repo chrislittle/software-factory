@@ -68,6 +68,32 @@ length with a hidden character at another place, a second variable after the
 good one, and a second `jobs` key with the same job ids. One showed a
 condition in the bootstrap that nothing needed, and it is removed.
 
+**Review round 1 (commit `54577b32`: FIX FIRST).** Each finding was checked in
+the code and seen to fail in a test before the fix.
+
+1. A job id used two times hid one of the jobs, and the guard allowed the
+   merge. The reader now refuses a key that is there two times in every
+   mapping: the workflow, `jobs`, a job, a step, `env`, and a mapping in
+   brackets. In the first four, two keys that differ only in case count too.
+2. A plain value over an empty line was read with a space. YAML gives a line
+   break, and the reader now does too. A text in quotes over more than one
+   line is still refused, and a block text keeps its empty lines.
+3. The stop for a working directory gave the job by hand as a way out, and the
+   guard refuses that job. It now says to move the working directory. The stop
+   for a job with its own `if:` had the same fault, so it is corrected too.
+   Every other advice to add the job names the section of the agent guide.
+4. An unrelated workflow file that the factory cannot read stopped each merge,
+   and nothing named it. The proof has the new field `ciWorkflowsNotRead`. The
+   guard, each state of the bootstrap and the readiness check name the file.
+   The agent guide lists the forms that the factory reads. An ordinary job
+   name as a block text is read.
+
+Notes: the guard's reason names a block-text name as a cause. The readiness
+check says Not known when a file that it cannot read could hold the job. The
+review-traps skill has the three new kinds.
+
+Mutation checks of the round: @@MUT2@@
+
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
 (SF-BOOTSTRAP-CI-WAKE-1).

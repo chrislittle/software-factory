@@ -33,6 +33,7 @@
     ]
   },
   "ciWorkflowPath": ".github/workflows/ci.yml",
+  "ciWorkflowsNotRead": [],
   "ciResultJob": { "found": true, "missingNeeds": [], "hasAlways": true, "continueOnError": [], "differences": [] },
   "labels": [ "factory:ci", "worker:pc-claude", "scope:one-job", "complexity:simple" ],
   "factoryPaused": false,

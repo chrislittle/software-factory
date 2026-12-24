@@ -141,9 +141,9 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'jobs of the pull request run on the head'; Key = 'headJobsPull'; Want = 'ciResult' }
         @{ What = 'jobs of the push run on the head'; Key = 'headJobsPush'; Want = 'ciResult' }
@@ -157,8 +157,8 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'item file on main'; Key = 'itemFile'; Want = 'version' }
-        @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciResultJob, ciWorkflowPath' }
-        @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciResultJob, ciWorkflowPath' }
+        @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
+        @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
         @{ What = 'CI workflow file at the head'; Key = 'ciHead'; Want = 'ciResultJob' }
     ) {
         $baseline = Invoke-SfTestProof (New-SfTestAnswers)
@@ -511,7 +511,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeExactly '{"found":null}'
         $reason = @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult')
         $reason.outcome | Should -BeExactly 'notKnown'
-        $reason.text | Should -BeExactly 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'
+        $reason.text | Should -BeExactly 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'
     }
 
     It 'reads the CI result job at the head commit, never at main' {

@@ -242,6 +242,13 @@ reviewer reports it under NEW TRAP KINDS).
   is "a word I cannot read" to a scan of the code, and "no word" at run time.
   Spot: run the old inputs of each reader through the merged rule, and compare
   the answers with the old rule.
+- A rule on repeated keys that runs on some mappings and not on the mapping
+  that holds them: a job's own keys, but not the job ids. Spot: list each
+  mapping the reader trusts, and plant one key two times in each.
+- A stricter reader put on files that it did not read before. One ordinary
+  file of the target then stops each merge, and the refusal names no file.
+  Spot: give the reader an unrelated file with a common shape, and read the
+  words that the owner gets.
 - A regular expression that reads tags or quotes out of mixed text loses its
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
@@ -255,6 +262,9 @@ The plain-language rules do not read a string the code builds at run time.
 - One message chosen by state alone for a state with several causes.
 - A reason text written for the values a set had when it was made, not changed
   when a value was added.
+- Advice of the install with an option that a new refusal makes impossible
+  ("add the job by hand"). Spot: do each option of the advice in a test, and
+  give the result to the guard.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.

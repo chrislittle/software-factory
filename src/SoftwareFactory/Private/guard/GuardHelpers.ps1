@@ -214,6 +214,30 @@ function Get-SfCiRunFinding {
     $null
 }
 
+function Get-SfCiWorkflowUnknownText {
+    <#
+        Why the guard does not know which workflow on main is the CI, or $null
+        when it does (SF-CI-RESULT-STEP-1, review round 1). $NotRead is the
+        proof's list of the workflow files on main that the factory could not
+        read: one of them can hold the CI result job, so any one is enough.
+        Each path goes into the sentence, so a path in another form than one
+        of a workflow file is never put there.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][object]$Path, [Parameter()][AllowNull()][object]$NotRead)
+    $plain = 'Not known. The guard could not read which workflow on main has the CI result job.'
+    if (-not (Test-SfGuardList $NotRead)) { return $plain }
+    if ($NotRead.Count) {
+        foreach ($file in $NotRead) {
+            if ($file -isnot [string] -or $file -cnotmatch '^\.github/workflows/[A-Za-z0-9._ -]+\.ya?ml\z') { return $plain }
+        }
+        return "Not known. The guard cannot read these workflow files on main: $($NotRead -join ', '). One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line."
+    }
+    if ($Path -isnot [string] -or $Path.Length -eq 0) { return $plain }
+    $null
+}
+
 function Get-SfCiResultJobFinding {
     <#
         Checks the CI result job of the CI workflow, as the head commit holds
@@ -240,7 +264,7 @@ function Get-SfCiResultJobFinding {
     $found = $CiResultJob['found']
     # null: the file is there, and the writer could not be sure of the job.
     if ($null -eq $found) {
-        return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: each quoted value on one line, no tag, no tab, no alias in that job, and no key two times.'
+        return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'
     }
     if ($found -isnot [bool]) { return $notKnown }
     if (-not $found) {

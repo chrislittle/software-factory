@@ -405,7 +405,7 @@ Describe 'Test-SfFactoryReady' {
 
     It 'says the CI result job is <Want> when a job of the CI <Case> (SF-CI-CONTINUE-ON-ERROR-1)' -ForEach @(
         @{ Case = 'has continue-on-error'; Line = 'continue-on-error: true'; Want = 'Missing'; Detail = 'These jobs in .github/workflows/ci.yml have continue-on-error, on the job or on a step: factory-files.' }
-        @{ Case = 'has a shape the factory cannot read'; Line = '"continue\x2don-error": true'; Want = 'Not known'; Detail = 'Not known: the factory cannot read the job CI result in .github/workflows/ci.yml: line ' }
+        @{ Case = 'has a shape the factory cannot read'; Line = '"continue\x2don-error": true'; Want = 'Not known'; Detail = 'Not known: the factory cannot read .github/workflows/ci.yml, so it cannot tell if the job CI result is there: line ' }
     ) {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $wf = $t.files['.github/workflows/ci.yml']
@@ -413,6 +413,22 @@ Describe 'Test-SfFactoryReady' {
         $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
         $ready.Result | Should -BeExactly $Want
         $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
+    }
+
+    It 'says Not known, never that no workflow has the job, when a file that it cannot read could hold it (<Case>)' -ForEach @(
+        @{ Case = 'the other workflow runs on pull requests'; On = 'pull_request' }
+        @{ Case = 'the other workflow does not'; On = 'push' }
+    ) {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $plain = "on: $On`njobs:`n  a:`n    runs-on: x`n"
+        $t.files['.github/workflows/ci.yml'] = $plain
+        (Get-SfLine (Invoke-SfReady $t) 'CI result job').Result | Should -BeExactly 'Missing'
+        $t.paths = @($t.paths) + '.github/workflows/odd.yml'
+        $t.files['.github/workflows/odd.yml'] = "on: push`njobs:`n  z:`n    name: !!str Release`n    runs-on: x`n"
+        $line = Get-SfLine (Invoke-SfReady $t) 'CI result job'
+        $line.Result | Should -BeExactly 'Not known'
+        $line.Detail | Should -Match 'cannot read \.github/workflows/odd\.yml'
+        $line.Detail | Should -Not -Match 'No workflow has'
     }
 
     # SF-CI-RESULT-STEP-1: the guard refuses each merge of such a target, so

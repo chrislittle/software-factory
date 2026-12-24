@@ -82,10 +82,14 @@ function Read-SfWorkflowTree {
     if (-not $Read.Readable) { return (& $answer $Read.Reason $null @()) }
     $yaml = Read-SfWorkflowYaml -Text ($Read.Lines -join "`n")
     if (-not $yaml.Readable) { return (& $answer $yaml.Reason $null @()) }
+    # One id for two jobs hides one of them, and GitHub's choice is not known.
+    # The same key two times throws in the reader, in every mapping; here a
+    # second spelling in another case counts too.
     # The case of a key is ignored here on purpose: whether GitHub reads
     # "Jobs" as "jobs" is not verified, so a second spelling is not known.
     $jobsPairs = @($yaml.Root.Pairs | Where-Object { $_.Key -eq 'jobs' })
     if ($jobsPairs.Count -ne 1 -or $jobsPairs[0].Value.Kind -cne 'map') { return (& $answer 'it does not have its jobs in one block' $null @()) }
+    if (Test-SfYamlKeyTwice $jobsPairs[0].Value) { return (& $answer 'two of its jobs have one id' $null @()) }
     $jobPairs = @($jobsPairs[0].Value.Pairs)
     if (-not (Test-SfSameText ($jobPairs.Key -join ',') (@($Read.Jobs | ForEach-Object Id) -join ','))) { return (& $answer 'its list of jobs is not clear' $null @()) }
     & $answer $null $yaml.Root $jobPairs
@@ -95,7 +99,9 @@ function Find-SfCiResultJob {
     <#
         The jobs of a tree whose name is CI result: Known, Reason and Jobs
         (their pairs). Not known when the name of a job has a form that could
-        hide that name.
+        hide that name. A name on more than one line, or in a block text, is
+        another name when it differs in more than its spaces and line breaks.
+        When it does not, what GitHub makes of them is not known.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Tree)
@@ -108,9 +114,12 @@ function Find-SfCiResultJob {
         # -eq: a second spelling of the key counts here, so it hides nothing.
         $names = @($job.Pairs | Where-Object { $_.Key -eq 'name' })
         if ($names.Count -eq 0) { continue }
-        $text = Get-SfYamlPlainText (Resolve-SfYamlAlias $names[0].Value)
+        $name = Resolve-SfYamlAlias $names[0].Value
+        $text = if ($null -ne $name -and $name.Kind -ceq 'scalar' -and $name.Style -cin 'block', 'folded') { $name.Value } else { Get-SfYamlPlainText $name }
         if ($names.Count -gt 1 -or $null -eq $text) { return (& $answer "the name of its job $($pair.Key) is not one plain text" @()) }
-        if (Test-SfSameText $text 'CI result') { $found.Add($pair) }
+        if (-not (Test-SfSameText ($text -creplace '\s+', ' ').Trim() 'CI result')) { continue }
+        if ($name.Style -cnotin 'plain', 'quoted' -or -not (Test-SfSameText $text 'CI result')) { return (& $answer "the name of its job $($pair.Key) is CI result with other spaces or line breaks" @()) }
+        $found.Add($pair)
     }
     & $answer $null $found.ToArray()
 }
@@ -270,7 +279,7 @@ function Get-SfCiResultJobState {
         param($why)
         [pscustomobject]@{
             Known = $false; Reason = $why; Count = 0; Complete = $false; Missing = [string[]]@(); HasAlways = $false; ContinueOnError = $null; Differences = [string[]]@()
-            Sentence = "Not known: the factory cannot read the job CI result in ${Path}: $why. The guard then refuses each merge."
+            Sentence = "Not known: the factory cannot read $Path, so it cannot tell if the job CI result is there: $why. The guard then refuses each merge. The forms that the factory reads are in the section The CI result job of the factory's docs/agent-guide.md."
         }
     }
     $tree = Read-SfWorkflowTree -Read $Read
