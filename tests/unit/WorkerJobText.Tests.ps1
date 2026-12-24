@@ -134,6 +134,16 @@ Describe 'Get-SfWorkerJobText: what a worker gets' {
         $r.Report | Should -Not -Contain 'Records on the start commit: none.'
     }
 
+    It 'a record on another commit only is old evidence: the builder gets none' {
+        $r = Invoke-SfTestText -StartRecord 5009 -Comments @(
+            (New-SfTestComment 5001 (New-SfTestRecord -Commit $script:commitB -Text 'OLD-REVIEW') -Login 'contoso-reviewer' -App 'claude')
+            (New-SfTestComment 5009 (New-SfTestStart -Round 2 -StartCommit $script:commitA))
+        )
+        $r.Known | Should -BeTrue
+        ($r.Report -join "`n") | Should -Not -Match 'OLD-REVIEW'
+        $r.Report | Should -Contain 'Records on the start commit: none.'
+    }
+
     It 'prints no other comment of a trusted source: an older start record, a claim, an end record, an owner''s words' {
         $r = Invoke-SfTestText -StartRecord 5009 -Comments @(
             (New-SfTestComment 5001 (New-SfTestStart -Item 'OLD-ITEM-1'))
@@ -185,7 +195,11 @@ Describe 'Get-SfWorkerJobText: what a worker gets' {
             (New-SfTestComment 5001 (New-SfTestRecord -Text "a$([char]0x1B)[2Jb$([char]0x202E)c$([char]0x200B)d$([char]9)e") -Login 'contoso-reviewer' -App 'claude')
             (New-SfTestComment 5009 (New-SfTestStart -Round 2 -StartCommit $script:commitA))
         )
-        $r.Report | Should -Contain "| a[2Jbcd$([char]9)e"
+        # A compare of text in PowerShell ignores such characters, so the test
+        # compares the character numbers.
+        $line = @($r.Report | Where-Object { $_.Contains('[2J') })
+        $line.Count | Should -Be 1
+        @($line[0].ToCharArray() | ForEach-Object { [int]$_ }) | Should -Be @("| a[2Jbcd$([char]9)e".ToCharArray() | ForEach-Object { [int]$_ })
     }
 }
 

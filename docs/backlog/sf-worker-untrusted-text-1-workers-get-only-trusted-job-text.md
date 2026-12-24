@@ -1,8 +1,8 @@
 # SF-WORKER-UNTRUSTED-TEXT-1: a worker reads every comment on its job ticket, a stranger's too, with the owner's identity
 
-**OPEN.** Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-04, fixes 1 and 4). Kind: design and code.
+**DONE 2026-12-24.** PR: fix/sf-worker-untrusted-text-1-workers-get-trusted-text-only. Filed 2026-11-29 by SF-SECURITY-REVIEW-1 (finding SR-04, fixes 1 and 4). Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 93 | **SF-WORKER-UNTRUSTED-TEXT-1** | **A builder reads a stranger's comment beside its start record, and acts on it with the owner's GitHub account** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-WORKER-UNTRUSTED-TEXT-1** | 2026-12-24. **A worker reads its job with a command that prints no comment of a stranger, and each worker prompt says that other text is data.** |
 
 ## What it is
 
@@ -42,3 +42,71 @@ SF-STRANGER-RUNS-1.
 - The design change in `docs/design.md` first for the PC builder's token:
   which token, its scope, and the GitHub documentation page read with the
   date.
+
+## Done (2026-12-24)
+
+Built: fix 1 of finding SR-04. Fix 4, the token of a PC builder, is not
+done (below).
+
+**How each worker got its start record before.** A cloud worker and a PC
+worker read one comment by its id with `gh api`, and nothing told them
+which other comments to trust. The builder definition said to read the start
+record "on the job ticket". The Copilot cloud agent is assigned to the job
+ticket, and gets no text from the factory.
+
+**What changed.**
+
+- The new command `Get-SfWorkerJobText` prints the start record of the
+  coordinator. For a builder it also prints the review, the security pass and
+  the test record on its start commit. A reviewer and a security reviewer get
+  the start record only, so they still read it first and nothing else.
+- Who is trusted comes from the readers that the factory has
+  (`Get-SfJobWorkers`, `Get-SfJobRecord`, `Test-SfTrustedCommentAuthor`).
+- Each line of a comment has the mark `| `, so a comment cannot fake a line
+  of the command.
+- The answer is `Job text: Not known`, with no text of a comment, after a
+  failed read, for an edited or an ended start record, for an id that is not
+  a start record of the coordinator on this job ticket, and for a record that
+  the reader cannot read. The worker posts the end record with `failed`.
+- The cloud worker prompt (step 8), the brief of a PC worker and the three
+  agent definitions name the command and hold one data rule
+  (`Get-SfWorkerDataText`).
+- The design is in section 7, What a worker reads as its task.
+
+**What it does not do.** It is not a barrier: a worker holds `gh`, and can
+still read the job ticket. That a model obeys the rule is not verified. A
+cloud builder posts as the coordinator's account, so its comments pass the
+author check (SF-COORDINATOR-SOURCE-1).
+
+**The token of a PC builder (SR-04, fix 4) stays open. It needs the owner.**
+
+- SF-WORKER-ADMIN-TOKEN-1 (open) holds it: the switch of `gh` on the PC to a
+  fine-grained token, and its sandbox probe. The owner's steps are action 15
+  of `docs/owner-actions.md`. The design is section 5, The worker's token on
+  the PC, with the permissions and the GitHub pages read on 2026-12-11.
+- That design gives the token each target, the factory repository and the
+  sandbox repositories. The review asked for the target repository only.
+- SF-WORKER-OS-ACCOUNT-1 (open) holds what the token does not close: a PC
+  worker runs as the owner's Windows account.
+- Both apply only while a PC work type is on. A new install sets none on.
+
+**Tests.** `tests/unit/WorkerJobText.Tests.ps1` (new, 38 tests). With no
+command in the module, every test failed. It finds each Markdown file under
+`src/` and each work type script itself, so a new worker prompt with no data
+rule fails. Changed to the new rule: `CloudWorkerRoutine.Tests.ps1` and
+`PcWorkerScript.Tests.ps1`.
+
+**Mutation checks.** 37 applied, 37 caught. 22 are in the command: each reason for
+Not known, the author check, the start record id, the edit check, the records
+of a reviewer, a record on another commit, each kind of record, the marks,
+the line breaks, the control characters and the end line. 3 are in the brief,
+3 in the cloud prompt, 4 in the agent definitions, 1 in a start script, and 1
+is a new prompt with no rule. The other one gives the reader no owners. Two
+survived the first run (a record on another commit only, and control
+characters that a compare in PowerShell ignores). The tests changed, and both
+are now caught.
+
+**Filed.** SF-WORKER-UNTRUSTED-TEXT-SANDBOX-1 (the sandbox runs, and the
+owner's paste of the new prompt into each cloud worker task) and
+SF-COPILOT-AGENT-UNTRUSTED-TEXT-1 (the Copilot cloud agent cannot run the
+command).
