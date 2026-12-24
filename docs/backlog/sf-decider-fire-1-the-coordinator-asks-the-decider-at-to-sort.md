@@ -101,7 +101,9 @@ followed by the coordinator's own. The code was written before the tests. The
 new tests were then run against the old code, and they failed there for the
 missing rules.
 
-**Mutation checks.** MUTCOUNT
+**Mutation checks.** 58 applied, 58 caught. Four survived at first: the label
+that stops the reads, the wait that the status shows, a late event list, and
+the words of the run line. Each got a test, and was then caught.
 
 **Found on the way.** A test found a defect in the new code before the first
 commit: a `return` inside `@( )` lost its answer, so an issue event with no

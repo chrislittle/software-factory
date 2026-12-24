@@ -5447,6 +5447,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 'POST repos/contoso/target/actions/workflows/factory-decider.yml/dispatches'
                 'POST repos/contoso/target/issues/7/comments')
             $r.Summary | Should -BeLike '*A later run reads it.*'
+            ([regex]::Matches($r.Summary, [regex]::Escape($script:askWords))).Count | Should -Be 1 -Because 'the run line says it once'
         }
 
         It 'every later run inside the 30 minutes asks nothing and writes nothing' {
