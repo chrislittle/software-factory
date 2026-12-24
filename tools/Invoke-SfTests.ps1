@@ -81,13 +81,12 @@ param(
     [Parameter()][string]$ShardReport,
     # Internal: the process id of the runner that started this one to run ONE
     # test file. This script starts itself with it; a person never gives it.
-    [Parameter()][int]$OneFileParent = 0
+    [Parameter()][int]$OneFileParent = 0,
+    # Internal: the file that this process writes its verdict to.
+    [Parameter()][string]$OneFileResult
 )
 
 $ErrorActionPreference = 'Stop'
-# The exit code of the process that ran one file, when the file passed. It is
-# not 0: a test can end its process with 0 before Pester gives a verdict.
-$oneFilePassed = 90
 if ($OneFileParent) {
     # A runner that is killed (an agent's time limit) runs no finally, so this
     # process would run on with no limit (AGENTS.md section 8). The groups of
@@ -99,7 +98,7 @@ if ($OneFileParent) {
             param([int]$Id)
             # Short waits, not WaitForExit: this process cannot end while a
             # thread of it is in that call (measured). No finally: it runs
-            # when this process ends by itself, and the exit code is lost.
+            # when this process ends by itself, and Kill changes the exit code.
             try {
                 $parent = [System.Diagnostics.Process]::GetProcessById($Id)
                 while (-not $parent.HasExited) { Start-Sleep -Seconds 1 }
@@ -255,11 +254,26 @@ try {
         # -NonInteractive makes each prompt of PowerShell an error. The empty
         # input is for the rest (a read of the console, a program that a test
         # starts), and it leaves the caller's own input alone. The output goes
-        # straight to the caller's console.
-        $null | & ([System.Environment]::ProcessPath) -NoProfile -NonInteractive -File $PSCommandPath -TestsOnly -TestPath $TestPath -PesterVersion $PesterVersion -OneFileParent $PID
-        if ($LASTEXITCODE -ne $oneFilePassed) {
-            # 1 is a failure that the process named itself.
-            if ($LASTEXITCODE -ne 1) { Write-Host "  The process of the test file ended with exit code $LASTEXITCODE and gave no verdict." -ForegroundColor Red }
+        # straight to the caller's console when nothing captures it. A captured
+        # run gets it as text, and waits for a process that a test leaves behind
+        # and that still holds the output.
+        #
+        # The verdict comes from a file that the process writes last, as in the
+        # groups, never from its exit code: a test can end the process with any.
+        $resultFile = Join-Path ([System.IO.Path]::GetTempPath()) "sf-one-file-$([guid]::NewGuid().ToString('N')).txt"
+        try {
+            # In a scope of its own: a session can make a non-zero exit code an
+            # error, which would throw here, and its setting stays as it is.
+            & {
+                $PSNativeCommandUseErrorActionPreference = $false
+                $null | & ([System.Environment]::ProcessPath) -NoProfile -NonInteractive -File $PSCommandPath -TestsOnly -TestPath $TestPath -PesterVersion $PesterVersion -OneFileParent $PID -OneFileResult $resultFile
+            }
+            $verdict = if (Test-Path -LiteralPath $resultFile) { [System.IO.File]::ReadAllText($resultFile) }
+        }
+        finally { Remove-Item -LiteralPath $resultFile -Force -ErrorAction SilentlyContinue }
+        if ($verdict -cne 'passed') {
+            # With the verdict 'failed', the process named the cause itself.
+            if ($verdict -cne 'failed') { Write-Host "  The process of the test file ended with exit code $LASTEXITCODE and gave no verdict." -ForegroundColor Red }
             exit 1
         }
     }
@@ -280,10 +294,11 @@ try {
         if ($result.PassedCount -eq 0) { $problems += 'No test passed, so the run proves nothing.' }
         if ($problems.Count) {
             foreach ($line in $problems) { Write-Host "  $line" -ForegroundColor Red }
+            [System.IO.File]::WriteAllText($OneFileResult, 'failed')
             exit 1
         }
         Write-Host ('  {0} passed, {1} skipped' -f $result.PassedCount, $result.SkippedCount) -ForegroundColor Green
-        exit $oneFilePassed
+        [System.IO.File]::WriteAllText($OneFileResult, 'passed')
     }
 
     # ---- 3. the node tests ----------------------------------------------

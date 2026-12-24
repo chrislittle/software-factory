@@ -57,8 +57,13 @@ BeforeAll {
 
     function Invoke-SfOneFile {
         param([Parameter(Mandatory)][string]$Text, [string[]]$More = @(), [hashtable]$Environment = @{})
-        $run = Invoke-SfOpenInput -Arguments (@($script:runner, '-TestsOnly', '-TestPath', (New-SfPlantedFile -Text $Text)) + $More) -Environment $Environment
+        $temp = Join-Path $TestDrive ('temp-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        $null = [System.IO.Directory]::CreateDirectory($temp)
+        $names = $Environment.Clone()
+        foreach ($name in 'TMP', 'TEMP', 'TMPDIR') { $names[$name] = $temp }
+        $run = Invoke-SfOpenInput -Arguments (@($script:runner, '-TestsOnly', '-TestPath', (New-SfPlantedFile -Text $Text)) + $More) -Environment $names
         $run.Ended | Should -BeTrue -Because "the run must not wait. It wrote: $($run.Text)"
+        @(Get-ChildItem -LiteralPath $temp -Filter 'sf-one-file-*') | Should -BeNullOrEmpty -Because 'the runner removes the file with the verdict'
         $run
     }
 
@@ -75,42 +80,46 @@ BeforeAll {
 }
 
 Describe 'a run of one test file never waits for the keyboard' {
-    It 'fails with a message, and does not wait, when a test <What>' -ForEach @(
-        @{ What = 'leaves out a mandatory parameter'; Code = 'function Get-Planted { param([Parameter(Mandatory)][string]$Repository) $Repository }; Get-Planted'; Says = 'missing mandatory parameters: Repository' }
-        @{ What = 'calls Read-Host'; Code = 'Read-Host planted'; Says = 'NonInteractive mode' }
-        @{ What = 'asks for a choice'; Code = '$Host.UI.PromptForChoice(''c'', ''m'', @(''&Yes'', ''&No''), 0)'; Says = 'NonInteractive mode' }
-    ) {
-        $run = Invoke-SfOneFile -Text "Describe 'planted' { It 'asks' { $Code }; It 'does not ask' { 1 | Should -Be 1 } }"
+    It 'fails with a message, and does not wait, for a mandatory parameter left out, a Read-Host and a choice' {
+        # One run for the three: a prompt that waits stops the run at its test.
+        $run = Invoke-SfOneFile -Text @'
+Describe 'planted' {
+    It 'leaves out a parameter' { function Get-Planted { param([Parameter(Mandatory)][string]$Repository) $Repository }; Get-Planted }
+    It 'calls Read-Host' { Read-Host planted }
+    It 'asks for a choice' { $Host.UI.PromptForChoice('c', 'm', @('&Yes', '&No'), 0) }
+    It 'does not ask' { 1 | Should -Be 1 }
+}
+'@
         $run.ExitCode | Should -Be 1 -Because $run.Text
-        $run.Text | Should -Match 'planted\.asks'
-        $run.Text | Should -Match $Says
-        $run.Text | Should -Match 'Tests Passed: 1, Failed: 1' -Because 'the test after the prompt runs too'
+        $run.Text | Should -Match 'planted\.leaves out a parameter[^\n]*\n[^\n]*missing mandatory parameters: Repository'
+        $run.Text | Should -Match 'planted\.calls Read-Host[^\n]*\n[^\n]*NonInteractive mode'
+        $run.Text | Should -Match 'planted\.asks for a choice[^\n]*\n[^\n]*NonInteractive mode'
+        $run.Text | Should -Match 'Tests Passed: 1, Failed: 3' -Because 'the test after the prompts runs too'
+        $run.Text | Should -Match '  3 test\(s\) failed\.'
+        $run.Text | Should -Not -Match 'gave no verdict' -Because 'the run named its failure itself'
     }
 
-    It 'gives an end of input, and does not wait, when a test <What>' -ForEach @(
-        @{ What = 'reads the console'; Code = '[Console]::In.ReadLine() | Should -BeNullOrEmpty' }
-        @{ What = 'starts a program that reads its input'; Code = "& ([System.Environment]::ProcessPath) -NoProfile -Command '[Console]::In.ReadToEnd().Length' | Should -Be '0'" }
-    ) {
-        $run = Invoke-SfOneFile -Text "Describe 'planted' { It 'reads' { $Code } }"
+    It 'gives an end of input to a read of the console and to a program that a test starts, shows Pester''s output and exits 0' {
+        $run = Invoke-SfOneFile -Text @'
+Describe 'planted' {
+    It 'reads the console' { [Console]::In.ReadLine() | Should -BeNullOrEmpty }
+    It 'starts a program that reads its input' { & ([System.Environment]::ProcessPath) -NoProfile -Command '[Console]::In.ReadToEnd().Length' | Should -Be '0' }
+    It 'is skipped' -Skip { 1 }
+}
+'@
         $run.ExitCode | Should -Be 0 -Because $run.Text
-        $run.Text | Should -Match 'Tests Passed: 1, Failed: 0'
+        $run.Text | Should -Match 'Pester [0-9.]+ on .*Planted\.Tests\.ps1'
+        $run.Text | Should -Match 'Tests Passed: 2, Failed: 0, Skipped: 1'
+        $run.Text | Should -Match '  2 passed, 1 skipped'
     }
 }
 
-Describe 'a run of one test file keeps its output, its exit codes and the pinned Pester' {
-    It 'shows Pester''s own output and exits 0 when the file passes' {
-        $run = Invoke-SfOneFile -Text "Describe 'planted' { It 'passes' { 1 | Should -Be 1 }; It 'is skipped' -Skip { 1 } }"
-        $run.ExitCode | Should -Be 0 -Because $run.Text
-        $run.Text | Should -Match 'Pester [0-9.]+ on .*Planted\.Tests\.ps1'
-        $run.Text | Should -Match 'Tests Passed: 1, Failed: 0, Skipped: 1'
-        $run.Text | Should -Match '  1 passed, 1 skipped'
-    }
-
+Describe 'a run of one test file keeps its exit codes and the pinned Pester' {
     It 'exits 1 and names the cause when <What>' -ForEach @(
-        @{ What = 'a test fails'; Text = "Describe 'planted' { It 'fails' { 1 | Should -Be 2 }; It 'passes' { 1 | Should -Be 1 } }"; Says = '1 test\(s\) failed\.' }
         @{ What = 'the file throws while Pester reads it'; Text = "Describe 'planted' { It 'passes' { 1 | Should -Be 1 } }`nthrow 'made for this test'"; Says = 'threw while Pester read them: Planted\.Tests\.ps1' }
         @{ What = 'no test passed'; Text = "Describe 'planted' { It 'is skipped' -Skip { 1 } }"; Says = 'No test passed' }
         @{ What = 'a test ends its whole process with exit code 0'; Text = "Describe 'planted' { It 'ends' { [System.Environment]::Exit(0) } }"; Says = 'ended with exit code 0 and gave no verdict' }
+        @{ What = 'a test ends its whole process with exit code 1'; Text = "Describe 'planted' { It 'ends' { [System.Environment]::Exit(1) } }"; Says = 'ended with exit code 1 and gave no verdict' }
     ) {
         $run = Invoke-SfOneFile -Text $Text
         $run.ExitCode | Should -Be 1 -Because $run.Text
@@ -138,13 +147,14 @@ function Invoke-Pester {
 }
 
 Describe 'the session that calls the runner for one test file' {
-    It 'is not changed by the tests, keeps its own input, and gets the exit code' {
+    It 'is not changed by the tests, keeps its own input, and gets the exit code, when it makes a non-zero exit code an error' {
         $passes = New-SfPlantedFile -Text "Describe 'planted' { It 'changes its session' { `$global:sfPlanted = 1; `$env:SF_PLANTED = '1'; Set-Location ([System.IO.Path]::GetTempPath()); 1 | Should -Be 1 } }"
         $fails = New-SfPlantedFile -Text "Describe 'planted' { It 'fails' { 1 | Should -Be 2 } }"
         # A person's session: no -NonInteractive, and a line that waits in its
         # input, which belongs to that session and not to the tests.
         $caller = New-SfPlantedFile -Name 'caller.ps1' -Text @'
 param([string]$Runner, [string]$Passes, [string]$Fails)
+$PSNativeCommandUseErrorActionPreference = $true
 $before = (Get-Location).Path
 & $Runner -TestsOnly -TestPath $Passes
 "pass code [$LASTEXITCODE]"
@@ -154,12 +164,18 @@ $before = (Get-Location).Path
 "preference [$ErrorActionPreference]"
 "left [$global:sfPlanted$env:SF_PLANTED]"
 "typed [$(Read-Host)]"
+# Last: a dot-call sets $ErrorActionPreference of the caller, as it always did.
+. $Runner -TestsOnly -TestPath $Passes
+"dot code [$LASTEXITCODE]"
+"native errors [$PSNativeCommandUseErrorActionPreference]"
 '@
         $run = Invoke-SfOpenInput -Arguments @($caller, '-Runner', $script:runner, '-Passes', $passes, '-Fails', $fails) -Typed 'one line'
         $run.Ended | Should -BeTrue -Because $run.Text
-        foreach ($line in 'pass code [0]', 'fail code [1]', 'same place [True]', 'preference [Continue]', 'left []', 'typed [one line]') {
+        foreach ($line in 'pass code [0]', 'fail code [1]', 'same place [True]', 'preference [Continue]', 'left []', 'typed [one line]', 'dot code [0]', 'native errors [True]', '1 test(s) failed.') {
             $run.Text.Contains($line) | Should -BeTrue -Because "the caller must say '$line'. It wrote: $($run.Text)"
         }
+        $run.Text | Should -Not -Match 'non-zero exit code'
+        $run.Text | Should -Not -Match 'gave no verdict'
     }
 
     It 'ends the tests too when it is killed (AGENTS.md section 8)' {
