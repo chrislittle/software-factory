@@ -302,7 +302,10 @@ function Get-SfPcWorkerJobPlan {
         file. -Login: the account of gh on this PC. -Now: the clock.
         -GraceSeconds: Get-SfPcWorkerLimits ClaimGraceSeconds.
 
-        Returns Known ($false when the state of the workers is Not known)
+        Returns Known ($false when the state of the workers is Not known),
+        OtherBuilders (the work type of each running builder with a claim
+        that counts and with no PC builder entry: the command cannot act on
+        it, and it counts it; SF-REGISTRY-REMOVE-1)
         and Items, one for each start record of a PC work type that runs (no
         end record). Each item has Action, Worker, Entry, Claimed (a claim
         that counts), Claim (the lowest such claim, or $null) and Reason:
@@ -329,12 +332,14 @@ function Get-SfPcWorkerJobPlan {
         [Parameter(Mandatory)][int]$GraceSeconds
     )
     $read = Get-SfJobWorkers -Comments @($Comments) -CoordinatorSources @($CoordinatorSources) -TrustedSources @($TrustedSources) -Owners $Owners
-    if (-not $read.Known) { return [pscustomobject]@{ Known = $false; Items = @() } }
+    if (-not $read.Known) { return [pscustomobject]@{ Known = $false; Items = @(); OtherBuilders = @() } }
     $entryOf = @{}
     foreach ($e in @($Entries)) { $entryOf[[string]$e['key']] = $e }
     $mine = @($read.Workers | Where-Object { $_['state'] -ceq 'running' -and $entryOf.ContainsKey([string]$_['workType']) -and @($entryOf[[string]$_['workType']]['roles']) -ccontains [string]$_['kind'] } | Sort-Object { [long]$_['id'] })
     $stopped = [string[]](Get-SfAppLabelName -Issue $Issue) -ccontains 'factory:stopped'
-    $claims = Get-SfWorkerClaims -Comments $Comments -Workers $mine -TrustedSources $TrustedSources -Owners $Owners
+    $mineIds = @($mine | ForEach-Object { [long]$_['id'] })
+    $others = @($read.Workers | Where-Object { $_['state'] -ceq 'running' -and $_['kind'] -ceq 'builder' -and $mineIds -notcontains [long]$_['id'] })
+    $claims = Get-SfWorkerClaims -Comments $Comments -Workers @($mine + $others) -TrustedSources $TrustedSources -Owners $Owners
     $items = foreach ($w in $mine) {
         $entry = $entryOf[[string]$w['workType']]
         $list = @($claims[[long]$w['id']])
@@ -361,7 +366,9 @@ function Get-SfPcWorkerJobPlan {
         else { $action = 'start' }
         [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why }
     }
-    [pscustomobject]@{ Known = $true; Items = @($items) }
+    # With no claim, no command started the worker: it uses no place.
+    $otherTypes = @($others | Where-Object { @($claims[[long]$_['id']]).Count } | ForEach-Object { [string]$_['workType'] })
+    [pscustomobject]@{ Known = $true; Items = @($items); OtherBuilders = $otherTypes }
 }
 
 function Get-SfPcModuleArgument {
