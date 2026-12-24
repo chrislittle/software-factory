@@ -127,7 +127,11 @@ could reach it.
 Tests of the round: 38 new cases in `CiContinueOnError` and 2 in `MergeProof`.
 The new cases of each finding were seen to fail on the old code. 25000 more
 random changes, with the rule by place in both other readers: no job missed
-and no wrong job. Mutation checks of the round: @@R@@
+and no wrong job. Mutation checks of the round: the whole list ran
+again on the new code: 107 applied, 107 caught, 38 of them for the rules of
+this round. One survived at first (one anchor at two places), and its test was
+corrected. The change that stops the copy of the text for each job has no
+test: it changes the time only.
 
 The first full run of the round failed on two tests. `CiResult.Tests.ps1`,
 which came with main, loads `CiWorkflow.ps1` alone, and now loads
