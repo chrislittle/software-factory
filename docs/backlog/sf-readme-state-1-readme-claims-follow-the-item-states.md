@@ -49,8 +49,8 @@ linked item with the factory's own reader, `ConvertFrom-SfItemFileHead`.
   kind of sentence.
 - `docs/architecture.md` also links closed items as the source of a fact. So
   only its lists of open work are read: what blocks each move, what is not in
-  place, and what is not built. The row of Public/ is read too, because it says
-  what no workflow runs yet.
+  place, and what is not built. The one row of Public/ is read too, because it
+  says what no workflow runs yet. The other rows of that table are not read.
 - A DONE or DECIDED item fails. A PARKED item passes only on a line that says
   "parked". A missing item file, or one with no state, fails as Not known.
 - The message names the document, the line, the item, and what to do.
@@ -87,10 +87,10 @@ linked item with the factory's own reader, `ConvertFrom-SfItemFileHead`.
   versions that the reader reads and the `mergeCall` value `merge-workflow`
   were not complete. They are corrected.
 
-**Tests.** 57 in the new file, with planted documents for each rule.
+**Tests.** 59 in the new file, with planted documents for each rule.
 
-**Mutation checks: 52 applied, 52 caught.** All 52 ran on the code after the
-review round. In the first round, one mutation (A01) did not apply, because its
+**Mutation checks: 55 applied, 55 caught.** All 55 ran on the code after the
+second review round. In the first round, one mutation (A01) did not apply, because its
 text was there two times. It was aimed again, and caught.
 
 The rule on links (the test code changed):
@@ -160,6 +160,12 @@ The review round:
 - R13: the link reader reads nothing.
 - R14: a comment line and another permission in the coordinator workflow.
 
+The second review round:
+
+- R15: the marker of a table row reads to the next heading.
+- R16: the marker of a table row reads nothing.
+- R17: the marker of a table row ends the list that it is in.
+
 **The review round (2026-12-24).** The independent review said FIX FIRST: 4 to
 fix, and 2 notes. All six are fixed.
 
@@ -181,6 +187,19 @@ fix, and 2 notes. All six are fixed.
   shows only the difference now (R06 to R08).
 - The review-traps skill has the new kind: a gate that compares a partial list
   as the whole.
+
+**The second review round (2026-12-24).** The six fixes are confirmed. There
+was one new finding, and it is fixed.
+
+- The marker of the row of Public/ read on to the next heading. So a link to a
+  closed item in the row of another folder, as the source of a fact, failed for
+  a false reason. A marker that is a table row now reads that one line only. A
+  planted table has a closed link in the row, which fails, and closed links in
+  the rows and the text beside it, which pass (R15 to R17). A link to
+  SF-INTAKE-1 in the real row of `Private/intake/` passes.
+- The other three markers were checked. Each reads its list, and then only the
+  blank line before the next heading. Section 7 also has its last sentence,
+  about the board, with no link.
 
 **Closed with this item:** SF-ARCH-SCHEMA-TABLE-1. It came to `main` while this
 branch was built, and it names the same table.
