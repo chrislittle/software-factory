@@ -14,11 +14,28 @@
 # the file is then the factory's (Get-SfGitBlobId).
 
 function Get-SfFactoryCloneRoot {
-    <# The root of the factory clone this module was loaded from. #>
+    <#
+        The root of the factory clone this module was loaded from. It throws
+        for a module in any other place, and for a folder with no .git of its
+        own: git would then answer for the repository around the folder, which
+        is not the factory (SF-MODULE-PACKAGE-1). .git is a folder, or the
+        file of a git worktree.
+    #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..'))
+    $layout = Get-SfModuleLayout -ModuleFolder (Get-SfModuleFolder)
+    $from = 'Run the bootstrap from a clone of the factory.'
+    switch ($layout.Kind) {
+        'package' { throw "The module runs from an installed package, not from a clone of the factory. The package names no commit of the factory. $from" }
+        'module-copy' { throw "The module runs from the module copy of a target (.factory/module), not from a factory clone. $from" }
+        'unknown' { throw "The module folder $($layout.Folder) is not a clone of the factory. $from" }
+    }
+    $gitPath = [System.IO.Path]::Combine($layout.Root, '.git')
+    if (-not [System.IO.Directory]::Exists($gitPath) -and -not [System.IO.File]::Exists($gitPath)) {
+        throw "The folder $($layout.Root) has no .git, so it is not a clone of the factory. $from"
+    }
+    $layout.Root
 }
 
 function Invoke-SfGitBytes {
@@ -140,8 +157,9 @@ function Read-SfFactoryModuleSource {
         recorded value that is not a commit id never reaches git, and gives
         no Recorded.
 
-        It reads nothing when the module runs from a target's module copy
-        (.factory/module): that is not a factory clone. It reads no file
+        It runs no git when the module is not in a factory clone: an installed
+        package, or a target's module copy (Get-SfFactoryCloneRoot). It reads
+        no file
         when HEAD is not on the factory's main branch (SF-ACTIONS-BOOTSTRAP-1
         review).
 
@@ -151,11 +169,8 @@ function Read-SfFactoryModuleSource {
     [CmdletBinding()]
     param([AllowNull()][AllowEmptyString()][string]$RecordedCommit)
     try {
-        # Both separators, so the check reads the same on Windows and Linux.
-        $parts = @((Get-SfFactoryCloneRoot) -split '[\\/]' | Where-Object { $_ })
-        if ($parts.Count -ge 2 -and $parts[-1] -ceq 'module' -and $parts[-2] -ceq '.factory') {
-            throw 'The module runs from the module copy of a target (.factory/module), not from a factory clone. Run the bootstrap from a clone of the factory.'
-        }
+        # Throws for a module that is not in a clone, before any git call.
+        $null = Get-SfFactoryCloneRoot
         $head = Invoke-SfGitBytes -Arguments @('rev-parse', '--verify', 'HEAD^{commit}')
         if ($head.ExitCode -ne 0) { throw "git could not read the commit of the factory clone (code $($head.ExitCode))." }
         $commit = [System.Text.Encoding]::ASCII.GetString([byte[]]$head.Bytes).Trim()

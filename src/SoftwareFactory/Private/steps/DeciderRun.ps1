@@ -41,7 +41,7 @@ function Get-SfDeciderInputSchemaText {
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'decider-input.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/decider-input.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 

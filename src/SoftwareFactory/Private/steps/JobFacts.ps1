@@ -27,7 +27,7 @@ function Get-SfJobFactsAnswerSchemaText {
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'job-facts-answer.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/job-facts-answer.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 

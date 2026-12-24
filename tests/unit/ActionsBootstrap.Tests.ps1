@@ -962,14 +962,16 @@ Describe 'the factory source: only a commit on main, only an older copy, never a
 
     It 'Read-SfFactoryModuleSource refuses to read when the module runs from a target''s module copy' {
         InModuleScope SoftwareFactory {
-            Mock Get-SfFactoryCloneRoot { 'C:\work\app\.factory\module' }
+            # Changed by SF-MODULE-PACKAGE-1: Get-SfFactoryCloneRoot itself
+            # refuses the module copy, from the folder of the module.
+            Mock Get-SfModuleFolder { 'C:\work\app\.factory\module\src\SoftwareFactory' }
             Mock Invoke-SfGitBytes { throw 'git ran' }
             $s = Read-SfFactoryModuleSource
             $s.State | Should -Be 'not-known'
             $s.Reason | Should -Match 'module copy of a target'
             Should -Invoke Invoke-SfGitBytes -Times 0 -Exactly
             # A factory clone whose own folder is named module is not refused.
-            Mock Get-SfFactoryCloneRoot { 'C:\work\module' }
+            Mock Get-SfModuleFolder { 'C:\work\module\src\SoftwareFactory' }
             (Read-SfFactoryModuleSource).Reason | Should -Not -Match 'module copy of a target'
         }
     }
