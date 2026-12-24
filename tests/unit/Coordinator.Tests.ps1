@@ -6904,6 +6904,33 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 }
             }
 
+            It 'a stop that throws sets only the label (<Status>), and a worker with the coordinator''s login and GitHub App removes it: nothing is asked, and the job waits for the owner' -ForEach @(
+                @{ Status = 'no status comment'; Before = $false }
+                @{ Status = 'an older status comment with no wait'; Before = $true }
+            ) {
+                $gh = New-SfDeciderGitHub
+                Use-SfFakeGitHub $gh
+                if ($Before) {
+                    $gh.failOn = $script:runsFail
+                    $null = Invoke-SfRun
+                    $gh.failOn = $null
+                    (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                }
+                $script:sortThrows = $true
+                Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $script:sortThrows } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+                $null = Invoke-SfRun
+                $script:sortThrows = $false
+                Add-SfOwnerWaitEvent $gh
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Remove-SfOwnerWait $gh -Login $gh.poster.login -App $gh.poster.app
+                foreach ($n in 1..2) { $null = Invoke-SfRunAfter $gh 1 }
+                @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+                $gh.deciderDispatches.Count | Should -Be 0
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike '*no owner ended that wait.*'
+            }
+
             It 'all reads work: the wait ends, and the decider is asked one time; GitHub Actions host: <ActionsHost>' -ForEach @(@{ ActionsHost = $false }, @{ ActionsHost = $true }) {
                 $gh = New-SfSortReadWait -ActionsHost:$ActionsHost
                 $gh.failOn = $null

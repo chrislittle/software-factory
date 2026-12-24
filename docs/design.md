@@ -3791,7 +3791,10 @@ The judgement steps all have a fixed set of answers:
     coordinator ends its own read wait, and that wait never needs an owner.
     So the newest two events of the label do not count when a coordinator
     source set the label and a coordinator source removed it. The status
-    comment must then show no other wait for the owner. While the label of
+    comment must agree: it shows the read wait, or it was written at or after
+    the removal and shows no wait for the owner. With no such status comment
+    the two events count, and the job waits for the owner. One gap stays
+    (section 14.1, gap 3). While the label of
     the read wait is on the job ticket, the run reads the events, the runs
     and the pause as for a job with no label. If one of these reads fails,
     the read wait stays.
@@ -7203,8 +7206,8 @@ not proven, the wait stays.
   the comments of its job ticket. It steps only a job with the mark. For the
   others it makes no claim and no write.
 
-Two small gaps stay. In each one, the coordinator can remove a label that it
-must keep. The owner then sets the label again.
+Three small gaps stay. In gaps 1 and 2 the coordinator can remove a label
+that it must keep. The owner then sets the label again.
 
 1. GitHub has no call that removes a label only if nobody changed it. If the
    owner sets `factory:needs-owner` in the seconds between the read of the
@@ -7215,6 +7218,13 @@ must keep. The owner then sets the label again.
    with a cloud scheduled task as the coordinator. If that event comes after
    the mark and before the coordinator's own label, it is the one event, and
    it looks like the coordinator's (SF-READ-WAIT-EVENT-PROBE-1).
+3. A worker can have the login and the GitHub App of the coordinator source.
+   At To sort, a stop that throws can set the label with no status write. If
+   that worker removes the label, and a run then writes the status with no
+   wait for the owner, the events look like a read wait that ended. An example
+   of that write is the count of a failed read. The coordinator then asks the
+   decider one time. No label or answer comes from the worker's removal
+   itself. SF-OWNER-LABEL-RULE-1 holds the rule for who may remove a label.
 
 **The join with SF-OWNER-LABEL-RULE-1.** That item says that only an owner's
 own event clears `factory:needs-owner`. Its rule would set the label again
@@ -8128,7 +8138,8 @@ says why.
   workflow that the target has (SF-ACTIONS-WORKFLOW-UPDATE-1). The owner
   merges that pull request himself, and the guard does not check it.
 - Each reader refuses a schema version that it does not know. The settings
-  reader reads versions 2 to 9 (`Read-SfTargetSettings`). The registry
+  reader reads each version from 2 to the newest (`Read-SfTargetSettings`;
+  `docs/schema-changes.md` names the newest). The registry
   reader reads versions 1 to 3 (`WorkTypeRegistry.ps1`). The status
   comment reader reads versions 1 to 4 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
@@ -8479,7 +8490,7 @@ security reviewer, CI and the guard. It has no way round any of them.
 
 | Part of the target | How it changes | Built today |
 |---|---|---|
-| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a file of version 2 or later yet: the reader reads versions 2 to 9. |
+| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a file of version 2 or later yet: the reader reads each version from 2 to the newest. |
 | The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads versions 1 to 3. |
 | The module copy (GitHub Actions coordinator) | Each file of the new commit: added, changed or removed (section 14.5). | In the bootstrap |
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |

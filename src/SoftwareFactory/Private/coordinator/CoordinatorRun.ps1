@@ -313,6 +313,12 @@ function Read-SfDeciderAsk {
         $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
         if ($null -eq $waitAt) { $waitAt = $now }
     }
+    # The last time the status comment showed no wait that an owner must end:
+    # now while it shows the read wait, else its last change. $null when no
+    # one status comment can be read, or when it shows another wait.
+    $noWaitAt = $null
+    if ($readWaitShown) { $noWaitAt = $now }
+    elseif ($null -ne $shown -and $shown.Result -eq 'ok' -and $null -eq $waitAt) { $noWaitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at'] }
     $eventsName = 'the issue events of the job ticket'
     # A plain assignment keeps the list a list.
     try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
@@ -325,7 +331,7 @@ function Read-SfDeciderAsk {
         if ($setter -cne 'own') { return (& $out $Answer $null) }
         $ownLabel = $true
     }
-    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt -Sources $Context.Sources -ReadWaitLabel:$ownLabel
+    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $waitAt -Sources $Context.Sources -ReadWaitLabel:$ownLabel -NoWaitAt $noWaitAt
     if ($series.State -ceq 'not-known') { return (& $out $Answer $eventsName) }
     if ($series.State -ceq 'none') { return (& $none $series.Cause) }
 

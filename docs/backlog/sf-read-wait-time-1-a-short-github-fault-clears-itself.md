@@ -159,3 +159,21 @@ check of the login, an event with no GitHub App still matches no source. The
 mutation that breaks that rule is one of the 13. Another survived first and
 showed a gap: with a label event that is Not known, the read wait became the
 owner's for good. It is a failed read now, so the read wait stays.
+
+**Review round 3** (commit ffa43b1, a second reviewer). Two findings, both
+correct.
+
+1. At To sort, the rule for a set and a removal by the coordinator source took
+   any such pair for a read wait. A stop that throws sets only the label. A
+   worker with the same login and GitHub App could remove it, and the decider
+   was asked. The status comment must now agree: it shows the read wait, or it
+   was written at or after the removal and shows no wait for the owner. An
+   older status comment is not enough: a test has that case. What still stays
+   is gap 3 of design section 14.1, and the item SF-OWNER-LABEL-RULE-1 names
+   it.
+2. Two sentences of design section 15 said that the settings reader stops at
+   version 9. They name no last version now. The other version ranges in the
+   changed lines agree with the merged code: the registry reader reads 1 to 3,
+   and the status comment reader reads 1 to 4.
+
+The pull request stays a draft for the owner, because of pull request 168.

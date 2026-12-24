@@ -99,7 +99,13 @@ function Get-SfDeciderSeries {
         A READ WAIT is no wait that an owner must end (design section 14.1;
         SF-READ-WAIT-TIME-1). The coordinator removes the label only at the
         end of its own read wait. So the newest two events are left out when
-        a coordinator source (-Sources) set the label and removed it.
+        a coordinator source (-Sources) set the label and removed it, and the
+        status comment agrees: -NoWaitAt, the last time it showed no wait
+        that an owner must end, is not before the removal. The end of a read
+        wait writes the status after the removal. A stop that throws writes
+        only the label, and a worker can have the coordinator's login and
+        GitHub App, so the two events alone prove no read wait. $null: no
+        status comment says so, and each event counts.
         -ReadWaitLabel: the label is on the job ticket, and it is the read
         wait's own (Get-SfReadWaitLabelSetter), so its event is left out too.
         Returns State, After and Cause:
@@ -117,7 +123,8 @@ function Get-SfDeciderSeries {
         [Parameter()][AllowNull()][string[]]$Owners,
         [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$OwnerWaitAt,
         [Parameter()][AllowNull()][object[]]$Sources,
-        [switch]$ReadWaitLabel
+        [switch]$ReadWaitLabel,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$NoWaitAt
     )
     $out = { param($state, $after, $cause) [pscustomobject]@{ State = $state; After = $after; Cause = $cause } }
     $name = 'factory:needs-owner'
@@ -137,7 +144,7 @@ function Get-SfDeciderSeries {
     $sorted = @($mine | Sort-Object At, Id)
     $count = $sorted.Count
     if ($ReadWaitLabel -and $count -and $sorted[$count - 1].Event['event'] -ceq 'labeled') { $count-- }
-    while ($count -ge 2 -and $sorted[$count - 1].Event['event'] -ceq 'unlabeled' -and $sorted[$count - 2].Event['event'] -ceq 'labeled' -and
+    while ($null -ne $NoWaitAt -and $count -ge 2 -and $sorted[$count - 1].At -le $NoWaitAt.UtcDateTime -and $sorted[$count - 1].Event['event'] -ceq 'unlabeled' -and $sorted[$count - 2].Event['event'] -ceq 'labeled' -and
         (Test-SfCoordinatorLabelEvent -LabelEvent $sorted[$count - 1].Event -Sources $Sources) -and
         (Test-SfCoordinatorLabelEvent -LabelEvent $sorted[$count - 2].Event -Sources $Sources)) { $count -= 2 }
     if ($count) {
