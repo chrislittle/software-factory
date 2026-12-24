@@ -1258,6 +1258,7 @@ with its reason, or the owner.
 | To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
 | To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
+| Ready | the type of the work type label is off, not accepted, not in the registry or cannot take the job, or one of these is Not known | starts no builder: Waits for the owner (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
 | Building | the branch is pushed, the builder has finished, the job has no `risk:` label, and the branch changes a risky path | writes `risk:risky`; the job stays at Building (The branch risk step, below; SF-ROUTE-RISK-LABEL-1) |
@@ -4169,14 +4170,39 @@ merge without the security pass.
 - In one run, a read after the label write that does not list that label is
   Not known: the run stops, so it never chooses a second type.
 - A work type label that is on the job is never replaced, whoever set it: an
-  owner's label wins over routing (SF-ROUTE-PIN-1 holds the reasons when that
-  type cannot take the job).
+  owner's label wins over routing. The type of the label must still be able
+  to take the job (The check of the work type label, below).
 - No usable type: the job waits with the reason from `Select-SfWorkType`. It
   waits for the owner only when a type needs the owner's acceptance.
 - A not-built type needs code, not the owner (section 14.7). If only
   not-built types can take the job, the reason says that the factory cannot
   build the job yet, and the job does not wait for the owner
   (SF-ROUTE-NOT-BUILT-1).
+
+**The check of the work type label** (SF-ROUTE-PIN-1,
+`Get-SfWorkTypeLabelAnswer`). At Ready, a job with a `worker:<type>` label
+gets this check before its builder starts, whoever set the label. The check
+only stops a start. It never chooses or replaces a type. In each case below
+no builder starts, the job waits for the owner, and the reason says the
+cause and what to do:
+
+1. The type is not in the registry, or it is not a builder.
+2. The type cannot take the job: the job has a need that is not in its
+   `canDo`, or the job is risky and the type runs at a place that takes no
+   risky job (`Get-SfRiskyJobPlace`).
+3. The type is off, not proven and not accepted, or not built.
+4. Not known: the registry, or a fact that the check needs, cannot be read.
+
+The needs are the facts of routing: a `risk:` label or the Paths line, and the
+Needs line. The coordinator reads the item file only when the `canDo` or the
+place of the type leaves a need open. A type that can take every job, such as
+the Claude Code builder on the PC, starts with no such read.
+
+A type at its limit is not one of these cases: the job waits for a free place,
+and it does not wait for the owner. The check runs at Ready only. If the owner
+sets a type off after its builder started, the job goes on with that type. The
+check does not read the setting `complexity` or the `scope:` label
+(SF-ROUTE-PIN-PLACES-1).
 
 ### Where builders run by default (SF-BUILDER-HOST-1)
 

@@ -430,9 +430,14 @@ function Read-SfCoordinatorJob {
         # the item file the job ticket names, from the default branch, with
         # the merge proof's own file read (HTTP 404 is found false). A job
         # ticket that names no one item file reads nothing: routing says so.
+        # With one work type label, the check of that label reads the same
+        # file, only when the type leaves a need of the job open
+        # (Test-SfWorkTypeLabelNeedsItem; SF-ROUTE-PIN-1).
         $read['settings'] = if ($Context.Contains('Settings')) { $Context.Settings } else { $null }
         $itemPath = Get-SfJobTicketItemPath -Issue $read['issue']
-        if (@($labels | Where-Object { $_ -clike 'worker:*' }).Count -eq 0 -and $itemPath) {
+        $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
+        $itemNeeded = ($workerLabels.Count -eq 0) -or ($workerLabels.Count -eq 1 -and (Test-SfWorkTypeLabelNeedsItem -Registry $Context.Registry -WorkType $workerLabels[0].Substring('worker:'.Length)))
+        if ($itemNeeded -and $itemPath) {
             try {
                 $file = Get-SfMergeProofFile -Repository $repo -FilePath $itemPath -Ref (Read-SfCoordinatorDefaultBranch -Repository $repo)
                 $read['itemFile'] = @{ path = $itemPath; found = [bool]$file['found']; text = $file['text'] }

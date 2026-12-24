@@ -897,7 +897,8 @@ function ConvertTo-SfCoordinatorJob {
         comment names; SF-COORDINATOR-GUARD-1), and at Ready with no work type label
         itemFile (@{ path; found; text }, the item file from the default
         branch), itemError and settings (Read-SfTargetSettings) for routing
-        (SF-ROUTE-1), and at To sort the same with factsAnswer (what
+        (SF-ROUTE-1), and at Ready with one work type label the same for the
+        check of that label (SF-ROUTE-PIN-1), and at To sort the same with factsAnswer (what
         Get-SfJobFactsAnswer read: Result, Text, Cause; SF-DECIDER-1) and
         factsAnswerError for the job facts
         (SF-ROUTE-INPUTS-1), with deciderAskError (the plain name of a read
@@ -1023,8 +1024,14 @@ function ConvertTo-SfCoordinatorJob {
 
     $workerLabels = @($labels | Where-Object { $_ -clike 'worker:*' })
     $builderRoom = $null
+    $workTypeAnswer = $null
     if ($state -eq 'ready' -and $workerLabels.Count -eq 1) {
-        $builderRoom = Test-SfBuilderRoom -Registry $Read['registry'] -WorkType $workerLabels[0].Substring('worker:'.Length) -Running $Read['running']
+        $labelType = $workerLabels[0].Substring('worker:'.Length)
+        $builderRoom = Test-SfBuilderRoom -Registry $Read['registry'] -WorkType $labelType -Running $Read['running']
+        # The check of the work type label (design section 7; SF-ROUTE-PIN-1).
+        # A read GitHub did not answer is a failed read, as for routing.
+        if ($Read['itemError']) { $failedReads.Add('the item file') }
+        else { $workTypeAnswer = Get-SfWorkTypeLabelAnswer -Registry $Read['registry'] -WorkType $labelType -Issue $issue -ItemFile $Read['itemFile'] -Settings $Read['settings'] }
     }
     # Routing, at Ready with no work type label (design section 7, How the
     # coordinator routes a job; SF-ROUTE-1): the item file the job ticket
@@ -1094,6 +1101,7 @@ function ConvertTo-SfCoordinatorJob {
         routing       = $routing
         testRecord    = $testRecord
     }
+    if ($null -ne $workTypeAnswer) { $job['workTypeAnswer'] = $workTypeAnswer }
     if ($state -eq 'to-sort') { $job['facts'] = $facts }
     if ($riskNeeded -and $null -ne $branchRisk) { $job['branchRisk'] = $branchRisk }
     # The repository, for the merge command that the status comment names

@@ -5232,6 +5232,68 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @($gh.calls | Where-Object { $_ -like "GET *contents/$script:routeItem" }).Count | Should -Be 0
     }
 
+    # SF-ROUTE-PIN-1: a label that names a type that cannot take the job.
+    It 'the owner''s label names <What>: the job waits for the owner with the true reason, and no builder starts' -ForEach @(
+        @{ What = 'a type that is off'; Type = 'claude-code-pc-builder'; Off = $true; Needs = 'none'; Want = 'The work type label of the job ticket names the Claude Code builder on the PC. That work type is off. To start the job, set it on. Or replace the label with the label of another builder.' }
+        @{ What = 'a type that is not accepted'; Type = 'copilot-cli-pc-builder'; Off = $false; Needs = 'none'; Want = 'The work type label of the job ticket names the GitHub Copilot CLI builder on the PC. That work type is on but not proven. To start the job, the owner accepts it, or its probe passes. Or replace the label with the label of another builder.' }
+        @{ What = 'a type that is not in the registry'; Type = 'no-such-type'; Off = $false; Needs = 'none'; Want = 'The work type label of the job ticket names a work type that is not in the registry. Replace the label with the label of a builder in the registry.' }
+        @{ What = 'a type that cannot take the job'; Type = 'copilot-coding-agent'; Off = $false; Needs = 'pc-tools'; Want = 'The job needs a tool that only the PC has. The work type label of the job ticket names the GitHub Copilot coding agent. That work type cannot take such a job. Replace the label with the label of a builder that can.' }
+    ) {
+        $make = {
+            $g = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem -Needs $Needs) -Extra @("worker:$Type")
+            if ($Off) {
+                $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+                foreach ($e in $doc.workTypes) { if ($e.key -ceq $Type) { $e.on = $false } }
+                $g.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+            }
+            $g
+        }
+        $check = {
+            param($Gh)
+            (Get-SfStatusDoc $Gh).reason | Should -BeExactly $Want
+            (Get-SfStatusDoc $Gh).needsOwner | Should -BeTrue
+            $Gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $Gh.issues['7'].labels | Should -Contain 'factory:ready'
+            @(Get-SfWorkerLabels $Gh) | Should -Be @("worker:$Type")
+            @(Get-SfStarts $Gh).Count | Should -Be 0
+        }
+        $gh = & $make
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        & $check $gh
+        # Kill and resume (hard rule 3): the run stops before each write.
+        $gh.writes | Should -BeGreaterThan 2
+        foreach ($kill in 1..$gh.writes) {
+            $w = & $make
+            Use-SfFakeGitHub $w
+            $w.killAt = $kill
+            $null = Invoke-SfRun
+            $w.dead = $false
+            $w.killAt = 0
+            $w.clock = $w.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            & $check $w
+        }
+    }
+
+    It 'the owner''s label names the agent on a runner, and it can take the job: the item file is read, and that builder starts' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:agentType"
+        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:routeItem" }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'a read of the item file that GitHub does not answer, with a work type label: a failed read, not an owner wait and not a start' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like "*contents/$script:routeItem" }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the item file*'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     It 'an item file that main does not hold: the job waits for the owner with the path, and gets no work type label' {
         $gh = New-SfRouteGitHub -Item $null
         Use-SfFakeGitHub $gh
@@ -6405,6 +6467,12 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
 
     BeforeAll {
         $script:cloudBuilder = 'claude-cloud-builder'
+        function Add-SfFakeItemFile {
+            <# The item file of job 7 on main, with no needs: the check of the work type label reads it (SF-ROUTE-PIN-1). #>
+            param($Gh)
+            $Gh.issues['7'].body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'
+            $Gh.files['docs/backlog/sf-demo-1-a-demo-item.md'] = "# SF-DEMO-1: a demo item`n`n> **Paths** | docs/demo.md |`n> **Needs** | none |`n"
+        }
         function New-SfCloudGitHub {
             <# Job 7 at Ready for the Claude cloud builder, which the owner set on knowingly. #>
             param([string[]]$Labels = @('factory:ready', "worker:$script:cloudBuilder"))
@@ -6413,6 +6481,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             foreach ($e in $doc.workTypes) { if ($e.key -ceq $script:cloudBuilder) { $e.ownerAcceptsUnproven = $true } }
             $g.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
             Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels $Labels
+            Add-SfFakeItemFile $g
             $g
         }
         function Get-SfJobWrites { param($Gh) @($Gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '*/issues/7/*' }) }
@@ -6478,6 +6547,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
     It 'writes start:copilot-cloud-agent after the start record of the Copilot cloud agent, and no start:builder (SF-COPILOT-AGENT-START-NO-PC-1)' {
         $g = New-SfFakeGitHub
         Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', 'worker:copilot-coding-agent')
+        Add-SfFakeItemFile $g
         Use-SfFakeGitHub $g
         $null = Invoke-SfRun
         @(Get-SfStarts $g).Count | Should -Be 1

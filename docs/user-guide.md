@@ -424,6 +424,7 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 
 - Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).
 - At Ready, routing chooses the work type. Then the coordinator starts the builder when the builder has room.
+- You can set the `worker:` label yourself. If that work type is off, is not accepted, or cannot take the job, the job waits for you. The reason on the job ticket says why.
 
 ### Watch the jobs
 
