@@ -1,0 +1,346 @@
+# The report of the commands that Claude Code denied an ended PC worker, one
+# time for each worker (design section 7, How the PC command works, A denied
+# tool call names itself; SF-PC-OWN-END-DENIALS-1).
+#
+# WHY A WALK OVER THE FOLDERS. The plan of the command holds only a worker
+# with no end record, on an open job ticket at Building, at Review or stopped
+# (Get-SfPcWorkerJobPlan, Test-SfPcWorkerJobLabels). A builder that posts its
+# own end record leaves the plan, so no status script reads it again. Its
+# folder stays on this PC: the walk finds it with no read of GitHub.
+#
+# THE MARK. A small empty file beside the worker folder says that a report
+# showed the words. It is no state of a job (CLAUDE.md hard rule 3): it says
+# what this PC showed of a log that only this PC has. Beside the folder, not
+# in it: the mark then outlives a start that clears, moves or deletes the
+# folder.
+#   <kind>-<round>-<worker>.<start record id>.denials-shown
+#   <kind>-<round>-<worker>.<start record id>.denials-not-known
+# "Not known" is said once too. Its own mark lets a later run still name the
+# denials, when the log can be read then.
+#
+# WHAT IS TRUSTED. A worker can write in its folder. So nothing read here
+# decides more than a report line, no text of a file goes into a line without
+# ConvertTo-SfPcToolText, and no link below the worker root is followed.
+# Nothing here writes to GitHub.
+#
+# These are files of the factory on this PC: no call here leaves the process.
+
+function Get-SfPcOwnFileState {
+    <#
+        'plain' for a file of -Path itself, 'none' when nothing has that name,
+        and 'other' for everything that the command does not read: a link of
+        any kind (a reparse point), a folder, a file over -MaxBytes, or an
+        entry that it cannot read. It reads the entry, never its target.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter()][long]$MaxBytes = [long]::MaxValue)
+    try {
+        $marks = [System.IO.File]::GetAttributes($Path)
+        if ($marks -band ([System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::Directory)) { return 'other' }
+        if ([System.IO.FileInfo]::new($Path).Length -gt $MaxBytes) { return 'other' }
+        'plain'
+    }
+    catch [System.IO.FileNotFoundException] { 'none' }
+    catch [System.IO.DirectoryNotFoundException] { 'none' }
+    catch { 'other' }
+}
+
+function Test-SfPcOwnFolder {
+    <# True when -Path is a folder and no link. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Path)
+    try {
+        $marks = [System.IO.File]::GetAttributes($Path)
+        [bool]($marks -band [System.IO.FileAttributes]::Directory) -and -not ($marks -band [System.IO.FileAttributes]::ReparsePoint)
+    }
+    catch { $false }
+}
+
+function Read-SfPcDenialWorkerNames {
+    <#
+        The names of the worker in worker-folder.json of -Folder, or $null when
+        they do not give the name that the folder has (Get-SfPcWorkerFolder). So
+        the repository, the job, the kind, the round and the work type are
+        those of the folder. The start record id has no such proof: it is only
+        a part of the name of the mark.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder)
+    $file = Join-Path $Folder 'worker-folder.json'
+    if ((Get-SfPcOwnFileState -Path $file -MaxBytes 65536) -cne 'plain') { return $null }
+    try {
+        # -NoEnumerate: as in Read-SfPcWorkerRecord.
+        $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop
+        if ($doc -isnot [System.Collections.IDictionary]) { return $null }
+        foreach ($name in 'job', 'round', 'startRecord') { if (($doc[$name] -isnot [int] -and $doc[$name] -isnot [long]) -or $doc[$name] -lt 1) { return $null } }
+        foreach ($name in 'repository', 'workType', 'kind') { if ($doc[$name] -isnot [string]) { return $null } }
+        if ($null -ne $doc['startCommit'] -and $doc['startCommit'] -isnot [string]) { return $null }
+        $made = Get-SfPcWorkerFolder -Root $Root -Repository $doc['repository'] -Job $doc['job'] -Worker $doc
+        $has = Join-Path ([System.IO.Path]::GetFileName([System.IO.Path]::GetDirectoryName($Folder))) ([System.IO.Path]::GetFileName($Folder) -creplace '-old-[0-9a-f]{8}\z', '')
+        if ((Join-Path $Root $has) -cne $made) { return $null }
+        $doc
+    }
+    catch { $null }
+}
+
+function Get-SfPcDenialMarkPath {
+    <# The path of the two marks of one worker, without their last part. A folder that was set aside (-old-) keeps the mark of its worker. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][long]$StartRecordId)
+    '{0}.{1}' -f ($Folder -creplace '-old-[0-9a-f]{8}\z', ''), $StartRecordId
+}
+
+function Get-SfPcDenialMark {
+    <# What a report of this PC showed for one worker: 'shown', 'not-known' or 'none'. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$MarkPath)
+    if ([System.IO.File]::Exists("$MarkPath.denials-shown")) { return 'shown' }
+    if ([System.IO.File]::Exists("$MarkPath.denials-not-known")) { return 'not-known' }
+    'none'
+}
+
+function Add-SfPcDenialMark {
+    <#
+        Writes the mark, and returns $true when this run shows the words. Only
+        one of two runs at once can make the file (FileMode.CreateNew): the
+        other gets $false. A mark that cannot be written gives $true: a line
+        that shows twice is better than a line that is lost.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$MarkPath, [Parameter(Mandatory)][bool]$Known)
+    if (-not $Known -and (Get-SfPcDenialMark -MarkPath $MarkPath) -cne 'none') { return $false }
+    $file = '{0}.{1}' -f $MarkPath, $(if ($Known) { 'denials-shown' } else { 'denials-not-known' })
+    try {
+        [System.IO.FileStream]::new($file, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write).Dispose()
+        $true
+    }
+    catch { -not [System.IO.File]::Exists($file) }
+}
+
+function Get-SfPcDenialTool {
+    <#
+        Whether the log of a worker of one registry entry names its denials:
+        'claude' (the field needs of the entry); 'other' for another tool,
+        whose log names none (SF-PC-COPILOT-DENIALS-1); 'not-known' for no
+        entry, or an entry with no needs.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][System.Collections.IDictionary]$Entry)
+    if ($null -eq $Entry -or $Entry['needs'] -isnot [string]) { return 'not-known' }
+    if ((Get-SfPcWorkerTool -Entry $Entry) -ceq 'claude') { 'claude' } else { 'other' }
+}
+
+function Test-SfPcDenialLogReady {
+    <#
+        False when the worker of -Folder still runs, or when no worker started
+        there: its log says nothing yet. True in every other case, also when
+        the state of the process is Not known: the read of the log then
+        answers.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][string]$Folder)
+    $state = Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.json') -MaxBytes 65536
+    if ($state -ceq 'none') {
+        return (Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.log')) -cne 'none' -or (Get-SfPcOwnFileState -Path (Join-Path $Folder 'exit.json')) -cne 'none'
+    }
+    if ($state -cne 'plain') { return $true }
+    $record = Read-SfPcWorkerRecord -Folder $Folder
+    if ($record -is [string]) { return $true }
+    try { -not (Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks) } catch { $true }
+}
+
+function Read-SfPcOwnDenials {
+    <# Read-SfPcWorkerDenials for a folder that a worker could change: a worker folder or a worker.log that is a link is Not known, and is not read. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Folder)
+    if (-not (Test-SfPcOwnFolder -Path $Folder) -or (Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.log')) -ceq 'other') {
+        return [pscustomobject]@{ Known = $false; Denials = @(); Why = 'The worker folder or worker.log is a link, or the command cannot read it.' }
+    }
+    Read-SfPcWorkerDenials -Folder $Folder
+}
+
+function Get-SfPcStatusDenials {
+    <#
+        The denials that a status script already put into a line of this run.
+        -Workers: each with Head (the start of its line), Folder and
+        StartRecordId. For each one whose line holds the words: when an
+        earlier run showed them, the words go out of the line now; else it
+        returns one pending mark (Complete-SfPcDenialLines).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Workers
+    )
+    foreach ($one in $Workers) {
+        for ($i = 0; $i -lt $Lines.Count; $i++) {
+            $line = $Lines[$i]
+            if (-not $line.StartsWith("$($one.Head): ", [System.StringComparison]::Ordinal) -or -not $line.Contains('Claude Code')) { continue }
+            $read = Read-SfPcOwnDenials -Folder $one.Folder
+            $words = Get-SfPcWorkerDenialWords -Read $read
+            if (-not $line.Contains(" $words")) { continue }
+            $without = $line.Replace(" The status script said: $words", '').Replace(" $words", '')
+            $markPath = Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $one.StartRecordId
+            $mark = Get-SfPcDenialMark -MarkPath $markPath
+            if ($mark -ceq 'shown' -or ($mark -ceq 'not-known' -and -not $read.Known)) { $Lines[$i] = $without; continue }
+            [pscustomobject]@{ MarkPath = $markPath; Known = [bool]$read.Known; Index = $i; Without = $without }
+        }
+    }
+}
+
+function Get-SfPcDenialFolders {
+    <#
+        The worker folders of -Repository in the worker root whose words no
+        report showed yet: Folder, MarkPath, Mark, Head and Tool. Problem is a
+        text for a folder whose log the command does not read: a link, or a
+        folder that does not say whose it is.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Registry
+    )
+    $problemOf = {
+        param([string]$path, [string]$name, [string]$why)
+        # The name matched a fixed pattern, so it is safe to show.
+        $markPath = "$path.0"
+        if ((Get-SfPcDenialMark -MarkPath $markPath) -ceq 'none') { [pscustomobject]@{ Folder = $path; MarkPath = $markPath; Mark = 'none'; Head = "The worker folder $name"; Tool = 'not-known'; Problem = $why } }
+    }
+    $isLink = 'It is a link, or the command cannot read it.'
+    foreach ($found in [System.IO.Directory]::GetFileSystemEntries($Root)) {
+        $jobName = [System.IO.Path]::GetFileName($found)
+        if ($jobName -cnotmatch '\A[0-9a-f]{12}\z') { continue }
+        # Join-Path, as in Get-SfPcWorkerFolder: one worker has one path text.
+        $jobFolder = Join-Path $Root $jobName
+        $inside = $null
+        try { if (Test-SfPcOwnFolder -Path $jobFolder) { $inside = [System.IO.Directory]::GetFileSystemEntries($jobFolder) } } catch { $inside = $null }
+        if ($null -eq $inside) { & $problemOf $jobFolder $jobName $isLink; continue }
+        foreach ($foundInside in $inside) {
+            $leaf = [System.IO.Path]::GetFileName($foundInside)
+            $folder = Join-Path $jobFolder $leaf
+            if ($leaf -cnotmatch '\A(builder|reviewer|security-reviewer)-[1-3]-[0-9a-f]{8}(-old-[0-9a-f]{8})?\z') { continue }
+            if (-not (Test-SfPcOwnFolder -Path $folder)) { & $problemOf $folder "$jobName/$leaf" $isLink; continue }
+            $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $folder
+            if ($null -eq $names) {
+                if (Test-SfPcDenialLogReady -Folder $folder) { & $problemOf $folder "$jobName/$leaf" 'The command could not read whose worker it was.' }
+                continue
+            }
+            if ([string]$names['repository'] -ne $Repository) { continue }
+            $entry = @($Registry['workTypes'] | Where-Object { $_['key'] -ceq $names['workType'] }) | Select-Object -First 1
+            $tool = Get-SfPcDenialTool -Entry $entry
+            if ($tool -ceq 'other') { continue }
+            $markPath = Get-SfPcDenialMarkPath -Folder $folder -StartRecordId $names['startRecord']
+            $mark = Get-SfPcDenialMark -MarkPath $markPath
+            if ($mark -ceq 'shown') { continue }
+            [pscustomobject]@{ Folder = $folder; MarkPath = $markPath; Mark = $mark; Head = "Issue $($names['job']), $(Get-SfPcWorkerKindWord -Kind $names['kind']), round $($names['round'])"; Tool = $tool; Problem = $null }
+        }
+    }
+}
+
+function Add-SfPcDenialLines {
+    <#
+    .SYNOPSIS
+        Adds one line for each ended PC worker whose denied commands no report
+        of this PC showed yet.
+    .DESCRIPTION
+        A step of Invoke-SfPcWorkerRun, before the starts. -Lines: the lines of
+        the run; the function adds to them. -Workers: the workers that a
+        status script read in this run (Get-SfPcStatusDenials). -Began: the
+        start of the run. It reads no job ticket, and it writes nothing.
+
+        It returns the pending marks. The command gives them to
+        Complete-SfPcDenialLines as its last act: a run that stops before that
+        leaves no mark, and the next run shows the lines.
+
+        It reads logs for at most 30 seconds, and not after the first 510
+        seconds of a run. The folders with no mark come first. Nothing here
+        ends the run.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Registry,
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Workers,
+        [Parameter(Mandatory)][DateTimeOffset]$Began
+    )
+    $pending = [System.Collections.Generic.List[object]]::new()
+    try {
+        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers)) { $pending.Add($one) }
+        if (-not [System.IO.Directory]::Exists($Root)) { return $pending.ToArray() }
+        $taken = @($pending | ForEach-Object { $_.MarkPath })
+        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { $_.Folder })
+        if (-not $list.Count) { return $pending.ToArray() }
+        $limits = Get-SfPcWorkerLimits
+        $until = (Get-SfCoordinatorClock).AddSeconds(30)
+        $last = $Began.AddSeconds($limits.TaskSeconds - 3 * $limits.MarginSeconds)
+        if ($last -lt $until) { $until = $last }
+        for ($n = 0; $n -lt $list.Count; $n++) {
+            $one = $list[$n]
+            if ((Get-SfCoordinatorClock) -ge $until) {
+                $left = @($list[$n..($list.Count - 1)] | Where-Object { $_.Mark -ceq 'none' }).Count
+                if ($left) { $Lines.Add("Not known: the command had no time to read each worker log. Logs that wait for the next run: $left.") }
+                break
+            }
+            if ($one.Problem) { $read = [pscustomobject]@{ Known = $false; Denials = @(); Why = $one.Problem } }
+            else {
+                if (-not (Test-SfPcDenialLogReady -Folder $one.Folder)) { continue }
+                $read = Read-SfPcOwnDenials -Folder $one.Folder
+                if (-not $read.Known) {
+                    if ($one.Mark -ceq 'not-known') { continue }
+                    if ($one.Tool -ceq 'not-known') { $read.Why = 'The work-type registry does not name the tool of this worker.' }
+                }
+            }
+            $pending.Add([pscustomobject]@{ MarkPath = $one.MarkPath; Known = [bool]$read.Known; Index = $Lines.Count; Without = '' })
+            $Lines.Add("$($one.Head): $(Get-SfPcWorkerDenialWords -Read $read)")
+        }
+    }
+    catch { $Lines.Add('Not known: the command could not read every worker folder, so it cannot name every command that Claude Code denied.') }
+    $pending.ToArray()
+}
+
+function Complete-SfPcDenialLines {
+    <#
+        Writes the marks of the lines of this run, and returns the lines to
+        show. The command calls it when nothing is left but to give the
+        report. When another run showed the same words first, they go out of
+        this report.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Pending
+    )
+    foreach ($one in $Pending) { if (-not (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known)) { $Lines[$one.Index] = $one.Without } }
+    $Lines | Where-Object { $_ }
+}
+
+function Move-SfPcUnshownLog {
+    <#
+        Before a start deletes the folder of an earlier start: when no report
+        showed the denials of that worker, the folder gets the name
+        <name>-old-<8 hex characters>, and only its clone goes. This run shows
+        them, but it can stop before its report. The next run then still has
+        the log. A move that fails throws, as the delete does.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][System.Collections.IDictionary]$Entry)
+    if ((Get-SfPcDenialTool -Entry $Entry) -ceq 'other' -or -not (Test-SfPcOwnFolder -Path $Folder)) { return }
+    if ((Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker.log')) -cne 'plain') { return }
+    $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $Folder
+    if ($null -eq $names -or (Get-SfPcDenialMark -MarkPath (Get-SfPcDenialMarkPath -Folder $Folder -StartRecordId $names['startRecord'])) -cne 'none') { return }
+    $aside = '{0}-old-{1}' -f $Folder, [guid]::NewGuid().ToString('n').Substring(0, 8)
+    [System.IO.Directory]::Move($Folder, $aside)
+    $clone = Join-Path $aside 'clone'
+    try { if ([System.IO.Directory]::Exists($clone)) { [System.IO.Directory]::Delete($clone, $true) } } catch { $null = $_ }
+}

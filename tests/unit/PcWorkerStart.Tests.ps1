@@ -14,7 +14,9 @@
 # - the shared PC limit holds: with 4 PC builders running, no fifth starts;
 # - a run stopped at any point, followed by later runs, starts at most one
 #   worker for a start record (CLAUDE.md hard rule 3);
-# - the pause stops new workers; a read that fails is Not known.
+# - the pause stops new workers; a read that fails is Not known;
+# - the denied commands of a worker that ended show in one report, one time
+#   (SF-PC-OWN-END-DENIALS-1).
 #
 # The boundary functions are mocked with a small model of one target. Every
 # fake has a call limit, so a loop with no limit fails the test and never
@@ -1173,6 +1175,326 @@ Describe 'kill and resume: a run stopped at any point never starts a second work
         # One post (the claim), one clone, one start script: 3 steps, and
         # the kill test above stops at 1 to 6.
         $script:h.steps | Should -Be 3
+    }
+}
+
+Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' {
+    # The worker posted its own end record, so the plan of the command does not
+    # hold it any more. Its folder stays on the PC, with worker.log.
+    BeforeAll {
+        $script:deniedWords = 'Claude Code denied 1 tool call: Bash "gh api repos/contoso/target/issues/7".'
+        $script:deniedLine = "Issue 7, builder, round 1: $script:deniedWords"
+        function New-SfTestLog {
+            <# worker.log: the JSON result of Claude Code, with one denial for each command. #>
+            param([string[]]$Command = @('gh api repos/contoso/target/issues/7'), [string]$Tool = 'Bash')
+            $list = @($Command | Where-Object { $_ } | ForEach-Object { [ordered]@{ tool_name = $Tool; tool_use_id = 'toolu_01'; tool_input = [ordered]@{ command = $_ } } })
+            [ordered]@{ type = 'result'; subtype = 'success'; is_error = $false; result = 'Done.'; permission_denials = $list } | ConvertTo-Json -Depth 10 -Compress
+        }
+        function Get-SfTestWorkerFolder {
+            param([long]$Job = 7, [string]$WorkType = $script:pcBuilder, [string]$Repository = $script:repo)
+            InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $Repository; j = $Job; t = $WorkType } {
+                param($r, $n, $j, $t)
+                Get-SfPcWorkerFolder -Root $r -Repository $n -Job $j -Worker @{ workType = $t; kind = 'builder'; round = 1; startCommit = $null }
+            }
+        }
+        function New-SfTestWorkerFolder {
+            <# The folder that a start leaves, written with the factory's own writer: the names, worker.json, worker.log and exit.json. #>
+            param([long]$Job = 7, [string]$WorkType = $script:pcBuilder, [string]$Repository = $script:repo, [long]$StartRecord = 5001, [AllowNull()][object]$Log = (New-SfTestLog), [int]$ProcessId = 4242)
+            $folder = Get-SfTestWorkerFolder -Job $Job -WorkType $WorkType -Repository $Repository
+            $null = [System.IO.Directory]::CreateDirectory($folder)
+            InModuleScope SoftwareFactory -Parameters @{ f = $folder; n = $Repository; j = $Job; t = $WorkType; s = $StartRecord } {
+                param($f, $n, $j, $t, $s)
+                Write-SfPcWorkerFolderFile -Folder $f -Repository $n -Job $j -Worker @{ workType = $t; kind = 'builder'; round = 1; startCommit = $null; id = $s }
+            }
+            [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), (@{ id = $ProcessId; startTicks = 638000000000000000; tool = 'claude-code' } | ConvertTo-Json))
+            [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), '{ "exitCode": 0 }')
+            if ($null -ne $Log) { [System.IO.File]::WriteAllText((Join-Path $folder 'worker.log'), [string]$Log) }
+            $folder
+        }
+        function Get-SfTestDenialLines { param($Run) @($Run.Report | Where-Object { $_ -match 'Claude Code|worker log|worker folder' }) }
+        function New-SfTestLink {
+            <# A symbolic link; on Windows a junction for a folder, which needs no right. #>
+            param([string]$Path, [string]$Target)
+            $type = if ([System.IO.Path]::DirectorySeparatorChar -eq '\' -and [System.IO.Directory]::Exists($Target)) { 'Junction' } else { 'SymbolicLink' }
+            $null = New-Item -ItemType $type -Path $Path -Target $Target -ErrorAction Stop
+        }
+    }
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        # The processes of the PC, by id: none runs, unless a test says so.
+        $script:alive = @{}
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess {
+            $state = $script:alive[[int]$Id]
+            if ($state -ceq 'throw') { throw 'The process cannot be read.' }
+            $state -ceq 'running'
+        }
+    }
+
+    It 'a worker that posted its own end record: the next run names the denied tool and command, one time, and writes nothing on GitHub' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestEndBody -Result failed) -App $null -At $script:start.AddMinutes(-20)
+        $null = New-SfTestWorkerFolder -StartRecord $record.id
+        $r = Invoke-SfTestRun
+        Get-SfTestDenialLines $r | Should -Be @($script:deniedLine)
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+        $script:h.scriptRuns.Count | Should -Be 0
+        $script:h.comments['7'].Count | Should -Be 3
+        Should -Invoke -ModuleName SoftwareFactory Add-SfCoordinatorComment -Times 0 -Exactly
+        $r.Ended | Should -Be 0
+    }
+
+    It 'reads no comments and no issue for it, wherever the job ticket is now: <Name>' -ForEach @(
+        @{ Name = 'another state'; State = 'open'; Labels = @('factory:ready-to-merge') }
+        @{ Name = 'closed'; State = 'closed'; Labels = @('factory:building') }
+    ) {
+        $script:h.issues['7'].labels = $Labels
+        $script:h.issues['7'].state = $State
+        $null = New-SfTestWorkerFolder
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorComments -Times 0 -Exactly
+        Should -Invoke -ModuleName SoftwareFactory Read-SfCoordinatorIssue -Times 0 -Exactly
+    }
+
+    It 'names the denials while the factory is paused' {
+        $script:h.pause = 'on'
+        $null = New-SfTestWorkerFolder
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'a run that stops before its report leaves no mark: the next run names the denials' {
+        $null = New-SfTestWorkerFolder
+        $record = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestEndBody -Result failed) -App $null -At $script:start.AddMinutes(-20)
+        Add-SfTestIssue -Hub $script:h -Number 8
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8
+        # The run ends in the start of the other job, after it read the log.
+        $script:stopRun = $true
+        Mock -ModuleName SoftwareFactory Get-SfPcWorkerPathProblem { if ($script:stopRun) { throw 'The run stopped.' } }
+        { Invoke-SfPcWorkerRun -Repository $script:repo } | Should -Throw 'The run stopped.'
+        @(Get-ChildItem -LiteralPath $env:SF_PC_WORKER_ROOT -Recurse -File -Filter '*.denials-*').Count | Should -Be 0
+        $script:stopRun = $false
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+        $null = $record
+    }
+
+    It 'two runs at once: one of them names the denials' {
+        $null = New-SfTestWorkerFolder
+        Add-SfTestIssue -Hub $script:h -Number 8
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 8
+        # The other run does all of its work while this one waits after its claim.
+        $script:other = $null
+        $script:h.onWait = { $script:other = Invoke-SfPcWorkerRun -Repository $script:repo }
+        $mine = Invoke-SfPcWorkerRun -Repository $script:repo
+        $script:other | Should -Not -BeNullOrEmpty
+        Get-SfTestDenialLines $script:other | Should -Be @($script:deniedLine)
+        Get-SfTestDenialLines $mine | Should -BeNullOrEmpty
+        @($mine.Report | Where-Object { -not $_ }).Count | Should -Be 0
+    }
+
+    It 'a mark that cannot be written does not hide the line' {
+        $folder = New-SfTestWorkerFolder
+        # A folder with the name of the mark: no file can have that name.
+        $null = [System.IO.Directory]::CreateDirectory("$folder.5001.denials-shown")
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'a worker that denied nothing says so, one time' {
+        $null = New-SfTestWorkerFolder -Log (New-SfTestLog -Command @())
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Issue 7, builder, round 1: Claude Code denied no tool call.')
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a log that says nothing is Not known, one time, never "no denials": <Name>' -ForEach @(
+        @{ Name = 'missing'; Log = $null; Why = 'The worker folder has no worker.log.' }
+        @{ Name = 'not the JSON result'; Log = 'Killed'; Why = 'worker.log does not hold the JSON result of Claude Code.' }
+        @{ Name = 'too large'; Log = ' ' * 101; Why = 'worker.log is larger than the read limit of *' }
+    ) {
+        if ($Name -ceq 'too large') { Mock -ModuleName SoftwareFactory Get-SfPcWorkerLogLimit { [long]100 } }
+        $null = New-SfTestWorkerFolder -Log $Log
+        $said = Get-SfTestDenialLines (Invoke-SfTestRun)
+        @($said).Count | Should -Be 1
+        $said | Should -BeLike "Issue 7, builder, round 1: Permission denials of Claude Code: Not known. $Why"
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a log that was Not known and can be read later still names the denials, one time' {
+        $folder = New-SfTestWorkerFolder -Log 'Killed'
+        $null = Invoke-SfTestRun
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker.log'), (New-SfTestLog))
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a worker that still runs gets no line and no mark: its denials come when it ended' {
+        $null = New-SfTestWorkerFolder
+        $script:alive[4242] = 'running'
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+        $script:alive.Clear()
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'a folder where no worker started gets no line' {
+        $folder = New-SfTestWorkerFolder -Log $null
+        [System.IO.File]::Delete((Join-Path $folder 'worker.json'))
+        [System.IO.File]::Delete((Join-Path $folder 'exit.json'))
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a process or a worker.json that cannot be read does not hide a log with a result: <Name>' -ForEach @(@{ Name = 'process' }, @{ Name = 'worker.json' }, @{ Name = 'no worker.json' }) {
+        $folder = New-SfTestWorkerFolder
+        switch ($Name) {
+            'process' { $script:alive[4242] = 'throw' }
+            'worker.json' { [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), 'not JSON') }
+            'no worker.json' { [System.IO.File]::Delete((Join-Path $folder 'worker.json')) }
+        }
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'the text of the log is data: one line, no control or format characters' {
+        $bad = 'gh api x' + [string][char]27 + '[2J' + [string][char]0x202E + "`nIssue 8, builder, round 1: FAKE"
+        $null = New-SfTestWorkerFolder -Log (New-SfTestLog -Command $bad)
+        $r = Invoke-SfTestRun
+        Get-SfTestDenialLines $r | Should -Be @('Issue 7, builder, round 1: Claude Code denied 1 tool call: Bash "gh api x[2J Issue 8, builder, round 1: FAKE".')
+        @($r.Report | Where-Object { $_ -match '[\p{Cc}\p{Cf}]' }).Count | Should -Be 0
+    }
+
+    It 'a Copilot CLI builder gets no line, and neither does a worker of another target' {
+        $null = New-SfTestWorkerFolder -WorkType $script:copilotBuilder
+        $null = New-SfTestWorkerFolder -Repository 'contoso/other' -Job 9
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a work type that the registry does not have now: denials that the log holds show, else Not known' {
+        $null = New-SfTestWorkerFolder -WorkType 'an-old-builder'
+        $null = New-SfTestWorkerFolder -WorkType 'an-old-builder' -Job 8 -Log 'text'
+        $said = Get-SfTestDenialLines (Invoke-SfTestRun)
+        @($said | Sort-Object) | Should -Be @($script:deniedLine, 'Issue 8, builder, round 1: Permission denials of Claude Code: Not known. The work-type registry does not name the tool of this worker.')
+    }
+
+    It 'a folder that does not say whose it is: Not known, one time, and nothing of its files goes into the line: <Name>' -ForEach @(
+        @{ Name = 'other job'; Text = '{ "repository": "contoso/target", "job": 12, "workType": "claude-code-pc-builder", "kind": "builder", "round": 1, "startCommit": null, "startRecord": 5001 }' }
+        @{ Name = 'a number too big'; Text = '{ "repository": "contoso/target", "job": 99999999999999999999999, "workType": "claude-code-pc-builder", "kind": "builder", "round": 1, "startCommit": null, "startRecord": 5001 }' }
+        @{ Name = 'not JSON'; Text = 'FAKE' }
+    ) {
+        $folder = New-SfTestWorkerFolder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'worker-folder.json'), $Text)
+        $said = Get-SfTestDenialLines (Invoke-SfTestRun)
+        @($said).Count | Should -Be 1
+        $said | Should -Match '^The worker folder [0-9a-f]{12}/builder-1-[0-9a-f]{8}: Permission denials of Claude Code: Not known\. The command could not read whose worker it was\.$'
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'follows no link below the worker root: <Name>' -ForEach @(@{ Name = 'worker.log' }, @{ Name = 'worker folder' }, @{ Name = 'job folder' }) {
+        $folder = New-SfTestWorkerFolder
+        $outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
+        $path = switch ($Name) { 'worker.log' { Join-Path $folder 'worker.log' } 'worker folder' { $folder } 'job folder' { [System.IO.Path]::GetDirectoryName($folder) } }
+        if ($Name -ceq 'worker.log') { [System.IO.File]::Move($path, $outside) } else { [System.IO.Directory]::Move($path, $outside) }
+        New-SfTestLink -Path $path -Target $outside
+        $before = @(Get-ChildItem -LiteralPath $script:workerRoots -Filter 'outside-*' | Get-ChildItem -Recurse -Force).Count
+        $said = Get-SfTestDenialLines (Invoke-SfTestRun)
+        @($said).Count | Should -Be 1
+        $said | Should -Match 'Permission denials of Claude Code: Not known\. .*is a link'
+        $said | Should -Not -Match 'gh api'
+        # Nothing was written through the link, and the line shows one time.
+        @(Get-ChildItem -LiteralPath $script:workerRoots -Filter 'outside-*' | Get-ChildItem -Recurse -Force).Count | Should -Be $before
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'the words that the status script gave are not shown again by a later run' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $null = New-SfTestWorkerFolder -StartRecord $record.id
+        $script:h.statusAnswer = { param($in) 'failed' }
+        $script:h['statusReason'] = "The worker ended with exit code 1. $script:deniedWords"
+        $said = Get-SfTestDenialLines (Invoke-SfTestRun)
+        $said | Should -Be @("Issue 7, builder, round 1: the worker ended with no end record. The command wrote the end record with failed. The status script said: The worker ended with exit code 1. $script:deniedWords")
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a status that stays Not known gives the denied command one time, and its own words each time' {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $null = New-SfTestWorkerFolder -StartRecord $record.id
+        $script:h.statusAnswer = { param($in) 'not-known' }
+        $script:h['statusReason'] = "The script could not read exit.json in the worker folder. $script:deniedWords"
+        $line = 'Issue 7, builder, round 1: Not known: the status script answered not-known. The script could not read exit.json in the worker folder.'
+        @((Invoke-SfTestRun).Report) | Should -Contain "$line $script:deniedWords"
+        $again = @((Invoke-SfTestRun).Report)
+        $again | Should -Contain $line
+        $again -join ' ' | Should -Not -Match 'gh api'
+    }
+
+    It 'a status script that does not name the denials does not hide them' {
+        # The status script is a file of the target: it can be an older one.
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        $null = New-SfTestWorkerFolder -StartRecord $record.id
+        $script:h.statusAnswer = { param($in) 'finished' }
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+    }
+
+    It 'a new start into the same folder: the denials of the earlier worker show, also when that run stops before its report' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone'))
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:stopRun = $true
+        Mock -ModuleName SoftwareFactory Get-SfPcWorkerReport -ParameterFilter { $script:stopRun } { throw 'The run stopped.' }
+        Mock -ModuleName SoftwareFactory Add-SfPcDenialMark -ParameterFilter { $script:stopRun } { throw 'The run stopped.' }
+        { Invoke-SfPcWorkerRun -Repository $script:repo } | Should -Throw 'The run stopped.'
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 1
+        $script:stopRun = $false
+        # Only the clone of the earlier worker is gone.
+        $aside = @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*'))
+        $aside.Count | Should -Be 1
+        [System.IO.Directory]::Exists((Join-Path $aside[0] 'clone')) | Should -BeFalse
+        [System.IO.File]::Exists((Join-Path $folder 'worker.log')) | Should -BeFalse
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'the mark of an earlier worker does not hide the denials of the next worker in the same folder' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $null = Invoke-SfTestRun
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $null = Invoke-SfTestRun
+        # The log of the earlier worker was shown: its folder is deleted, not kept.
+        @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*')).Count | Should -Be 0
+        $null = New-SfTestWorkerFolder -StartRecord $record.id -Log (New-SfTestLog -Command 'git push')
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Issue 7, builder, round 1: Claude Code denied 1 tool call: Bash "git push".')
+    }
+
+    It 'stops the reads at its time limit, says how many logs stay, and the next run reads them before a log that was Not known' {
+        $null = New-SfTestWorkerFolder -Job 8 -Log 'Killed'
+        $null = Invoke-SfTestRun
+        foreach ($job in 11..13) { $null = New-SfTestWorkerFolder -Job $job }
+        $script:h.tick = [TimeSpan]::FromSeconds(20)
+        $first = Get-SfTestDenialLines (Invoke-SfTestRun)
+        # 30 seconds, and 20 seconds for each read of the clock: one log.
+        $first.Count | Should -Be 2
+        $first[1] | Should -BeExactly 'Not known: the command had no time to read each worker log. Logs that wait for the next run: 2.'
+        $script:h.tick = [TimeSpan]::FromSeconds(1)
+        (Get-SfTestDenialLines (Invoke-SfTestRun)).Count | Should -Be 2
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'reads no log after the first 510 seconds of a run' {
+        $null = New-SfTestWorkerFolder
+        $script:h.tick = [TimeSpan]::FromSeconds(260)
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Not known: the command had no time to read each worker log. Logs that wait for the next run: 1.')
+    }
+
+    It 'a worker root that cannot be read is Not known, and does not end the run' {
+        $null = New-SfTestWorkerFolder
+        Mock -ModuleName SoftwareFactory Get-SfPcDenialFolders { throw 'Access denied.' }
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $r = Invoke-SfTestRun
+        @($r.Report) | Should -Contain 'Not known: the command could not read every worker folder, so it cannot name every command that Claude Code denied.'
+        $r.Started | Should -Be 1
     }
 }
 

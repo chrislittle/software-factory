@@ -1,8 +1,8 @@
 # SF-PC-OWN-END-DENIALS-1: when a PC builder posts its own end record, no report names the commands that Claude Code denied it
 
-**OPEN.** Filed 2026-12-10 by SF-PC-WORKER-SANDBOX-1 (the fourth run). Kind: code.
+**DONE 2026-12-24.** PR: fix/sf-pc-own-end-denials-1-denied-calls-are-reported. Filed 2026-12-10 by SF-PC-WORKER-SANDBOX-1 (the fourth run). Kind: code.
 
-> **Open board** | Stage 1: pieces | 106 | **SF-PC-OWN-END-DENIALS-1** | **A PC builder that posts its own failed end record hides the commands that Claude Code denied it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-PC-OWN-END-DENIALS-1** | 2026-12-24. **The PC run names the commands that Claude Code denied an ended builder, one time, also when the builder posted its own end record** |
 
 ## What is wrong
 

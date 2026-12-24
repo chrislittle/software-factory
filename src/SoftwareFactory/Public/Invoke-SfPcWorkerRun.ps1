@@ -40,6 +40,10 @@ function Invoke-SfPcWorkerRun {
         The status script of a Claude Code builder names the tool calls that
         Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
         the report line of the worker, cleaned, and never into an end record.
+        A builder that posted its own end record has no status script any
+        more. Between 3 and 4, the command reads the logs of the ended workers
+        on this PC, and names their denials in one report, one time
+        (Add-SfPcDenialLines, SF-PC-OWN-END-DENIALS-1).
         The worker folder (SF-PC-WORKER-PATH-1): a path of the clone that is
         too long posts no claim (Get-SfPcWorkerPathProblem), and a clone that
         fails gives git's reason in the line of the worker.
@@ -221,6 +225,12 @@ function Invoke-SfPcWorkerRun {
         }
     }
 
+    # ---- the denied commands of the workers that ended (SF-PC-OWN-END-DENIALS-1) ----
+    $statusRead = @($plans | Where-Object { $_.Item.Action -ceq 'status' } | ForEach-Object {
+            [pscustomobject]@{ Head = (& $lineOf $_.Job $_.Item.Worker); Folder = (Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $_.Job -Worker $_.Item.Worker); StartRecordId = [long]$_.Item.Worker['id'] }
+        })
+    $denialMarks = @(Add-SfPcDenialLines -Root $root -Repository $Repository -Registry $registry -Lines $lines -Workers $statusRead -Began $began)
+
     # ---- 4. the new start records ----
     $claims = 0
     $toolSignIn = @{}
@@ -325,6 +335,7 @@ function Invoke-SfPcWorkerRun {
         # The worker folder (computed before the claim), with the full names
         # of the worker and a new clone of the default branch.
         try {
+            Move-SfPcUnshownLog -Root $root -Folder $folder -Entry $entry
             if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) }
             $null = [System.IO.Directory]::CreateDirectory($folder)
             Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
@@ -380,5 +391,8 @@ function Invoke-SfPcWorkerRun {
             default { $lines.Add("${head}: Not known: the start script could not tell if the worker started. The command wrote no end record.") }
         }
     }
+    # The last act: a run that stops before it leaves no mark, so the next run
+    # shows the denied commands again.
+    $lines = @(Complete-SfPcDenialLines -Lines $lines -Pending $denialMarks)
     & $finish
 }

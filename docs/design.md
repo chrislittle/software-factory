@@ -5245,6 +5245,43 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - A `worker.log` that is missing, too large (over 8 MB), not the JSON
     result, or not in the documented shape is Not known for the denials. It
     never reads as "no denials".
+  - A builder that posts its own end record is named too (built,
+    SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
+    with no end record, on a job ticket at Building, at Review or stopped. So
+    a builder that posted its own end record got no status script, and no
+    report named its denials. Before the starts, the command now walks the
+    worker folders on the PC. It reads the log of each ended Claude Code
+    worker of the target, and adds one line. This costs no read of GitHub, so
+    the job ticket can be in any state, or closed.
+  - One time for each worker. An empty file beside the worker folder is the
+    mark: `<worker folder>.<start record id>.denials-shown`, or
+    `.denials-not-known`. A log that is Not known is said once. A later run
+    that can read it still names the denials. When a status script already
+    named them, the same mark counts, and a later line leaves them out.
+  - The mark is a local file, not a record on GitHub. It is no state of a job:
+    it says what this PC showed of a log that only this PC has. A lost mark
+    shows a line again, and changes no job. A mark on GitHub would also tell
+    everybody who reads the job ticket that a command was denied.
+  - The command writes the marks as its last act, just before it gives the
+    report. A run that stops earlier leaves no mark, and the next run shows
+    the line. Only one of two runs at once can make the file, and the other
+    leaves the line out. A mark that cannot be written shows the line again.
+    One gap is left: a run that stops after the mark and before its output
+    loses the line. The command cannot know that the session showed its
+    output.
+  - A worker can change its folder. So nothing read there decides more than a
+    report line. The names in `worker-folder.json` must give the name of the
+    folder. Below the worker root, the command follows no link: a link is Not
+    known, one time. The check and the read are two steps, so a process that
+    changes the folder between them is a limit.
+  - A start into the folder of an earlier worker, whose denials no finished
+    run showed, sets that folder aside (`<name>-old-<8 characters>`) and
+    deletes only its clone. The next run can still read the log.
+  - Each part that deletes a worker folder must keep this true: the log of a
+    Claude Code worker goes only when a mark of an earlier run is there. The
+    marks go with the folder, after it.
+  - The walk reads logs for at most 30 seconds, and only in the first 510
+    seconds of a run. The report says how many logs wait.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
