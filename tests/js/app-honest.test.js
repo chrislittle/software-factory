@@ -285,6 +285,17 @@ test('a required setting that is missing is Not known, never None or a default',
   ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/security pass (?:Field[^.]*)?None/), 'Routing does not say None');
 });
 
+test('each mergeCall of the schema has its own words, and another value has none', () => {
+  const words = v => settingsBy(Object.assign(copy(SETTINGS), { mergeCall: v }))['Who makes the merge call'];
+  const all = SETTINGS_SCHEMA.properties.mergeCall.enum;
+  const said = all.map(words);
+  ok(!said.includes('Not known'), 'each value has words: ' + said.join(' | '));
+  eq(new Set(said).size, all.length, 'no two values say the same');
+  ok(said[all.findIndex(v => /^coordinator-/.test(v))].startsWith('The coordinator.'), 'the coordinator');
+  ok(said[all.indexOf('azure-functions')].includes('no such app yet'), 'the Azure Functions app is not built');
+  eq(['somebody', 'coordinator', 'toString', 4].map(words), ['Not known', 'Not known', 'Not known', 'Not known'], 'other values');
+});
+
 test('a value of a wrong form is Not known, never Not set', () => {
   const s = copy(SETTINGS);
   Object.assign(s, { gamingCheck: 'yes', laterVersionBuilderShare: '1', mergeCall: 'somebody', paidTests: {}, trustedSources: 'x', testRecord: 'on', coordinator: { lockIssue: 'one', azureRegion: 4 }, versionLimits: { patch: { mustItems: 'many' } } });

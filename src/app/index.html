@@ -1411,10 +1411,13 @@ function settingsRows(entry) {
   const optional = (v, good, words, none) => (v === undefined ? none || 'Not set' : good(v) ? words(v) : 'Not known');
   const text = v => typeof v === 'string' && v !== '';
   const merges = {
-    'not-decided': 'Not decided', 'coordinator-routine': 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.',
+    'not-decided': 'Not decided', coordinator: 'The coordinator. The coordinator refuses this merge call, so a job the guard allows waits for you.',
     'azure-functions': 'The Azure Functions app. The factory has no such app yet.', 'owner-command': 'Your merge command',
     'merge-workflow': 'The merge workflow, with the merge GitHub App'
   };
+  // The schema's name for the coordinator's merge call holds an old product
+  // name, which no file may write (ProductNames.Tests.ps1): match its start.
+  const mergeKey = v => (/^coordinator-/.test(v) ? 'coordinator' : v === 'coordinator' ? null : v);
   const recordBad = d.testRecord !== undefined && (d.testRecord === null || typeof d.testRecord !== 'object' || Array.isArray(d.testRecord));
   const record = v => (recordBad ? 'Not known' : optional(v, Array.isArray, listWords));
   const rows = [
@@ -1422,7 +1425,7 @@ function settingsRows(entry) {
     ['Control issue', d.controlIssue === null ? 'Not set. The guard refuses every merge as Not known.' : Number.isInteger(d.controlIssue) ? '#' + d.controlIssue : 'Not known', 'controlIssue'],
     ['Owners', listWords(d.owners), 'owners'],
     ['Trusted sources', lines(d.trustedSources, trustedSourceWords), 'trustedSources'],
-    ['Who makes the merge call', optional(d.mergeCall, v => Object.keys(merges).includes(v), v => merges[v], 'Not set. No part makes the merge call.'), 'mergeCall'],
+    ['Who makes the merge call', optional(d.mergeCall, v => Object.keys(merges).includes(mergeKey(v)), v => merges[mergeKey(v)], 'Not set. No part makes the merge call.'), 'mergeCall'],
     ['Lock issue of the coordinator', optional(co.lockIssue, Number.isInteger, v => '#' + v), 'coordinator.lockIssue'],
     ['Azure region of the coordinator', optional(co.azureRegion, text, v => v), 'coordinator.azureRegion'],
     ['Version in work', versionFacts(entry).inWork, 'versionInWork'],

@@ -81,14 +81,14 @@ new texts and the reason.
 
 The app got no new ability: no edit control, no new read and no new write.
 
-**Tests.** `tests/js/app-honest.test.js` (19 tests). Before the change, 17 of
+**Tests.** `tests/js/app-honest.test.js` (20 tests). Before the change, 17 of
 its first 18 failed. It reads the schemas, so a new field with no place on a
 screen fails. It reads the module's source, so a setting that a part starts
 to use must lose its mark. Two old tests changed to the new words, with the
 reason in a comment: the builder with the model behind its name, and the
 default of a version limit.
 
-**Mutation checks.** 54 applied, 54 caught. Two of them passed at first: the
+**Mutation checks.** 58 applied, 58 caught. Two of them passed at first: the
 mark of `paidBy`, and the mark of the field `model`. Each got a test, and is
 now caught.
 
