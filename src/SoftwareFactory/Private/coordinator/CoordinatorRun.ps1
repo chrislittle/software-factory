@@ -22,7 +22,7 @@
 #      the lock and counts 3 notes makes the job wait for the owner.
 # An error that no step expects stops its job only (design section 5, One job
 # that throws; SF-RUN-JOB-ISOLATION-1): the job waits for the owner, the run
-# posts its release, and Invoke-SfCoordinatorRun goes on to the next job.
+# posts its release, and the run goes on to the next job.
 # With -Lock none (the GitHub Actions host, design section 14.5; SF-ACTIONS-
 # HOST-1) the run leaves out step 1, the lock read of step 2, and step 5: the
 # workflow's concurrency group lets one run go at a time.
@@ -817,16 +817,20 @@ function Stop-SfCoordinatorJob {
         Makes the job wait for the owner with the coordinator's reason: reads
         the job fresh, runs the step table with stopReason, and does its
         actions (the needs-owner label, then the status). Each write that
-        fails is left: the run then says so in its result.
+        fails is left: the run then says so in its result. Returns Written
+        ($true when every write worked) and OwnerLabel ($true when this stop
+        wrote the needs-owner label): the status write can fail after the
+        label write, so one answer cannot stand for the other.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
     $all = $true
+    $ownerLabel = $false
     $read = Read-SfCoordinatorJob -Context $Context -Job $Job
-    if ($read.PostedMissing) { return $false }
+    if ($read.PostedMissing) { return [pscustomobject]@{ Written = $false; OwnerLabel = $false } }
     # With no comment list the status comment is not known: a new one would
     # be a second (design section 14.1). Nothing is written.
-    if (-not $read.CommentsRead) { return $false }
+    if (-not $read.CommentsRead) { return [pscustomobject]@{ Written = $false; OwnerLabel = $false } }
     if (@($read.Repair).Count) {
         # A label change the failed step left half done: repair it first, so
         # the step table can read one state and write the status.
@@ -841,10 +845,13 @@ function Stop-SfCoordinatorJob {
     $doc['stopReason'] = $Reason
     $next = Get-SfNextStep -Job $doc
     foreach ($a in @($next.Actions)) {
-        try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
+        try {
+            Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read
+            if ($a['do'] -ceq 'labels' -and @($a['add']) -ccontains 'factory:needs-owner') { $ownerLabel = $true }
+        }
         catch { $all = $false }
     }
-    $all
+    [pscustomobject]@{ Written = $all; OwnerLabel = $ownerLabel }
 }
 
 function Invoke-SfCoordinatorJobStop {
@@ -855,21 +862,30 @@ function Invoke-SfCoordinatorJobStop {
         its release. After such an error the job ticket could not be read as
         a job, so the one write left is the needs-owner label. Returns
         Written ($true when every write of the stop worked) and Words (the
-        sentences for the run's line, with a space before them).
+        sentences for the run's line, with a space before them). The words
+        say that the job waits only when the label is on the job ticket: the
+        stop wrote it, or, after a stop that failed, a fresh read shows it
+        (a label from before, or a write whose answer was lost).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
+    $stopError = ''
     try {
-        $written = [bool](Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $Reason)
-        return [pscustomobject]@{ Written = $written; Words = ' The job waits for the owner.' + $(if (-not $written) { ' The coordinator could not write that to the job ticket.' } else { '' }) }
+        $stop = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $Reason
+        if ($stop.Written) { return [pscustomobject]@{ Written = $true; Words = ' The job waits for the owner.' } }
+        $waits = $stop.OwnerLabel
     }
-    catch { $stopError = Get-SfCoordinatorErrorWords -ErrorRecord $_ }
-    try {
-        Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Add @('factory:needs-owner')
-        $label = 'The job waits for the owner. The coordinator could not write the reason to the job ticket.'
+    catch {
+        $stopError = " The stop of the job also failed. $(Get-SfCoordinatorErrorWords -ErrorRecord $_)"
+        try { Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Add @('factory:needs-owner'); $waits = $true }
+        catch { $waits = $false }
     }
-    catch { $label = 'The coordinator could not make the job wait for the owner.' }
-    [pscustomobject]@{ Written = $false; Words = " $label The stop of the job also failed. $stopError" }
+    if (-not $waits) {
+        try { $waits = (Get-SfAppLabelName -Issue (Read-SfCoordinatorIssue -Repository $Context.Repository -Issue $Job)) -ccontains 'factory:needs-owner' }
+        catch { $waits = $false }
+    }
+    $label = if ($waits) { 'The job waits for the owner. The coordinator could not write that to the job ticket.' } else { 'The coordinator could not make the job wait for the owner.' }
+    [pscustomobject]@{ Written = $false; Words = " $label$stopError" }
 }
 
 function Invoke-SfCoordinatorJobRound {
@@ -966,17 +982,19 @@ function Invoke-SfCoordinatorJobRound {
     $reported = $false
     $outcome = $null
     $lockWords = $null
+    $lockError = ''
     try { if (-not $noLock) { $lockWords = Get-SfLockNotKnownReport -Context $Context -Job $Job -Lock $lock } }
     catch {
-        # The run holds the lock: the job stops as after an error in a step,
-        # and the release below still comes (SF-RUN-JOB-ISOLATION-1).
-        $outcome = @{ failed = 'The coordinator could not do a step. The step stopped.'; error = " $(Get-SfCoordinatorErrorWords -ErrorRecord $_)" }
-        $reported = $true
+        # The notes can be at the limit, so this wait for the owner follows
+        # the same rule: no release when it is not written
+        # (SF-RUN-JOB-ISOLATION-1, review round 1, note a).
+        $lockWords = 'The coordinator could not do a step. The step stopped.'
+        $lockError = " $(Get-SfCoordinatorErrorWords -ErrorRecord $_)"
     }
     if ($null -ne $lockWords) {
         $stop = Invoke-SfCoordinatorJobStop -Context $Context -Job $Job -Reason $lockWords
-        if (-not $stop.Written) { return (& $done "$lockWords$($stop.Words) It posted no release, so the next run that holds the lock tries again." 0 0) }
-        $outcome = "$lockWords$($stop.Words)"
+        if (-not $stop.Written) { return (& $done "$lockWords$lockError$($stop.Words) It posted no release, so the next run that holds the lock tries again." 0 0) }
+        $outcome = "$lockWords$lockError$($stop.Words)"
         $reported = $true
     }
 
@@ -1184,7 +1202,12 @@ function Invoke-SfCoordinatorJob {
     $lines = [System.Collections.Generic.List[string]]::new()
     # The round limit is the break at the end of the loop, so the line of the
     # last round says that no round follows.
-    for ($round = 1; $true; $round++) {
+    # One job that throws never ends the run for the jobs after it (design
+    # section 5, One job that throws; SF-RUN-JOB-ISOLATION-1): the catch keeps
+    # the lines of the rounds before the error. It writes nothing on GitHub:
+    # the run does not know at this place whether it holds the lock.
+    try {
+      for ($round = 1; $true; $round++) {
         $r = Invoke-SfCoordinatorJobRound -Context $Context -Job $Job
         $lines.Add($r.Line)
         if ($r.Released -le 0) { break }
@@ -1201,6 +1224,8 @@ function Invoke-SfCoordinatorJob {
             break
         }
         $lines.Add('A claim came before the release. The coordinator claims the job again.')
+      }
     }
+    catch { $lines.Add("Not known: the coordinator stopped the job on an error. $(Get-SfCoordinatorErrorWords -ErrorRecord $_) The next run reads the job again.") }
     "Job ${Job}: " + ($lines -join ' ')
 }

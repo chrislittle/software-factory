@@ -3031,17 +3031,23 @@ never ends the run for the jobs after it. The rules:
   owner and that the reason is Not known. The run's line has both errors.
   The hourly run then leaves the job alone, so the same error does not come
   back each hour with no word to the owner.
+- The run's line says that the job waits for the owner only when the owner
+  label is on the job ticket: the run wrote it, or a read after a stop that
+  failed shows it. If not, the line says that the coordinator could not make
+  the job wait for the owner. This holds for each stop: after a failed step,
+  at the step limit and for the lock notes.
 - A lock read whose answer the code cannot take is Not known, as a lock read
-  that GitHub does not answer (above). An error while a run counts the lock
-  notes stops the job as an error in a step does. So the run that holds the
-  lock still posts its release.
-- If the lock notes make a job wait for the owner and that stop throws, the
-  run adds the label and posts no release. The count of the notes stays, as
-  for each wait for the owner that the run could not write.
+  that GitHub does not answer (above).
+- An error while a run reads whether the lock notes reach the owner also
+  makes the job wait for the owner. That wait follows the rule of the lock
+  notes: if the run cannot write all of it, or its stop throws, the run posts
+  no release. So the count of the notes stays, and the claim is stale after
+  the time limit.
 - The run also has one catch around each whole job, for an error in no rule
   above. It writes nothing on GitHub: at that place the run does not know
   whether it holds the lock. A claim that stays is stale after the time
-  limit. The run's line says Not known for the job, and the run goes on.
+  limit. The run's line keeps what the rounds before the error did, and says
+  Not known. The run goes on to the next job.
 - The run's line names an error by its type, and by the file and the line of
   the code. It never holds the message of the error: a message can hold text
   from a job ticket, which any account can write on a public repository. The
