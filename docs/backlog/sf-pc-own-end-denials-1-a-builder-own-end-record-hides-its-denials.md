@@ -144,4 +144,8 @@ before the mark. On the code of the first round, 17 of the 150 tests of
 
 **Mutation checks of this round.** 26 applied, 26 caught.
 
+The full `./tools/Invoke-SfTests.ps1` on Linux with main merged in: 8173
+passed, 0 failed, 3 skipped, and the node tests passed. A later merge of main
+(SF-REGISTRY-REMOVE-1) got the touched test files only.
+
 **Not measured:** the named pipe and the time of a read on Windows.
