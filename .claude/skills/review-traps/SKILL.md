@@ -76,6 +76,18 @@ reviewer reports it under NEW TRAP KINDS).
   the reader throw, where its contract says Not known. Spot: for each
   `[long]` or `[int]` cast in a reader, open the schema field: it needs a
   `maximum`, and the cast needs an answer for a value that does not fit.
+- Two parsers for one text: a strict check runs before a looser reader, and
+  says "clean" when it cannot parse the text. The reader then takes the text
+  (a comment, an extra comma, deep nesting) that nothing checked. Spot: read
+  the catch of each check that parses, and give it text that only the second
+  parser takes.
+- A member of a parsed dictionary hidden by its data: `$table.Keys` or
+  `$table.Count` gives the value of a field with that name, when the document
+  has one. Spot: search for `.Keys` and `.Count` on a hashtable that
+  `ConvertFrom-Json -AsHashtable` made, and test a document with that field.
+- A .NET pattern that ends in `$` also matches before a line feed at the end
+  of the text, so an id with a line feed passes. Spot: each pattern that
+  decides if a value is an id or a version ends in `\z`.
 - `@(Get-Summary).Count` after a function changed from a list to a summary:
   always 1. Spot: open the function each counted result comes from.
 
@@ -102,6 +114,10 @@ reviewer reports it under NEW TRAP KINDS).
 
 - A failed read stored as `$null`, then a `[bool]` cast or a truthiness test
   reads it as no. Spot: a catch that sets `$null`, and its consumer.
+- A `$null` that meant one thing ("no commit") keeps its truthiness test
+  after a new flag takes over that meaning, so an empty answer skips the block
+  and reads as "nothing there". Spot: when a flag is added, check each old
+  `if ($value)`: it asks the flag, and an empty value throws.
 - A "could not read" path that gives the same result as "checked and clean":
   CI status not found read as passed, a review not found read as SHIP.
 - A lookup that finds nothing still writes the success state, with a note
@@ -120,6 +136,10 @@ reviewer reports it under NEW TRAP KINDS).
   checks it.
 - A decider answer outside the fixed set read as one of the set. Spot: what
   the parser does with an empty, extra or unknown answer.
+- An absolute negative ("nobody can", "there is no way") concluded from one
+  setting that is off, with no search for the vendor's other route. Spot: for
+  each absolute negative, find the documentation page that rules out every
+  route, or name only the route that is off.
 
 ## Old evidence, lifetimes and concurrency
 
@@ -159,6 +179,9 @@ reviewer reports it under NEW TRAP KINDS).
   follow-up.
 - A reserved value that only the app refuses, while a direct call at the
   boundary lets it through. A hidden button does not count.
+- A file held by a hash of only part of it, so the skipped lines are
+  unchecked. Spot: list the lines the hash leaves out, and plant a text on
+  each one.
 
 ## Words built at run time
 

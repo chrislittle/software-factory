@@ -47,6 +47,10 @@ Each of these shapes has passed a broken change in an earlier project:
 - **A string written down twice.** Read the string from its source.
 - **Matching the message rather than the guard.** The refusal sentence stays
   in the file when the `if` around it is disabled. Drive the function.
+- **A stand-in script with a plain `param()`.** It drops an unknown argument
+  in silence, so the caller can pass one that turns a check off and the test
+  still passes (SF-CI-SHARD-1: `-TestsOnly` in the CI command). Give the
+  stand-in `[CmdletBinding()]`, and assert the exact command.
 - **The definition is not the use.** A name found anywhere in a file passes
   on the declaration while the code that uses it is gone. RUN it.
 - **A test that reads a whole file matches its own comments.** Use

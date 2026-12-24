@@ -25,6 +25,13 @@
     made a file run twice or not at all, with every job green, in the other
     project.
 
+    SF-CI-SHARD-1: -Shard and -ShardCount run ONE SHARE of the files, for a
+    CI matrix of jobs. Each job makes the split of ALL the files into the
+    shares again, by the same rules, and runs its own share as groups. Share 1
+    also runs the gates, so it gets less of the tests. -ShardReport writes
+    what the share did, and the job CI result compares the reports of all the
+    shares.
+
     The run FAILS when a test fails, when a file cannot be read, when a group
     ends with no result, when a group does not finish in -TimeoutSeconds,
     when Pester calls a group Failed with no failure named, when a file is
@@ -54,6 +61,23 @@
     Write the seconds of each test file, one line each
     ("sf-test-seconds <seconds> <file>"), for tools/Update-SfTestTimings.ps1.
 
+.PARAMETER Shard
+    Run only this share of the files: 1 to -ShardCount. Give both or neither.
+
+.PARAMETER ShardCount
+    How many shares all the files are split into.
+
+.PARAMETER ShardReport
+    A file that gets one more line when the share PASSED:
+    "share_<n>=share <n> of <count>, split <id>, files <run> of <all>". In
+    CI it is the file that GITHUB_OUTPUT names, so the line is a step output.
+    It is never read from the environment: a test that runs this tool in CI
+    would write to the real one.
+
+.PARAMETER GatesRan
+    The caller ran the gates in this process already. Only then does share 1
+    pass with no test file.
+
 .EXAMPLE
     ./tools/Invoke-SfPesterParallel.ps1 -PesterVersion 5.9.1
 
@@ -70,6 +94,10 @@ param(
     [Parameter()][string]$TimingsFile = (Join-Path $PSScriptRoot '..' 'tests' 'test-timings.json'),
     [Parameter()][ValidateRange(1, 86400)][int]$TimeoutSeconds = 3600,
     [Parameter()][switch]$ShowTimings,
+    [Parameter()][ValidateRange(0, 32)][int]$Shard = 0,
+    [Parameter()][ValidateRange(0, 32)][int]$ShardCount = 0,
+    [Parameter()][string]$ShardReport,
+    [Parameter()][switch]$GatesRan,
     # Internal: the file of test paths that ONE group runs, and where it
     # writes its result. The parent starts this same script with these.
     [Parameter()][string]$GroupFile,
@@ -167,12 +195,14 @@ function Split-SfTestGroups {
     <#
     .SYNOPSIS
         Share the files between groups: the heaviest first, each to the
-        lightest group so far, the lower-numbered group on a tie.
+        lightest group so far, the lower-numbered group on a tie. The first
+        group starts with -FirstWeight, for work it does beside its files.
     .OUTPUTS
         An array of exactly Count arrays of keys, each in ordinal order. A
-        group is empty only when there are fewer files than groups.
+        group is empty only when there are fewer files than groups, or when
+        -FirstWeight is more than the other groups get.
     #>
-    param([Parameter(Mandatory)][hashtable]$Weights, [Parameter(Mandatory)][int]$Count)
+    param([Parameter(Mandatory)][hashtable]$Weights, [Parameter(Mandatory)][int]$Count, [Parameter()][long]$FirstWeight = 0)
     $files = [System.Collections.Generic.List[object]]::new()
     foreach ($key in $Weights.Keys) { $files.Add([pscustomobject]@{ Name = [string]$key; Weight = [long]$Weights[$key] }) }
     # The names are unique, so this order is total: the result never depends
@@ -184,6 +214,7 @@ function Split-SfTestGroups {
             [string]::CompareOrdinal($a.Name, $b.Name)
         })
     $totals = [long[]]::new($Count)
+    $totals[0] = $FirstWeight
     $groupLists = @(for ($i = 0; $i -lt $Count; $i++) { , [System.Collections.Generic.List[string]]::new() })
     foreach ($file in $files) {
         $lightest = 0
@@ -205,6 +236,40 @@ function Get-SfSplitId {
     $bytes = [System.Text.Encoding]::UTF8.GetBytes((@($lines) -join "`n"))
     $hex = ([System.Security.Cryptography.SHA256]::HashData($bytes) | ForEach-Object { $_.ToString('x2') }) -join ''
     $hex.Substring(0, 12)
+}
+
+function Get-SfGatesWeight {
+    <#
+    .SYNOPSIS
+        SF-CI-SHARD-1: what the gates weigh in share 1, in the milliseconds
+        of the split. 0 when the split is by size: bytes and time do not add.
+    .DESCRIPTION
+        In the CI run on main at 9ebfd27, PSScriptAnalyzer took 37 s while no
+        group ran, and the tests took 549 s in 2 groups: so it cost 74 of
+        1098 file seconds, or 6.7%. The same 70 files took 901 s when they
+        were measured for tests/test-timings.json on 2026-12-24, and 6.7% of
+        that is 60 s. A wrong number makes the shares less even. It never
+        loses a file.
+    #>
+    param([Parameter(Mandatory)][bool]$ByTime)
+    if ($ByTime) { [long]60000 } else { [long]0 }
+}
+
+function Format-SfShardReport {
+    <#
+    .SYNOPSIS
+        The line one share reports (SF-CI-SHARD-1). The step "Every share made
+        the same split" of .github/workflows/ci.yml reads this exact form, and
+        tests/unit/CiResult.Tests.ps1 holds the two together.
+    #>
+    param(
+        [Parameter(Mandatory)][int]$Shard,
+        [Parameter(Mandatory)][int]$ShardCount,
+        [Parameter(Mandatory)][string]$SplitId,
+        [Parameter(Mandatory)][int]$Files,
+        [Parameter(Mandatory)][int]$AllFiles
+    )
+    "share_$Shard=share $Shard of $ShardCount, split $SplitId, files $Files of $AllFiles"
 }
 
 function Get-SfFirstLines {
@@ -495,6 +560,10 @@ if ($GroupFile) {
 }
 
 # ---------------------------------------------------------------- the parent
+if ([bool]$Shard -ne [bool]$ShardCount) { throw 'Give -Shard and -ShardCount together.' }
+if ($Shard -gt $ShardCount) { throw "There is no share $Shard of $ShardCount." }
+if ($ShardReport -and -not $Shard) { throw 'Give -ShardReport only with -Shard: a run of every file is no share.' }
+if ($Shard -and (Test-Path -LiteralPath $TestPath -PathType Leaf)) { throw 'Give a folder with -Shard: one file has no shares.' }
 if ($Groups -lt 1) { $Groups = Get-SfDefaultTestGroups -Processors ([Environment]::ProcessorCount) -OnCi ([bool]$env:GITHUB_ACTIONS) }
 $isFile = Test-Path -LiteralPath $TestPath -PathType Leaf
 $testRoot = if ($isFile) { Split-Path (Resolve-Path -LiteralPath $TestPath).Path -Parent } else { (Resolve-Path -LiteralPath $TestPath).Path }
@@ -512,7 +581,32 @@ foreach ($file in $allFiles) {
 $measured = Read-SfTestTimings -Path $TimingsFile
 $weights = Get-SfTestWeights -Sizes $sizes -Measured $measured
 $byTime = @($sizes.Keys | Where-Object { $measured.ContainsKey($_) }).Count
-$count = [Math]::Min($Groups, $allFiles.Count)
+
+# SF-CI-SHARD-1: the split of ALL the files into the shares, the same in every
+# job. The files of this run are then the files of one share.
+$runFiles = $allFiles
+if ($Shard) {
+    $shares = Split-SfTestGroups -Weights $weights -Count $ShardCount -FirstWeight (Get-SfGatesWeight -ByTime ([bool]$byTime))
+    $shareId = Get-SfSplitId -Groups $shares
+    $shareKeys = @($shares[$Shard - 1])
+    $runFiles = @($shareKeys | ForEach-Object { $byKey[$_] })
+    $shareWeights = @{}
+    foreach ($key in $shareKeys) { $shareWeights[$key] = $weights[$key] }
+    $weights = $shareWeights
+    Write-Host ('Share {0} of {1} (split {2}): {3} of {4} test files.' -f $Shard, $ShardCount, $shareId, $runFiles.Count, $allFiles.Count) -ForegroundColor Cyan
+    $reportLine = Format-SfShardReport -Shard $Shard -ShardCount $ShardCount -SplitId $shareId -Files $runFiles.Count -AllFiles $allFiles.Count
+    $reportFile = if ($ShardReport) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ShardReport) }
+    if (-not $runFiles.Count) {
+        if ($Shard -ne 1 -or -not $GatesRan) {
+            Write-Host "  FAIL share $Shard of $ShardCount has no test file, so it proves nothing. Use fewer shares." -ForegroundColor Red
+            exit 1
+        }
+        Write-Host '  This share ran the gates only.' -ForegroundColor Green
+        if ($reportFile) { [System.IO.File]::AppendAllText($reportFile, "$reportLine`n") }
+        exit 0
+    }
+}
+$count = [Math]::Min($Groups, $runFiles.Count)
 $split = Split-SfTestGroups -Weights $weights -Count $count
 $splitId = Get-SfSplitId -Groups $split
 $basis = if ($byTime) { "by measured time, $byTime of $($allFiles.Count) files measured" } else { 'by size, no file has a measured time' }
@@ -551,7 +645,7 @@ for ($i = 0; $i -lt $split.Count; $i++) {
                 -RedirectStandardOutput (Join-Path $work "out-$i.txt") -RedirectStandardError (Join-Path $work "err-$i.txt")
         })
 }
-Write-Host ("Pester {0}: {1} test files in {2} groups at once (split {3}, {4})..." -f $PesterVersion, $allFiles.Count, $procs.Count, $splitId, $basis) -ForegroundColor Cyan
+Write-Host ("Pester {0}: {1} test files in {2} groups at once (split {3}, {4})..." -f $PesterVersion, $runFiles.Count, $procs.Count, $splitId, $basis) -ForegroundColor Cyan
 
 # One wait with a fixed limit for the whole run. A group still running at the
 # limit is stopped with every process it started, and has no result.
@@ -594,7 +688,7 @@ $groupResults = foreach ($g in $procs) {
     }
     [pscustomobject]@{ Label = $label; Data = $data; Error = $errText }
 }
-$merged = Merge-SfGroupResults -Expected $allFiles -Groups @($groupResults)
+$merged = Merge-SfGroupResults -Expected $runFiles -Groups @($groupResults)
 Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 
 if ($ShowTimings) {
@@ -618,4 +712,6 @@ if ($merged.Failed) {
     foreach ($line in @(Format-SfFailureDetail -Failures $merged.Failures -Groups @($groupResults))) { Write-Host $line }
 }
 if ($merged.Failed) { exit 1 }
+# Only a share that passed reports, so CI result has no report of any other.
+if ($Shard -and $reportFile) { [System.IO.File]::AppendAllText($reportFile, "$reportLine`n") }
 exit 0
