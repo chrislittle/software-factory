@@ -5357,6 +5357,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         $words | Should -BeExactly $Want
     }
 
+    It 'a work type label that comes back in another case is not listed: only the risk label ignores the case (SF-RISK-LABEL-CASE-1)' {
+        # The step table reads worker: with its case, so a run that went on
+        # would route the job again and set the label again.
+        $gh = New-SfRouteGitHub
+        foreach ($n in 1..12) {
+            $gh.afterWrite[$n] = {
+                $labels = $script:gh.issues['7'].labels
+                if ($labels.Remove("worker:$script:pcBuilder")) { $labels.Add("Worker:$script:pcBuilder") }
+            }
+        }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $r.Summary | Should -BeLike '*Not known: GitHub did not list the work type label that this run set.*'
+        @($gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }).Count | Should -Be 1
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     It 'a read after the label write that does not list the label: the run stops, sets no second type and starts nothing' {
         $gh = New-SfRouteGitHub
         $gh.labelLagReads = 1
