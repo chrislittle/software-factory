@@ -2348,6 +2348,34 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         @(Get-SfStarts $gh).Count | Should -Be 1
     }
 
+    # SF-STRANGER-RUNS-1 (design section 14.5, Who can start a run): the run
+    # judges a bot that comments from the settings file it reads.
+    It 'steps no job for a comment from a bot that is no trusted source: <Bot>' -ForEach @(@{ Bot = 'contoso-stranger[bot]' }, @{ Bot = 'not known' }, @{ Bot = 'github' }) {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock none -CommentBot $Bot
+        $gh.writes | Should -Be 0
+        @($gh.calls | Where-Object { $_ -match '/issues' }).Count | Should -Be 0 -Because 'the run ends before it reads a job'
+        $r.Summary | Should -BeExactly 'The comment is from a bot that is not a trusted source of the settings file. Nothing to do.'
+        @($r.Jobs).Count | Should -Be 0
+    }
+
+    It 'steps the job for a comment from a bot that the settings file names now, of any kind, and for no bot' {
+        foreach ($bot in 'contoso-decider[bot]', '') {
+            $gh = New-SfFakeGitHub
+            Set-SfFakeActionsHost $gh
+            $settings = $gh.files['.factory/settings.json'] | ConvertFrom-Json -AsHashtable
+            $settings.trustedSources = @($settings.trustedSources) + @(@{ kind = 'reviewer'; login = 'contoso-decider[bot]'; performedViaGitHubApp = 'contoso-decider' })
+            $gh.files['.factory/settings.json'] = $settings | ConvertTo-Json -Depth 10
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock none -CommentBot $bot
+            $r.Summary | Should -Match 'Job 7'
+            @(Get-SfStarts $gh).Count | Should -Be 1
+            Complete-SfFakeGitHubTest
+        }
+    }
+
     It 'a settings file with a lock issue changes nothing: the run still takes no lock' {
         $gh = New-SfFakeGitHub
         Set-SfFakeActionsHost $gh -KeepLockIssue
