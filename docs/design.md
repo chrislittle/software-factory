@@ -5409,7 +5409,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     answer is Not known. One parse has no time limit of its own. The 8 MB and
     the 1024 levels of `ConvertFrom-Json` limit it. The slowest text of 8 MB
     that was tried took 4 seconds for a parse and 9 seconds for the read
-    (Linux, 2026-12-24).
+    (Linux, 2026-12-24). A crafted log of 8.3 MB used 1.9 to 3.4 GB of memory
+    in the review. The size of a true result has no known limit, because a
+    denial holds the whole input of the tool. So a smaller limit for one line
+    could hide a true denial (SF-PC-DENIAL-READ-MEMORY-1).
   - A builder that posts its own end record is named too (built,
     SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
     with no end record, on a job ticket at Building, at Review or stopped. So
@@ -5451,9 +5454,18 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Each part that deletes a worker folder must keep this true: the log of a
     Claude Code worker goes only when a mark of an earlier run is there. The
     marks go with the folder, after it.
-  - The walk begins no read after 30 seconds, or after the first 510 seconds
-    of a run. One report shows the lines of 20 worker folders at most. The
-    report says how many folders wait, and only a line that shows gets a mark.
+  - The step has three parts: the logs of the lines of the status scripts, the
+    list of the folders, and the logs of those folders. Each part has its own
+    10 seconds, and begins no read after them, or after the first 510 seconds
+    of a run. So planted folders cannot take the time of the logs.
+  - One report shows the lines of 20 worker folders at most. The report says
+    how many of the listed folders wait, and only a line that shows gets a
+    mark. Each run takes the folders in a new random order, those with no mark
+    first. When the list is complete, the marks can be written and the time is
+    enough for 20 logs, N waiting folders take N/20 runs, rounded up. When
+    not, no fixed number of runs is sure. Then the chance of a folder in each
+    run is the part of the folders that the run lists, times the part of the
+    waiting folders that it shows. No folder keeps a place before the others.
   - Between the start of the process and the write of `worker.json`, another
     run cannot tell that the worker runs. So a folder with no `worker.json` and
     no `exit.json`, and with a `run-worker.ps1` younger than the grace time of

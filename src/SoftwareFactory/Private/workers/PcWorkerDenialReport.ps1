@@ -202,9 +202,10 @@ function Get-SfPcDenialFolders {
         text for a folder whose log the command does not read: a link, or a
         folder that does not say whose it is.
 
-        It looks at the clock at each 50th folder. After -Until it stops, and
-        sets Cut of -State to $true. The order is by chance, so a later run
-        reaches the folders that this one did not.
+        It looks at the clock at each 50th entry, also an entry whose name is
+        no name of a worker folder. After -Until it stops, and sets Cut of
+        -State to $true. Each run has a new random order, so no folder is
+        always behind the others.
     #>
     [CmdletBinding()]
     param(
@@ -224,9 +225,9 @@ function Get-SfPcDenialFolders {
     $isLink = 'It is a link, or the command cannot read it.'
     foreach ($found in ([System.IO.Directory]::GetFileSystemEntries($Root) | Sort-Object { Get-Random })) {
         $jobName = [System.IO.Path]::GetFileName($found)
-        if ($jobName -cnotmatch '\A[0-9a-f]{12}\z') { continue }
         $looked++
         if ($looked % 50 -eq 0 -and (Get-SfCoordinatorClock) -ge $Until) { $State.Cut = $true; return }
+        if ($jobName -cnotmatch '\A[0-9a-f]{12}\z') { continue }
         # Join-Path, as in Get-SfPcWorkerFolder: one worker has one path text.
         $jobFolder = Join-Path $Root $jobName
         $inside = $null
@@ -235,9 +236,9 @@ function Get-SfPcDenialFolders {
         foreach ($foundInside in ($inside | Sort-Object { Get-Random })) {
             $leaf = [System.IO.Path]::GetFileName($foundInside)
             $folder = Join-Path $jobFolder $leaf
-            if ($leaf -cnotmatch '\A(builder|reviewer|security-reviewer)-[1-3]-[0-9a-f]{8}(-old-[0-9a-f]{8})?\z') { continue }
             $looked++
             if ($looked % 50 -eq 0 -and (Get-SfCoordinatorClock) -ge $Until) { $State.Cut = $true; return }
+            if ($leaf -cnotmatch '\A(builder|reviewer|security-reviewer)-[1-3]-[0-9a-f]{8}(-old-[0-9a-f]{8})?\z') { continue }
             if (-not (Test-SfPcOwnFolder -Path $folder)) { & $problemOf $folder "$jobName/$leaf" $isLink; continue }
             $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $folder
             if ($null -eq $names) {
@@ -271,10 +272,17 @@ function Add-SfPcDenialLines {
         Complete-SfPcDenialLines as its last act: a run that stops before that
         leaves no mark, and the next run shows the lines.
 
-        It begins no read after 30 seconds, or after the first 510 seconds of
-        a run. It adds at most 20 lines for folders: the report goes to a
-        session. The folders with no mark come first. Only a line that shows
-        gets a mark, so the next run goes on. Nothing here ends the run.
+        The step has three parts: the logs of the lines of the status scripts,
+        the list of the folders, and the logs of those folders. Each part has
+        its own 10 seconds, and begins no read after them, or after the first
+        510 seconds of a run. So no part can take the time of the next one: a
+        run that comes to the logs before the 510 seconds reads some.
+
+        It adds at most 20 lines for folders: the report goes to a session.
+        The folders with no mark come first, in a new random order in each
+        run. A folder whose mark cannot be written stays in the list, but
+        keeps no place in it. Only a line that shows gets a mark. Nothing here
+        ends the run.
     #>
     [CmdletBinding()]
     param(
@@ -291,14 +299,14 @@ function Add-SfPcDenialLines {
         $problem = Get-SfPcFolderLinkProblem -Path $Root
         if ($problem) { $Lines.Add("The command read no worker log. $problem"); return }
         $limits = Get-SfPcWorkerLimits
-        $until = (Get-SfCoordinatorClock).AddSeconds(30)
         $last = $Began.AddSeconds($limits.TaskSeconds - 3 * $limits.MarginSeconds)
-        if ($last -lt $until) { $until = $last }
-        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers -Until $until)) { $pending.Add($one) }
+        $endOfPart = { $end = (Get-SfCoordinatorClock).AddSeconds(10); if ($last -lt $end) { $last } else { $end } }
+        foreach ($one in @(Get-SfPcStatusDenials -Lines $Lines -Workers $Workers -Until (& $endOfPart))) { $pending.Add($one) }
         $state = @{ Cut = $false }
         $taken = @($pending | ForEach-Object { $_.MarkPath })
-        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry -Until $until -State $state | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { $_.Folder })
-        if ($state.Cut) { $Lines.Add('Not known: the command had no time to look at every worker folder. The next run looks at the rest.') }
+        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry -Until (& $endOfPart) -State $state | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { Get-Random })
+        if ($state.Cut) { $Lines.Add('Not known: the command had no time to look at every worker folder. Each run takes the folders in a new random order.') }
+        $until = & $endOfPart
         $shown = 0
         for ($n = 0; $n -lt $list.Count; $n++) {
             $one = $list[$n]
@@ -306,7 +314,7 @@ function Add-SfPcDenialLines {
             if ($isFull -or (Get-SfCoordinatorClock) -ge $until) {
                 $left = @($list[$n..($list.Count - 1)] | Where-Object { $_.Mark -ceq 'none' }).Count
                 $why = if ($isFull) { 'one run shows the lines of 20 worker folders at most.' } else { 'the command had no time to read each worker log.' }
-                if ($left) { $Lines.Add("Not known: $why Worker folders that wait for the next run: $left.") }
+                if ($left) { $Lines.Add("Not known: $why Worker folders that wait for a later run: $left.") }
                 break
             }
             if ($one.Problem) { $read = [pscustomobject]@{ Known = $false; Denials = @(); Why = $one.Problem } }

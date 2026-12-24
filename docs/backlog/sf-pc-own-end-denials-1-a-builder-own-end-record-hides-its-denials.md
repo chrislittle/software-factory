@@ -81,6 +81,10 @@ fourth sandbox run. It failed on the old code with no line.
   file and its clear check the path for a link, with the same words. Then the
   two calls of `Get-SfPcWorkerLinkProblem` can go, if the move also comes
   after such a check.
+- `Invoke-SfPcWorkerRun.ps1` makes the worker folder (`CreateDirectory`) before
+  it runs a script, outside each `try`. A job folder that is a link with no
+  target throws there, and stops every job. SF-PC-WORKER-FOLDER-MOVE-1 removes
+  that call, and merges before this branch: the merge must not bring it back.
 - The marks are written after every other step of the run.
 
 **Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
@@ -149,3 +153,26 @@ passed, 0 failed, 3 skipped, and the node tests passed. A later merge of main
 (SF-REGISTRY-REMOVE-1) got the touched test files only.
 
 **Not measured:** the named pipe and the time of a read on Windows.
+
+### The re-check (2026-12-24, FIX FIRST at 03fdaa44: 1 must-fix, 3 notes)
+
+1. **The new limits could hide the denials of other workers for ever.** The
+   list of the folders and the reads of the logs had one limit of 30 seconds.
+   A list that took it all left no time for a log. Now the status lines, the
+   list and the logs have 10 seconds each. The 20 lines were the first 20 by
+   path, so lines whose marks could not be written kept their places. Now each
+   run takes the folders in a new random order. The two sentences no longer
+   say that the next run looks at the rest.
+2. **Names that are no worker folder** were passed with no look at the clock.
+   Now they count too.
+3. **The memory of one read** is a limit in the design, and
+   SF-PC-DENIAL-READ-MEMORY-1. A smaller limit for one line is not proven safe.
+4. **A job folder that is a link with no target** stops the run in a call that
+   SF-PC-WORKER-FOLDER-MOVE-1 removes. The merge list above names it.
+
+The tests run the command again and again with the same folders and the same
+clock step, and the random order has a fixed seed. On the code of 03fdaa44, 10
+of the 163 tests failed, 3 of them only for changed words. The old test of the
+list passed only because its second run had a faster clock.
+
+**Mutation checks.** @@N@@

@@ -1279,6 +1279,13 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
             $folder
         }
         function Get-SfTestDenialLines { param($Run) @($Run.Report | Where-Object { $_ -match 'Claude Code|worker log|worker folder' }) }
+        $script:cutLine = 'Not known: the command had no time to look at every worker folder. Each run takes the folders in a new random order.'
+        function Use-SfTestSeed {
+            <# The random order of the module, with a fixed seed: each order is new, and each run of the test has the same ones. #>
+            param([int]$Seed)
+            $script:seeded = [System.Random]::new($Seed)
+            Mock -ModuleName SoftwareFactory Get-Random { $script:seeded.Next() }
+        }
         function New-SfTestLink {
             <# A symbolic link; on Windows a junction for a folder, which needs no right. #>
             param([string]$Path, [string]$Target)
@@ -1545,15 +1552,15 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Issue 7, builder, round 1: Claude Code denied 1 tool call: Bash "git push".')
     }
 
-    It 'stops the reads at its time limit, says how many logs stay, and the next run reads them before a log that was Not known' {
+    It 'stops the reads at its time limit, says how many logs stay, and a later run reads them before a log that was Not known' {
         $null = New-SfTestWorkerFolder -Job 8 -Log 'Killed'
         $null = Invoke-SfTestRun
         foreach ($job in 11..13) { $null = New-SfTestWorkerFolder -Job $job }
-        $script:h.tick = [TimeSpan]::FromSeconds(20)
+        $script:h.tick = [TimeSpan]::FromSeconds(6)
         $first = Get-SfTestDenialLines (Invoke-SfTestRun)
-        # 30 seconds, and 20 seconds for each read of the clock: one log.
+        # 10 seconds for the logs, and 6 seconds for each read of the clock: one log.
         $first.Count | Should -Be 2
-        $first[1] | Should -BeExactly 'Not known: the command had no time to read each worker log. Worker folders that wait for the next run: 2.'
+        $first[1] | Should -BeExactly 'Not known: the command had no time to read each worker log. Worker folders that wait for a later run: 2.'
         $script:h.tick = [TimeSpan]::FromSeconds(1)
         (Get-SfTestDenialLines (Invoke-SfTestRun)).Count | Should -Be 2
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
@@ -1563,7 +1570,7 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $null = New-SfTestWorkerFolder
         # The reads before the walk took 520 seconds.
         Mock -ModuleName SoftwareFactory Read-SfPcWorkerLogin { $script:h.now = $script:h.now.AddSeconds(520); 'contoso-owner' }
-        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Not known: the command had no time to read each worker log. Worker folders that wait for the next run: 1.')
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Not known: the command had no time to read each worker log. Worker folders that wait for a later run: 1.')
     }
 
     It 'a later run does not look again at a worker whose line it showed' {
@@ -1581,27 +1588,89 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         [System.IO.File]::Exists("$folder.5001.denials-shown") | Should -BeTrue
     }
 
-    It 'one report shows 20 worker folders at most, and the next run goes on' {
+    It 'one report shows 20 worker folders at most, and a later run goes on' {
+        $script:h.tick = [TimeSpan]::FromMilliseconds(10)
         foreach ($job in 101..123) { $null = New-SfTestWorkerFolder -Job $job }
         $first = Get-SfTestDenialLines (Invoke-SfTestRun)
         $first.Count | Should -Be 21
-        $first[20] | Should -BeExactly 'Not known: one run shows the lines of 20 worker folders at most. Worker folders that wait for the next run: 3.'
+        $first[20] | Should -BeExactly 'Not known: one run shows the lines of 20 worker folders at most. Worker folders that wait for a later run: 3.'
         $second = Get-SfTestDenialLines (Invoke-SfTestRun)
         $second.Count | Should -Be 3
         @(@($first[0..19]) + $second | Sort-Object -Unique).Count | Should -Be 23
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
-    It 'stops the list of the folders at the time limit, and says so: <Name>' -ForEach @(@{ Name = 'worker folders' }, @{ Name = 'job folders' }) {
+    # Nothing changes between the runs of the next tests: the same folders, and
+    # the same clock step. The random order has a fixed seed, so no test fails
+    # by chance.
+    It 'a list of folders that takes all its time does not stop the reads, and a worker is named in a later run: <Name>' -ForEach @(
+        @{ Name = 'worker folders'; Form = '000000000000/builder-1-{0:x8}' }
+        @{ Name = 'job folders'; Form = '{0:x12}' }
+        @{ Name = 'other names in the worker root'; Form = 'other-{0}' }
+        @{ Name = 'other names in a job folder'; Form = '000000000000/other-{0}' }
+    ) {
+        Use-SfTestSeed 1
         $null = New-SfTestWorkerFolder
-        foreach ($n in 1..60) {
-            $path = if ($Name -ceq 'job folders') { '{0:x12}' -f $n } else { '000000000000/builder-1-{0:x8}' -f $n }
-            $null = [System.IO.Directory]::CreateDirectory((Join-Path $env:SF_PC_WORKER_ROOT $path))
+        foreach ($n in 1..240) { $null = [System.IO.Directory]::CreateDirectory((Join-Path $env:SF_PC_WORKER_ROOT ($Form -f $n))) }
+        # Three reads of the clock are over any part of 10 seconds: a run looks at 100 folders at most, of 242.
+        $script:h.tick = [TimeSpan]::FromSeconds(9)
+        $runs = 0
+        $cuts = 0
+        do {
+            $report = @((Invoke-SfTestRun).Report)
+            $runs++
+            if ($report -ccontains $script:cutLine) { $cuts++ }
+        } until ($report -ccontains $script:deniedLine -or $runs -ge 40)
+        $report | Should -Contain $script:deniedLine
+        $cuts | Should -BeGreaterThan 0
+        @((Invoke-SfTestRun).Report) | Should -Not -Contain $script:deniedLine
+    }
+
+    It 'each run reads a log, so the number that waits goes down to none' {
+        foreach ($job in 11..15) { $null = New-SfTestWorkerFolder -Job $job }
+        $script:h.tick = [TimeSpan]::FromSeconds(9)
+        foreach ($left in 4..1) {
+            $lines = Get-SfTestDenialLines (Invoke-SfTestRun)
+            $lines.Count | Should -Be 2
+            $lines[0] | Should -Match 'Claude Code denied 1 tool call'
+            $lines[1] | Should -BeExactly "Not known: the command had no time to read each worker log. Worker folders that wait for a later run: $left."
         }
-        $script:h.tick = [TimeSpan]::FromSeconds(31)
-        @((Invoke-SfTestRun).Report) | Should -Contain 'Not known: the command had no time to look at every worker folder. The next run looks at the rest.'
-        $script:h.tick = [TimeSpan]::FromSeconds(1)
-        @((Invoke-SfTestRun).Report) | Should -Contain $script:deniedLine
+        (Get-SfTestDenialLines (Invoke-SfTestRun)).Count | Should -Be 1
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'a line whose mark cannot be written does not keep its place in the 20 lines' {
+        $script:h.tick = [TimeSpan]::FromMilliseconds(10)
+        Use-SfTestSeed 1
+        $all = @(foreach ($job in 101..123) { [pscustomobject]@{ Job = $job; Folder = New-SfTestWorkerFolder -Job $job } }) | Sort-Object Folder
+        # The honest worker is the last one by path. A folder at the path of each other mark stops the write.
+        $honest = "Issue $($all[-1].Job), builder, round 1: $script:deniedWords"
+        foreach ($one in $all[0..21]) { $null = [System.IO.Directory]::CreateDirectory("$($one.Folder).5001.denials-shown") }
+        $runs = 0
+        do { $lines = Get-SfTestDenialLines (Invoke-SfTestRun); $runs++ } until ($lines -ccontains $honest -or $runs -ge 20)
+        $lines | Should -Contain $honest
+        $lines[20] | Should -BeExactly 'Not known: one run shows the lines of 20 worker folders at most. Worker folders that wait for a later run: 3.'
+        $next = Get-SfTestDenialLines (Invoke-SfTestRun)
+        $next | Should -Not -Contain $honest
+        $next[20] | Should -BeLike '*wait for a later run: 2.'
+        # The places change from run to run.
+        @(Compare-Object $lines[0..19] $next[0..19]).Count | Should -BeGreaterThan 2
+    }
+
+    It 'the logs of the workers of the plan do not take the time of the other logs' {
+        $null = New-SfTestWorkerFolder
+        $got = InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable) } {
+            param($r, $n, $g)
+            Mock Read-SfPcOwnDenials {
+                $null = Wait-SfCoordinatorSeconds -Seconds 9
+                [pscustomobject]@{ Known = $true; Denials = @([pscustomobject]@{ Tool = 'Bash'; Command = 'git push' }); Why = $null }
+            }
+            $lines = [System.Collections.Generic.List[string]]::new()
+            $workers = @(foreach ($job in 1..6) { $lines.Add("Issue ${job}, builder, round 1: Claude Code runs."); [pscustomobject]@{ Head = "Issue ${job}, builder, round 1"; Folder = (Join-Path $r "plan-$job"); StartRecordId = 1 } })
+            $null = Add-SfPcDenialLines -Root $r -Repository $n -Registry $g -Lines $lines -Workers $workers -Began (Get-SfCoordinatorClock)
+            $lines
+        }
+        $got | Should -Contain 'Issue 7, builder, round 1: Claude Code denied 1 tool call: Bash "git push".'
     }
 
     It 'reads no log for a line of a status script after the time limit: the line stays, and gets no mark' {
