@@ -860,7 +860,9 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         $plan = Get-SfPlan (New-SfTestTarget -Files $all)
         $lines = @(@($plan.StopReasons) + @($plan.YourActions) | Where-Object { $_ -match '[Aa]dd (the|a) (CI result )?job' })
         $lines.Count | Should -BeGreaterThan 0
-        foreach ($line in $lines) { $line.Contains("the section The CI result job of the factory's docs/agent-guide.md") | Should -BeTrue -Because $line }
+        # The section must be in the advice itself: the sentence about a file
+        # that cannot be read names it too.
+        foreach ($line in $lines) { $line | Should -Match "[Aa]dd the (CI result )?job (by hand, as|that) the section The CI result job of the factory's docs/agent-guide\.md shows" }
     }
 
     It 'gives no way out by hand when a job has its own if: condition, because CI result fails when that job does not run' {

@@ -62,7 +62,7 @@ bootstrap and the readiness check. The check script was also run by hand with
 needed jobs named `Keys`, `Count`, and `Tests` beside `tests`: it failed each
 time that one of them failed.
 
-**Mutation checks.** 67 applied, 67 caught, one at a time, in copies of the branch.
+**Mutation checks.** 67 applied, 67 caught, one at a time, in copies of the branch (before review round 1).
 Four survived the first runs. Three showed a missing test: text of the same
 length with a hidden character at another place, a second variable after the
 good one, and a second `jobs` key with the same job ids. One showed a
@@ -92,7 +92,9 @@ Notes: the guard's reason names a block-text name as a cause. The readiness
 check says Not known when a file that it cannot read could hold the job. The
 review-traps skill has the three new kinds.
 
-Mutation checks of the round: @@MUT2@@
+Mutation checks of the round: 30 applied, 30 caught. Two survived the first run,
+and each showed a weak test: the advice to add the job after an unread file,
+and a file on main with no text.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list

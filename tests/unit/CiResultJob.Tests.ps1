@@ -440,6 +440,17 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         (ConvertTo-Json $proof.ciWorkflowsNotRead -Compress) | Should -BeExactly '[]'
     }
 
+    It 'gives null, never a list, when one file on main has no text: nobody read it' {
+        $odd = "on: push`njobs:`n  a:`n    name: !!str x`n"
+        $answers = InModuleScope SoftwareFactory -Parameters @{ odd = $odd } {
+            param($odd)
+            foreach ($files in $null, @(@{ path = 'a.yml'; text = $odd }, @{ path = 'b.yml'; text = $null }), @(@{ path = 'a.yml'; text = $odd }, 'b.yml'), @(@{ path = 'a.yml'; text = $odd }), @()) {
+                ConvertTo-Json -InputObject (Get-SfMergeProofCiWorkflowNotRead -WorkflowFiles $files) -Compress
+            }
+        }
+        $answers | Should -Be @('null', 'null', 'null', '["a.yml"]', '[]')
+    }
+
     It 'does not find the CI workflow on main by a name that is only in a value, and finds it by the tree' {
         $path = InModuleScope SoftwareFactory -Parameters @{ g = $script:good } {
             param($g)
