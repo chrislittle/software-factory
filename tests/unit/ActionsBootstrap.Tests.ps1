@@ -199,11 +199,12 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
 
     It 'takes the name of a CI workflow whose jobs it cannot read for continue-on-error (SF-CI-CONTINUE-ON-ERROR-1)' {
         $ci = "name: Target checks`non: [pull_request]`njobs:`n  a:`n    `"continue\x2don-error`": true`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n"
-        $plan = InModuleScope SoftwareFactory -Parameters @{ ci = $ci } {
-            param($ci)
+        $settings = [pscustomobject]@{ owners = @('contoso-owner'); trustedSources = @() }
+        $plan = InModuleScope SoftwareFactory -Parameters @{ ci = $ci; settings = $settings } {
+            param($ci, $settings)
             $target = @{ paths = @('.github/workflows/ci.yml'); files = @{ '.github/workflows/ci.yml' = $ci }; defaultBranch = 'main' }
             $ciPlan = Get-SfCiPlan -Target $target
-            [pscustomobject]@{ CiState = $ciPlan.State; Workflow = (Get-SfCoordinatorWorkflowPlan -Target $target -Ci $ciPlan) }
+            [pscustomobject]@{ CiState = $ciPlan.State; Workflow = (Get-SfCoordinatorWorkflowPlan -Target $target -Ci $ciPlan -Settings $settings -CopyState 'add') }
         }
         $plan.CiState | Should -BeExactly 'present-not-known'
         $plan.Workflow.State | Should -BeExactly 'add'

@@ -112,6 +112,10 @@ function Read-SfYamlQuoted {
     if (-not $m.Success) { throw (New-SfYamlError $Row 'has a quoted text that does not end on the same line') }
     $raw = $m.Groups[1].Value
     $double = $Line[$At] -eq '"'
+    # Only the escapes of YAML 1.2.2 (section 5.7). YAML refuses a text with
+    # another one ("\q"), so the reader does not call such a file readable.
+    $known = '^(?:[^\\]|\\(?:[0abtnvfre "/\\N_LP]|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|U00(?:0[0-9A-Fa-f]|10)[0-9A-Fa-f]{4}))*\z'
+    if ($double -and $raw -cnotmatch $known) { throw (New-SfYamlError $Row 'has an escape in a quoted text that YAML does not have') }
     [pscustomobject]@{
         Value   = $(if ($double) { $raw } else { $raw.Replace("''", "'") })
         End     = $At + $m.Length

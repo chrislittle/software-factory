@@ -90,7 +90,7 @@ could reach it.
 - SF-CI-RESULT-STEP-1 (filed before): the step of the `CI result` job.
 - SF-CI-RESULT-READ-TREE-1: the older line reader can be fooled about `needs`
   and `if` of the `CI result` job. SF-CI-RESULT-STEP-1 may close it.
-- SF-ORDINAL-COMPARE-1: the older exact comparisons of the guard and the merge
+- SF-ORDINAL-COMPARE-2: the older exact comparisons of the guard and the merge
   proof do not see some hidden characters.
 
 **Review round 1 (commit `ecb1af0`: FIX FIRST).**
@@ -109,7 +109,7 @@ could reach it.
 3. The guard's Not known reason now says how to write the workflow. No schema
    field changed. The reason does not name the line; the bootstrap does.
 4. Filed: SF-CI-RESULT-READ-TREE-1.
-5. Filed: SF-ORDINAL-COMPARE-1.
+5. Filed: SF-ORDINAL-COMPARE-2.
 6. The review-traps skill has the three new kinds, and the powershell-traps
    skill has the comparison.
 7. A service with the id `continue-on-error` made the guard refuse each merge.
@@ -136,3 +136,21 @@ test: it changes the time only.
 The first full run of the round failed on two tests. `CiResult.Tests.ps1`,
 which came with main, loads `CiWorkflow.ps1` alone, and now loads
 `WorkflowYaml.ps1` too. The other is SF-PC-SESSION-VARIABLE-FLAKE-1.
+
+**After review round 2** (SHIP on 2e6d3eca).
+
+1. The review found that a `needs` list with its dashes at the column of
+   `needs:` reads as empty. This was so before this item. It is a case of
+   SF-CI-RESULT-READ-TREE-1 now.
+2. CI failed on the pull request at 1fbea770, and the local suite had passed.
+   CI tests the branch merged with main. SF-STRANGER-RUNS-1 had made two
+   parameters of `Get-SfCoordinatorWorkflowPlan` mandatory, and one test of
+   this item called it the old way. Main is merged in and the test is
+   corrected.
+3. A second reviewer found no way past the check at 1fbea770, and one LOW
+   finding. The reader took any escape in a double-quoted text, also one that
+   YAML does not have ("\q"). It now takes only the escapes of YAML 1.2.2. Any
+   other one is Not known. There are 6 new cases that are Not known, and 3
+   that still read.
+   Mutation checks: 7 applied, 7 caught (6 for the escapes, 1 for the
+   corrected test of point 2).

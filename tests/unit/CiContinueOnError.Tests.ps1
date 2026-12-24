@@ -266,6 +266,9 @@ Describe 'continue-on-error: the words in another place do not count' {
         @{ Case = 'a comment line'; Step = '        # continue-on-error: true' }
         @{ Case = 'a comment after a value'; Step = '        shell: bash # continue-on-error: true' }
         @{ Case = 'a quoted value'; Step = "        shell: `"continue-on-error: true`"" }
+        @{ Case = 'a quoted value with each escape of YAML'; Step = '        shell: "\0\a\b\t\n\v\f\r\e\ \"\/\\\N\_\L\P\x41\u0041\U0001F600"' }
+        @{ Case = 'a quoted Windows path with double backslashes'; Step = '        shell: "C:\\dir\\new"' }
+        @{ Case = 'a Windows path in single quotes'; Step = "        shell: 'C:\dir\q'" }
         @{ Case = 'an env variable'; Step = "        env:`n          continue-on-error: true" }
         @{ Case = 'an input of an action'; Step = "      - uses: a/b@v1`n        with:`n          continue-on-error: true" }
         @{ Case = 'an input in braces'; Step = "      - { uses: a/b@v1, with: { continue-on-error: true } }" }
@@ -306,6 +309,12 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
         # Each text here holds the key, or could hide it, for at least one YAML reader.
         @{ Case = 'an escape in a quoted key'; Step = '        "continue\x2don-error": true'; Why = 'a key with an escape in it' }
         @{ Case = 'an escape in a quoted key in braces'; Step = '      - { run: x, "continue\u002don-error": true }'; Why = 'a key with an escape in it' }
+        @{ Case = 'an escape that YAML does not have'; Step = '        shell: "a\q"'; Why = 'an escape in a quoted text that YAML does not have' }
+        @{ Case = 'an escape in capitals that YAML does not have'; Step = '        shell: "a\T"'; Why = 'an escape in a quoted text that YAML does not have' }
+        @{ Case = 'an escape with too few digits'; Step = '        shell: "a\x2"'; Why = 'an escape in a quoted text that YAML does not have' }
+        @{ Case = 'an escape past the last character of Unicode'; Step = '        shell: "\U00110000"'; Why = 'an escape in a quoted text that YAML does not have' }
+        @{ Case = 'a Windows path that YAML refuses'; Step = '        shell: "C:\dir"'; Why = 'an escape in a quoted text that YAML does not have' }
+        @{ Case = 'such an escape in braces'; Step = '      - { run: "a\q" }'; Why = 'an escape in a quoted text that YAML does not have' }
         @{ Case = 'a key written with a question mark'; Step = "        ? continue-on-error`n        : true"; Why = 'is not a key that the factory can read' }
         @{ Case = 'a key written with a question mark in braces'; Step = '      - { run: x, ? continue-on-error : true }'; Why = 'a value in brackets that the factory cannot read' }
         @{ Case = 'a dash with only a character that PowerShell does not see'; Step = "      - $([char]0x200B)`n        continue-on-error: true"; Why = 'a colon in a value with no quotes' }

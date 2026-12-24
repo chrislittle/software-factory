@@ -1793,8 +1793,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations,
     read 2026-12-24 from the same source).
   - It does not read, on purpose: a quoted value over more than one line, a
-    key with an escape in it, a key written with `?`, a tag, a tab outside a
-    block text, an unusual line break, a number after `|` or `>`, an anchor
+    key with an escape in it, an escape that YAML 1.2.2 does not have, a key
+    written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
     name used two times, and a second document. The proof then says null, and
     the guard refuses as Not known. The guard's reason says how to write the
     workflow. The bootstrap names the line.
@@ -1809,7 +1809,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     characters, for example U+200B: it says that `false` with U+200B in it is
     `false`. So the reader compares each word that lets a job pass with
     `-cmatch` and `\z`. The other exact comparisons of the proof and the
-    guard do not do this yet (SF-ORDINAL-COMPARE-1).
+    guard do not do this yet (SF-ORDINAL-COMPARE-2).
   - The key counts at any depth in a job, so a step in a `parallel` group
     counts. It does not count where GitHub lets the workflow's writer choose
     the names (the page Workflow syntax, above): under `env`, `with`,

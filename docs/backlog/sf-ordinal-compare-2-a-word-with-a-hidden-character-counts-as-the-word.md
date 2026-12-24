@@ -1,8 +1,8 @@
-# SF-ORDINAL-COMPARE-1: a word with a character that nobody sees counts as the exact word
+# SF-ORDINAL-COMPARE-2: a word with a character that nobody sees counts as the exact word
 
 **OPEN.** Filed 2026-12-24 by SF-CI-CONTINUE-ON-ERROR-1 (review round 1). Kind: code.
 
-> **Open board** | Stage 1: pieces | 27 | **SF-ORDINAL-COMPARE-1** | **The guard's exact comparisons do not see some hidden characters, so a word that only looks like SHIP or success counts as it** |
+> **Open board** | Stage 1: pieces | 27 | **SF-ORDINAL-COMPARE-2** | **The guard's exact comparisons do not see some hidden characters, so a word that only looks like SHIP or success counts as it** |
 
 ## What it is
 
@@ -37,6 +37,9 @@ text that comes from outside the factory:
   file name and status of a changed file, the owner's login of an event.
 - **The workflow reader,** `CiWorkflow.ps1`: the ids in `needs`, and
   `StartsWith('#')` for a comment line.
+
+SF-ORDINAL-COMPARE-1 is the same defect in the bootstrap's compares of a whole
+file. This item is the guard, the merge proof and the workflow reader.
 
 No attack is proven. A commit id, a status, a conclusion and a login come from
 GitHub, and a commit id is checked for its shape first. The file names, the
