@@ -57,14 +57,25 @@ write, with both lock choices), `JobStatusComment.Tests.ps1`,
 `DoneMeans.Tests.ps1`, `MergeCommand.Tests.ps1` and the node tests of the app.
 The new tests failed before the code.
 
-Mutation checks: 47 applied, 47 caught (one breaks the app's list of versions). On the first pass 3 rules had no test
-that failed (the version 6 answer of the reader, the required time in the
-schema, the words of the read before the claim). Each has a test now, and each
-mutation was run again.
+Mutation checks: 47 applied, 47 caught (one breaks
+the app's list of versions). On the first pass 2 rules had no test that failed:
+the required time in the schema, and the words of the read before the claim.
+Each has a test now. A third mutation, the version 6 answer of the reader, was
+not caught by `JobStatusComment.Tests.ps1`, but `DoneMeans.Tests.ps1` covered
+that rule. Both files have a test now. Each of the three was run again.
 
-Full suite with main merged in: 8242 passed, 0 failed, 3 skipped, and the 11
-node test files passed. Main moved after that run. The touched test files and
-the changed gates ran again after the last merge.
+Review round 1: the review found no defect in the change. Its 5 mutations were
+all caught. It found one gap, which was on `main` before: a push between the
+read of the branch and the read of the pull request list makes the job wait
+for the owner at once. That is its own item now, SF-PULL-HEAD-LIST-1. The
+design names it, and says that the end of a read wait starts the stale count
+again. This round changed words and items only.
+
+The pull request stays a draft. It is built on SF-READ-WAIT-TIME-1, which
+waits for the owner because of pull request 168.
+
+Full suite: @@FULL@@
 
 Not verified: nobody has seen GitHub keep a late pull request head. The change
-was not run in the sandbox. No gap was left without an item.
+was not run in the sandbox. The one gap that is left is
+SF-PULL-HEAD-LIST-1.

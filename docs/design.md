@@ -3466,6 +3466,8 @@ reach the owner. Nobody has measured such a lag.
   null. So the next stale head starts at 1.
 - A run with a failed read proves nothing about the two heads: it keeps
   `staleHead` as it was.
+- The end of a read wait (section 14.1) writes `staleHead` null too, because
+  all reads of that run work. So a stale head after it starts at 1.
 - Under the limit, the status comment is the only write, and the job stays at
   CI. The reason names the two commits.
 - Past the limit, the run writes the status comment with the owner flag, then
@@ -3483,6 +3485,10 @@ reach the owner. Nobody has measured such a lag.
   shows the same count and reason already, the run posts no claim.
 - The guard is not changed. No count opens the guard, and no merge call comes
   from a stale decision.
+- This rule is for the head in the guard's decision only. The job read also
+  takes a head from the list of pull requests. If that head is not the head of
+  the branch, the job waits for the owner at once, also after a push between
+  the two reads (SF-PULL-HEAD-LIST-1, open).
 
 **How the coordinator opens the pull request** (SF-COORDINATOR-2,
 `Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). The step
