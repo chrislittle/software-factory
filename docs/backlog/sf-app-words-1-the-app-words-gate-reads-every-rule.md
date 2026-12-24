@@ -112,6 +112,10 @@ page:
 **Found on the way.** The full suite caught one new sentence that was too long
 for the 495 characters of a worker script reason. The sentence is shorter.
 
+**With SF-APP-SEARCH-NOT-KNOWN-1 merged in,** the gate refused one new sentence of
+the page, "The pull requests could not be read." It now says "The app could not
+read the pull requests."
+
 **Mutation checks.** 77 applied, 77 caught: 42 against the app's gate and 35
 against the module's gate, in a copy of the repository. Ten of them change the
 shared fixture, and each gate caught each one. Four passed at first: a value
