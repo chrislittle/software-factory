@@ -892,11 +892,11 @@ function itemOfTitle(title) {
  * (Get-SfNextStep), held to the same cases by the reasons in
  * tests/fixtures/job-ticket-titles.json. A title with no item ID comes first.
  * The coordinator then cannot write the status comment, so the status comment
- * can hold a reason that the owner has solved. A merged or stopped job keeps
- * the reason of its status comment. A title that was not read says nothing. */
+ * can hold a reason that the owner has solved. A stopped job, or a merged job
+ * with a reason in its status comment, never gets the reason of the title. A title that was not read says nothing. */
 function ownerReasonOf(doc, needsOwner, title, stage) {
   const stored = doc && doc.needsOwner ? doc.reason : null;
-  if (stored && (stage === 'merged' || stage === 'stopped')) { return stored; }
+  if (stage === 'stopped' || (stored && stage === 'merged')) { return stored; }
   if (needsOwner && typeof title === 'string' && !itemOfTitle(title)) { return 'Not known: the job ticket names no backlog item.'; }
   return stored;
 }

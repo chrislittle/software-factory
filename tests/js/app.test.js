@@ -238,6 +238,10 @@ test('the reason of a job that waits for the owner, one rule with the step table
   job.title = 'a demo item';
   job.status.document.needsOwner = false;
   eq(app.jobView(job, entry.pullRequests).ownerReason, doc.words, 'a status that shows no wait');
+  job.labels = ['factory:stopped', 'round:2', 'factory:needs-owner'];
+  eq(app.jobView(job, entry.pullRequests).ownerReason, null, 'the title is no reason for a stopped job');
+  job.labels = ['factory:merged', 'round:2', 'factory:needs-owner'];
+  eq(app.jobView(job, entry.pullRequests).ownerReason, doc.words, 'a merge that no status comment shows');
 });
 
 test('a status that names another state than the label is a problem', () => {
