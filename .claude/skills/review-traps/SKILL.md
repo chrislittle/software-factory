@@ -76,6 +76,18 @@ reviewer reports it under NEW TRAP KINDS).
   the reader throw, where its contract says Not known. Spot: for each
   `[long]` or `[int]` cast in a reader, open the schema field: it needs a
   `maximum`, and the cast needs an answer for a value that does not fit.
+- Two parsers for one text: a strict check runs before a looser reader, and
+  says "clean" when it cannot parse the text. The reader then takes the text
+  (a comment, an extra comma, deep nesting) that nothing checked. Spot: read
+  the catch of each check that parses, and give it text that only the second
+  parser takes.
+- A member of a parsed dictionary hidden by its data: `$table.Keys` or
+  `$table.Count` gives the value of a field with that name, when the document
+  has one. Spot: search for `.Keys` and `.Count` on a hashtable that
+  `ConvertFrom-Json -AsHashtable` made, and test a document with that field.
+- A .NET pattern that ends in `$` also matches before a line feed at the end
+  of the text, so an id with a line feed passes. Spot: each pattern that
+  decides if a value is an id or a version ends in `\z`.
 - `@(Get-Summary).Count` after a function changed from a list to a summary:
   always 1. Spot: open the function each counted result comes from.
 
