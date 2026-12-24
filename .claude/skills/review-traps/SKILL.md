@@ -132,6 +132,9 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A "Not set" sentence that says what then happens ("no part makes the merge
+  call"), written without the reader's default. Spot: find the field's
+  `Default` in its reader, and follow that value to the code that uses it.
 - A rule that the design states is told to the owner as a thing the factory
   does ("the factory keeps it off"), while no code enforces or checks it.
   Spot: for each "the factory keeps, blocks or checks", find the line in src/

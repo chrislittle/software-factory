@@ -157,6 +157,10 @@ On each screen, a box with grey lines is a part that the page cannot fill.
 - **Not known yet:** the factory does not read this data yet. The box says which data is missing. Each of these parts has a work item.
 - **Not known:** the page tried to read the data, and the read failed or gave a value that the page does not know. The box says why.
 
+A screen that shows a setting names the file and the field that hold it.
+**Not used by the factory yet** beside a value means that no part of the factory uses the value yet. The file must still keep its form: if a required value is missing or wrong, the factory refuses the whole file.
+**Not set** means that the file leaves out a field that it may leave out.
+
 ### Live view
 
 The Live view shows each open job at its stage.
@@ -206,7 +210,7 @@ Versions shows which version is released, which version the factory works on, an
 
 ![The Versions screen of the demo. Released is Not known yet. Being worked on is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
 
-- **Being worked on** comes from the settings file.
+- **Being worked on** comes from the settings file, field `versionInWork`.
 - **Not known yet:** the released versions and the plan of versions. The page reads no tags and no plan. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
 - The limits of each version are on the Version rules screen.
 
@@ -220,6 +224,8 @@ Releases shows the steps of a release, from the settings file.
 - The Release button is off. The page cannot start a release. Run the release workflow on GitHub.
 - **Not known yet:** the checks before the Release button, and the release history. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
 - Each step shows Not known. The page does not read the state of a release yet.
+- The factory starts no release step yet. It does not use the release settings.
+- The page cannot change these values. The file `.factory/settings.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ### Repository
 
@@ -256,11 +262,12 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 ![The Work types screen of the demo. A table of builders with their product, model, where each runs, the CI runners, the open jobs, the limit and the state.](images/guide/work-types.png)
 
 - Each row shows the product, the model, where it runs, the CI runners, the open jobs now and the limit.
-- The model is a label for now. The factory does not give it to the tool yet. Each tool uses the model that is set in the tool itself. [Coming](backlog/sf-model-choice-1-the-owner-model-choice-takes-effect.md).
+- The model is a label for now. The column says "Not used by the factory yet to start a worker". The factory does not give the model to the tool yet. Each tool uses the model that is set in the tool itself. [Coming](backlog/sf-model-choice-1-the-owner-model-choice-takes-effect.md).
 - **On** means that the work type is on in the registry.
 - **To prove** means that no probe measured the work type yet.
-- Click **Details** to open the work type panel with every fact of that work type.
-- The page cannot change a work type. The file `.factory/work-types.json` in the target holds them.
+- The factory does not use the product, the CI runners, who pays, or the probes of a work type yet.
+- Click **Details** to open the work type panel. It shows every field of that work type, for example what you need for it, its agent file and its scripts.
+- The page cannot change these values. The file `.factory/work-types.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ![The work type panel of the demo. It shows the key, the product, the model, where it runs, what it can take, who pays, the state and the limit of one work type.](images/guide/work-type-panel.png)
 
@@ -282,6 +289,9 @@ Routing rules shows which builder gets a job.
 - **Gets jobs** means that routing gives jobs to this builder.
 - A builder that routing skips shows the reason, for example "no probe measured it, and the owner did not accept that".
 - **Risky paths** come from the settings file. A job that changes a risky path gets a security pass.
+- A second list names the paths that also need your layer-2 scan.
+- The factory also has risky paths of its own. No setting takes one of them away.
+- The builders come from `.factory/work-types.json`. The complexity and the risky paths come from `.factory/settings.json`. The page cannot change them. To change a value, change the file with a pull request.
 
 ### Version rules
 
@@ -289,8 +299,8 @@ Version rules shows the limits of each version, from the settings file.
 
 ![The Version rules screen of the demo. A table of four limits, each with a value for a patch version and for a minor version.](images/guide/version-rules.png)
 
-- A version is never filled past a limit.
-- The page cannot change a limit. The file `.factory/settings.json` in the target holds them.
+- The factory does not use the limits yet. It proposes no version, and it checks no limit. [Coming](backlog/sf-versions-1-the-version-rule.md).
+- The page cannot change these values. The file `.factory/settings.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ### Compute
 
@@ -302,7 +312,7 @@ Compute shows each place where a worker runs, and the open jobs there now.
 - The aim: by default, no worker of any role runs on your PC, and your PC runs only the control panel. A new install sets no work type on your PC. Its reviewer and security reviewer run in Anthropic's cloud, and they cannot start yet ([Coming](backlog/sf-cloud-reviewers-1-claude-reviewers-in-anthropics-cloud.md)). A builder runs on a GitHub-hosted runner, on a pool of your own runners that only build and never run CI (a private repository only), or in Anthropic's cloud. A builder never runs on a runner that runs your CI. You decided this on 2026-12-14 ([the design](design.md#where-builders-run-by-default-sf-builder-host-1)).
 - A worker on your PC is a choice that you turn on. It runs with your own GitHub sign-in and rights.
 - Each row shows the work type, its state, its open jobs and its limit.
-- The CI runners come from the settings file.
+- The CI runners come from the settings file, field `ciRunners`. The factory does not use them yet.
 - **Not known yet:** the computers of the CI runners. The page does not read them. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
 
 ### Connections
@@ -323,8 +333,11 @@ Settings shows how much the factory does without you, from the settings file.
 ![The Settings screen of the demo. The pause, with its Pause button. Then the settings file: the factory merges by itself, the control issue, the owners, who makes the merge call, the version in work and more.](images/guide/settings.png)
 
 - **The pause** is the one thing that you can change from the page. Section 7 tells you how.
-- **The settings file** lists each setting: for example the control issue, the owners, and who makes the merge call.
-- The page cannot change a setting. The file `.factory/settings.json` in the target holds them.
+- **The settings file** lists each setting with its field: for example the control issue, the owners, the trusted sources, the paid tests, and who makes the merge call.
+- If who makes the merge call is not set or not decided, you merge with your merge command.
+- The limits of each version are on the Version rules screen. The complexity of a job is on the Routing rules screen.
+- The factory does not use the spend limits yet. They stop nothing. [Coming](backlog/sf-spend-limit-1-the-coordinator-counts-its-runs.md).
+- The page cannot change these values. The file `.factory/settings.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 - The Pause button works only on the page that Start-SfApp serves, and in the demo. On a snapshot file, it is off.
 
 ---
@@ -340,7 +353,8 @@ The panel has three tabs:
 
 1. **Overview.**
    - **Your action** shows when the job waits for you, with the reason.
-   - **Now** shows the stage, where the job is, the round, the builder, the CI runners, the item, the risky path and the reason.
+   - **Now** shows the stage, where the job is, the round, the builder, the model, the CI runners, the item, the risky path and the reason.
+   - The model is the label of the work type. It is not a record of the model that ran.
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
    - **On GitHub** shows the job ticket and its pull requests.
 2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.
