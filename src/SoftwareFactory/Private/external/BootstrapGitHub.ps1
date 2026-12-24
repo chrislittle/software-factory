@@ -18,6 +18,9 @@
 # The bootstrap never pushes to the default branch: it makes ONE new branch,
 # factory/bootstrap, with ONE commit, and opens ONE pull request. It never
 # changes or deletes a reference (no such call is on the list, Get-SfGitHubWriteShape).
+# When the pull request of an earlier run is merged and its branch is still
+# there, the new branch has the next free name of Get-SfBootstrapBranchName
+# (SF-BOOTSTRAP-BRANCH-REUSE-1). No commit is lost: no branch moves or goes.
 # It makes at most one issue: the control issue (SF-INSTALL-NOVICE-1).
 
 function ConvertTo-SfRestPath {
@@ -173,6 +176,43 @@ function Read-SfBootstrapCommitChange {
     , $facts.ToArray()
 }
 
+function Read-SfBootstrapBranch {
+    <#
+        Which branch names of the bootstrap are in the target
+        (SF-BOOTSTRAP-BRANCH-REUSE-1): a list of name and commit (the head
+        of the branch as GitHub gave it: Read-SfBootstrapBranchHistory checks
+        that it is a commit id). A name that
+        answers HTTP 404 is free. Every name is read, because a branch with a
+        later name can be there when an earlier one is gone. Any other failed
+        read throws.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository)
+    foreach ($name in @(Get-SfBootstrapBranchName)) {
+        try { $ref = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/$name" }
+        catch { if ($_.Exception.Message -notmatch 'HTTP 404\b') { throw }; continue }
+        @{ name = $name; commit = $ref.object.sha }
+    }
+}
+
+function Read-SfBootstrapBranchHistory {
+    <#
+        Whether the history of the default branch holds the head commit of
+        one branch: history (in-default, not-in-default or not-known) and
+        reason (why it is not known). -DefaultHead is the commit that the
+        plan reads its files at, not the branch name: a merge that comes
+        after that read is not in the files, so it must not count. A failed
+        read is not-known (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][AllowNull()][object]$BranchHead, [Parameter(Mandatory)][string]$DefaultHead)
+    if (-not (Test-SfCommitId $BranchHead)) { return @{ history = 'not-known'; reason = 'GitHub gave no commit id for the branch.' } }
+    try { $compare = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/compare/$BranchHead...$DefaultHead" }
+    catch { return @{ history = 'not-known'; reason = $_.Exception.Message } }
+    $history = Get-SfBootstrapBranchHistory -BranchHead $BranchHead -Compare $compare
+    @{ history = $history; reason = $(if ($history -ceq 'not-known') { 'GitHub gave an answer that the bootstrap cannot read.' } else { '' }) }
+}
+
 function Read-SfBootstrapTarget {
     <#
     .SYNOPSIS
@@ -184,11 +224,15 @@ function Read-SfBootstrapTarget {
         commit), paths (every file),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
-        openBootstrapPullRequest (with its author, base branch, commits, parent and files,
+        openBootstrapPullRequest (with its branch, author, base branch, commits, parent and files,
         and headCommit, the one commit that all of these belong to, or $null
-        when they do not belong to one),
-        bootstrapBranchExists and ghLogin (the account gh runs as). A failed read
-        throws: a failed read is never an empty target (hard rule 13).
+        when they do not belong to one; others names every further open pull
+        request from a branch of the bootstrap),
+        bootstrapBranches (each branch of the bootstrap that is there: name,
+        commit, history and reason; the history is read only when no pull
+        request is open) and ghLogin (the account gh runs as). A failed read
+        throws: a failed read is never an empty target (hard rule 13). The
+        one exception is the history of a branch, which is then not-known.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository)
@@ -196,6 +240,13 @@ function Read-SfBootstrapTarget {
     $repo = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository"
     $branch = [string]$repo['default_branch']
     if (-not $branch) { throw "Not known: GitHub gave no default branch for $Repository." }
+    # A renamed target can still answer to its old name (not verified). The old
+    # name would go into the files, and the target's own pull request would
+    # not count below, so the run stops and gives the new name
+    # (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    $fullName = $repo['full_name']
+    if ($fullName -isnot [string] -or -not $fullName) { throw "Not known: GitHub gave no full name for $Repository." }
+    if ($fullName -ne $Repository) { throw "GitHub now gives $Repository the name $fullName. Run this again with the name $fullName." }
 
     $head = Read-SfBootstrapHead -Repository $Repository -Branch $branch
     $hasCommits = $null -ne $head
@@ -238,7 +289,21 @@ function Read-SfBootstrapTarget {
                 $author = if ($_['user'] -is [System.Collections.IDictionary]) { [string]$_['user']['login'] } else { '' }
                 @{ number = $_['number']; title = [string]$_['title']; url = [string]$_['html_url']; author = $author; labels = @($_['labels'] | ForEach-Object { [string]$_['name'] }) }
             })
-    $pulls = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:factory/bootstrap" } -Paginate)
+    # The branches first, then the open pull requests of each one: a run that
+    # makes its branch and its pull request in between is seen. The first name
+    # is always searched (SF-BOOTSTRAP-BRANCH-REUSE-1).
+    $branches = @(if ($hasCommits) { Read-SfBootstrapBranch -Repository $Repository })
+    $firstName = @(Get-SfBootstrapBranchName)[0]
+    $pulls = @(foreach ($name in @(@($firstName) + @($branches | ForEach-Object { $_.name }) | Select-Object -Unique)) {
+            foreach ($pull in @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls" -Query @{ state = 'open'; head = "${owner}:$name" } -Paginate)) {
+                # The search names the owner, not the repository. The field
+                # is in GitHub's OpenAPI description (github/rest-api-description
+                # at commit 969698b, "List pull requests", read 2026-12-24).
+                $from = Get-SfMergeProofValue -Object $pull -Keys 'head', 'repo', 'full_name'
+                if ($from -isnot [string] -or -not $from) { throw "Not known: GitHub did not say which repository holds the branch $name of the pull request #$($pull['number'])." }
+                if ($from -eq $Repository) { @{ branch = $name; pull = $pull } }
+            }
+        })
     # The account gh runs as, and, for an open bootstrap pull request, what
     # the plan needs to say whether the bootstrap made it unchanged: its
     # author, its commits, whether its one commit starts from the default
@@ -252,8 +317,9 @@ function Read-SfBootstrapTarget {
     $login = if ($me -is [System.Collections.IDictionary]) { [string]$me['login'] } else { '' }
     $open = $null
     if ($pulls.Count) {
-        $number = $pulls[0]['number']
-        $headSha = [string]$pulls[0]['head']['sha']
+        $first = $pulls[0].pull
+        $number = $first['number']
+        $headSha = [string]$first['head']['sha']
         $commits = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/pulls/$number/commits" -Paginate)
         $headCommit = $null
         $parentInDefault = $false
@@ -271,10 +337,12 @@ function Read-SfBootstrapTarget {
         }
         $open = @{
             number          = $number
-            url             = [string]$pulls[0]['html_url']
-            author          = [string]$pulls[0]['user']['login']
+            branch          = $pulls[0].branch
+            others          = @($pulls | Select-Object -Skip 1 | ForEach-Object { @{ number = $_.pull['number']; branch = $_.branch } })
+            url             = [string]$first['html_url']
+            author          = [string]$first['user']['login']
             # The branch it merges into, or empty when GitHub gave none.
-            base            = $(if ($pulls[0]['base'] -is [System.Collections.IDictionary]) { [string]$pulls[0]['base']['ref'] } else { '' })
+            base            = $(if ($first['base'] -is [System.Collections.IDictionary]) { [string]$first['base']['ref'] } else { '' })
             headCommit      = $headCommit
             commitCount     = $commits.Count
             parentInDefault = $parentInDefault
@@ -282,10 +350,11 @@ function Read-SfBootstrapTarget {
         }
     }
 
-    $branchExists = $false
-    if ($hasCommits) {
-        try { $null = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/ref/heads/factory/bootstrap"; $branchExists = $true }
-        catch { if ($_.Exception.Message -notmatch 'HTTP 404') { throw } }
+    foreach ($b in $branches) {
+        $answer = if ($open) { @{ history = 'not-known'; reason = 'A bootstrap pull request is open.' } }
+        else { Read-SfBootstrapBranchHistory -Repository $Repository -BranchHead $b.commit -DefaultHead $head.Commit }
+        $b['history'] = $answer.history
+        $b['reason'] = $answer.reason
     }
 
     @{
@@ -301,7 +370,7 @@ function Read-SfBootstrapTarget {
         labels                   = $labels
         issues                   = $issues
         openBootstrapPullRequest = $open
-        bootstrapBranchExists    = $branchExists
+        bootstrapBranches        = $branches
         ghLogin                  = $login
     }
 }
