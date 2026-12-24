@@ -14,7 +14,10 @@
 #   as one sum (-join, a loop): each part is read alone, so a sentence limit
 #   counts the part;
 # - an instruction whose verb is not in the list of the fixture, or that comes
-#   after a condition with commas that start no new part;
+#   after a condition with commas that start no new part, after "You must" or
+#   "Please", or that starts with a name of the fixture ("Open issues ...");
+# - a passive with a contraction ("It's refused.") or with a participle after a
+#   dash ("self-approved");
 # - an irregular participle that is not in the list of the fixture, and a
 #   participle that a value gives ($(if ($x) { 'added' })): the gate sees a
 #   value there;

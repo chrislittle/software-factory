@@ -38,16 +38,17 @@ It does not check:
 
 ## Done (2026-12-24)
 
-**The rules.** `tests/fixtures/sentence-rules.json` holds them once, with 188
+**The rules.** `tests/fixtures/sentence-rules.json` holds them once, with 190
 cases. Both gates run every case.
 
 - **An instruction** has at most 20 words, and a description 25. A sentence is
   an instruction when it starts with a verb of the list, also after a condition
   or a label. Eighteen names that start with such a verb (Release stop) make a
   description. In the app, each sentence on a button or a link is one too.
-- **No passive.** A form of "be" and a past participle. Ten words are states
+- **No passive.** A form of "be" and a past participle. Twelve words are states
   and pass after "is" or "are", but not before "by": known, merged, closed,
-  stopped, paused, set, built, proven, trusted, signed. Each has its reason.
+  stopped, paused, set, built, proven, output, offset, trusted, signed. Each has
+  its reason.
 - **No -ing word.** Twenty-one exceptions, each with its reason. Two of them
   (Waiting and Running) pass only when the word is the whole text.
 
@@ -110,6 +111,10 @@ page:
 - A participle that a ternary or a call gives: the gate sees a value there.
 - An instruction after a condition with commas, when a next part does not start
   with and, or, but, if or when.
+- An instruction after "You must" or "Please", and one that starts with a name
+  of the fixture ("Open issues ...").
+- A passive with a contraction ("It's refused."), and one with a participle after
+  a dash ("self-approved").
 - An -ing word with a dash on both sides, because an ID looks the same.
 - A sentence that the module joins at run time with `-join`: each part is read
   alone, so the word limit counts the part.
@@ -126,7 +131,7 @@ read the pull requests."
 With SF-MODULE-PACKAGE-1 merged in, the module's gate refused "The factory file
 ... cannot be found." It now says "The module cannot find the factory file ...".
 
-**Mutation checks.** 280 applied, 280 caught, in a copy of the repository: 86
+**Mutation checks.** 280 applied, 280 caught, in review round 1, in a copy of the repository: 86
 against the app's gate, 78 against the module's gate, and 116 that each take one
 participle out of the list (against the app's gate only). The changes of the
 rules in the shared fixture ran against both gates. Four passed at first: a value
@@ -163,7 +168,8 @@ more run does not count: it read a merge with an open conflict.
    - "stops every merge of the factory": the factory does not merge.
    - "The worker starts now.": the worker has a claim.
    - "still run" in the PC run report: the count also holds a worker whose
-     state is Not known, so "still" went.
+     state is Not known, so the line now says "1 runs or is Not known", or "2 run
+     or are Not known" (review round 2).
    - "No probe verified a call ...": the factory has no verified call.
    - "the head commit has no review verdict": it can have a FIX verdict, so
      the reason says no SHIP verdict. "lacks the review or the CI result" now
@@ -182,6 +188,13 @@ more run does not count: it read a merge with an open conflict.
    commas, and "running-job". The rest is in the limits above.
 5. **The test of exactTexts** holds with an empty list: it plants its own text.
    Tried with the list empty and the new words of SF-GUARD-WORDS-1 in a copy.
+
+**Review round 2** (on d13ff5a6): the PC run report said "1 run" for a worker
+whose state is Not known. The words changed, not the count. Tests: three cases
+(one worker that is Not known, one that runs, two that are Not known). The limits
+above got four more entries, and "output" and "offset" are states with a case
+each. Mutation checks: 7 applied, 7 caught. SF-PC-RUN-COUNT-1 (new) gives Not
+known a count apart.
 
 SF-CONTROL-ISSUE-JOBS-1 (at 2fc35490), merged in a copy: both gates refuse no
 sentence of it. No gate reads `tools`, so the words of its export tool are not

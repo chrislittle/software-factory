@@ -20,7 +20,10 @@
  * not on a button or a link; a passive with no form of be ("the file changed by
  * the builder"); an irregular participle that is not in the fixture's list; a
  * participle that a ternary or a call gives (the gate sees a value there); an
- * instruction after a condition with commas that start no new part; a sentence that the page joins from parts that are not one sum
+ * instruction after a condition with commas that start no new part, after "You
+ * must" or "Please", or that starts with a name of the fixture ("Open issues
+ * ..."); a passive with a contraction ("It's refused.") or with a participle
+ * after a dash ("self-approved"); a sentence that the page joins from parts that are not one sum
  * of strings and that no painted screen shows; and an invented word that is
  * not in the list. The title of an issue or a pull request is the target's
  * text, so only the refused words are checked in it. The reasons that the module writes have their own gate,

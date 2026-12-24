@@ -567,7 +567,10 @@ function Get-SfPcWorkerReport {
         [Parameter()][int]$Stopped = 0,
         [Parameter()][AllowEmptyCollection()][string[]]$Lines = @()
     )
-    $first = "PC run for ${Repository}: $Started started, $Running run, $Ended ended, $Stopped stopped."
+    # -Running holds the workers that run and each worker whose state the run
+    # could not read or could not write, so the words say both.
+    $runWords = if ($Running -eq 1) { '1 runs or is Not known' } else { "$Running run or are Not known" }
+    $first = "PC run for ${Repository}: $Started started, $runWords, $Ended ended, $Stopped stopped."
     $rest = if (@($Lines).Count) { @($Lines) } else { @('No job ticket has a start record for a PC work type.') }
     [string[]](@($first) + $rest)
 }

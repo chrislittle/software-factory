@@ -1248,14 +1248,35 @@ Describe 'the lines of a run' {
         Use-SfTestHub $script:h
         $null = Add-SfTestStartRecord -Hub $script:h
         $r = Invoke-SfTestRun
-        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 run, 0 ended, 0 stopped.'
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 run or are Not known, 0 ended, 0 stopped.'
+    }
+
+    It 'the first line says that <Count> can be Not known, for the status answer <Answer>' -ForEach @(
+        # The count holds each worker whose state the run could not read, so
+        # the line never says only that they run (review of SF-APP-WORDS-1).
+        @{ Count = 'one worker'; Issues = @(7); Answer = 'not-known'; Words = '1 runs or is Not known' }
+        @{ Count = 'one worker'; Issues = @(7); Answer = 'running'; Words = '1 runs or is Not known' }
+        @{ Count = 'two workers'; Issues = @(7, 8); Answer = 'not-known'; Words = '2 run or are Not known' }
+    ) {
+        $script:h = New-SfTestHub
+        foreach ($n in $Issues) { Add-SfTestIssue -Hub $script:h -Number $n }
+        Use-SfTestHub $script:h
+        foreach ($n in $Issues) {
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue $n
+            $null = Add-SfTestComment -Hub $script:h -Issue $n -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        }
+        $given = $Answer
+        $script:h.statusAnswer = { param($in) $given }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        $r.Running | Should -Be $Issues.Count
+        $r.Report[0] | Should -BeExactly "PC run for contoso/target: 0 started, $Words, 0 ended, 0 stopped."
     }
 
     It 'a run with no PC worker says so' {
         $script:h = New-SfTestHub
         Use-SfTestHub $script:h
         $r = Invoke-SfTestRun
-        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 run, 0 ended, 0 stopped.'
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 run or are Not known, 0 ended, 0 stopped.'
         $r.Report[1] | Should -BeExactly 'No job ticket has a start record for a PC work type.'
     }
 }

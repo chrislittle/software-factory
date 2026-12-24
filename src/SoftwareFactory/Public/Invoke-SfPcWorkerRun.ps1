@@ -45,7 +45,8 @@ function Invoke-SfPcWorkerRun {
         fails gives git's reason in the line of the worker.
     .OUTPUTS
         An object with Report (the lines for the session of the task), and
-        Started, Running, Ended and Stopped (the counts of the run).
+        Started, Running, Ended and Stopped (the counts of the run). Running
+        also counts a worker whose state is Not known (SF-PC-RUN-COUNT-1).
     .EXAMPLE
         (Invoke-SfPcWorkerRun -Repository contoso/target).Report
     #>
