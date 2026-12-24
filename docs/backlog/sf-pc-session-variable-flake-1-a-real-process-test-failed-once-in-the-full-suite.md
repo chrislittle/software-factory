@@ -158,3 +158,6 @@ text, the missing files, or the machine state.
 
 Two new kinds are in the review-traps skill: a report that is said to name the
 cause, and a wait that checks its limit after a slow check with no last read.
+
+Risky path: yes, `.claude/` (the review-traps skill), so the branch gets the
+security pass (AGENTS.md section 5).
