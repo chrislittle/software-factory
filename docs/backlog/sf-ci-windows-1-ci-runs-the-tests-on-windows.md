@@ -61,7 +61,9 @@ Tests that a system skips, each with its reason in the test file:
 | `PcToolSignIn.Tests.ps1` | a program file gives its full path, as a program | Windows | The planted program is a shell script with no extension. Windows does not run such a file as a program. |
 | `PcToolSignIn.Tests.ps1` | a `.cmd` file and a `.bat` file give their full path (2 tests) | Linux | Only Windows runs these files. |
 | `PcWorkerScript.Tests.ps1` | a `claude.cmd` with no script beside it starts no worker | Linux | Only Windows finds a `claude.cmd` as the `claude` command. |
+| `WorkerJobText.Tests.ps1` | the command of the brief runs in bash | Windows | On Windows, `bash` can be the one of WSL, with other paths. |
 
+The last row came with a merge of `main` after the first run below.
 `AppServerStall.Tests.ps1` runs on both systems. It asks for another answer on
 Linux, and says why.
 
@@ -112,7 +114,7 @@ Microsoft Windows Server 2025. `CI result` passed.
 - Share 1 on Windows also ran PSScriptAnalyzer (81 warnings, no error) and
   the 10 node test files. All passed.
 - Linux gave 6287 passed, 3 skipped and 0 failed. So each system has 6290
-  tests, and the skipped ones are the ones in the table above.
+  tests. The skipped ones are in the first three rows of the table above.
 - Both systems made the split 2f520536fec7 of the same 74 files.
   The head has 73 test files. The run had one more, from `main`: it is a pull
   request run, and GitHub merged `main` into the commit that it tested.
@@ -120,13 +122,26 @@ Microsoft Windows Server 2025. `CI result` passed.
 - The run is also the first one on Windows of the tests of
   SF-TEST-PATH-LENGTH-1. They passed at the usual length of the runner's
   temporary folder path, and in the test with the longer path.
-- This is one run. It does not show how much the times change from run to run,
-  or that no test fails now and then on Windows.
+
+The second run, 51643433736 on the head 9c2789c, also passed. The Windows
+shares took 8m49s, 6m05s and 4m13s. The Linux shares took 5m58s, 6m27s and
+3m20s. Each system has 6348 tests: Windows passed 6346 and skipped 2, and
+Linux passed 6345 and skipped 3. So the slowest Windows share took from 7m10s
+to 8m49s. Two runs do not show that no test fails now and then on Windows.
 
 Why the count of 3 shares stays: the slowest Windows share took 6 seconds more
-than the slowest Linux share. So the Windows job does not make the run much
-longer. Two shares would take about 9 minutes each, from the 17m29s added up,
-and would make the run longer. More shares would not make it shorter while the
-Linux job stays the same.
+than the slowest Linux share in the first run, and 2m22s more in the second.
+Two shares would take about 9 minutes each, from the 17m29s added up. More
+shares can make a run like the second one shorter, by about 2 minutes at the
+most while the Linux job stays the same. That is not measured, and each share
+is one more runner.
+
+Review (FIX FIRST, 1 must-fix, 3 notes; all are fixed in this pull request):
+
+1. The table of skipped tests did not have the test in `WorkerJobText.Tests.ps1`.
+2. The reason for 3 shares used one run, and the second run did not agree.
+3. SF-WORKER-UNTRUSTED-TEXT-SANDBOX-1 said that its tests ran on Linux only.
+4. A comment in `ci.yml` said that the check compares the lists of test files.
+   It compares the counts.
 
 No new item. The tests found no fault of the product or of a test on Windows.

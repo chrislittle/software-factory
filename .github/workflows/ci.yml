@@ -195,7 +195,7 @@ jobs:
             Write-Host "${system}: Every share made the split $($ids[0]), and the shares ran all $($all[0]) test files."
           }
           # SF-CI-WINDOWS-1: each system can add up and still have another
-          # list of test files than the other one.
+          # count of test files than the other one.
           if ($files.Count -eq 2 -and $files['Linux'] -ne $files['Windows']) {
             $problems += "Linux and Windows do not agree on the count of test files: $($files['Linux']), $($files['Windows'])."
           }
