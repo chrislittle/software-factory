@@ -28,7 +28,7 @@ Measured 2026-11-29 on `factory-sandbox-new`: pull request 1 was merged, and
 ## Done (2026-12-24)
 
 The branch is stacked on `fix/sf-bootstrap-vouch-2-name-the-checked-commit`,
-which is stacked on SF-BOOTSTRAP-BASE-RACE-1.
+which was stacked on SF-BOOTSTRAP-BASE-RACE-1 (merged since).
 
 **The choice.** A fresh branch name, not a move of the old branch. The
 existing POST to `git/refs` makes it, so there is no new write path and no
