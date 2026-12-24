@@ -71,7 +71,39 @@ Trade-offs:
 The writing-tests skill has the trap. `docs/design.md` does not describe
 the test runner, so it did not change.
 
-@@TESTS@@Not measured: Windows. The code uses no Linux call, and the job of
+Tests: `tests/unit/RunnerOneFile.Tests.ps1` (new, 9 tests). It starts the
+runner as a real process, with an input that stays open, no window and a time
+limit of 120 seconds. Before the review it had 13 tests: on the old runner 8 of
+them failed, and 5 of these waited to the limit. The new tests for findings 1
+and 3 failed on commit bdfea75. In a real terminal, by hand: the colours stay,
+`./` and `. ./` both give exit code 1 on a planted prompt, the session still
+reads its own input after it, and Ctrl+C ends the test process.
+
+Mutation checks, run on the final code: 18 applied, 18 caught.
+
+1. No `-NonInteractive`: 1 test failed.
+2. No empty input: 1 failed.
+3. `-PesterVersion` not passed on: 1 failed.
+4. The file runs in the caller's process: 7 failed.
+5. The preference of the session is not switched off: 1 failed.
+6. The preference is switched off in the session itself: 1 failed.
+7. The exit code decides, not the verdict file: 1 failed.
+8. A run with no verdict passes: 2 failed.
+9. No line for a process with no verdict: 2 failed.
+10. No such line for exit code 1: 1 failed.
+11. A failed process does not fail the run: 6 failed.
+12. The verdict "failed" is not written: 2 failed.
+13. The verdict "passed" is not written: 3 failed.
+14. The verdict file is not removed: 5 failed.
+15. No watch of the runner: 1 failed.
+16. The watch waits in `WaitForExit`, so the process never ends: 6 failed.
+17. `-Repository` of `New-SfAppServerSession` not mandatory: 1 failed.
+18. The default parameter set of it is the demo: 1 failed.
+
+No test covers that two runs at once get two verdict files. The name of the
+file has a new GUID in it.
+
+Not measured: Windows. The code uses no Linux call, and the job of
 SF-CI-WINDOWS-1 runs these tests there.
 
 Found and filed: SF-TEST-FOLDER-INPUT-1, a run of a folder still waits when a
