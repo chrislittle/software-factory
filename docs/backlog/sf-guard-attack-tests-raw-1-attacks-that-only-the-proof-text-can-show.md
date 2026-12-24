@@ -67,10 +67,10 @@ threw no error. That run is not a test in the repository. It does not show
 that no data can ever reach it. The case with `failsIn` holds the refusal in
 the attack list, and `tests/unit/Guard.Tests.ps1` holds it beside the code.
 
-**Tests.** `tests/unit/GuardAttacks.Tests.ps1`: 98 tests, 14 of them new.
-With the old helpers, 17 tests failed.
+**Tests.** `tests/unit/GuardAttacks.Tests.ps1`: 99 tests, 15 of them new.
+With the old helpers, 17 of the first 98 tests failed.
 
-**Mutation checks: 16 applied, 16 caught.** Each one ran
+**Mutation checks: 19 applied, 19 caught.** Each one ran
 `GuardAttacks.Tests.ps1`, and the file was put back.
 
 - The three refusals: the duplicate name, the proof that is not an object,
@@ -82,6 +82,8 @@ With the old helpers, 17 tests failed.
   `onlyEntryPoint` are off (two mutations).
 - The list: a raw proof is out of step with `baseProof`; a case has edits and
   raw; a raw case has `from`; a raw case has no `text`.
+- From the review: the `guard-error` case is removed; a raw case is removed;
+  the raw text `5` is changed to `[]`, which another case holds.
 
 **Found on the way.** The raw texts showed three gaps. In each one the guard
 gives `allow` for a proof that it must refuse. This item does not change the
@@ -93,3 +95,20 @@ guard, so each gap is its own item, and its attack case comes with the fix:
   of an unknown field, and in the settings file it can turn off a check.
 - SF-GUARD-COMMIT-LINE-FEED-1: a commit id with a line feed at its end
   passes.
+
+**The independent review** said SHIP, with 0 to fix and 4 notes. Each note was
+checked, and each one was right:
+
+- No rule of SF-GUARD-ATTACK-TESTS-LOCK-1 held a change to what a case attacks
+  with. That item now makes such a change wait, with its planted diffs.
+- The `guard-error` case could be removed, and the suite passed. A new test
+  holds the case, the number of raw cases, and that no two raw texts are the
+  same.
+- SF-GUARD-FIELD-KEYS-1 named four readers and said two. The two others were
+  measured, and each has the gap. The item says so.
+- SF-GUARD-COMMIT-LINE-FEED-1 said that two patterns were not measured. They
+  were measured, and the item says what the guard answers.
+
+The review-traps skill has three new kinds of defect from this item: two
+parsers for one text, a dictionary member hidden by data, and `$` before a
+line feed at the end.

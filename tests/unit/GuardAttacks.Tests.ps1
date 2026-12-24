@@ -114,6 +114,15 @@ Describe 'the attack list: its shape' {
         $whole | Should -Be 4
     }
 
+    It 'keeps the cases that only a raw text or an error in the guard can show' {
+        # The rule "one case for each check" does not hold these: other cases
+        # name the check proof too, so a removed one would leave no trace.
+        $raw = @($script:list.cases | Where-Object { $null -ne $_.raw } | ForEach-Object { New-SfAttackProofJson -List $script:list -Case $_ })
+        $raw.Count | Should -BeGreaterOrEqual 10
+        @($raw | Select-Object -Unique).Count | Should -Be $raw.Count -Because 'two cases with one text are one attack'
+        @($script:list.cases | Where-Object { $_.failsIn }).Count | Should -BeGreaterOrEqual 1
+    }
+
     It 'sends the raw text of a case to the entry point unchanged' {
         Mock Test-SfMergeAllowed { '{"decision":"refuse"}' }
         $case = @{ id = 'x'; raw = @('{ "a": 1,', '  "a": 2 , /* x */', '', '} ') }

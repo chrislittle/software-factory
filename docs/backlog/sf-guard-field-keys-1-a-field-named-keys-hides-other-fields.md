@@ -8,7 +8,7 @@
 
 `ConvertFrom-Json -AsHashtable` gives a dictionary. In PowerShell,
 `$table.Keys` gives the value of an entry with the name `Keys` when the
-dictionary has one, and not the list of names. Two readers find the unknown
+dictionary has one, and not the list of names. Four readers find the unknown
 fields of a document with `.Keys`.
 
 Measured 2026-12-24 (PowerShell 7.5.4):
@@ -23,9 +23,13 @@ Measured 2026-12-24 (PowerShell 7.5.4):
   off and the test record check off, and refused nothing. A merge proof
   with that file and the answer "games the checks" got `allow`.
 
-`Read-SfSettingsObject` (`$Node.Keys`) reads each inner object the same way.
-It was not measured. `ConvertFrom-SfAppActionRequest` (`$doc.Keys`) also
-does, and it was not measured.
+- **The reader of an inner object of the settings file**
+  (`Read-SfSettingsObject`, `$Node.Keys`). An unknown field in `release` is
+  refused by name. With `"Keys": ["workflow"]` beside it, the file is read.
+- **The app action reader** (`ConvertFrom-SfAppActionRequest`, `$doc.Keys`).
+  A request with an unknown field is refused. With
+  `"Keys": ["action", "schemaVersion"]` beside it, the request is read as
+  the action pause.
 
 **What it can do today.** The factory writes the proof itself, and it writes
 no field `Keys`. The guard acts on no unknown field, so in the proof the gap
@@ -40,6 +44,7 @@ factory reads it as off.
   `tests/fixtures/guard-attacks/attacks.json`.
 - `Read-SfTargetSettings` refuses a file with a field `Keys`, at the top and
   in an inner object, and names the field.
+- `ConvertFrom-SfAppActionRequest` refuses a request with a field `Keys`.
 - Every other reader in `src/SoftwareFactory` that takes `.Keys` or `.Count`
   of a parsed document is checked, and the item says the result for each.
 - Mutation checks: each changed read is put back, and a test fails.

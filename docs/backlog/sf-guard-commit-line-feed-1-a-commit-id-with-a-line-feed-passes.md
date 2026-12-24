@@ -17,7 +17,12 @@ feed, and `Test-Json` said that it matches
 `schemas/guard-decision.schema.json`, which has the same pattern.
 
 The guard uses the same form of pattern for a version (`Get-SfVersionFinding`)
-and for a job id (`Get-SfCiResultJobFinding`). Those two were not measured.
+and for a job id (`Get-SfCiResultJobFinding`). Measured the same day: each
+takes a line feed at the end as readable. The item version `1.1.2` with a line
+feed, and the job id `build` with a line feed in `missingNeeds`, were each
+refused. But the outcome was `refused`, not Not known, and the line feed was
+in the sentence that the owner reads. Those two patterns are there to keep
+such text out of a sentence.
 
 **What it can do today.** Every commit id in the proof must be the same text,
 so a line feed in one place is refused. No writer of the factory adds one.
