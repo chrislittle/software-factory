@@ -28,7 +28,7 @@ the run that failed.
 - **Not certain:** the crash may depend on time. In a second measurement, two
   starts with a damaged file both printed their output, and one crash was seen.
   A proof test must not trust one start.
-- **Not known:** if the file was damaged in the run that failed, and what damaged the file in the run that failed. The file was
+- **Not known:** if the file was damaged in the run that failed, and what damaged it. The file was
   written again before anybody read it. All `pwsh` processes of one user
   write the same file, and the groups of one test run are such processes, so
   two writes at the same time are the likely cause. Nothing measured that.
