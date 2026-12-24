@@ -265,7 +265,7 @@
       "edits": [ { "op": "set", "path": [ "settings" ], "value": null } ] },
     { "id": "settings-future-version", "check": "settings", "outcome": "notKnown",
       "attack": "The settings file says a version that the reader does not know.",
-      "edits": [ { "op": "set", "path": [ "settings", "schemaVersion" ], "value": 10 } ] },
+      "edits": [ { "op": "set", "path": [ "settings", "schemaVersion" ], "value": 11 } ] },
 
     { "id": "ci-result-failed", "check": "ciResult", "outcome": "refused",
       "attack": "One of the two CI result runs on the head commit failed.",

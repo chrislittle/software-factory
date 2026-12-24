@@ -37,7 +37,11 @@ function Get-SfFactoryReadiness {
         Copilot cloud agent is on). -MergeEnvironment: the answers of
         Get-SfMergeEnvironmentState, or $null (Not known when the target has
         the merge workflow; the security pass of SF-MERGE-WORKFLOW-1). The
-        line Merge environment comes after Copilot start. -WorkerAdmin: the answer of
+        line Merge environment comes after Copilot start. -CommentLimit: the
+        answer of Get-SfCommentLimitState for a public target, or $null (Not
+        known there), and -Now, the time its end is compared with
+        (SF-STRANGER-RUNS-1). The line Comment limit comes after Merge
+        environment. -WorkerAdmin: the answer of
         Get-SfWorkerAdminState, or $null when it was not read (Not known).
     #>
     [CmdletBinding()]
@@ -48,9 +52,11 @@ function Get-SfFactoryReadiness {
         [AllowNull()][string]$ControlIssueState,
         [AllowNull()][System.Collections.IDictionary]$WorkerAdmin,
         [AllowNull()][System.Collections.IDictionary]$CopilotStart,
-        [AllowNull()][System.Collections.IDictionary]$MergeEnvironment
+        [AllowNull()][System.Collections.IDictionary]$MergeEnvironment,
+        [AllowNull()][System.Collections.IDictionary]$CommentLimit,
+        [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Worker admin rights'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Comment limit', 'Worker admin rights'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -66,10 +72,10 @@ function Get-SfFactoryReadiness {
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
-            # The reader reads versions 2 to 9 (SF-FAIL-BEFORE-PASS-AFTER-1,
+            # The reader reads versions 2 to 10 (SF-FAIL-BEFORE-PASS-AFTER-1,
             # SF-GAMING-REVIEW-1, SF-JOB-FACTS-1, SF-TEST-RECORD-WRITER-1,
-            # SF-DECIDER-1, SF-ROUTE-BUILDER-HOST-1, SF-MERGE-WORKFLOW-1), and
-            # its result always says 9. The line
+            # SF-DECIDER-1, SF-ROUTE-BUILDER-HOST-1, SF-MERGE-WORKFLOW-1,
+            # SF-RISKY-GLOB-1), and its result always says 10. The line
             # names the version of the file, which the reader accepted.
             $fileVersion = (ConvertFrom-Json -InputObject ([string]$Target['files'][$settingsPath]) -AsHashtable)['schemaVersion']
             # The same line says if the test record check is on (design
@@ -168,6 +174,11 @@ function Get-SfFactoryReadiness {
                         foreach ($need in @((Get-SfCoordinatorWorkflowPath), ((Get-SfModuleCopyRoot) + 'factory-commit.txt'))) {
                             if ($paths -cnotcontains $need) { "The target has no $need. The GitHub Actions coordinator needs it." }
                         }
+                        # SF-STRANGER-RUNS-1: who can start a run. The list
+                        # in the workflow is a copy of the settings file.
+                        if ($paths -ccontains (Get-SfCoordinatorWorkflowPath)) {
+                            Get-SfCoordinatorCommentProblem -Text ([string]$Target['files'][(Get-SfCoordinatorWorkflowPath)]) -Settings $settings -Private $Target['private']
+                        }
                     }
                 })
             # Two coordinators on: a run of either host does nothing
@@ -202,6 +213,9 @@ function Get-SfFactoryReadiness {
     # App lives only in the environment factory-merge, which allows only the
     # default branch.
     Get-SfMergeEnvironmentLine -HasWorkflow ($paths -ccontains (Get-SfMergeWorkflowPath)) -State $MergeEnvironment -DefaultBranch $branch -Private $Target['private']
+
+    # SF-STRANGER-RUNS-1 (design section 13, The comment limit).
+    Get-SfCommentLimitLine -Repository ([string]$Target['repository']) -Private $Target['private'] -Answer $CommentLimit -Now $Now
 
     Get-SfWorkerAdminLine -Repository ([string]$Target['repository']) -State $WorkerAdmin
 }
