@@ -134,7 +134,12 @@ One limit stays: `infra?old/**` covers the paths under the folder, not the
 path `infra,old` itself. That path is in a pull request only when it is not
 a folder, for example a submodule or a file.
 
-MUTATIONS
+**Tests.** `SettingsVersion10.Tests.ps1` has 57 tests now, and
+`Bootstrap.Tests.ps1` has two more. **Mutation checks of this round: 8
+applied, 8 caught.** The folder sentence, the file sentence and the `?`
+sentence taken out of the refusal, one at a time; the comma accepted (the
+guard case, and the bootstrap test); older versions not refused; no stop
+reason of the bootstrap; a stop reason that does not name the pattern.
 
 **Filed.** SF-DESIGN-SETTINGS-VERSIONS-1: the design says that the settings
 reader and its moves stop at version 4. SF-PATTERN-UNICODE-SPACE-1: the
