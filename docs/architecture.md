@@ -405,7 +405,7 @@ It is not proven end to end ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md
 - **Writes.** Up to 3 claim comments on the job ticket, one for each try. With a start script answer of `refused` or `failed`, the end record with `failed`.
 - **Rules.** A start record counts only from a coordinator source of the settings file. Only the run with the lowest claim starts the worker. A read that fails is Not known, and the command starts nothing.
 - **Not proven yet.** The test tools of the prompt in a live cloud run ([SF-CLOUD-TEST-TOOLS-1](backlog/sf-cloud-test-tools-1-a-cloud-worker-gets-pester-and-psscriptanalyzer-from-pinned-files.md)), and a stop of a cloud worker ([SF-CLOUD-WORKER-STOP-1](backlog/sf-cloud-worker-stop-1-a-stopped-job-does-not-stop-a-worker-in-anthropics-cloud.md)).
-- **Tests.** [`CloudWorkerStart.Tests.ps1`](../tests/unit/CloudWorkerStart.Tests.ps1) (59) and [`CloudWorkerRoutine.Tests.ps1`](../tests/unit/CloudWorkerRoutine.Tests.ps1) (46), which reads the prompt. [`WorkerJobText.Tests.ps1`](../tests/unit/WorkerJobText.Tests.ps1) (55), which also reads each worker prompt and agent definition.
+- **Tests.** [`CloudWorkerStart.Tests.ps1`](../tests/unit/CloudWorkerStart.Tests.ps1) (59) and [`CloudWorkerRoutine.Tests.ps1`](../tests/unit/CloudWorkerRoutine.Tests.ps1) (46), which reads the prompt. [`WorkerJobText.Tests.ps1`](../tests/unit/WorkerJobText.Tests.ps1) (56), which also reads each worker prompt and agent definition.
 
 ## 4. Where state lives, and the external call boundary
 

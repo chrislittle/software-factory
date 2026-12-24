@@ -147,3 +147,7 @@ what was done:
   ends, the throw, the parameter), 1 in the answer of the start script, 7 in
   the text of a comment (each of the 4 signs, 3 for the hidden characters)
   and 1 in `builder.md`.
+- Found in the merge of main: the new `decider.prompt.md` failed the test
+  that reads each Markdown file under `src/`. The decider is no worker, and
+  its prompt has its own rule for data. It is a named exception now, and a
+  test holds it to that rule.
