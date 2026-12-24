@@ -1394,12 +1394,20 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
         $path = switch ($Name) { 'worker.log' { Join-Path $folder 'worker.log' } 'worker folder' { $folder } 'job folder' { [System.IO.Path]::GetDirectoryName($folder) } }
         if ($Name -ceq 'worker.log') { [System.IO.File]::Move($path, $outside) } else { [System.IO.Directory]::Move($path, $outside) }
-        New-SfTestLink -Path $path -Target $outside
+        try { New-SfTestLink -Path $path -Target $outside }
+        catch {
+            # Windows can refuse a symbolic link to a file to an account that is no
+            # administrator. A junction, for the two folders, needs no such right.
+            if ([System.IO.Path]::DirectorySeparatorChar -eq '\' -and $Name -ceq 'worker.log') { Set-ItResult -Skipped -Because 'this account cannot make a symbolic link to a file on Windows'; return }
+            throw
+        }
         $before = @(Get-ChildItem -LiteralPath $script:workerRoots -Filter 'outside-*' | Get-ChildItem -Recurse -Force).Count
         $said = Get-SfTestDenialLines (Invoke-SfTestRun)
         @($said).Count | Should -Be 1
         $said | Should -Match 'Permission denials of Claude Code: Not known\. .*is a link'
         $said | Should -Not -Match 'gh api'
+        # A folder that is a link is not entered: not even its names are read.
+        if ($Name -cne 'worker.log') { $said | Should -Match '^The worker folder ' }
         # Nothing was written through the link, and the line shows one time.
         @(Get-ChildItem -LiteralPath $script:workerRoots -Filter 'outside-*' | Get-ChildItem -Recurse -Force).Count | Should -Be $before
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
@@ -1429,13 +1437,15 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $again -join ' ' | Should -Not -Match 'gh api'
     }
 
-    It 'a status script that does not name the denials does not hide them' {
+    It 'a status script that does not name the denials does not hide them: <Reason>' -ForEach @(@{ Reason = '' }, @{ Reason = 'Claude Code ended.' }) {
         # The status script is a file of the target: it can be an older one.
         $record = Add-SfTestStartRecord -Hub $script:h
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
         $null = New-SfTestWorkerFolder -StartRecord $record.id
         $script:h.statusAnswer = { param($in) 'finished' }
-        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @($script:deniedLine)
+        $script:h['statusReason'] = $Reason
+        @((Invoke-SfTestRun).Report | Where-Object { $_ -ceq $script:deniedLine }).Count | Should -Be 1
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
     It 'a new start into the same folder: the denials of the earlier worker show, also when that run stops before its report' {
@@ -1484,8 +1494,24 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
 
     It 'reads no log after the first 510 seconds of a run' {
         $null = New-SfTestWorkerFolder
-        $script:h.tick = [TimeSpan]::FromSeconds(260)
+        # The reads before the walk took 520 seconds.
+        Mock -ModuleName SoftwareFactory Read-SfPcWorkerLogin { $script:h.now = $script:h.now.AddSeconds(520); 'contoso-owner' }
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @('Not known: the command had no time to read each worker log. Logs that wait for the next run: 1.')
+    }
+
+    It 'a later run does not look again at a worker whose line it showed' {
+        $folder = New-SfTestWorkerFolder
+        [System.IO.File]::WriteAllText((Join-Path (New-SfTestWorkerFolder -Job 8) 'worker-folder.json'), 'FAKE')
+        $list = {
+            InModuleScope SoftwareFactory -Parameters @{ r = $env:SF_PC_WORKER_ROOT; n = $script:repo; g = ($script:registryText | ConvertFrom-Json -AsHashtable) } {
+                param($r, $n, $g)
+                Get-SfPcDenialFolders -Root $r -Repository $n -Registry $g
+            }
+        }
+        @(& $list).Count | Should -Be 2
+        $null = Invoke-SfTestRun
+        @(& $list).Count | Should -Be 0
+        [System.IO.File]::Exists("$folder.5001.denials-shown") | Should -BeTrue
     }
 
     It 'a worker root that cannot be read is Not known, and does not end the run' {
