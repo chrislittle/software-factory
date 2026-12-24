@@ -911,7 +911,15 @@ Describe 'the step table: Ready' {
     It 'the free builders are not known: Not known' {
         $out = Get-SfStep (New-SfJob @{ builderRoom = $null })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -BeLike 'Not known:*'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not count the free builders.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    # SF-REGISTRY-REMOVE-1, review: the job reader knows the cause.
+    It 'the free builders are not known, and the reader gives the cause: the reason is the cause' {
+        $out = Get-SfStep (New-SfJob @{ builderRoom = $null; builderRoomWhy = 'Not known: an example cause.' })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: an example cause.'
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 

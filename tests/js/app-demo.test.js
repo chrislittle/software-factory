@@ -395,7 +395,7 @@ test('the same click outside the demo sends one action to api/action', async () 
     fetched.push([url, init.method]);
     return { ok: true, status: 200, text: async () => JSON.stringify({ schemaVersion: 1, action: 'pause', result: 'done', paused: true, lines: ['Start-SfApp added the pause label.'] }) };
   };
-  Object.assign(global.ui, { demo: false, entry: demoEntry(), session: { ok: true, token: 'a1'.repeat(32) }, paused: null, pause: { state: 'choose', answer: null }, open: ['pause'], openers: [null] });
+  Object.assign(global.ui, { demo: false, entry: demoEntry(), session: { ok: true, token: 'a1'.repeat(32) }, source: { kind: 'server' }, paused: null, pause: { state: 'choose', answer: null }, open: ['pause'], openers: [null] });
   await app.onClick(clickOn('pause'));
   eq(fetched, [['api/action', 'POST']], 'one action');
   eq(global.ui.paused, true, 'the pause Start-SfApp read back');

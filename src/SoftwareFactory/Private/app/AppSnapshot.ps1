@@ -25,10 +25,10 @@
 #   registry  = the same, for the work-type registry
 
 function Get-SfAppSnapshotSchemaText {
-    <# The app-snapshot schema, read from schemas/ in the same clone as the module. #>
+    <# The app-snapshot schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
     [CmdletBinding()]
     param()
-    $schemaPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..' '..' '..' 'schemas' 'app-snapshot.schema.json'))
+    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/app-snapshot.schema.json'
     [System.IO.File]::ReadAllText($schemaPath)
 }
 
