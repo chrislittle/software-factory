@@ -41,8 +41,8 @@ function New-SfJobFactsAnswerComment {
         document: one plain line, then the block between the two markers.
         It throws when the schema refuses the document. Inside the block each
         angle bracket is written as its JSON escape, so no reason can close a
-        marker. The decider's start script writes this body
-        (SF-DECIDER-PROMPT-1).
+        marker. The decider workflow writes this body through
+        New-SfDeciderAnswerComment (SF-DECIDER-PROMPT-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
