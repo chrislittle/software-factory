@@ -112,7 +112,7 @@ Which commit of the factory you run:
 - **When the factory has releases.** This guide will say how you get the release of a tag. For a target that names a release in its settings file, [the design](design.md#15-how-the-factory-changes) says which release each part runs. You do not choose another one.
 - **When the module is on the PowerShell Gallery.** The owner installs the module, with the exact version. The module is not there yet ([the item](backlog/sf-gallery-publish-1-the-module-on-the-powershell-gallery.md)).
   - This guide is then the file `docs/agent-guide.md` in the folder of the installed module.
-  - The installed module holds no other document and no `tools` folder. The links of this guide are to files of the factory repository.
+  - The installed module holds the licence, no other document, no `tools` folder. The links of this guide are to files of the factory repository.
   - An installed module cannot write the module copy that the GitHub Actions coordinator needs. For an install or an update, use a clone.
 
 ## Check the PC

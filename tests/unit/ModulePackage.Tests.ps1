@@ -93,6 +93,7 @@ Describe 'the package folder' {
     BeforeAll {
         $script:added = @(
             $script:mark
+            'LICENSE'
             'docs/agent-guide.md'
             'src/app/demo/demo-snapshot.js'
             'src/app/external/data.js'
@@ -164,7 +165,7 @@ Describe 'the package folder of a clone with local files' {
     # A small clone, so this test puts no file into the real one.
     BeforeAll {
         $script:small = Join-Path $TestDrive 'small'
-        foreach ($rel in @(& git -C $script:repoRoot ls-files -co --exclude-standard -- src/SoftwareFactory src/app schemas docs/agent-guide.md tools/Build-SfModulePackage.ps1)) {
+        foreach ($rel in @(& git -C $script:repoRoot ls-files -co --exclude-standard -- src/SoftwareFactory src/app schemas docs/agent-guide.md LICENSE tools/Build-SfModulePackage.ps1)) {
             $to = Join-Path $script:small $rel
             $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($to))
             [System.IO.File]::Copy((Join-Path $script:repoRoot $rel), $to)
@@ -202,7 +203,7 @@ Describe 'the package folder of a clone with local files' {
     }
 
     It 'says not to publish when <_> has a change that no commit holds' -ForEach @(
-        'docs/agent-guide.md', 'schemas/work-types.schema.json', 'src/app/index.html', 'src/SoftwareFactory/SoftwareFactory.psm1'
+        'LICENSE', 'docs/agent-guide.md', 'schemas/work-types.schema.json', 'src/app/index.html', 'src/SoftwareFactory/SoftwareFactory.psm1'
     ) {
         [System.IO.File]::AppendAllText((Join-Path $script:small $_), "`n")
         try { (Invoke-SfSmallTool "changed-$([System.IO.Path]::GetFileName($_))").Text | Should -Match 'Do not publish' }

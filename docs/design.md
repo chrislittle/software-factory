@@ -7216,6 +7216,7 @@ holds:
 - the schemas, at `schemas/`;
 - the files that `Start-SfApp` serves, at `src/app/`;
 - the agent guide, at `docs/agent-guide.md` (section 16);
+- the licence, `LICENSE`: the MIT licence asks for its text in each copy;
 - the mark `factory-package.txt`.
 
 The release record is a file of the module folder (section 15), so the

@@ -12,6 +12,7 @@
     - the files that the module reads from the folders around it, at the same
       paths: schemas/, the files of src/app that Start-SfApp serves, and
       docs/agent-guide.md;
+    - LICENSE: the licence asks for its text in each copy;
     - the mark factory-package.txt, by which the module knows that it is an
       installed package.
 
@@ -60,12 +61,13 @@ $moduleFolder = Join-Path $repoRoot 'src' 'SoftwareFactory'
 $mark = Get-SfPackageMarkName
 $version = [string](Import-PowerShellDataFile -LiteralPath (Join-Path $moduleFolder 'SoftwareFactory.psd1')).ModuleVersion
 
-# The files that the module reads from the folders around it, by their paths
-# in the repository. A new kind of file is one more line here.
+# The files of the package from outside the module folder, by their paths in
+# the repository. A new kind of file is one more line here.
 $around = @(
     Get-SfTrackedFile -PathSpec ':(glob)schemas/*.schema.json'
     (Get-SfAppServerFileMap -Demo).Values.File | Sort-Object -Unique | ForEach-Object { "src/app/$_" }
     'docs/agent-guide.md'
+    'LICENSE'
 )
 
 # From the path in the clone to the path in the package.
@@ -86,7 +88,7 @@ foreach ($rel in $copies.Keys) {
 
 $commit = [string](& git -C $repoRoot rev-parse --verify HEAD)
 if ($LASTEXITCODE -ne 0) { throw "git could not read the commit of the clone (code $LASTEXITCODE)." }
-$changes = @(& git -C $repoRoot status --porcelain -- src/SoftwareFactory schemas src/app docs/agent-guide.md)
+$changes = @(& git -C $repoRoot status --porcelain -- src/SoftwareFactory schemas src/app docs/agent-guide.md LICENSE)
 if ($LASTEXITCODE -ne 0) { throw "git status ended with code $LASTEXITCODE in $repoRoot." }
 
 foreach ($rel in $copies.Keys) {

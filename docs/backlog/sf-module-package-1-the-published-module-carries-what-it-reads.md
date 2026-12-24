@@ -79,7 +79,7 @@ of each. A missing file is an error that names it.
 
 **The package.** `tools/Build-SfModulePackage.ps1` makes the folder: the
 tracked files of the module, the schemas, the files that `Start-SfApp`
-serves, `docs/agent-guide.md` and the mark `factory-package.txt`. The
+serves, `docs/agent-guide.md`, `LICENSE` and the mark `factory-package.txt`. The
 repository keeps one copy of each file. The tool refuses a folder in the
 clone and a folder that is there. It says "Do not publish" when a file has a
 change that no commit holds.
@@ -98,7 +98,7 @@ then stops when the GitHub Actions coordinator is on: SF-PACKAGE-MODULE-COPY-1.
 
 **Tests.** `tests/unit/ModuleLayout.Tests.ps1` (39, new) has the three
 places, each refusal, and the gate: no part of the module makes a path that
-leaves the module folder. `tests/unit/ModulePackage.Tests.ps1` (29, 6 before)
+leaves the module folder. `tests/unit/ModulePackage.Tests.ps1` (30, 6 before)
 runs the package from `Modules/SoftwareFactory/<version>` in a process of its
 own: `Invoke-SfBootstrap -PlanOnly`, `Test-SfFactoryReady`, each schema, the
 page, the agent guide, and the start script of a worker. The schemas, the
@@ -107,7 +107,7 @@ fails. `tests/unit/NoLiveIdentifiers.Tests.ps1` has 7 more. One test of
 `tests/unit/ActionsBootstrap.Tests.ps1` now gives the module folder, because
 the check of the module copy moved.
 
-**Mutation checks: 56 applied, 56 caught.** The first run had 1 survivor of
+**Mutation checks: 58 applied, 58 caught.** The first run had 1 survivor of
 55: the check of the path itself. Its test passed because the file was not
 there. The test now asks for the refusal of the path. Not mutated: the checks
 of the exit codes of git in the tool.
