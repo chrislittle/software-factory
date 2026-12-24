@@ -404,7 +404,7 @@ Describe 'Start-SfApp: the headers of every answer' {
 Describe 'Start-SfApp: one request' {
 
     BeforeAll {
-        Mock -ModuleName SoftwareFactory Get-SfAppSnapshotJson { '{"schemaVersion":1,"repositories":[]}' }
+        Mock -ModuleName SoftwareFactory Get-SfAppSnapshotJson { '{"schemaVersion":2,"repositories":[]}' }
         Mock -ModuleName SoftwareFactory Invoke-SfAppOwnerAction {
             [ordered]@{ schemaVersion = 1; action = $Action; result = 'done'; paused = ($Action -eq 'pause'); lines = @('done') }
         }
