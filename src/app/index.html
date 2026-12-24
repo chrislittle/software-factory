@@ -487,6 +487,18 @@ const DEMO = {
   source: 'The app read nothing from GitHub. The example data is dated '
 };
 
+/* How long a pause write counts as one that still runs (SF-APP-PAUSE-STATE-1).
+ * The write itself has no limit of the page (SF-APP-ACTION-LIMIT-1), so one
+ * that never answers must stop counting. Start-SfApp answers one request at a
+ * time: at most 3 seconds for the body and 120 seconds for the work. A write
+ * that waits behind one other request ends in 2 times 123 seconds; 250 gives
+ * a little more. The minutes in the words are not less than ms. A node test
+ * holds both to the limits in the code of Start-SfApp. */
+const PAUSE_WRITE = {
+  ms: 250 * 1000,
+  overlap: ['Not known: another pause action ran at the same time.', 'Wait 5 minutes. Then choose the action again.']
+};
+
 /* The screens of the navigation rail, in the order of the mock-up. An entry
  * with no key is a heading. */
 const SCREENS = [
@@ -1857,7 +1869,9 @@ function dockHTML(lists, tab, wide, demo) {
 }
 
 /* The status bar. A count that could not be read shows Not known. The pause
- * is Not known until Start-SfApp answers an action (SF-APP-PAUSE-STATE-1);
+ * is Not known until Start-SfApp answers an action, and again while an
+ * action runs or after the owner applies a repository, also the same one
+ * (SF-APP-PAUSE-STATE-1);
  * the Pause button is there only when Start-SfApp serves the page: only it
  * can write. The demo has the button too: its pause changes only the page
  * (SF-APP-DEMO-1). */
@@ -2454,6 +2468,7 @@ const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
   tab: 'flow', open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   screen: 'live', filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', paused: null,
+  writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
   drawer: null, search: '',
   // SF-APP-FIRST-LOAD-1: true from the first view until showRepository has
   // what the first read gave. While it is true, paint() keeps the first view.
@@ -2609,10 +2624,13 @@ function go(screen) {
 }
 
 async function showRepository(source, list, name) {
+  closePart('toast'); // the message can still say the pause of the old choice
   ui.source = source;
   ui.list = list;
   ui.repository = name || null;
   ui.entry = null;
+  // The pause was read for the choice before this one. The demo holds its own.
+  if (!ui.demo) { ui.paused = null; }
   ui.readWhy = list && list.result !== 'ok' ? list.reason : null;
   if (name) {
     const read = await source.readRepository(name);
@@ -2685,22 +2703,43 @@ async function onClick(ev) {
   const act = t.closest('[data-action]');
   if (act && ui.pause && ui.pause.state === 'choose') {
     // The part can close (Close or Escape) while Start-SfApp writes: then
-    // the answer is not shown. The page reads GitHub again on reload.
+    // the answer is not shown, and the status bar stays Not known.
     const pause = ui.pause;
     pause.state = 'sending';
-    paintParts();
-    const answer = await runOwnerAction(act.getAttribute('data-action'), ui.demo, ui.paused, ui.session && ui.session.token);
+    // SF-APP-PAUSE-STATE-1: a write can change the pause at any time until it
+    // ends, so the old pause is not known now. When two writes run at the same
+    // time, neither answer says which one came last. The older one needs no
+    // mark: its part closed before this one opened, so its answer is dropped.
+    // An older write counts until PAUSE_WRITE.ms: it may never answer.
+    pause.sentAt = Date.now();
+    ui.writes = ui.writes.filter(w => pause.sentAt - w.sentAt < PAUSE_WRITE.ms);
+    pause.alone = !ui.writes.length;
+    ui.writes.push(pause);
+    if (!ui.demo) { ui.paused = null; }
+    closePart('toast'); // the message can still say the old pause
+    paint();
+    let answer;
+    try {
+      answer = await runOwnerAction(act.getAttribute('data-action'), ui.demo, ui.paused, ui.session && ui.session.token);
+    } finally {
+      ui.writes = ui.writes.filter(w => w !== pause);
+    }
     if (ui.pause !== pause) { return; }
+    if (!pause.alone) {
+      answer = { result: 'not-known', paused: null, lines: PAUSE_WRITE.overlap };
+    }
     pause.state = 'answer';
     pause.answer = answer;
     paintParts();
     // The status bar shows the pause that Start-SfApp read back, and only
-    // that: an answer with no pause read leaves it Not known.
-    ui.paused = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
+    // that: an answer with no pause read leaves it Not known. Start-SfApp
+    // answers for its own repository, so another source stays Not known.
+    const read = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
+    ui.paused = ui.demo || (ui.source && ui.source.kind === 'server') ? read : null;
     // The status bar shows the new pause at once (SF-APP-DEMO-1: the demo
     // switches between paused and running, and the bar must follow).
     paint();
-    showToast(pauseToastText(ui.paused, ui.demo));
+    showToast(pauseToastText(read, ui.demo));
     return;
   }
   if (act) { return; }
