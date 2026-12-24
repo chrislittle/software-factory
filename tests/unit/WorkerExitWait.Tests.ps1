@@ -37,7 +37,7 @@ Describe 'the wait for the exit code of a worker (Wait-SfTestWorkerExit)' {
     }
 
     It 'an exit.json with <What> is not an exit code yet: the wait goes on until the code is there' -ForEach @(
-        @{ What = 'no text'; Text = '' }, @{ What = 'half of its text'; Text = '{ "exitC' }
+        @{ What = 'no text'; Text = '' }, @{ What = 'half of its text'; Text = '{ "exitC' }, @{ What = 'no field exitCode'; Text = '{}' }
     ) {
         $script:exitFolder = New-SfTestExitFolder -ExitText $Text
         $script:asked = 0
