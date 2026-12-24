@@ -53,3 +53,62 @@ copied package.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
+
+## Done (2026-12-24)
+
+The branch is stacked on
+`fix/sf-bootstrap-branch-reuse-1-a-merged-branch-does-not-block`, which is
+stacked on SF-BOOTSTRAP-VOUCH-2 and SF-BOOTSTRAP-BASE-RACE-1. Nothing is
+published, and no tool of this item calls the PowerShell Gallery.
+
+**The readers.** Eight places read a file beside `src/`: seven schema readers
+(the decider input too, which the list of this item did not name) and
+`Start-SfApp`. The factory source read git there. Each one now asks
+`Get-SfFactoryFilePath` or `Get-SfFactoryCloneRoot`
+(`src/SoftwareFactory/Private/layout/FactoryFile.ps1`). The design section
+14.6, What the package holds, has the three places of the module and the sign
+of each. A missing file is an error that names it.
+
+**The package.** `tools/Build-SfModulePackage.ps1` makes the folder: the
+tracked files of the module, the schemas, the files that `Start-SfApp`
+serves, `docs/agent-guide.md` and the mark `factory-package.txt`. The
+repository keeps one copy of each file. The tool refuses a folder in the
+clone and a folder that is there. It says "Do not publish" when a file has a
+change that no commit holds.
+
+**The release record.** There is none yet (SF-RELEASE-RECORD-1 is open), and
+this item makes none. That item puts it in the module folder, and the tool
+packs each file there.
+
+**The factory source.** An installed package, a module copy, a folder with no
+mark and a folder with no `.git` of its own are each Not known, and no git
+runs. The plan says it in plain words. The bootstrap of an installed module
+then stops when the GitHub Actions coordinator is on: SF-PACKAGE-MODULE-COPY-1.
+
+**The module id.** One random value in the manifest.
+`tests/unit/NoLiveIdentifiers.Tests.ps1` allows that value in that file only.
+
+**Tests.** `tests/unit/ModuleLayout.Tests.ps1` (39, new) has the three
+places, each refusal, and the gate: no part of the module makes a path that
+leaves the module folder. `tests/unit/ModulePackage.Tests.ps1` (29, 6 before)
+runs the package from `Modules/SoftwareFactory/<version>` in a process of its
+own: `Invoke-SfBootstrap -PlanOnly`, `Test-SfFactoryReady`, each schema, the
+page, the agent guide, and the start script of a worker. The schemas, the
+page and the guide of that copy have a mark, so an answer from the clone
+fails. `tests/unit/NoLiveIdentifiers.Tests.ps1` has 7 more. One test of
+`tests/unit/ActionsBootstrap.Tests.ps1` now gives the module folder, because
+the check of the module copy moved.
+
+**Mutation checks: 56 applied, 56 caught.** The first run had 1 survivor of
+55: the check of the path itself. Its test passed because the file was not
+there. The test now asks for the refusal of the path. Not mutated: the checks
+of the exit codes of git in the tool.
+
+**Not verified.** How the PowerShell Gallery treats the files, and an install
+with `Install-PSResource`: SF-GALLERY-PUBLISH-1 has both as proofs.
+
+**Also changed.** SF-APP-LOCAL-2 and SF-GALLERY-PUBLISH-1 have a note, the
+agent guide says what an installed module holds, and the README names the path
+of the guide.
+
+**New item.** SF-PACKAGE-MODULE-COPY-1.

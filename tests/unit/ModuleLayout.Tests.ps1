@@ -181,7 +181,8 @@ Describe 'the path of a factory file' {
 
     It 'takes no path that leaves the root: <_>' -ForEach @('../a.json', 'schemas/../../a.json', 'schemas/./a.json', '/etc/a.json', 'schemas\a.json', 'a.json', 'schemas/a.json/') {
         $path = $_
-        { Get-SfPathFrom $script:moduleFolder $path } | Should -Throw
+        # The path itself is refused, not only a file that is not there.
+        { Get-SfPathFrom $script:moduleFolder $path } | Should -Throw -ErrorId 'ParameterArgumentValidationError*'
     }
 
     It 'the clone holds no package mark, and no second copy of a file that the package adds' {
