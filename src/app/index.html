@@ -922,6 +922,30 @@ function runWords(run) {
   return wordOf(RUN_WORDS.statuses, run.status);
 }
 
+/* The item ID at the start of a job ticket's title, or null: the rule of the
+ * coordinator (Get-SfJobItemId). tests/fixtures/job-ticket-titles.json holds
+ * both to the same cases (SF-STATUS-NO-ITEM-1). */
+function itemOfTitle(title) {
+  const m = /^\s*([A-Z][A-Z0-9-]*-[0-9]+):/.exec(typeof title === 'string' ? title : '');
+  return m ? m[1] : null;
+}
+
+/* Why a job waits for the owner, or null: the rule of the step table
+ * (Get-SfNextStep), held to the same cases by the reasons in
+ * tests/fixtures/job-ticket-titles.json. A title with no item ID comes first.
+ * The coordinator then cannot write the status comment, so the status comment
+ * can hold a reason that the owner has solved. A stopped job never gets the
+ * reason of the title. A merged job gets it only when the merge record is
+ * missing: no status comment, or one that shows another state and no wait. A
+ * title that was not read says nothing. */
+function ownerReasonOf(doc, needsOwner, title, stage, statusResult) {
+  const stored = doc && doc.needsOwner ? doc.reason : null;
+  const mergeMissing = doc ? !stored && doc.state !== 'merged' : statusResult === 'none';
+  if (stage === 'stopped' || (stage === 'merged' && !mergeMissing)) { return stored; }
+  if (needsOwner && typeof title === 'string' && !itemOfTitle(title)) { return 'Not known: the job ticket names no backlog item.'; }
+  return stored;
+}
+
 /* A risk label starts with risk: in any case (design section 4, The job facts;
  * SF-RISK-LABEL-CASE-1). The module's Test-SfRiskLabel is the same rule, and
  * tests/fixtures/risk-labels.json holds both. */
@@ -961,7 +985,7 @@ function jobView(job, pulls) {
     statusAt: job.status && typeof job.status === 'object' ? job.status.updatedAt : null,
     doc,
     reason: doc ? doc.reason : null,
-    ownerReason: doc && doc.needsOwner ? doc.reason : null,
+    ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage, job.status && typeof job.status === 'object' ? job.status.result : null),
     ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
     review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
     security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),
@@ -997,7 +1021,7 @@ function boardOf(entry, why) {
 }
 
 /* Your actions: each open job that waits for the owner, with the reason from
- * its status comment, or why the reason is not known. A closed issue waits
+ * its status comment or its title, or why the reason is not known. A closed issue waits
  * for nobody, whatever labels it kept. */
 function actionsOf(board) {
   return board.jobs.filter(j => j.needsOwner && j.open !== false).map(j => ({
