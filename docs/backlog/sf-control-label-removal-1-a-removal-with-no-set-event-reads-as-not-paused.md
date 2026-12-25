@@ -162,3 +162,4 @@ such a removal after the owner's accepts nothing. No product code changed.
 **Left, each as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with
 a Not known author leaves the owner no way out by the label.
 SF-GUARD-PAUSE-WORDS-1: the guard's words for a Not known pause.
+SF-RISK-ACCEPT-SAME-SECOND-1: a removal in the same second as the status.
