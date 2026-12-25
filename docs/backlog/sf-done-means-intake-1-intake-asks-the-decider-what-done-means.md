@@ -166,3 +166,6 @@ rules.
 - **SF-RISK-ACCEPT-ITEM-1** now says what really happens. Its impact is Low.
 - **The review-traps skill** has the kind "a compare key comes from a read that
   can fail".
+
+**Mutation checks of the second fix round.** 16 applied, 16 caught: the mark of
+a failed read, each place that passes it on, and each part of the end of a path.
