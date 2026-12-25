@@ -275,7 +275,10 @@ function Get-SfGuardDecision {
             $reasons.Add((New-SfGuardReason -Check mainGreen -Outcome notKnown -Text 'CI result on main: Not known. The guard could not read the head commit of main.'))
         }
         elseif (-not $ciPathKnown) {
-            $reasons.Add((New-SfGuardReason -Check mainGreen -Outcome notKnown -Text "CI result on main: $noCiPathText"))
+            # The same cause as in 1, which gave the files and what to do. A
+            # second long text would hide the reasons after it from the owner
+            # (Get-SfGuardRefusalWords), so this one is short.
+            $reasons.Add((New-SfGuardReason -Check mainGreen -Outcome notKnown -Text 'CI result on main: Not known. The guard could not read which workflow on main has the CI result job.'))
         }
         else {
             $finding = Get-SfCiRunFinding -CiResult $Proof['mainCiResult'] -Commit $mainHead -WorkflowPath $ciPath -Check mainGreen -Label 'CI result on main' `

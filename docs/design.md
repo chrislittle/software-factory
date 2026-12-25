@@ -1896,7 +1896,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     reason names it too. The bootstrap says it in each state of the CI, and
     the readiness check says Not known. Both give the cause, with the line or
     the job. The guard's reason names three files at most, and counts the
-    others and each file name that it does not write. The agent guide lists
+    others and each file name that it does not write. The reason for `CI
+    result` on main has the same cause, so it is one short sentence with no
+    file names. The agent guide lists
     the forms, and one test holds the list and the reader together. The owner
     merges the correction, because the guard refuses each merge until then.
   - **Not known in the proof.** When the file is there and its text does not
@@ -3689,8 +3691,8 @@ the head commit.
   keeps the whole reasons that fit, then says how many more the guard gave.
   So a reason of the guard that lists places of any count has its own limit:
   it gives the whole first ones, then how many more there are, and it never
-  cuts one (`Join-SfGuardPart`, SF-CI-RESULT-STEP-1). One reason with a fixed
-  count of long names can still hide others (SF-GUARD-REASON-LENGTH-1).
+  cuts one (`Join-SfGuardPart`, SF-CI-RESULT-STEP-1). The version in a reason
+  has no limit yet (SF-GUARD-REASON-LENGTH-1).
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.

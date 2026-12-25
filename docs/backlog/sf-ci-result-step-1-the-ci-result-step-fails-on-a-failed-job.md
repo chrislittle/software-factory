@@ -212,9 +212,15 @@ had no limit either. The new tests showed each case before the change.
 - The review-traps skill has the new kind.
 
 The other reasons of the guard were read for the same fault. None joins a list
-of any length. Two can be long for another reason: SF-GUARD-REASON-LENGTH-1.
+of any length. Two were long for another reason:
 
-Mutation checks: 18 applied, 18 caught, each with `CiResultJob`.
+- The text about the workflow files on main that the guard cannot read has up to
+  587 characters. The guard gave it two times, so the second one hid the
+  reasons after it. The reason for `CI result` on main is now one short
+  sentence. The first reason still gives the files and what to do.
+- The version has no limit: SF-GUARD-REASON-LENGTH-1.
+
+Mutation checks: 19 applied, 19 caught, each with `CiResultJob`.
 
 1. The limit removed.
 2. The count of the rest wrong.
@@ -234,6 +240,7 @@ Mutation checks: 18 applied, 18 caught, each with `CiResultJob`.
 16. No action for `continue-on-error`.
 17. No action for a workflow with no `CI result` job.
 18. The `env` text does not name the CI workflow.
+19. The long text about the workflow files given two times again.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
