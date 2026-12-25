@@ -43,6 +43,25 @@ to 8 and 10 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
 `tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
 samples).
 
+## job-facts-answer v2 -> v3 (2026-12-25, SF-DONE-MEANS-INTAKE-1)
+
+**Change.** A new required field, `doneMeans`: the answer `written` or
+`not-sure`, the list `sentences`, and its one-line reason. The decider's
+prompt asks for it, `New-SfDeciderAnswerComment` writes it, and
+`ConvertFrom-SfJobFactsAnswer` reads it. Two answers that differ in the
+answer word do not agree. Two answers that differ only in the sentences
+agree, and the sentences of the oldest answer count. The schema does not hold
+the rules for a sentence: `ConvertTo-SfDoneMeans` holds them.
+
+**Why.** No step asked the decider what "done" means, so each worker got Not
+known. The answer is one field of the same document, so one question to the
+decider still gives one answer (design section 4, What "done" means).
+
+**Old documents.** A document of version 1 or 2 has no such answer. The
+reader refuses it by its number. Then each fact and the intake answer are not
+sure, no sentence is stored, and the job waits for the owner. No decider
+workflow ran before version 3, so no target has such an answer.
+
 ## work-types v3 -> v5 (2026-12-24, SF-WORKER-TIME-LIMIT-1)
 
 **Change.** `schemaVersion` is 5. A new field, `timeLimitMinutes`: the time

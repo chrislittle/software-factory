@@ -140,6 +140,21 @@ function Test-SfGuardRefusalIsTestRecordStep {
     ($null -ne $row -and $row.clears -ceq 'test-record-step')
 }
 
+function Test-SfGuardRefusalIsOwnerFlag {
+    <#
+        True only for the guard's two refusals about the label
+        factory:needs-owner itself, in the guard's exact words
+        (Get-SfGuardDecision): the label is on the job ticket, or an account
+        that is not an owner removed it (SF-OWNER-LABEL-RULE-1). Neither is
+        why the job waits (Get-SfNextStep; SF-OWNER-WAIT-REASON-1).
+        Every other reason of the check waitsForOwner gives false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Reason)
+    ($Reason -is [System.Collections.IDictionary] -and $Reason['check'] -ceq 'waitsForOwner' -and $Reason['outcome'] -ceq 'refused' -and $Reason['text'] -cin 'The job waits for the owner.', 'The job waits for the owner. An account that is not an owner removed the label from the job ticket.')
+}
+
 function Test-SfItemVersionIsLater {
     <#
         True only when a version refusal of the guard names an item version

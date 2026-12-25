@@ -4,6 +4,9 @@
 
 > **Open board** | Stage 1: pieces | 105 | **SF-PC-DESKTOP-TASK-RUN-1** | **No local scheduled task of Claude Code Desktop has run the PC command yet, so a PC job with nothing pressed is not measured** |
 
+**SF-PC-WORKER-FOLDERS-WINDOWS-1 comes first.** The PC command deletes the
+folders of ended workers, and no real PC run has proven that delete.
+
 ## What it is
 
 SF-WORKER-START-PC-1 built the PC command (`Invoke-SfPcWorkerRun`), its
