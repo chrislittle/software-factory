@@ -105,8 +105,14 @@ and the gate back to a string that starts with `risk:`.
 **Full suite.** The first run had one failure: the merge call gate refused
 `[string]::Equals` in `Read-SfCoordinatorJob`. The code now uses `-contains`,
 and the gate did not change. The second run, on commit 7be8e1ad: 8038 passed, 0
-failed. The gate and two later merges of main came after that commit, and only
-the touched test files ran on them.
+failed. Later merges of main came after that commit, and the full suite ran
+again before each push.
+
+**After SF-INTAKE-READY-1.** That item added a reader on main that compared the
+name with its case: `Get-SfRiskAcceptedState`, which reads whether the owner
+accepted a normal risk. The gate of this item found it. It now calls
+`Test-SfRiskLabel`, with a test for each spelling. One more mutation: that
+reader back to the old compare, caught.
 
 **Filed.** SF-LABEL-CASE-PROBE-1 (how GitHub compares label names, and the
 other labels) and SF-CULTURE-COMPARE-1 (a risky path in capitals with the
