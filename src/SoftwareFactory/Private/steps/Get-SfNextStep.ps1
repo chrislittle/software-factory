@@ -1047,7 +1047,7 @@ function Get-SfNextStep {
                 # A run that stopped after the merge call: only the label and
                 # the status are left. No second merge call.
                 if ($rv.Verdict -ne 'ship' -or $ci.Result -ne 'passed') {
-                    return (& $notKnown 'Not known: the pull request is merged, and the review or the CI result for its head commit is missing.')
+                    return (& $notKnown 'Not known: the pull request is merged, and its head commit lacks the proof of the review or of the CI result.')
                 }
                 return (Build-SfNextStepResult -Context $ctx -Step 'record-merge' -State 'merged' -Reason $mergedReason -Actions @($toMerged) `
                         -Merge ([ordered]@{ commit = $branchHead; reviewLink = $rv.Link; ciRunLink = $ci.Link }))
@@ -1076,7 +1076,7 @@ function Get-SfNextStep {
                     $scriptStop = & $scriptsStop @('builder')
                     if ($null -ne $scriptStop) { return $scriptStop }
                     return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' `
-                            -Reason 'CI result failed on the head commit. The coordinator started the builder with the failing test.' `
+                            -Reason 'CI result failed on the head commit. The coordinator started the builder with the test that failed.' `
                             -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round)))
                 }
             }
@@ -1085,7 +1085,7 @@ function Get-SfNextStep {
             if ($mainNotMergedIn) { return (& $mainAnswer) }
             if ($pr['mainMergedIn'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not check that main is merged into the branch.') }
             if ($rv.Verdict -eq 'not-known') { return (& $notKnown $rv.Why) }
-            if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the review verdict for the head commit is missing.') }
+            if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the head commit has no SHIP verdict.') }
 
             # The merge needs the guard's allow for this exact commit (hard
             # rule 12). The step table never decides a merge: no decision, or a

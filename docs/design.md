@@ -1751,9 +1751,9 @@ the guard tests make to its class.
 | mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
 | version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
-| releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
+| releaseStop | every refusal | clears by itself | Merges start again after the Release press (section 9). |
 | testRecord | no record; a `PROVEN` record for another head commit; a `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` record | the test record step | The step table asks for the test record run, or sends the job back to the builder (The test record step, below). |
-| testRecord | every other refusal | needs the owner | A source that is not trusted, an account that another role can also use, another base commit, or a verdict outside the four: no step of the factory clears it. |
+| testRecord | every other refusal | needs the owner | No step of the factory clears a source that is not trusted, or an account that another role can also use. No step clears another base commit, or a verdict outside the four. |
 | gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
@@ -3527,8 +3527,8 @@ the lock writes nothing to the job. The rules:
 - If the issue events cannot be read, the owner's answer is Not known. The
   job waits for the owner, with the count after the last release. The
   reason says "after its last release" only, and adds "Not known: the
-  coordinator could not read the issue events of the job ticket, so it
-  could not see the last answer of the owner."
+  coordinator could not read the issue events of the job ticket. It could
+  not see the last answer of the owner."
 - One note reports nothing to the owner. The next run tries again.
 - While every lock read fails, no run can read the notes, so no run can
   count them. The first run that holds the lock again counts them. A lock
@@ -4376,7 +4376,7 @@ CI runners in its settings file (section 9), not from the factory.
 | Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
-| GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
+| GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, which starts from an issue assignment | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
 | Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
 | Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
 | Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |

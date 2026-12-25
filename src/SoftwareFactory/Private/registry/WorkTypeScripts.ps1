@@ -151,8 +151,8 @@ function Get-SfWorkTypeScriptLine {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][System.Collections.IDictionary]$Registry, [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Paths)
     $check = 'Work-type scripts'
-    if ($null -eq $Registry) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The registry was not read.') }
-    if ($null -eq $Paths) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The file list of the target was not read.') }
+    if ($null -eq $Registry) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The check did not read the registry.') }
+    if ($null -eq $Paths) { return (New-SfReadyLine -Check $check -Result 'Not known' -Detail 'The check did not read the file list of the target.') }
     $problems = @(Get-SfWorkTypeScriptProblem -Registry $Registry -Paths ([string[]]@($Paths | ForEach-Object { [string]$_ })))
     if ($problems.Count) {
         $sentences = @(Get-SfWorkTypeScriptSentence -Problems $problems)

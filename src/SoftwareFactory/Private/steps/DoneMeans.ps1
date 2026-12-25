@@ -285,7 +285,7 @@ function Get-SfDoneMeansStatusLine {
     $sentences = @($field['sentences'])
     for ($i = 0; $i -lt $sentences.Count; $i++) {
         $why = Test-SfDoneMeansSentence -Sentence $sentences[$i]
-        if ($why) { throw ('A sentence of what "done" means breaks a rule: sentence {0} {1} The status comment is not written.' -f ($i + 1), $why) }
+        if ($why) { throw ('A sentence of what "done" means breaks a rule: sentence {0} {1} The factory writes no status comment.' -f ($i + 1), $why) }
     }
     if ($answer -ceq 'none') { return , @() }
     $lines = [System.Collections.Generic.List[string]]::new()

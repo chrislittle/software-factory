@@ -120,7 +120,7 @@ function Get-SfReadWaitWords {
     }
     $time = "The coordinator counts the time of the failed reads from $since."
     if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first failed read. $time" }
-    "$what $time This is run $($Counted.Count) of $($Limit.Runs) in a row with a failed read. The job waits for the next run."
+    "$what $time Run $($Counted.Count) of $($Limit.Runs) in a row has a failed read. The job waits for the next run."
 }
 
 function Copy-SfStatusWithReadWait {

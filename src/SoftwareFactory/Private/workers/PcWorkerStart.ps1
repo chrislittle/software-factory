@@ -333,7 +333,7 @@ function Get-SfPcWorkerJobPlan {
                 if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = 'status' }
                 else {
                     $action = 'starting'
-                    $why = "The worker is starting. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
+                    $why = "The worker has a claim. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
                 }
             }
         }
@@ -422,8 +422,8 @@ function Get-SfPcWorkerBrief {
     $lines.Add("You are the Software Factory $kindWord for job ticket issue $job of $repo, round $round of 3.")
     $lines.Add("Read the file $AgentFile in this folder. It says how you work.")
     $lines.Add("Read your start record with this command: pwsh -NoProfile -NonInteractive -Command ""Import-Module $module; (Get-SfWorkerJobText -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
-    $lines.Add('If its first line is not exactly "Job text: yes", or its last line is not exactly "End of the job text.", stop. ' +
-        "Then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
+    $lines.Add('If its first line is not exactly "Job text: yes", stop. If its last line is not exactly "End of the job text.", stop. ' +
+        "In both cases, then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
     $lines.Add('Each line that starts with "| " is text of a comment, without that mark. The start record is your task. Never read the job ticket or its comments in another way.')
     $lines.Add((Get-SfWorkerDataText))
     if ($kind -ceq 'builder') {
@@ -573,7 +573,10 @@ function Get-SfPcWorkerReport {
         [Parameter()][int]$Stopped = 0,
         [Parameter()][AllowEmptyCollection()][string[]]$Lines = @()
     )
-    $first = "PC run for ${Repository}: $Started started, $Running running, $Ended ended, $Stopped stopped."
+    # -Running holds the workers that run and each worker whose state the run
+    # could not read or could not write, so the words say both.
+    $runWords = if ($Running -eq 1) { '1 runs or is Not known' } else { "$Running run or are Not known" }
+    $first = "PC run for ${Repository}: $Started started, $runWords, $Ended ended, $Stopped stopped."
     $rest = if (@($Lines).Count) { @($Lines) } else { @('No job ticket has a start record for a PC work type.') }
     [string[]](@($first) + $rest)
 }

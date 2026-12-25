@@ -256,13 +256,13 @@ Describe 'Get-SfWorkerJobText: Not known, and the worker stops' {
     }
 
     It 'the start record was edited after it was made' {
-        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @((New-SfTestComment 5001 (New-SfTestStart) -Edited))) 'The start record was edited after the coordinator wrote it.'
+        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @((New-SfTestComment 5001 (New-SfTestStart) -Edited))) 'The start record changed after the coordinator wrote it.'
     }
 
     It 'the start record does not say when it was made or changed: <Field>' -ForEach @(@{ Field = 'created_at' }, @{ Field = 'updated_at' }) {
         $c = New-SfTestComment 5001 (New-SfTestStart)
         $c[$Field] = $null
-        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @($c)) 'The start record was edited after the coordinator wrote it.'
+        Assert-SfTestNotKnown (Invoke-SfTestText -Comments @($c)) 'The start record changed after the coordinator wrote it.'
     }
 
     It 'the start record has its end record' {
@@ -399,7 +399,7 @@ Describe 'every worker prompt and agent definition says that other text is data'
         $manifest = [System.IO.Path]::GetFullPath((Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1')).Replace('\', '/').Replace("'", "''")
         $brief.Contains("pwsh -NoProfile -NonInteractive -Command ""Import-Module '$manifest'; (Get-SfWorkerJobText -Repository contoso/target -Issue 12 -StartRecord 5001).Report""") | Should -BeTrue
         $brief | Should -Not -Match 'Import-Module SoftwareFactory'
-        $brief | Should -Match ([regex]::Escape('If its first line is not exactly "Job text: yes", or its last line is not exactly "End of the job text.", stop.'))
+        $brief | Should -Match ([regex]::Escape('If its first line is not exactly "Job text: yes", stop. If its last line is not exactly "End of the job text.", stop.'))
         $brief | Should -Not -Match 'gh api'
     }
 

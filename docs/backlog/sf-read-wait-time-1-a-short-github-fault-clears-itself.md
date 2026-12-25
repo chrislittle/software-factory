@@ -55,11 +55,16 @@ So a short GitHub fault becomes hand work for the owner.
 - The guard, its proof and the label rules did not change.
 - The hourly run steps a job with the mark, because no label hides it.
 - The app shows the job in Problems and in the job panel, not in Your
-  actions: the owner has nothing to do.
+  actions: the owner has nothing to do, with one exception (Limit, below).
 - The read of who changed the labels can fail also when GitHub answers. Its
   reason gives the owner the steps that settle the labels.
 - Schema `job-status` is version 4. The module and the app read versions 1 to
   4.
+
+**Limit.** The read of who changed the labels can fail while GitHub answers.
+Then the job does not go on by itself, and the owner has a task. The job is
+still in Problems only, not in Your actions. The reason and the user guide give
+the steps (decided 2026-12-25).
 
 **The owner can reverse:** the 2 hours, the 3 runs, the separate mark, and
 that the app does not show it in Your actions.
