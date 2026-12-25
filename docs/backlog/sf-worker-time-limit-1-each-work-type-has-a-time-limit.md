@@ -125,3 +125,10 @@ limit gets the default; R13 an old unread reviewer holds every step; R14 an
 unread builder, and R15 an unread reviewer of the head, hold nothing; R16 an
 old unread reviewer holds no worker start; R17 to R19 the reason leaves out
 the way on (late reviewer, stopped reviewer, late builder).
+
+**Not finished.** No full suite ran to its end on the last merge of main. The
+last full run gave 8448 passed, 0 failed and 3 skipped, and 14 node test files
+passed. It ran on `bb3eccd3` with a merge of main in the folder that was not
+committed: `docs/schema-changes.md` still had a conflict. A newer main came in
+after it. On `b3aa51ac` only `StepTable`, `JobReader` and `Boundary` ran, and
+they passed. Next: the full suite and the node tests on the head commit.
