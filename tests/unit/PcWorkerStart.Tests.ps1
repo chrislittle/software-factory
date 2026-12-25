@@ -1432,7 +1432,10 @@ Describe 'the folder of a worker that ended (SF-PC-WORKER-FOLDERS-1)' {
         # The files are as old as the clock of the test says.
         foreach ($file in [System.IO.Directory]::GetFiles([System.IO.Path]::GetDirectoryName($script:folder), '*', [System.IO.SearchOption]::AllDirectories)) { [System.IO.File]::SetLastWriteTimeUtc($file, $script:h.now.AddDays(-20).UtcDateTime) }
         $r = Invoke-SfTestRun
-        ($r.Report -join ' / ') | Should -Not -Match 'Not known'
+        # The first line counts the workers, and its fixed words have "Not known" (SF-APP-WORDS-1). So it is checked whole, and the lines after it say nothing is Not known.
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 run or are Not known, 0 ended, 0 stopped.'
+        $r.Report.Count | Should -BeGreaterThan 1
+        (@($r.Report | Select-Object -Skip 1) -join ' / ') | Should -Not -Match 'Not known'
         # A stop before the first move leaves an empty folder. It goes too.
         [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($script:folder)) | Should -BeFalse -Because ($r.Report -join ' / ')
     }
