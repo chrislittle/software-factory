@@ -2642,7 +2642,7 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
                 Get-SfDoOrder $out | Should -BeExactly 'write-status'
                 $out.Status.failedReadRuns | Should -Be $n
                 $out.Status.needsOwner | Should -BeFalse
-                $out.Reason | Should -BeLike "*could not read the branch. This is run $n of 3*"
+                $out.Reason | Should -BeLike "*could not read the branch. Run $n of 3 in a row has a failed read.*"
                 $job.statusComment = Write-SfBody $out.Status
             }
             $good = New-SfStallJob @{ labels = $script:flagged; statusComment = $job.statusComment }
