@@ -198,4 +198,4 @@ one defect and three more points. Each one is corrected.
   rules were run before the code and failed, but for two that came after it:
   the folder that takes no read, and the module copy with the same commit.
   Mutations prove these two.
-- Mutation checks in copies of the worktree: @@N applied, @@N caught.
+- Mutation checks in copies of the worktree: 33 applied, 33 caught.

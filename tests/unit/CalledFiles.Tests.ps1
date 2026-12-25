@@ -110,7 +110,7 @@ BeforeAll {
     function Get-SfTestAttribute {
         <# What the guard says when this .gitattributes file can change the action. #>
         param([Parameter(Mandatory)][string]$File)
-        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and the factory cannot prove that a line of $File does not change it. Remove that line, or use a pattern like *.png or /docs, that matches no part of the action's path.$script:see"
+        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and the factory cannot prove that a line of $File does not change it. Remove that line, or use a pattern like *.png or /docs with no match in the action's path.$script:see"
     }
     function Get-SfTestNotRead {
         <# What the guard says when this .gitattributes file was not read. #>
@@ -775,7 +775,7 @@ Describe 'the called files: the advice for a .gitattributes line works' {
         }
         # The patterns come from the words of the guard, so other words are tested too.
         $script:reason = Get-SfTestAdvice "* ident`n"
-        $script:advised = @([regex]::Match($script:reason, 'use a pattern like (?<a>\S+) or (?<b>[^\s,]+), that').Groups['a', 'b'] | ForEach-Object Value)
+        $script:advised = @([regex]::Match($script:reason, 'use a pattern like (?<a>\S+) or (?<b>\S+) with no match').Groups['a', 'b'] | ForEach-Object Value)
     }
 
     It 'the guard then allows: <Line>' -ForEach @(
@@ -1066,6 +1066,14 @@ Describe 'the called files: a long reason does not hide the other reasons of the
                 if ($why -cin 'notThere', 'twoFiles', 'notRead', 'limit') { $words | Should -Match 'uses tools/x+\.\.\.x+/called,' }
             }
         }
+    }
+
+    It 'the longest problem fits in the limit of the list together with the count of the others' {
+        # 370 is the limit in Get-SfCalledFileFinding, and its comment gives the longest problem.
+        $entries = @(foreach ($why in $script:whys) { New-SfTestLongEntry -Why $why })
+        $longest = InModuleScope SoftwareFactory -Parameters @{ entries = $entries } { param($entries) @($entries | ForEach-Object { (Get-SfCalledFileProblemText -Entry $_ -Short).Length } | Sort-Object)[-1] }
+        $longest + ' Other problems: 99999.'.Length | Should -BeLessOrEqual 370
+        (InModuleScope SoftwareFactory { (Get-Command Get-SfCalledFileFinding).Definition }).Contains("the longest problem $longest,") | Should -BeTrue -Because "the longest has $longest"
     }
 
     It 'lists that fill their limits to the last characters leave room for a third reason too' {
