@@ -39,6 +39,10 @@ A start record of a removed type with no claim is another case. No PC command
 started that worker, so it uses no place. Nothing can start it either, and it
 gets no end record. Its job stays at Building with no cause on it.
 
+Since SF-WORKER-TIME-LIMIT-1 that wait has an end: the worker of a removed
+type gets the default time limit of 1440 minutes. After it, the job waits for
+the owner. The reason names the time limit and not the removed type.
+
 ## What it must prove
 
 - A decision first, in design section 7 (How the PC command works): what the
