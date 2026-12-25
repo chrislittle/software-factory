@@ -186,6 +186,34 @@ load `SameText.ps1`, where the compare now is. SF-ORDINAL-COMPARE-2 had a word
 that no file here can have. Both are corrected. The pull request has the counts
 of the full suite, the review and the security pass of the last commit.
 
+The builder of that round did not list its mutations by name in this file. The
+second reviewer applied these 8, and each was caught:
+
+1. `-ceq` back on the path of the job runs;
+2. `-ceq` back on the path of the workflow runs;
+3. two entries at the head with the same path accepted;
+4. the path at the head compared with `-eq`;
+5. the base branch compared with `-ceq`;
+6. the job name compared with `-cne`;
+7. no length check in `Test-SfSameText`;
+8. an `env` at the top of the workflow ignored.
+
+**Round 3, the length of a reason (2026-12-25).** The status comment keeps only
+whole reasons in its 1000 characters. The text for all 8 differences had 1181,
+so the owner read only "The guard gave 2 more reasons." The lists of job names
+had no limit either. The new tests showed each case before the change.
+
+- `Join-SfGuardPart` joins a list inside a limit. It keeps whole parts, says
+  how many more there are, and never cuts one. The three lists use it.
+- When not even the first job name fits, the reason gives the count of jobs.
+- Each reason of this check now says what the owner does.
+- The three texts about the top of the workflow say "The CI workflow".
+- The design says that the guard gives one kind of fault at a time.
+- The review-traps skill has the new kind.
+
+The other reasons of the guard were read for the same fault. None joins a list
+of any length. Two can be long for another reason: SF-GUARD-REASON-LENGTH-1.
+
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
 (SF-BOOTSTRAP-CI-WAKE-1).

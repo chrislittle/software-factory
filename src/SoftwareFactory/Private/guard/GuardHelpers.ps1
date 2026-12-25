@@ -33,6 +33,52 @@ function New-SfGuardReason {
     [ordered]@{ check = $Check; outcome = $Outcome; text = $Text }
 }
 
+function Join-SfGuardPart {
+    <#
+        Joins a list of any length for one reason of the guard, inside a
+        length limit (SF-CI-RESULT-STEP-1). The status comment keeps only
+        whole reasons (Get-SfGuardRefusalWords), so one reason that lists
+        every place can hide all the reasons. Every reason that joins a list
+        with no fixed length uses this function.
+
+        The contract:
+        - All parts, joined with -Separator, when they fit in -Limit
+          characters. No part gives an empty text.
+        - Otherwise the first parts, in their order, as many as fit together
+          with -More. In -More, {0} is how many parts are not shown.
+        - When not even the first part fits with -More: -None, where {0} is
+          how many parts there are. With no -None, the first part stays in
+          full, over the limit, and -More after it when there are others.
+        - A part is never cut. The caller keeps -None and -More short: only
+          the first part with no -None can make the text longer than -Limit.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Parts,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Separator,
+        [Parameter(Mandatory)][int]$Limit,
+        [Parameter(Mandatory)][string]$More,
+        [string]$None = ''
+    )
+    $whole = $Parts -join $Separator
+    if ($whole.Length -le $Limit) { return $whole }
+    $kept = 0
+    $length = 0
+    for ($i = 0; $i -lt $Parts.Count - 1; $i++) {
+        if ($i) { $length += $Separator.Length }
+        $length += $Parts[$i].Length
+        if ($length -gt $Limit) { break }
+        if ($length + ($More -f ($Parts.Count - $i - 1)).Length -le $Limit) { $kept = $i + 1 }
+    }
+    if (-not $kept) {
+        if ($None) { return ($None -f $Parts.Count) }
+        if ($Parts.Count -eq 1) { return $whole }
+        $kept = 1
+    }
+    (@($Parts | Select-Object -First $kept) -join $Separator) + ($More -f ($Parts.Count - $kept))
+}
+
 function Test-SfGuardList {
     <#
         True when the value is a list (a JSON array). A string is not a list,
@@ -257,6 +303,9 @@ function Get-SfCiResultJobFinding {
         The names of the jobs go into the sentence, so each one
         must be a job id as GitHub writes it (letters, digits, _ and -):
         anything else is not readable, and never put into a sentence.
+
+        Each reason says what is wrong and what the owner does. It gives one
+        kind of fault at a time: after a correction, the guard names the next.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
@@ -271,7 +320,7 @@ function Get-SfCiResultJobFinding {
     }
     if ($found -isnot [bool]) { return $notKnown }
     if (-not $found) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI workflow on the head commit has no CI result job.'
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text "CI result: the CI workflow on the head commit has no CI result job. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."
     }
     $missing = $CiResultJob['missingNeeds']
     $hasAlways = $CiResultJob['hasAlways']
@@ -288,21 +337,32 @@ function Get-SfCiResultJobFinding {
     foreach ($jobId in @($missing) + @(if ($null -ne $continueOnError) { $continueOnError })) {
         if ($jobId -isnot [string] -or $jobId -cnotmatch '^[A-Za-z_][A-Za-z0-9_-]*$') { return $notKnown }
     }
+    # The limit of each list below. The status comment holds 1000 characters.
+    # The longest text around a list is 200 characters (continue-on-error),
+    # so a reason has at most 600. "The guard refused the merge." takes 29
+    # with a space, and "The guard gave <n> more reasons." takes 31 with a
+    # space and a count of one digit. 1000 - 600 - 29 - 31 leaves 340: room
+    # for a space and another reason of 300 characters. The longest
+    # difference has 204 characters and the text after it 74, so the first
+    # difference always fits in full.
+    $listLimit = 400
+    $moreJobs = ' and {0} more. The guard names the others after you correct these'
+    $noJobFits = '{0} in total, and the first name is too long to show here'
     if ($missing.Count) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit does not need these jobs: {0}.' -f ($missing -join ', '))
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit does not need these jobs: {0}. Add every other job of the workflow to the needs of the CI result job.' -f (Join-SfGuardPart -Parts $missing -Separator ', ' -Limit $listLimit -More $moreJobs -None $noJobFits))
     }
     if (-not $hasAlways) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails. Set the if of the CI result job to always().'
     }
     # null: the writer could not read the workflow by the rules of YAML.
     if ($null -eq $continueOnError) {
         return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
     }
     if ($continueOnError.Count) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these jobs of the CI workflow on the head commit have continue-on-error: {0}. Such a job can pass when a test in it fails.' -f ($continueOnError -join ', '))
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these jobs of the CI workflow on the head commit have continue-on-error: {0}. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow.' -f (Join-SfGuardPart -Parts $continueOnError -Separator ', ' -Limit $listLimit -More $moreJobs -None $noJobFits))
     }
     if ($differenceTexts.Count) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit is not in the form that the guard accepts. {0}' -f ($differenceTexts -join ' '))
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit is not in the form that the guard accepts. {0}' -f (Join-SfGuardPart -Parts $differenceTexts -Separator ' ' -Limit $listLimit -More ' Other differences: {0}. The guard names the others after you correct these.'))
     }
     $null
 }

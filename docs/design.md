@@ -1906,7 +1906,12 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     merge. The bootstrap never changes that job. The bootstrap, the readiness
     check and the guard's reason name what differs and what to do. The text
     of the job is in the agent guide (`docs/agent-guide.md`, The CI result
-    job).
+    job). The guard's reason names the first differences, and counts the
+    others.
+  - **One kind of fault at a time.** The guard gives one reason for the job,
+    in this order: no such job, a job that it does not need, its `if`,
+    `continue-on-error`, then what differs from the factory's job. After the
+    owner corrects one, the guard names the next.
   - **A new factory release can change the script.** The guard accepts only
     the script of its own factory version. A target with the older script gets
     a refusal that names the older version as a possible cause, and the same
@@ -1929,7 +1934,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - **No job of the CI workflow has `continue-on-error`**
   (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
   CI workflow at the head commit has the key on the job or on a step, and
-  names each job. The `CI result` job counts too. Only the plain word `false`
+  names the first jobs and counts the others. The `CI result` job counts too. Only the plain word `false`
   passes, and on the `CI result` job even that refuses, because the factory's
   own job does not have the key (above). `true`, an expression, a text in quotes, an alias and an empty
   value each refuse, because only `false` is known to change nothing.
@@ -3682,6 +3687,10 @@ the head commit.
   order. A reason that is Not known stays Not known. The reason field holds
   at most 1000 characters: when the texts do not fit, the status comment
   keeps the whole reasons that fit, then says how many more the guard gave.
+  So a reason of the guard that lists places of any count has its own limit:
+  it gives the whole first ones, then how many more there are, and it never
+  cuts one (`Join-SfGuardPart`, SF-CI-RESULT-STEP-1). One reason with a fixed
+  count of long names can still hide others (SF-GUARD-REASON-LENGTH-1).
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.

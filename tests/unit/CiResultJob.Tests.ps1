@@ -67,13 +67,14 @@ BeforeAll {
         jobKey    = 'The CI result job has a key that the factory does not accept. Keep only name, needs, if, runs-on, permissions, timeout-minutes and steps.'
         runsOn    = 'The CI result job does not run on ubuntu-latest. Set its runs-on to ubuntu-latest.'
         timeout   = 'The timeout-minutes of the CI result job is not a whole number from 1 to 999. Correct it.'
-        env       = 'The workflow has env at its top level, so its variables reach the CI result job. Move each variable to the env of the jobs that use it.'
-        defaults  = 'The workflow has defaults at its top level that are not only the shell of its run steps. Move them to the defaults of the jobs that use them.'
-        topKey    = 'The workflow has a key at its top level that the factory does not accept. Keep only name, run-name, on, permissions, concurrency, cache-mode, defaults and jobs.'
+        env       = 'The CI workflow has env at its top level, so its variables reach the CI result job. Move each variable to the env of the jobs that use it.'
+        defaults  = 'The CI workflow has defaults at its top level that are not only the shell of its run steps. Move them to the defaults of the jobs that use them.'
+        topKey    = 'The CI workflow has a key at its top level that the factory does not accept. Keep only name, run-name, on, permissions, concurrency, cache-mode, defaults and jobs.'
     }
     $script:lead = 'refused: CI result: the CI result job on the head commit is not in the form that the guard accepts. '
     $script:unclear = 'notKnown: CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'
-    $script:noAlways = 'refused: CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
+    $script:noAlways = 'refused: CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails. Set the if of the CI result job to always().'
+    $script:noJob = "refused: CI result: the CI workflow on the head commit has no CI result job. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."
 }
 
 AfterAll {
@@ -210,7 +211,7 @@ Describe 'the CI result job: a check step that is not the factory''s refuses' {
     }
 
     It 'names the job that has continue-on-error when the check step has it' {
-        Get-SfTestAnswer (Edit-SfTestText '        shell: pwsh' "        continue-on-error: true`n        shell: pwsh") | Should -BeExactly 'refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: ci-result. Such a job can pass when a test in it fails.'
+        Get-SfTestAnswer (Edit-SfTestText '        shell: pwsh' "        continue-on-error: true`n        shell: pwsh") | Should -BeExactly 'refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: ci-result. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow.'
     }
 }
 
@@ -289,11 +290,110 @@ Describe 'the CI result job: the workflow around it' {
         Get-SfTestAnswer (Edit-SfTestText "jobs:`n" "$Key`njobs:`n") | Should -BeExactly ($script:lead + $script:want.topKey)
     }
 
-    It 'gives every difference, each one time, in one reason' {
+    It 'reads every difference, each one time, and gives the first ones in one reason with the count of the others' {
         $text = Edit-SfTestText "jobs:`n" "env: { A: b }`njobs:`n"
         $text = Edit-SfTestText '    timeout-minutes: 5' "    outputs: { a: b }`n    environment: x" $text
         $text = (Edit-SfTestText 'shell: pwsh' 'shell: sh' $text) + "      - uses: contoso/x@v1`n      - uses: contoso/y@v1`n"
-        Get-SfTestAnswer $text | Should -BeExactly ($script:lead + ($script:want.env, $script:want.jobKey, $script:want.step, $script:want.laterStep -join ' '))
+        # The words name the first two: the reason has a length limit.
+        (Get-SfTestField $text).differences | Should -Be @('workflowEnv', 'jobKey', 'step', 'laterStep')
+        Get-SfTestAnswer $text | Should -BeExactly ($script:lead + $script:want.env + ' ' + $script:want.jobKey + ' Other differences: 2. The guard names the others after you correct these.')
+    }
+}
+
+Describe 'the CI result job: a long reason does not hide the other reasons of the guard' {
+    # The status comment keeps only WHOLE reasons within 1000 characters
+    # (Get-SfGuardRefusalWords). So a reason that lists every place, with no
+    # limit, was dropped as a whole, and the owner read no thing to do.
+    BeforeAll {
+        function Get-SfTestOwnerWords {
+            <# What the owner reads: the proof with one ciResultJob field changed, the whole guard, the real words. The factory is paused too, so there is a second reason. #>
+            param([string]$Field, [object[]]$Value)
+            $proof = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $script:passing -Depth 30) -AsHashtable
+            $proof.ciResultJob[$Field] = $Value
+            $proof.factoryPaused = $true
+            Test-Json -Json (ConvertTo-Json -InputObject $proof -Depth 30) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue -Because 'the proof must match its schema'
+            $decision = Invoke-SfTestGuardOn $proof
+            @($decision.reasons).Count | Should -Be 2
+            $reasons = @($decision.reasons | ForEach-Object { @{ check = $_.check; outcome = $_.outcome; text = $_.text } })
+            InModuleScope SoftwareFactory -Parameters @{ reasons = $reasons } { param($reasons) Get-SfGuardRefusalWords -Reasons $reasons }
+        }
+        $script:codes = @((ConvertFrom-Json -InputObject $script:proofSchema -AsHashtable).properties.ciResultJob.oneOf[1].properties.differences.items.enum)
+        $script:long = 'a' * 900
+        $script:many = @(1..200 | ForEach-Object { 'job-{0:000}' -f $_ })
+        $script:start = 'The guard refused the merge. CI result: '
+        $script:end = ' The factory is paused.'
+        $script:needsStart = 'the CI result job on the head commit does not need these jobs: '
+        $script:needsEnd = ' Add every other job of the workflow to the needs of the CI result job.'
+        $script:continueStart = 'these jobs of the CI workflow on the head commit have continue-on-error: '
+        $script:continueEnd = ' Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow.'
+        $script:next = 'The guard names the others after you correct these.'
+    }
+
+    It 'all 8 differences: the owner reads the first ones in full, how many more there are, and the second reason' {
+        $script:codes.Count | Should -Be 8
+        $texts = @(InModuleScope SoftwareFactory -Parameters @{ codes = $script:codes } { param($codes) $codes | ForEach-Object { Get-SfCiResultDifferenceText -Code $_ } })
+        Get-SfTestOwnerWords differences $script:codes | Should -BeExactly ($script:start + 'the CI result job on the head commit is not in the form that the guard accepts. ' + $texts[0] + ' ' + $texts[1] + ' Other differences: 6. ' + $script:next + $script:end)
+    }
+
+    It 'each difference as the first of 8 is there in full' {
+        foreach ($code in $script:codes) {
+            $text = InModuleScope SoftwareFactory -Parameters @{ code = $code } { param($code) Get-SfCiResultDifferenceText -Code $code }
+            $words = Get-SfTestOwnerWords differences (@($code) + @($script:codes | Where-Object { $_ -cne $code }))
+            $words | Should -BeLike "*the guard accepts. $text*Other differences: *$($script:end)"
+        }
+    }
+
+    It '200 job names in <Field>: the owner reads the first names, how many more there are, what to do, and the second reason' -ForEach @(@{ Field = 'missingNeeds' }, @{ Field = 'continueOnError' }) {
+        $first, $last = if ($Field -ceq 'missingNeeds') { $script:needsStart, $script:needsEnd } else { $script:continueStart, $script:continueEnd }
+        $words = Get-SfTestOwnerWords $Field $script:many
+        $words | Should -BeLike "$($script:start)$first*"
+        $match = [regex]::Match($words.Substring($script:start.Length + $first.Length), '^(?<names>job-[0-9]{3}(, job-[0-9]{3})*) and (?<more>[0-9]+) more\. ' + [regex]::Escape($script:next + $last + $script:end) + '$')
+        $match.Success | Should -BeTrue -Because $words
+        $names = @($match.Groups['names'].Value -split ', ')
+        $names.Count | Should -BeGreaterThan 10
+        $names | Should -Be @($script:many | Select-Object -First $names.Count)
+        ($names.Count + [int]$match.Groups['more'].Value) | Should -Be 200
+    }
+
+    It 'a job name of 900 characters in <Field>: the owner reads the number of jobs, what to do, and the second reason' -ForEach @(@{ Field = 'missingNeeds' }, @{ Field = 'continueOnError' }) {
+        $first, $last = if ($Field -ceq 'missingNeeds') { $script:needsStart, $script:needsEnd } else { $script:continueStart, $script:continueEnd }
+        $none = ' in total, and the first name is too long to show here.'
+        Get-SfTestOwnerWords $Field @($script:long) | Should -BeExactly ($script:start + $first + '1' + $none + $last + $script:end)
+        Get-SfTestOwnerWords $Field @($script:long, 'tests') | Should -BeExactly ($script:start + $first + '2' + $none + $last + $script:end)
+        Get-SfTestOwnerWords $Field @('tests', $script:long) | Should -BeExactly ($script:start + $first + 'tests and 1 more. ' + $script:next + $last + $script:end)
+    }
+
+    It 'the longest reason of each list leaves room for another reason of 300 characters' {
+        # Names of one character fill the limit to its last characters.
+        foreach ($case in @(@{ missingNeeds = @('a') * 500 }, @{ continueOnError = @('a') * 500 }, @{ differences = $script:codes })) {
+            $job = @{ found = $true; missingNeeds = @(); hasAlways = $true; continueOnError = @(); differences = @() }
+            foreach ($k in $case.Keys) { $job[$k] = $case[$k] }
+            $words = InModuleScope SoftwareFactory -Parameters @{ job = $job } {
+                param($job)
+                Get-SfGuardRefusalWords -Reasons @((Get-SfCiResultJobFinding -CiResultJob $job), @{ check = 'x'; outcome = 'refused'; text = ('b' * 300) }, @{ check = 'x'; outcome = 'refused'; text = ('c' * 900) })
+            }
+            $words | Should -BeLike "*CI result: *$('b' * 300) The guard gave 1 more reason."
+        }
+    }
+
+    It 'Join-SfGuardPart: <What>' -ForEach @(
+        @{ What = 'no part'; Parts = @(); Limit = 10; Want = '' }
+        @{ What = 'all parts at exactly the limit'; Parts = @('aaa', 'bbb'); Limit = 8; Want = 'aaa, bbb' }
+        @{ What = 'one character less keeps what fits with the rest text'; Parts = @('a', 'b', 'c', 'd'); Limit = 9; Want = 'a, b +2' }
+        @{ What = 'the kept parts and the rest text at exactly the limit'; Parts = @('aaa', 'bbb', 'ccc'); Limit = 11; Want = 'aaa, bbb +1' }
+        @{ What = 'the same with one character less'; Parts = @('aaa', 'bbb', 'ccc'); Limit = 10; Want = 'aaa +2' }
+        @{ What = 'the first part does not fit beside the rest text'; Parts = @('aaa', 'bbb'); Limit = 5; Want = 'none of 2' }
+        @{ What = 'one part that does not fit'; Parts = @('aaaaaa'); Limit = 5; Want = 'none of 1' }
+        @{ What = 'a later part that would fit after one that does not is not taken'; Parts = @('aa', 'bbbbbbbbb', 'c'); Limit = 9; Want = 'aa +2' }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ parts = $Parts; max = $Limit } { param($parts, $max) Join-SfGuardPart -Parts $parts -Separator ', ' -Limit $max -More ' +{0}' -None 'none of {0}' } | Should -BeExactly $Want
+    }
+
+    It 'Join-SfGuardPart with no -None keeps the first part in full, over the limit, and counts the others' {
+        InModuleScope SoftwareFactory {
+            Join-SfGuardPart -Parts @('aaaaaa', 'b', 'c') -Separator ', ' -Limit 5 -More ' +{0}' | Should -BeExactly 'aaaaaa +2'
+            Join-SfGuardPart -Parts @('aaaaaa') -Separator ', ' -Limit 5 -More ' +{0}' | Should -BeExactly 'aaaaaa'
+        }
     }
 }
 
@@ -302,7 +402,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
     It 'names the job that is not needed when a value in braces shows other needs' {
         $text = Edit-SfTestText '    needs: [lint, tests]' "    needs: [lint]`n    env: { A: 1,`n    needs: [lint, tests]`n    }"
         (Get-SfTestField $text).missingNeeds | Should -Be @('tests')
-        Get-SfTestAnswer $text | Should -BeExactly 'refused: CI result: the CI result job on the head commit does not need these jobs: tests.'
+        Get-SfTestAnswer $text | Should -BeExactly 'refused: CI result: the CI result job on the head commit does not need these jobs: tests. Add every other job of the workflow to the needs of the CI result job.'
     }
 
     It 'refuses when a value in braces shows another if' {
@@ -311,7 +411,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
 
     It 'does not count a name CI result that is only in a value' {
         $text = Edit-SfTestText '    name: CI result' "    name: Other`n    env: { A: 1,`n    name: CI result`n    }"
-        Get-SfTestAnswer $text | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
+        Get-SfTestAnswer $text | Should -BeExactly $script:noJob
     }
 
     It 'refuses if: <Value>' -ForEach @(
@@ -334,7 +434,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         @{ What = 'has a name with a character that nobody sees'; Lines = "needs: [lint, tests$([char]0x200B)]"; Missing = 'tests' }
         @{ What = 'has a name in another case'; Lines = 'needs: [lint, Tests]'; Missing = 'tests' }
     ) {
-        Get-SfTestAnswer (Edit-SfTestText 'needs: [lint, tests]' $Lines) | Should -BeExactly "refused: CI result: the CI result job on the head commit does not need these jobs: $Missing."
+        Get-SfTestAnswer (Edit-SfTestText 'needs: [lint, tests]' $Lines) | Should -BeExactly "refused: CI result: the CI result job on the head commit does not need these jobs: $Missing. Add every other job of the workflow to the needs of the CI result job."
     }
 
     It 'is Not known when <What>' -ForEach @(
@@ -389,7 +489,7 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
     It 'reads the name of a job through an alias, and says no job when the name is only like it: <Name>' -ForEach @(
         @{ Name = 'ci result' }, @{ Name = "CI$([char]0x200B) result" }, @{ Name = "`${{ 'CI result' }}" }
     ) {
-        Get-SfTestAnswer (Edit-SfTestText 'name: CI result' "name: $Name") | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
+        Get-SfTestAnswer (Edit-SfTestText 'name: CI result' "name: $Name") | Should -BeExactly $script:noJob
         $alias = (Edit-SfTestText "  lint:`n" "  lint:`n    env:`n      A: &n CI result`n").Replace('    name: CI result', '    name: *n')
         Get-SfTestAnswer $alias | Should -BeExactly 'allow'
     }

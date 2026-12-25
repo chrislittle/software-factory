@@ -314,6 +314,10 @@ The plain-language rules do not read a string the code builds at run time.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A reason that lists several places with no length limit, while its reader
+  keeps only whole reasons, so one long reason hides all of them. Spot: give
+  the list 200 entries, and one entry of 900 characters, with a second reason
+  beside it. Then read the words through the real reader.
 - A guide names a button by its name in the code, not by its text on the
   screen. Spot: search the page for the exact words of each button that a
   guide names.
