@@ -108,10 +108,12 @@ Describe 'work-type registry: the reader' {
     # A version 1 or 2 document is read as version 3 with the sizes taken
     # out: the setting complexity of the settings file now says where a job
     # may go (design section 7).
-    It 'reads a version <Version> registry whose canDo lists sizes, as version 3 with the sizes taken out' -ForEach @(@{ Version = 2 }, @{ Version = 1 }) {
+    It 'reads a version <Version> registry whose canDo lists sizes, with the sizes taken out' -ForEach @(@{ Version = 2 }, @{ Version = 1 }) {
         $doc = Get-SfSampleDoc
         $doc['schemaVersion'] = $Version
         foreach ($entry in @($doc.workTypes)) {
+            # Version 5 added the time limit (SF-WORKER-TIME-LIMIT-1).
+            $entry.Remove('timeLimitMinutes')
             if ($Version -eq 1) {
                 foreach ($f in 'needs', 'agentFile', 'measuredBy') { $entry.Remove($f) }
                 # Version 1 has no proof not-built.
@@ -122,7 +124,7 @@ Describe 'work-type registry: the reader' {
         (Get-SfEntry $doc $script:pcClaude).canDo += 'size-L'
         $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
         $r.Result | Should -Be 'ok'
-        $r.Registry.schemaVersion | Should -Be 3
+        $r.Registry.schemaVersion | Should -Be 5
         $sizes = @($r.Registry.workTypes | ForEach-Object { @($_.canDo) } | Where-Object { $_ -like 'size-*' })
         $sizes.Count | Should -Be 0
         @((Get-SfEntry $r.Registry $script:pcClaude).canDo) | Should -Be @('pc-tools', 'local-suite', 'risky-path')
@@ -132,7 +134,7 @@ Describe 'work-type registry: the reader' {
         (Select-SfType $r.Registry (New-SfJob -Complexity 'simple')).WorkType | Should -Be $script:agent
     }
 
-    It 'gives not-known for a version 3 registry whose canDo lists a size: the schema of version 3 has none' {
+    It 'gives not-known for a version 5 registry whose canDo lists a size: the schema has none since version 3' {
         $doc = Get-SfSampleDoc
         (Get-SfEntry $doc $script:agent).canDo = @('size-S')
         $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
@@ -156,7 +158,7 @@ Describe 'work-type registry: the reader' {
         @{ What = 'no schema version'; Edit = { param($d) $d.Remove('schemaVersion') }; Want = '*has no schema version*' }
         @{ What = 'a schema version that is text'; Edit = { param($d) $d['schemaVersion'] = '1' }; Want = '*not a whole number*' }
         @{ What = 'a schema version that is 1.0'; Edit = { param($d) $null }; Raw = '{"schemaVersion":1.0,"workTypes":[]}'; Want = '*not a whole number*' }
-        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 4 }; Want = '*schema version 4. This factory reads versions 1, 2 and 3.*' }
+        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 4 }; Want = '*schema version 4. This factory reads versions 1, 2, 3 and 5.*' }
         @{ What = 'a version 1 document with a field of version 2'; Edit = { param($d) $d['schemaVersion'] = 1 }; Want = '*schema version 1, and*field*of version 2*' }
         @{ What = 'no workTypes list'; Edit = { param($d) $d.Remove('workTypes') }; Want = "*has no field 'workTypes'*" }
         @{ What = 'an entry with no key'; Edit = { param($d) $d.workTypes[0].Remove('key') }; Want = "*work type 1 has no field 'key'*" }
@@ -648,7 +650,7 @@ Describe 'work-type registry: routing (design section 7)' {
             @{ What = 'a job with no PC tool answer'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsLocalSuite = $false }; Running = @{}; Want = '*tool that only the PC has*' }
             @{ What = 'a job with no local suite answer'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = $false; needsPcTool = $false }; Running = @{}; Want = '*local suite*' }
             @{ What = 'a risk answer that is text'; Job = @{ scope = 'one-job'; complexity = 'simple'; risky = 'no'; needsPcTool = $false; needsLocalSuite = $false }; Running = @{}; Want = '*risky*' }
-            @{ What = 'a running count that could not be read'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'claude-code-pc-builder' = $null }; Want = '*running jobs*' }
+            @{ What = 'a running count that could not be read'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'claude-code-pc-builder' = $null }; Want = '*could not read how many jobs run*' }
             @{ What = 'running jobs of a type the registry does not hold'; Job = @{ scope = 'one-job'; complexity = 'complex'; risky = $false; needsPcTool = $false; needsLocalSuite = $false }; Running = @{ 'old-builder' = 1 }; Want = '*not a builder in the registry*' }
         ) {
             $r = Select-SfType (New-SfRegistry) $Job $Running
@@ -683,7 +685,7 @@ Describe 'work-type registry: a type turned off' {
         $changes[0].WorkType | Should -Be $script:cloud
         $changes[0].Running | Should -Be 2
         $changes[0].Stop | Should -BeFalse
-        $changes[0].Reason | Should -BeLike 'The Claude cloud builder is off. It gets no new job. Its 2 running jobs finish.'
+        $changes[0].Reason | Should -BeLike 'The Claude cloud builder is off. It gets no new job. The 2 jobs that run on it finish.'
     }
 
     It 'a type taken out of the registry: its running jobs finish too' {
@@ -694,7 +696,7 @@ Describe 'work-type registry: a type turned off' {
         $c = @(Compare-SfRegistries $before $after @{ $script:cloud = 1 })
         $c.Count | Should -Be 1
         $c[0].Stop | Should -BeFalse
-        $c[0].Reason | Should -BeLike 'The Claude cloud builder is no longer in the registry. It gets no new job. Its 1 running job finishes.'
+        $c[0].Reason | Should -BeLike 'The Claude cloud builder is no longer in the registry. It gets no new job. The 1 job that runs on it finishes.'
     }
 
     It 'a running count that could not be read is said as not known, never as none' {
@@ -716,7 +718,7 @@ Describe 'work-type registry: a type turned off' {
         $after = New-SfRegistry @{ $script:agent = @{ on = $false } }
         $c = @(Compare-SfRegistries $before $after @{})
         $c[0].Running | Should -Be 0
-        $c[0].Reason | Should -BeLike '*It has no running job.'
+        $c[0].Reason | Should -BeLike '*No job runs on it.'
     }
 
     It 'after the change, routing gives the turned-off type no new job while its jobs still run' {

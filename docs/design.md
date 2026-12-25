@@ -1531,10 +1531,12 @@ with its reason, or the owner.
 | Ready | the type of the work type label is only off, or it is not built | starts no builder: the job waits, and not for the owner. It goes on by itself when that changes (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | the type of the work type label is not accepted, not in the registry or cannot take the job, or one of these is Not known | starts no builder: Waits for the owner (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
+| Building | a builder is past its time limit with no end record | starts no worker, also after a push: Waits for the owner (A worker past its time limit, below; SF-WORKER-TIME-LIMIT-1) |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
 | Building | the branch is pushed, the builder has finished, the job has no `risk:` label, and the branch changes a risky path | writes `risk:risky`; the job stays at Building (The branch risk step, below; SF-ROUTE-RISK-LABEL-1) |
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the job has no `risk:` label, and the head commit changes a risky path | writes `risk:risky`; the job stays at Review, and the next step starts the security reviewer on the head commit (The branch risk step, below) |
+| Review | a reviewer or a security reviewer of the head commit is past its time limit with no verdict | Waits for the owner (A worker past its time limit, below) |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the coordinator builds the merge proof and asks the guard; on its allow, the part that makes the merge call merges → Merged (SF-COORDINATOR-GUARD-1, below) |
@@ -1696,6 +1698,69 @@ worker whose scripts it cannot see:
   owner" from the job ticket. The next run reads the scripts again and
   starts the worker.
 
+**A worker past its time limit** (SF-WORKER-TIME-LIMIT-1;
+`Get-SfWorkerTimeLimitState` holds the one rule, and `Add-SfWorkerTimeLimit`
+puts it on the workers of a job; section 14.3). The owner can reverse each
+choice here.
+
+- **The records come first.** The time limit counts only for a worker with
+  no end record that counts, and no verdict on its start commit. A worker
+  that ended keeps its state, whatever its time.
+- **The time** goes from GitHub's own time of the start record
+  (`created_at`) to the clock of the run. The run reads its clock after the
+  comments. At the limit the worker still has time. After it, the worker
+  reads as failed.
+- **Not known** (hard rule 13). The start record has no time, a time that
+  cannot be read, or a time more than 5 minutes after the clock of the run.
+  Or the factory could not read the registry, or the limit in it. The job
+  waits for the owner. The worker is never read as running, because that
+  wait has no end, and never as failed. The step table reads this at Ready,
+  Building, Review and CI. A stopped or a merged job stays as it is. A
+  reviewer of an older commit whose time is Not known holds only a worker
+  start: it can still run, but it pushes nothing.
+- **A work type that is no longer in the registry,** or that no longer has
+  the role of the worker (section 7, A work type taken out of the registry).
+  The worker gets the default limit of 1440 minutes. So its job can finish,
+  and the wait still has an end.
+- **A builder past its limit can still run and push.** So the job waits for
+  the owner, and the coordinator starts no worker for the job in any state.
+  This holds also when the branch has a new head commit: a push does not
+  show that the builder ended. The rule for a failed builder with an end
+  record does not change: after its push, a new builder can start from the
+  new head commit.
+- **A reviewer past its limit** on the head commit makes the job wait for
+  the owner. A reviewer pushes nothing. So it does not hold the reviewer of
+  a newer head commit, as before for a failed reviewer.
+- **At CI,** a security reviewer past its limit no longer runs. So the
+  refusal "no security pass is on record" needs the owner
+  (`Get-SfGuardRefusalRows`, below).
+- **Late words.** A late end record that counts ends the worker as it says:
+  finished or failed. A late verdict on the start commit counts as any
+  verdict. A late push alone ends nothing. `factory:needs-owner` stays on
+  the job ticket until the owner removes it, as for every wait.
+- **The count.** A builder past its limit keeps its place in the limit of
+  its work type, because it can still run. The coordinator counts the job
+  while it is at Building. The command on the PC counts the worker until
+  its stop script answered that the worker is gone (section 7).
+- **No second start.** The coordinator writes no start label for a worker
+  past its limit. No command starts a worker for such a start record.
+- **The owner's way on for a builder.** Make sure that the builder stopped.
+  Post its end record on the job ticket: the start record holds the line.
+  Then remove "Waits for the owner". With `finished` and a push, the next
+  run starts the reviewer. With `failed` and a push, it starts a builder
+  from the new head commit. With no push, the job waits for the owner again.
+- **The way on for a reviewer or a security reviewer.** Only two things move
+  the job: its verdict from a trusted source, or a new head commit, which
+  gets a new reviewer. After one of them, the owner removes "Waits for the
+  owner". An end record does not move the job, and the label alone does not:
+  the job waits again with the same reason. The reason on the job ticket
+  says this for each kind of worker.
+- **No step starts the same worker again** (SF-FAILED-BUILDER-RESTART-1,
+  for each kind of worker).
+- **Safe to run again** (hard rule 3). Each run reads the records and the
+  clock again, and stores no answer. The reason holds the limit and not the
+  time that went by, so a later run writes the same status.
+
 **Rounds.** A review fix adds a round. A test record that is not `PROVEN`
 adds a round too. A CI failure keeps the round. A fix in round 3 makes the
 job wait for the owner, and round 4 never starts. The builder starts with
@@ -1814,9 +1879,9 @@ the guard tests make to its class.
 | mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
 | version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
-| releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
+| releaseStop | every refusal | clears by itself | Merges start again after the Release press (section 9). |
 | testRecord | no record; a `PROVEN` record for another head commit; a `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` record | the test record step | The step table asks for the test record run, or sends the job back to the builder (The test record step, below). |
-| testRecord | every other refusal | needs the owner | A source that is not trusted, an account that another role can also use, another base commit, or a verdict outside the four: no step of the factory clears it. |
+| testRecord | every other refusal | needs the owner | No step of the factory clears a source that is not trusted, or an account that another role can also use. No step clears another base commit, or a verdict outside the four. |
 | gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
@@ -3590,8 +3655,8 @@ the lock writes nothing to the job. The rules:
 - If the issue events cannot be read, the owner's answer is Not known. The
   job waits for the owner, with the count after the last release. The
   reason says "after its last release" only, and adds "Not known: the
-  coordinator could not read the issue events of the job ticket, so it
-  could not see the last answer of the owner."
+  coordinator could not read the issue events of the job ticket. It could
+  not see the last answer of the owner."
 - One note reports nothing to the owner. The next run tries again.
 - While every lock read fails, no run can read the notes, so no run can
   count them. The first run that holds the lock again counts them. A lock
@@ -3782,6 +3847,9 @@ job wait for the owner at once.
   its start commit: the verdict is its last word. Without that rule, a
   review that asks for a fix would leave a reviewer that runs, and the step
   table never starts a builder while a worker runs.
+- The time limit of each worker that still runs: a worker past the limit of
+  its work type reads as failed (section 5, A worker past its time limit;
+  SF-WORKER-TIME-LIMIT-1).
 - Whose end record counts: a reviewer's or a security reviewer's comes from
   a trusted source of that kind in the settings file. A builder's comes from
   an account in `owners`, with or without a GitHub App. The settings file
@@ -4337,8 +4405,7 @@ The judgement steps all have a fixed set of answers:
     no run. The pause or a stop can hold the start for that whole time. The
     limit stays a constant
     (`Get-SfDeciderAnswerMinutes`): the decider has no worker start record,
-    and nothing reads the time limit of a work type yet
-    (SF-WORKER-TIME-LIMIT-1).
+    so its registry entry has no time limit (section 14.3).
   - **The rule for a second question.** While a question that counts or a run
     of the series is on GitHub, only an owner's removal of
     `factory:needs-owner` lets the coordinator ask again. When both are gone,
@@ -4423,8 +4490,9 @@ One registry. Each entry: key, name, product, model, where it runs, what it can
 do, its CI runners, its limit and the reason, what pays for it, on or off, and
 three scripts (start, status, stop; How a worker starts, below). Each entry also names the roles it fills
 (section 3a) and says whether it is proven, to prove or not built (section
-14.7). Each entry has a time limit for one worker run: a worker past it reads
-as failed (section 14.3). A builder entry also
+14.7). Each builder, reviewer and security reviewer entry has a time limit for
+one worker run (`timeLimitMinutes`): a worker past it reads as failed (section
+14.3). A builder entry also
 says what jobs it can take and its place in the routing order. The registry
 is `.factory/work-types.json` in the target (schema `work-types`). To add a
 type: one entry and its scripts. To stop one: set it to off; its new jobs go
@@ -4438,7 +4506,7 @@ CI runners in its settings file (section 9), not from the factory.
 | Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
-| GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
+| GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, which starts from an issue assignment | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
 | Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
 | Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
 | Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |
@@ -4568,7 +4636,9 @@ for the limit of one builder:
 
 The owner has two ways out. Put the entry back and set it to off, or let the
 jobs finish. Then the owner removes `factory:needs-owner` from the job
-ticket: the job does not go on without that. The rule holds in each place
+ticket: the job does not go on without that. A running worker of the removed
+type keeps its time: it gets the default time limit of 1440 minutes (section
+14.3; SF-WORKER-TIME-LIMIT-1). The rule holds in each place
 that counts running builders:
 
 - routing (`Select-SfWorkType`);
@@ -5349,7 +5419,9 @@ section 5 rejects.
   14.3).
 - The part that ran the start script runs the status script and the stop
   script. It runs the stop script when the job ticket has `factory:stopped`,
-  or when the worker is past its time limit.
+  or when the worker is past its time limit. Only the command on the PC runs
+  it for a worker past its limit (SF-WORKER-TIME-LIMIT-1). The stop script
+  of a cloud work type and of the Copilot cloud agent answers `failed`.
 
 **The contract of the three scripts** (`schemas/worker-script-input.schema.json`,
 `schemas/worker-script-result.schema.json`).
@@ -5691,8 +5763,10 @@ What that means for a PC job:
 - While the app is closed, or the PC sleeps or is off, no run starts. A
   start record for a PC work type then starts nothing, and the job waits
   (design rule 2). The time limit then reads the worker as failed (section
-  14.3); what the job does after a day with the PC off is to prove in
-  SF-FLOWS-1.
+  14.3). The catalogue gives one day, so a start record from the evening
+  before still starts in the morning. After a longer time with the PC off,
+  the command starts nothing for it, and the job waits for the owner. The
+  sandbox proof is part of SF-FLOWS-1.
 - Whether a worker that the command started still runs after the session of
   that run ends is not verified (SF-PC-DESKTOP-TASK-RUN-1). Measured on
   Windows 11 on 2026-12-05: a worker that a pwsh script starts with
@@ -5864,6 +5938,16 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   has no end record, the command reads the comments again, and then
   writes the end record `failed`. On `factory:stopped` the command runs the
   stop script, and then writes the end record `failed`.
+- A worker past the time limit of its work type (section 14.3;
+  SF-WORKER-TIME-LIMIT-1): the command runs the stop script. When the
+  script answers that the worker stopped or does not run, the command reads
+  the comments again, and then writes the end record `failed`. With any
+  other answer it writes nothing, the worker counts as running, and the next
+  run tries again. A worker whose start time is Not known is never stopped
+  for it. A worker whose folder the command cannot find is not stopped, also
+  past its limit (the next point). The command starts no worker for a start
+  record past its limit, or with a time that is Not known. It checks this
+  again after its claim.
 - A worker folder that the command cannot find is Not known (built,
   SF-PC-WORKER-FOLDER-MOVE-1). The command finds a folder by its name. A
   new module version can give another name, and then a worker that runs is
@@ -5880,8 +5964,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Without that proof, the command runs no status script and no stop
     script, and writes no end record. It makes no folder. The line names
     the possible causes, and says
-    that the worker can still run and push. For a stopped job, the line
-    also says that the command stopped nothing.
+    that the worker can still run and push. For a stopped job, and for a worker
+    past its time limit, the line also says that the command stopped nothing.
   - A link (a symbolic link or a junction). When the worker folder, the job
     folder, the worker root or a folder above it is a link, the command
     posts no claim. A clear, a claim file or a clone would act where the
@@ -5899,7 +5983,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     link: they delete nothing, and the files still prove the worker. So a
     worker that runs under a linked root is still read and stopped.
   - The clear deletes first what proves the folder for an earlier claim,
-    then `run-worker.ps1`, then the rest. So a clear that stops partway
+    then `run-worker.ps1`, then the rest, with `start-record.json` last. So a clear that stops partway
     never says that an earlier worker did not start.
   - The start writes `run-worker.ps1` before the process begins, and
     removes it when no process began. So a folder with no `worker.json`
@@ -5913,7 +5997,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     | Case | What the command says |
     |---|---|
     | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
-    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner or the time limit ends the wait. |
+    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner ends the wait. |
     | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
     | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
     | The folder has another name, or another root | Not known |
@@ -5921,15 +6005,20 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
     | The factory deleted the folder of an ended worker (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record. |
 
-  - What ends the wait: the time limit of the work type (section 14.3). It
-    is not built (SF-WORKER-TIME-LIMIT-1). Until then the coordinator
-    reads a builder that runs, and the job waits. The line gives the owner
-    the end record to post when the worker does not run, and names the
-    accounts that count: one in `owners` for a builder, and a trusted
-    source of the same kind for a reviewer or a security reviewer. The
-    coordinator reads that comment as a failed worker. The job ticket and
-    the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
-  - A builder that is Not known keeps its place in the limit of PC workers.
+  - What ends the wait: the end record of the worker, or the owner. Up to
+    the time limit of the work type (section 14.3), the coordinator reads a
+    worker that runs, and the job waits. Past the limit, the coordinator
+    reads the worker as failed from its start record. The job then waits for
+    the owner with the reason (section 5, A worker past its time limit).
+    Each run of the command looks for the folder again. If the folder is
+    back past the limit, the command runs the stop script.
+  - The line gives the owner the end record to post when the worker does not
+    run, and names the accounts that count: one in `owners` for a builder,
+    and a trusted source of the same kind for a reviewer or a security
+    reviewer. The coordinator reads that comment as a failed worker. The job
+    ticket and the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
+  - A builder that is Not known keeps its place in the limit of PC workers,
+    also past its time limit.
 - Time: the command checks the time before each step. It starts a worker
   only in the first 260 seconds of a run, and runs a script only in the
   first 450 seconds. So the command ends in the 10 minutes of the prompt.
@@ -6020,9 +6109,106 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     and a command at 200. The report line shows it, and nothing obeys it.
   - The reason goes into the report line of the worker, never into the end
     record. So a denied command never goes to GitHub.
-  - A `worker.log` that is missing, too large (over 8 MB), not the JSON
-    result, or not in the documented shape is Not known for the denials. It
-    never reads as "no denials".
+  - A `worker.log` that is missing, too large (over 8 MB), a link or no plain
+    file, not the JSON result, or not in the documented shape is Not known for
+    the denials. It never reads as "no denials". The command does not open a
+    named pipe: that open waits with no end.
+  - One log cannot hold the command (SF-PC-OWN-END-DENIALS-1). The reader looks
+    only at a line that holds `"result"`, from the last line back, and at most
+    at 100 of them. Claude Code prints its result when the run ends, on one
+    line. So only 100 later lines with that word can hide it, and then the
+    answer is Not known. One parse has no time limit of its own. The 8 MB and
+    the 1024 levels of `ConvertFrom-Json` limit it. The slowest text of 8 MB
+    that was tried took 4 seconds for a parse and 9 seconds for the read
+    (Linux, 2026-12-24). A crafted log of 8.3 MB used 1.9 to 3.4 GB of memory
+    in the review. The size of a true result has no known limit, because a
+    denial holds the whole input of the tool. So a smaller limit for one line
+    could hide a true denial (SF-PC-DENIAL-READ-MEMORY-1).
+  - A builder that posts its own end record is named too (built,
+    SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
+    with no end record, on a job ticket at Building, at Review or stopped. So
+    a builder that posted its own end record got no status script, and no
+    report named its denials. Before the starts, the command now walks the
+    worker folders on the PC. It reads the log of each ended Claude Code
+    worker of the target, and adds one line. This costs no read of GitHub, so
+    the job ticket can be in any state, or closed.
+  - One time for each worker. An empty file beside the worker folder is the
+    mark: `<worker folder>.<start record id>.denials-shown`, or
+    `.denials-not-known`. A log that is Not known is said once. A later run
+    that can read it still names the denials. When a status script already
+    named them, the same mark counts, and a later line leaves them out.
+  - The mark is a local file, not a record on GitHub. It is no state of a job:
+    it says what this PC showed of a log that only this PC has. A lost mark
+    shows a line again, and changes no job. A mark on GitHub would also tell
+    everybody who reads the job ticket that a command was denied.
+  - The command writes the marks as its last act, just before it gives the
+    report. A run that stops earlier leaves no mark, and the next run shows
+    the line. Only one of two runs at once can make the file, and the other
+    leaves the line out. A mark that cannot be written shows the line again.
+    One gap is left: a run that stops after the mark and before its output
+    loses the line. The command cannot know that the session showed its
+    output.
+  - A worker can change its folder. So nothing read there decides more than a
+    report line. The names in `worker-folder.json` must give the name of the
+    folder. The command follows no link. Below the worker root, a link is Not
+    known, one time. When the worker root or a folder above it is a link, the
+    command reads no log, and the report says so in each run. Just before it
+    writes a mark, the command checks the path again. The check and the read
+    are two steps, so a process that changes the folder between them is a
+    limit.
+  - A start into the folder of an earlier worker, whose denials no finished
+    run showed, first copies its names and its log to a new folder beside it
+    (`<name>-old-<8 characters>`). That comes after the claim and the second
+    check for a link, and before the clear deletes anything. It is a copy: the
+    folder keeps its name and the file `claim-<token>` at every point where a
+    run can stop. The log gets its name in the new folder when it is whole. A
+    log over 8 MB gives an empty file of that size, which reads as too large.
+  - A start that stops before the clear is complete leaves files of the earlier
+    worker in the folder. The status script of the new worker reads them. The
+    denials in that log are not of the new worker, so its line leaves them
+    out, and the line of the earlier worker names them.
+  - A folder with no `worker-folder.json` that the command can read gets the
+    line Not known, one time. A claim file proves nothing here: the folder of
+    each started worker has one. The folder gets no line only when a mark or a
+    whole copy is there for the start record id in its `start-record.json`.
+    The clear deletes that file last. When that file is gone too, and the line
+    of a status script names the denials, that line counts for the folder. No
+    line Not known follows it, unless the time of the status logs is over: then
+    no mark is written, and that line can still come.
+  - A copy that fails does not stop the start. One line says so. It also says
+    where the denials of the earlier worker are: in this report, in the report
+    of another run, or Not known. The command decides that after it writes the
+    marks, because another run can show them first.
+  - An earlier worker that still runs at that start is a limit. The copy has
+    its log as it was, so its denials are Not known, also when it runs on. A
+    copy with no `worker.log` gives no line.
+  - Each part that deletes a worker folder must keep this true: the log of a
+    Claude Code worker goes only when a mark of an earlier run is there. The
+    marks go with the folder, after it.
+  - The step has three parts: the logs of the lines of the status scripts, the
+    list of the folders, and the logs of those folders. Each part has its own
+    10 seconds, and begins no read after them, or after the first 510 seconds
+    of a run. So planted folders cannot take the time of the logs.
+  - One read that began goes on to its end. The read of the names of one folder
+    is such a read: 400,000 names took 13.7 seconds (Linux, the review of
+    2026-12-24). A stop inside it would hide the last names in every run,
+    because the file system gives them in its own order.
+  - A status line whose log the command had no time to read keeps its words,
+    and gets no mark. The report then gives that worker no second line.
+  - One report shows the lines of 20 worker folders at most. The report says
+    how many of the listed folders wait, and only a line that shows gets a
+    mark. Each run takes the folders in a new random order, those with no mark
+    first. When the list is complete, the marks can be written and the time is
+    enough for 20 logs, N waiting folders take N/20 runs, rounded up. When
+    not, no fixed number of runs is sure. Then the chance of a folder in each
+    run is the part of the folders that the run lists, times the part of the
+    waiting folders that it shows. No folder keeps a place before the others.
+  - Between the start of the process and the write of `worker.json`, another
+    run cannot tell that the worker runs. So a folder that says that a process
+    began (`run-worker.ps1`, and no `worker.json` and no `exit.json`) gets no
+    line until `run-worker.ps1` is as old as the grace time of a claim (15
+    minutes). After that, its denials are Not known, one time. The status
+    script answers Not known for such a folder at any age.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
@@ -7834,6 +8020,31 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 - A worker that runs past the limit reads as failed. The step table then
   handles it as a failed worker.
 
+**How it is built** (SF-WORKER-TIME-LIMIT-1; the owner can reverse each
+choice). The default of one day is decided, see below.
+
+- The field is `timeLimitMinutes` (schema `work-types`, version 5), a whole
+  number from 1 to 10080 (7 days). A builder, a reviewer and a security
+  reviewer must have it. No other entry can have it: a coordinator, a
+  decider and a scan get no start record, so nothing would read it.
+- **Decided 2026-12-25: the owner accepted the default of 1440 minutes, one
+  day, for each worker.** The catalogue of the bootstrap gives it to each
+  entry. The time starts at the start record, and a PC job waits while the PC
+  is off. A shorter limit would give the job of each evening to the owner.
+  The owner can set another value for a work type in the registry.
+- **An older registry** (version 1, 2 or 3) has no such field. The reader
+  gives each of these entries 1440 minutes (`Get-SfWorkerTimeLimitDefault`).
+  It never reads a missing limit as "no limit".
+- A new limit in the registry counts at once, also for a worker that runs.
+- Section 5 (A worker past its time limit) says what the job does. Section 7
+  says what the command on the PC does.
+- **A clock behind GitHub's.** A start time at most 5 minutes after the
+  clock of the run reads as inside the limit (`Get-SfWorkerClockTolerance`).
+  A later time is Not known. The number 5 is a choice, not a measurement.
+- **A worker whose work type is no longer in the registry** gets the same
+  default of 1440 minutes. A registry that the factory could not read, or a
+  limit that is not a whole number above 0, is Not known.
+
 Why: today "The builder runs" is a wait with no end. Also, GitHub does not
 run a `pull_request` workflow while the pull request has a merge conflict
 (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
@@ -7851,7 +8062,8 @@ table reads "main merged in":
   coordinator does not wait in silence for a CI run that GitHub does not
   start.
 - If it is true, or Not known, the job waits for the `CI result`, as
-  before. A wait with no end is SF-WORKER-TIME-LIMIT-1.
+  before. The time limit of a work type does not end this wait: CI is not a
+  worker with a start record (SF-CI-NO-RESULT-LIMIT-1).
 - Not measured yet: that a pull request with a merge conflict in
   `factory-sandbox` gets no CI run (SF-CONFLICT-NO-CI-PROBE-1).
 

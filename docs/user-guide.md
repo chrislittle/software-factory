@@ -131,7 +131,7 @@ The top bar has these parts, from the left:
 | Part | What it shows |
 |---|---|
 | The repository | The target that the page shows. Click it to choose a repository or a source. |
-| Released · Working on | The version that the factory works on, from the settings file. The released version is Not known yet. |
+| Released · In work | The version that the factory works on, from the settings file. The released version is Not known yet. |
 | Pause | On, Off or Not known. Click the Pause button beside it to pause the factory or remove the pause. |
 | Coordinator | When the coordinator last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old. |
 | Problems | The count of problems that the page found in what it read. Click it to see each problem. |
@@ -210,11 +210,11 @@ The Backlog shows each job ticket that the factory made, by its state.
 
 ### Versions
 
-Versions shows which version is released, which version the factory works on, and the planned versions.
+The Versions screen is for the released version, the version in work, and the planned versions.
 
-![The Versions screen of the demo. Released is Not known yet. Being worked on is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
+![The Versions screen of the demo. Released is Not known yet. In work is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
 
-- **Being worked on** comes from the settings file, field `versionInWork`.
+- **In work** comes from the settings file, field `versionInWork`.
 - **Not known yet:** the released versions and the plan of versions. The page reads no tags and no plan. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
 - The limits of each version are on the Version rules screen.
 
@@ -271,6 +271,10 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 - **To prove** means that no probe measured the work type yet.
 - The factory does not use the product, the CI runners, who pays, or the probes of a work type yet.
 - Click **Details** to open the work type panel. It shows every field of that work type, for example what you need for it, its agent file and its scripts.
+- **Time limit** is the longest time for one run of a worker. The time starts when the coordinator writes the start record. A worker with no end record after that time reads as failed, and the job waits for the owner. The reason on the job ticket says what to do:
+  - For a builder, make sure that it stopped, and post its end record if the job ticket has none. Then remove the label `factory:needs-owner`. If the branch has no new commit, the job waits for you again.
+  - For a reviewer or a security reviewer, the job needs its verdict or a new commit on the branch. After one of them, remove the label `factory:needs-owner`. If you only remove the label, the job waits again.
+- If you take a work type out of the registry while its worker runs, that worker gets a time limit of 1440 minutes.
 - The page cannot change these values. The file `.factory/work-types.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ![The work type panel of the demo. It shows the key, the product, the model, where it runs, what it can take, who pays, the state and the limit of one work type.](images/guide/work-type-panel.png)

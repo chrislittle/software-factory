@@ -93,10 +93,11 @@ function Write-SfPcWorkerFolderFile {
         Writes worker-folder.json in a worker folder: the full names of the
         worker that the short folder name leaves out (SF-PC-WORKER-PATH-1).
         The command writes it before the clone, so a folder whose clone
-        failed also says whose it is. It is for a person who looks at the
-        folders on the PC. The folder name alone finds the folder
+        failed also says whose it is. The folder name alone finds the folder
         (Get-SfPcWorkerFolder), and the start record id in the file says that
-        the folder is this worker's (Test-SfPcWorkerFolderOwner).
+        the folder is this worker's (Test-SfPcWorkerFolderOwner). The report
+        of the denials reads the names too, and checks them against the name
+        of the folder (Read-SfPcDenialWorkerNames).
     #>
     [CmdletBinding()]
     param(
@@ -175,6 +176,14 @@ function Write-SfPcWorkerClaimFile {
     $null
 }
 
+function Get-SfPcWorkerFolderEntry {
+    <# The entries of a worker folder, in the order that the file system gives. That order is no rule: the caller sorts. #>
+    [CmdletBinding()]
+    [OutputType([System.IO.FileSystemInfo])]
+    param([Parameter(Mandatory)][string]$Folder)
+    [System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos()
+}
+
 function Remove-SfPcWorkerFolderEntry {
     <# Deletes one entry of a worker folder. For a link in the folder it deletes the link, never what the link points to. #>
     [CmdletBinding()]
@@ -193,24 +202,37 @@ function Clear-SfPcWorkerFolder {
         and the list are two steps, so a change between them is a limit.
         Throws when an entry cannot be deleted.
 
+        With -Root and -WorkTypeEntry, it first keeps the log of the earlier
+        worker when no report showed its denials (Copy-SfPcUnshownLog,
+        SF-PC-OWN-END-DENIALS-1). That comes after the check for a link, and
+        before the first delete. It is a copy: the folder keeps its name, so
+        the file of the claim stays in it at every point. When the copy fails,
+        the path of the mark of the earlier worker goes into -Lost, and the
+        clear goes on.
+
         The order, for a run that stops partway:
         1. what proves the folder for an earlier claim (the other claim files
            and worker-folder.json). An earlier worker can still run. Without
            its wrapper, the folder would say that it never started;
         2. run-worker.ps1. While an old one is there, the folder says that a
            process of the new claim began;
-        3. the rest.
+        3. the rest, with start-record.json last: it says whose log is in the
+           folder (Get-SfPcLogRecordId).
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token)
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token, [string]$Root, [System.Collections.IDictionary]$WorkTypeEntry, [System.Collections.Generic.List[string]]$Lost)
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
     $problem = Get-SfPcFolderLinkProblem -Path $Folder
     if ($problem) { return $problem }
-    $entries = @([System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos() | Where-Object { $_.Name -cne "claim-$Token" })
+    if ($WorkTypeEntry) {
+        $failed = Copy-SfPcUnshownLog -Root $Root -Folder $Folder -Entry $WorkTypeEntry
+        if ($failed -and $null -ne $Lost) { $Lost.Add($failed) }
+    }
+    $entries = @(Get-SfPcWorkerFolderEntry -Folder $Folder | Where-Object { $_.Name -cne "claim-$Token" })
     $proofs = @($entries | Where-Object { $_.Name -clike 'claim-*' -or $_.Name -ceq 'worker-folder.json' })
     $wrapper = @($entries | Where-Object { $_.Name -ceq 'run-worker.ps1' })
-    $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper })
+    $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper } | Sort-Object { $_.Name -ceq 'start-record.json' })
     foreach ($entry in $proofs + $wrapper + $rest) { Remove-SfPcWorkerFolderEntry -Entry $entry }
     $null
 }
@@ -312,6 +334,35 @@ function Read-SfPcStartRecordFile {
     [long]$id
 }
 
+function Get-SfPcOwnFileState {
+    <#
+        'plain' for a file of -Path itself, 'none' when nothing has that name,
+        and 'other' for everything that the command does not open: a link of
+        any kind (a reparse point), a folder, a named pipe or a device, a file
+        over -MaxBytes, or an entry that it cannot read. It reads the entry,
+        never its target, and it opens nothing: the open of a named pipe waits
+        until a process writes to it (SF-PC-OWN-END-DENIALS-1, review finding
+        of 2026-12-24).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter()][long]$MaxBytes = [long]::MaxValue)
+    try {
+        $marks = [System.IO.File]::GetAttributes($Path)
+        if ($marks -band ([System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::Device)) { return 'other' }
+        # .NET gives a named pipe the attributes of a file. PowerShell adds
+        # UnixStat, with the kind of the entry, on a system that has it.
+        $entry = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        $stat = $entry.PSObject.Properties['UnixStat']
+        if ($null -ne $stat -and [string]$stat.Value.ItemType -cne 'File') { return 'other' }
+        if ($entry.Length -gt $MaxBytes) { return 'other' }
+        'plain'
+    }
+    catch [System.IO.FileNotFoundException] { 'none' }
+    catch [System.IO.DirectoryNotFoundException] { 'none' }
+    catch { 'other' }
+}
+
 function Get-SfPcWorkerLogLimit {
     <# The largest worker.log, in bytes, that the status script reads for the permission denials (8 MB). #>
     [CmdletBinding()]
@@ -349,9 +400,23 @@ function ConvertFrom-SfPcWorkerDenials {
           tool only.
 
         The rules:
-        - The result is the whole text, or one line that starts with "{"
-          (the last first), or the text from the first line that starts
-          with "{" to the end. It is one JSON object with type "result".
+        - The result is one line that starts with "{" (the last first), or
+          the text from the first line that starts with "{" to the end. It is
+          one JSON object with type "result".
+        - The limits of one read (review finding of 2026-12-24). A worker can
+          write its log, and a parse of each line of a long log took minutes.
+          So only a line that holds "result" in double quotes is looked at,
+          and at most 100 of them, from the last one back. The result of
+          Claude Code is one line, and Claude Code prints it when the run
+          ends. After it, the log can hold only lines from stderr. So the
+          result is lost only when 100 later lines hold that word in double
+          quotes. Then the answer is Not known.
+        - One parse has no limit of its own time. Its size limits it: a line
+          is at most the log, 8 MB (Get-SfPcWorkerLogLimit), and
+          ConvertFrom-Json stops at 1024 levels. The slowest text of 8 MB that
+          was tried took 4 seconds (Linux, PowerShell 7.5.4, 2026-12-24). The
+          lines share the 8 MB, and the text from the first "{" is parsed one
+          time more. So a read costs at most two parses of 8 MB.
         - permission_denials must be a list. Each denial has a tool_name that
           is a text that is not empty, and a tool_input that is an object; a
           command, when there is one, is a text.
@@ -368,21 +433,30 @@ function ConvertFrom-SfPcWorkerDenials {
     $badShape = 'The JSON result of Claude Code has no list of permission denials in the documented shape.'
     if (-not $Text -or -not $Text.Trim()) { return (& $notKnown $notJson) }
 
-    $lines = @($Text -split '\r?\n')
-    # One line that starts with "{", from the last line back: the result on
-    # one line, with lines from stderr before or after it.
-    $oneLine = @(for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i].TrimStart().StartsWith('{')) { $lines[$i] } })
-    $fromBrace = $null
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i].TrimStart().StartsWith('{')) { $fromBrace = ($lines[$i..($lines.Count - 1)] -join "`n"); break }
+    $resultOf = {
+        param([string]$candidate)
+        try { $parsed = ConvertFrom-Json -InputObject $candidate -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return }
+        if ($parsed -is [System.Collections.IDictionary] -and $parsed['type'] -is [string] -and $parsed['type'] -ceq 'result') { $parsed }
     }
     $doc = $null
-    foreach ($candidate in @(@($Text) + $oneLine + @($fromBrace))) {
-        if (-not $candidate) { continue }
-        $parsed = $null
-        try { $parsed = ConvertFrom-Json -InputObject $candidate -AsHashtable -NoEnumerate -ErrorAction Stop } catch { continue }
-        if ($parsed -is [System.Collections.IDictionary] -and $parsed['type'] -is [string] -and $parsed['type'] -ceq 'result') { $doc = $parsed; break }
+    # The result on many lines, or with nothing before it.
+    $first = [regex]::Match($Text, '(?m)^[ \t]*\{')
+    $fromFirst = if ($first.Success) { $Text.Substring($first.Index) }
+    $isFirst = $first.Success -and -not $Text.Substring(0, $first.Index).Trim()
+    if ($isFirst) { $doc = & $resultOf $fromFirst }
+    # The result on one line, from the last line back.
+    $at = $Text.Length - 1
+    for ($seen = 0; $null -eq $doc -and $at -ge 0; $seen++) {
+        $at = $Text.LastIndexOf('"result"', $at, [System.StringComparison]::Ordinal)
+        if ($at -lt 0) { break }
+        if ($seen -ge 100) { return (& $notKnown 'worker.log has too many lines that can be the JSON result of Claude Code.') }
+        $begin = $Text.LastIndexOf("`n", $at) + 1
+        $end = $Text.IndexOf("`n", $at)
+        $line = $Text.Substring($begin, $(if ($end -lt 0) { $Text.Length } else { $end }) - $begin).Trim()
+        if ($line.StartsWith('{', [System.StringComparison]::Ordinal)) { $doc = & $resultOf $line }
+        $at = $begin - 1
     }
+    if ($null -eq $doc -and $first.Success -and -not $isFirst) { $doc = & $resultOf $fromFirst }
     if ($null -eq $doc) { return (& $notKnown $notJson) }
 
     $list = $doc['permission_denials']
@@ -408,15 +482,18 @@ function Read-SfPcWorkerDenials {
     <#
         The permission denials in worker.log of a worker folder
         (ConvertFrom-SfPcWorkerDenials). A folder with no worker.log, a file
-        that cannot be read, or a file over Get-SfPcWorkerLogLimit is Not
-        known. worker.log is a file of the worker folder on this PC, never a
+        that cannot be read, a file over Get-SfPcWorkerLogLimit, or an entry
+        that is no plain file (a link, a named pipe) is Not known. worker.log is a file of the worker folder on this PC, never a
         call that leaves the process.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Folder)
     $notKnown = { param($why) [pscustomobject]@{ Known = $false; Denials = @(); Why = $why } }
     $file = Join-Path $Folder 'worker.log'
-    if (-not [System.IO.File]::Exists($file)) { return (& $notKnown 'The worker folder has no worker.log.') }
+    switch (Get-SfPcOwnFileState -Path $file) {
+        'none' { return (& $notKnown 'The worker folder has no worker.log.') }
+        'other' { return (& $notKnown 'worker.log is a link or no plain file, or the command cannot read it.') }
+    }
     $limit = Get-SfPcWorkerLogLimit
     $text = $null
     try {
@@ -560,12 +637,12 @@ function Get-SfPcWorkerScriptAnswer {
             return (& $say 'failed' (& $join "The worker ended with exit code $exit."))
         }
         'stop' {
-            if ($noRecord -ceq 'ended') { return (& $say 'not-running' 'The worker process was not running.') }
+            if ($noRecord -ceq 'ended') { return (& $say 'not-running' 'The script found no worker process that runs.') }
             if ($record -is [string]) { return (& $say 'failed' 'The script could not read worker.json, so it could not stop the worker.') }
             try { $done = Stop-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks }
             catch { return (& $say 'failed' 'The worker process did not end.') }
             if ($done -ceq 'stopped') { return (& $say 'stopped' $null) }
-            return (& $say 'not-running' 'The worker process was not running.')
+            return (& $say 'not-running' 'The script found no worker process that runs.')
         }
     }
 }

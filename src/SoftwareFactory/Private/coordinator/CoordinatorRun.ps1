@@ -231,7 +231,7 @@ function Get-SfLockNotKnownWords {
     param([Parameter(Mandatory)][long]$LockIssue, [Parameter(Mandatory)][int]$Count, [Parameter(Mandatory)][bool]$AnswerKnown)
     $how = 'If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note.'
     if ($AnswerKnown) { return "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release and after the last answer of the owner. $how" }
-    "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release. $how Not known: the coordinator could not read the issue events of the job ticket, so it could not see the last answer of the owner."
+    "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release. $how Not known: the coordinator could not read the issue events of the job ticket. It could not see the last answer of the owner."
 }
 
 function Read-SfCoordinatorPause {
@@ -413,6 +413,8 @@ function Read-SfCoordinatorJob {
         pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
     try { $read['comments'] = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { $read['comments'] = $null }
+    # After the comments, so that no start record in them is newer than it.
+    $read['now'] = Get-SfCoordinatorClock
     $labels = if ($read['issue'] -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $read['issue']) } else { @() }
     $state = (Get-SfJobLabelState -Labels $labels).State
     $branch = Get-SfJobBranchName -Issue $Job

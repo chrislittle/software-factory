@@ -97,7 +97,7 @@ function Get-SfWorkerScriptAnswer {
     $missingAll = @($problems | Where-Object { $_.Problem -ceq 'missing' })
     $outsideAll = @($problems | Where-Object { $_.Problem -ceq 'not-in-factory-folder' })
     $ending = @(
-        if ($missingAll.Count) { 'Add each missing script to the default branch.' }
+        if ($missingAll.Count) { 'Add each script that is not there to the default branch.' }
         if ($outsideAll.Count) { 'Write each script path in the registry as a .ps1 file under .factory/.' }
     )
 
@@ -123,7 +123,7 @@ function Get-SfWorkerScriptAnswer {
     else { $short.Add("The $($first.Script) script of the work type $name ($(& $shortPath $first)) is not a .ps1 file under .factory/.") }
     $moreMissing = @($missingAll | Where-Object { $_ -ne $first }).Count
     $moreOutside = @($outsideAll | Where-Object { $_ -ne $first }).Count
-    if ($moreMissing) { $short.Add("The work type has $moreMissing more missing $(if ($moreMissing -eq 1) { 'script' } else { 'scripts' }).") }
+    if ($moreMissing) { $short.Add("The default branch lacks $moreMissing more $(if ($moreMissing -eq 1) { 'script' } else { 'scripts' }).") }
     if ($moreOutside) { $short.Add("The work type has $moreOutside more $(if ($moreOutside -eq 1) { 'script path that is' } else { 'script paths that are' }) not a .ps1 file under .factory/.") }
     foreach ($line in $ending) { $short.Add($line) }
     [ordered]@{ result = 'missing'; reason = ($short -join ' ') }
