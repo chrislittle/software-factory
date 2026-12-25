@@ -125,7 +125,9 @@ function New-SfMergeCommandStatus {
         reads is 0: the merge command read every proof it needed (design
         section 14.1), as the step table writes 0 after a run with no failed
         read. What "done" means stays as the coordinator's status document
-        has it (SF-DONE-MEANS-1), as in every status write of the step table.
+        has it (SF-DONE-MEANS-1), as in every status write of the step table:
+        only when it is for the item in the title of the job ticket now
+        (SF-DONE-MEANS-INTAKE-1).
     #>
     [CmdletBinding()]
     param(
@@ -175,6 +177,8 @@ function New-SfMergeCommandStatus {
         $security = [ordered]@{ needed = $securityNeeded; verdict = $word; commit = $Head; link = $link }
     }
 
+    $ticket = $Answers['jobIssue']
+    $title = if ($ticket -is [System.Collections.IDictionary] -and $ticket['title'] -is [string]) { $ticket['title'] } else { $null }
     $doc = [ordered]@{
         schemaVersion = 3
         issue         = $Issue
@@ -189,7 +193,7 @@ function New-SfMergeCommandStatus {
         needsOwner    = [bool]($all -ccontains 'factory:needs-owner')
         failedReadRuns = 0
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
-        doneMeans     = Get-SfStatusDoneMeansField -Status $Existing
+        doneMeans     = Get-SfStatusDoneMeansField -Status $Existing -Item (Get-SfJobItemId -Title $title)
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }
     }
     try { $body = ConvertTo-SfStatusComment -Status $doc }

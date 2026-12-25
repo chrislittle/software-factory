@@ -81,8 +81,11 @@ says `What "done" means: Not known. No decider wrote the sentences.`
 - "Not sure" waits for the owner and never goes to Ready by a coordinator
   step. The reason says what the owner can do today: set Ready by hand. The
   workers then get Not known.
-- A sentence with `@`, an issue reference, a link or an HTML character code is
-  refused. The answer comment writes each `@` and `#` as its JSON escape, so
+- These forms in a sentence are refused: `@`; an issue reference (`#12`,
+  `GH-12`, or a path such as `/issues/12`, `/pull/12` or `/discussions/12`); a
+  link (`://`, `www.` before a name, or the Markdown form `](`); a full commit
+  ID of 40 characters; and an HTML character code. A short commit ID, a host
+  name with no `www.` and an HTML tag pass (SF-DONE-MEANS-MARKUP-1). The answer comment writes each `@` and `#` as its JSON escape, so
   this holds for the reasons too.
 
 **Decided in the design** (section 4, What "done" means, The step at intake).
@@ -112,3 +115,29 @@ The factory refuses the text, so nothing depends on it.
 
 **Left out, filed:** SF-DONE-MEANS-MARKUP-1 (Markdown or HTML in a sentence).
 The owner's choice of the sentences stays in SF-DONE-MEANS-OWNER-1.
+
+**The independent review of 188a5b4d** gave one finding to fix and five notes.
+
+- **The finding: a stored answer had no item.** The answer for item A was stored
+  while the job stayed at To sort. Then the title changed to item B. With a
+  written answer for A, the job went to Ready with the sentences of A. With not
+  sure for A, a good answer for B never counted. The new tests showed both on
+  the old code. Now one function (`Get-SfStatusDoneMeansField`) compares the item
+  of the status comment with the item ID in the title, exactly. A different or
+  missing item gives the answer `none`. The step table, the reader of the job
+  facts, the start record, the merge command, the stop, the read wait and the
+  count reset all use it. Tests stop a run before each write on both lock hosts.
+- **Item change after To sort.** The job does not go back, and the workers get
+  Not known. The rest is SF-DONE-MEANS-NEW-ITEM-1.
+- **Links.** The rule found only `://`. It now also refuses the forms in the list
+  above. Tests hold that file paths and other normal sentences pass.
+- **Old descriptions.** The comment in `JobStatusComment.ps1` is correct now. The
+  description in the `job-status` schema is not changed: a schema change needs a
+  new version, so it is in SF-DONE-MEANS-MARKUP-1.
+- **The prompt** says only what the code checks.
+- **A feature that becomes one job** at Ready is named in the design, and a test
+  holds what its start record says.
+- **The review-traps skill** has the new kind of trap. The generated files hold
+  only the name and the description of that skill, so they did not change.
+- **Found on the way:** SF-RISK-ACCEPT-ITEM-1, the same kind of trap in the
+  acceptance of a risk.

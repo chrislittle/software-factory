@@ -6735,6 +6735,106 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 function Remove-SfDeciderAnswer { param($Gh) foreach ($c in @($Gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })) { $null = $Gh.issues['7'].comments.Remove($c) } }
                 function Close-SfOwnerWait { param($Gh) Set-SfOwnerWait $Gh labeled -App 'claude'; $Gh.clock = $Gh.clock.AddMinutes(1); Set-SfOwnerWait $Gh unlabeled }
                 $script:doneSorted = 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
+                function Set-SfSecondItem {
+                    <# The job ticket is for another item now: its title, its text and the item file. #>
+                    param($Gh)
+                    $path = 'docs/backlog/sf-demo-2-another-item.md'
+                    $Gh.issues['7'].title = 'SF-DEMO-2: another item'
+                    $Gh.issues['7'].body = "The item file is $path."
+                    $Gh.files[$path] = ([string]$Gh.files[$script:sortItem]).Replace('SF-DEMO-1', 'SF-DEMO-2')
+                }
+                function Assert-SfNoOldSentence {
+                    <# After the item changed: no status comment gives the old answer the new item, and Ready needs the new sentences. #>
+                    param($Gh)
+                    $doc = Get-SfStatusDoc $Gh
+                    if ($doc.item -ceq 'SF-DEMO-2' -and $doc.doneMeans.answer -cne 'none') { @($doc.doneMeans.sentences) | Should -BeExactly $script:doneOther }
+                    if ($Gh.issues['7'].labels -ccontains 'factory:ready') {
+                        $doc.item | Should -BeExactly 'SF-DEMO-2'
+                        @($doc.doneMeans.sentences) | Should -BeExactly $script:doneOther
+                    }
+                }
+            }
+
+            # The review finding of 188a5b4d: the answer for one item must
+            # never count for another one.
+            It 'the item changes at To sort with <First> stored, <Lock> lock, the new answer <When> the next run, a stop before write <K>: only the new sentences count' -ForEach @(
+                foreach ($l in 'comment', 'none') {
+                    foreach ($f in 'written', 'not-sure') {
+                        foreach ($k in 0..10) { @{ Lock = $l; First = $f; When = 'before'; K = $k } }
+                        foreach ($k in 0..5) { @{ Lock = $l; First = $f; When = 'after'; K = $k } }
+                    }
+                }
+            ) {
+                $gh = New-SfIntakeGitHub -Lock $Lock -Json (Get-SfDoneAnswer $First -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly $First
+                Set-SfSecondItem $gh
+                Remove-SfDeciderAnswer $gh
+                Close-SfOwnerWait $gh
+                $new = Get-SfDoneAnswer 'written' $script:doneOther -Change @{ item = 'SF-DEMO-2' }
+                if ($When -eq 'before') { Add-SfDeciderAnswer $gh $new }
+                $gh.killAt = $(if ($K) { $gh.writes + $K } else { 0 })
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Assert-SfNoOldSentence $gh
+                $gh.dead = $false; $gh.killAt = 0
+                if ($When -eq 'after') { Add-SfDeciderAnswer $gh $new }
+                1..3 | ForEach-Object { $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock; Assert-SfNoOldSentence $gh }
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                @(Get-SfStatusComments $gh).Count | Should -Be 1
+                $doc = Get-SfStatusDoc $gh
+                $doc.item | Should -BeExactly 'SF-DEMO-2'
+                $doc.doneMeans.answer | Should -BeExactly 'written'
+                @($doc.doneMeans.sentences) | Should -BeExactly $script:doneOther
+                $writes = $gh.writes
+                $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
+                $gh.writes | Should -Be $writes
+            }
+
+            It 'the title gets other words and the same item ID, with <First> stored: the first answer stays' -ForEach @(@{ First = 'written' }, @{ First = 'not-sure' }) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer $First -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                $gh.issues['7'].title = 'SF-DEMO-1: other words for the same item'
+                Remove-SfDeciderAnswer $gh
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' $script:doneOther)
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly $First
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'the item changes after To sort: the job does not go back, and the builder gets Not known with no old sentence' {
+                $gh = New-SfIntakeGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                Set-SfSecondItem $gh
+                Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:building')
+                $start = @(Get-SfStarts $gh)
+                $start.Count | Should -Be 1
+                ([string]$start[0].body).Contains('What "done" means: Not known. The sentences in the status comment are for another item.') | Should -BeTrue
+                foreach ($s in $script:doneTwo) { ([string]$start[0].body).Contains($s) | Should -BeFalse }
+                (Get-SfStatusDoc $gh).item | Should -BeExactly 'SF-DEMO-2'
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'none'
+            }
+
+            It 'a feature that the owner changes to one job at Ready: the builder starts, and its start record says Not known' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer 'written' -Change @{ scope = 'feature' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                $gh.issues['7'].labels | Should -Contain 'factory:ready'
+                $null = $gh.issues['7'].labels.Remove('scope:feature')
+                # A feature has no complexity label, and routing needs one.
+                foreach ($l in 'scope:one-job', 'complexity:simple') { $gh.issues['7'].labels.Add($l) }
+                if ($gh.issues['7'].labels -ccontains 'factory:needs-owner') { Close-SfOwnerWait $gh }
+                Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+                1..2 | ForEach-Object { $null = Invoke-SfIntakeRun $gh }
+                $start = @(Get-SfStarts $gh)
+                $start.Count | Should -Be 1
+                ([string]$start[0].body).Contains('What "done" means: Not known. No decider wrote the sentences.') | Should -BeTrue
             }
 
             It 'written, <Lock> lock, <From>: one status comment with exactly the sentences, then Ready; a second run writes nothing' -ForEach @(

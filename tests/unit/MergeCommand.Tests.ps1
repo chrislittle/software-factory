@@ -357,6 +357,23 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         ($doc.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($field | ConvertTo-Json -Compress)
     }
 
+    It 'the merged status document drops the sentences when the title <What> (SF-DONE-MEANS-INTAKE-1; answer <Answer>)' -ForEach @(
+        foreach ($a in 'written', 'not-sure') {
+            @{ Answer = $a; What = 'names another item'; Title = 'SB-DURATION-FRACTION-2: another item' }
+            @{ Answer = $a; What = 'has no item ID'; Title = 'Format-SbDuration refuses fractions' }
+        }
+    ) {
+        $field = [ordered]@{ answer = $Answer; sentences = @('The function refuses a fraction.', 'A test proves the refusal.') }
+        $world = New-SfMcAnswers -DoneMeans $field
+        $world[$script:jobKeys.jobIssue].title = $Title
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        $doc.doneMeans.answer | Should -BeExactly 'none'
+        @($doc.doneMeans.sentences).Count | Should -Be 0
+    }
+
     It 'the guard gives the same decision with the sentences, without them, and with a not sure answer: they are never proof (SF-DONE-MEANS-1; <Case>)' -ForEach @(
         @{ Case = 'the guard allows'; Refuse = $false }
         @{ Case = 'the guard refuses'; Refuse = $true }

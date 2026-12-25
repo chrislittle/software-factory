@@ -259,7 +259,7 @@ function Build-SfNextStepResult {
         if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
         # Version 3, with what "done" means as the comment had it
         # (SF-DONE-MEANS-1): every status write keeps the first answer.
-        $doc = Copy-SfStatusAsVersion3 -Status $BaseStatus
+        $doc = Copy-SfStatusAsVersion3 -Status $BaseStatus -Item $Context.item
         $doc['failedReadRuns'] = [int]$Context.failedReadRuns
         $doc['needsOwner'] = [bool]$owner
         $doc['reason'] = $Reason
@@ -444,7 +444,7 @@ function Get-SfFactsStep {
     if ($Facts.Contains('doneMeans')) {
         $done = $Facts['doneMeans']
         if ($done -isnot [System.Collections.IDictionary] -or $done['answer'] -cnotin 'written', 'not sure') { return (& $unreadable) }
-        $set = Set-SfStatusDoneMeans -Status ([ordered]@{ doneMeans = $Context.doneMeans }) -Answer $done['answer'] -Sentences $done['sentences']
+        $set = Set-SfStatusDoneMeans -Status ([ordered]@{ item = $Context.item; doneMeans = $Context.doneMeans }) -Item $Context.item -Answer $done['answer'] -Sentences $done['sentences']
         # An answer that is not written always comes with the wait.
         if ($set.NeedsOwner -and -not $owner) { return (& $unreadable) }
         $stores = $set.Changed
@@ -653,8 +653,9 @@ function Get-SfNextStep {
         oldFailedReadRuns = $oldCount
         # What "done" means, from the status comment as it is now. A comment
         # that cannot be read is never written over (canWriteStatus above),
-        # so the sentences are never lost to a failed read.
-        doneMeans      = $(if ($read.Result -eq 'ok') { Get-SfStatusDoneMeansField -Status $read.Status } else { Get-SfDoneMeansNone })
+        # so the sentences are never lost to a failed read. An answer that
+        # was stored for another item is none (SF-DONE-MEANS-INTAKE-1).
+        doneMeans      = $(if ($read.Result -eq 'ok') { Get-SfStatusDoneMeansField -Status $read.Status -Item $Job['item'] } else { Get-SfDoneMeansNone })
     }
     # The model families of the builder and the reviewer, when the
     # coordinator read the registry (SF-GAMING-REVIEW-1). An optional key:
@@ -770,7 +771,7 @@ function Get-SfNextStep {
         $reset = @()
         $resetDoc = $null
         if (-not $failedReads.Count -and $read.Result -eq 'ok' -and $oldCount -gt 0) {
-            $resetDoc = Copy-SfStatusAsVersion3 -Status $read.Status
+            $resetDoc = Copy-SfStatusAsVersion3 -Status $read.Status -Item $Job['item']
             $resetDoc['failedReadRuns'] = 0
             $reset = @([ordered]@{ do = 'write-status'; status = $resetDoc })
         }

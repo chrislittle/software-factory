@@ -1137,7 +1137,24 @@ version 3). The field has an answer and a list of sentences.
 - **The answer is stored one time.** The first answer of the decider stays.
   A second answer changes nothing, so every round of a job is checked
   against the same sentences. Each status write copies the field from the
-  status comment as it was.
+  status comment as it was, when the answer is for the item of the job.
+- **A stored answer counts only for its item** (SF-DONE-MEANS-INTAKE-1). The
+  field `item` of the status comment says which item the answer is for. The
+  item of the job is the item ID in the title of the job ticket. One function
+  compares the two, and they must be exactly the same. If they differ, or the
+  title has no item ID, the stored answer is `none` for the job. Each reader
+  and each writer of the field uses that function. So a write that puts a new
+  item in the status comment drops the old sentences in the same write, and
+  no write gives them the name of the new item. A title with other words and
+  the same item ID keeps the answer.
+  - **The item changes at To sort.** The coordinator sorts the job as a new
+    job. The answer of the decider for the new item is stored.
+  - **The item changes after To sort.** The job does not go back. Each worker
+    that starts gets Not known, with the reason that the sentences are for
+    another item, or that no decider wrote them. No code asks the decider
+    again (SF-DONE-MEANS-NEW-ITEM-1).
+  - **The old item ID comes back.** The answer counts again only when no
+    status write came between the two changes.
 - **The item file changes after intake.** The sentences stay as they are.
   A reviewer reads the item file and the sentences. If they do not agree,
   the reviewer writes a finding. No code finds the change
@@ -1203,15 +1220,28 @@ version 3). The field has an answer and a list of sentences.
     status comment from before this step.
   - **A feature.** It has no builder, so nothing is stored, and the answer
     never stops its move to Ready.
+  - **A feature that the owner changes to one job after To sort.** Its status
+    comment has the answer `none`, and the decider is not asked again. The
+    owner also adds the complexity label, because routing needs it. The
+    builder then starts, and its start record says
+    `What "done" means: Not known. No decider wrote the sentences.` Each
+    worker checks the change against the item file.
   - **A status comment that the coordinator cannot read** (a body that the
     reader refuses, or two status comments). The coordinator stores nothing
     and writes over nothing. The job waits for the owner.
   - **No trusted answer, or a failed read of it.** The coordinator stores
     nothing (hard rule 13).
 - **No `@`, no reference, no link** (SF-DONE-MEANS-INTAKE-1). The rules for
-  a sentence also refuse four things: the character `@`, an issue reference
-  (`#12` or `GH-12`), a link (`://`), and an HTML character code (such as
-  `&commat;`, which can stand for `@`). GitHub can make a mention or a
+  a sentence also refuse these forms:
+  - the character `@`;
+  - an issue reference: `#12`, `GH-12`, or a path such as `/issues/12`,
+    `/pull/12` or `/discussions/12`;
+  - a link: `://`, `www.` before a name, or the Markdown form `](`;
+  - a full commit ID of 40 characters;
+  - an HTML character code, such as `&commat;`, which can stand for `@`.
+
+  Other forms pass: a short commit ID, a host name with no `www.`, and an
+  HTML tag (SF-DONE-MEANS-MARKUP-1). GitHub can make a mention or a
   reference from such text, and then an account gets a notice. The exact
   behaviour of GitHub is not verified here: its documentation was not
   reachable on 2026-12-25. So the factory refuses the text and needs no
