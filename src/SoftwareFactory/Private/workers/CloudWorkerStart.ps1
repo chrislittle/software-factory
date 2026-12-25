@@ -188,7 +188,10 @@ function Get-SfCloudWorkerStartDecision {
         failed. -Comments: every comment of it, or $null when the read
         failed. -WorkType: the key of the work type of this cloud scheduled
         task. -Registry: the registry from its reader. -CoordinatorSources,
-        -TrustedSources and -Owners: from the settings file. -ClaimId: the
+        -TrustedSources and -Owners: from the settings file. -Now: the clock,
+        read after the comments. A start record past the time limit of the
+        work type starts nothing, and one whose time is Not known is Not
+        known (design section 14.3; SF-WORKER-TIME-LIMIT-1). -ClaimId: the
         comment id of the claim of this run, or 0 before the claim.
 
         Returns Result, Reason (one plain sentence, or $null), Worker (the
@@ -215,6 +218,7 @@ function Get-SfCloudWorkerStartDecision {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][object[]]$TrustedSources,
         [Parameter()][AllowNull()][string[]]$Owners,
+        [Parameter(Mandatory)][DateTimeOffset]$Now,
         [Parameter()][long]$ClaimId = 0,
         # The place of the run: anthropic-cloud, the cloud scheduled task of
         # a Claude cloud work type; copilot-workflow, the factory workflow
@@ -261,6 +265,17 @@ function Get-SfCloudWorkerStartDecision {
     if (-not $candidates.Count) {
         $who = @{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$running[-1]['kind']]
         return (& $answer 'nothing' "The start record names the $who. The work type $name does not fill that role." $running[-1] $entry)
+    }
+
+    # ---- the time limit of the work type ----
+    # The coordinator reads a start record past its limit as a failed worker,
+    # so no run starts it any more.
+    $limits = @($candidates | ForEach-Object { [pscustomobject]@{ Worker = $_; Limit = (Get-SfWorkerTimeLimitState -StartedAt $_['startedAt'] -Entry $entry -Now $Now -Kind ([string]$_['kind'])) } })
+    $candidates = @($limits | Where-Object { $_.Limit.State -ceq 'inside' } | ForEach-Object { $_.Worker })
+    if (-not $candidates.Count) {
+        $unread = @($limits | Where-Object { $_.Limit.State -ceq 'not-known' })
+        if ($unread.Count) { return (& $answer 'not-known' $unread[0].Limit.Reason $unread[0].Worker $entry) }
+        return (& $answer 'nothing' $limits[-1].Limit.Reason $limits[-1].Worker $entry)
     }
 
     # ---- the claims, each for one start record ----

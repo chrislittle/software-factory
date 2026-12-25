@@ -14,10 +14,10 @@ one that still runs.
 
 So a run that stops after its claim, and before its end record, leaves a
 start record with a claim and no worker. The same is true for a session
-that Anthropic's cloud ends in the middle of its work. The job waits. The
-time limit of the work type would end the wait (design section 14.3), and
-it is not built (SF-WORKER-TIME-LIMIT-1). Until then the job waits with no
-end, and the status comment gives no reason.
+that Anthropic's cloud ends in the middle of its work. The job waits
+until the time limit of the work type, one day by default (design section
+14.3; SF-WORKER-TIME-LIMIT-1). Then the job waits for the owner. Before
+that, the status comment gives no reason.
 
 A second case with the same result: the label event starts no run, or the
 run stops before the command. GitHub drops an event past the hourly caps

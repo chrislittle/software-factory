@@ -504,10 +504,50 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $runs[0].Text | Should -BeExactly '# the copilot start script of main'
     }
 
-    It 'a start record a day old still starts when the PC is on again (design section 14.3)' {
-        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddDays(-1)
+    # Changed on purpose by SF-WORKER-TIME-LIMIT-1: the time limit (one day)
+    # starts at the start record, so a record of exactly one day is past it.
+    It 'a start record from the evening before still starts when the PC is on again (design section 14.3)' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddHours(-23)
         $r = Invoke-SfTestRun
         $r.Started | Should -Be 1
+    }
+
+    It 'a start record past its time limit starts nothing, and posts no claim and no end record' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddMinutes(-1441)
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 0
+        $script:h.comments['7'].Count | Should -Be 1
+        $script:h.scriptRuns.Count | Should -Be 0
+        $script:h.clones.Count | Should -Be 0
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: The builder wrote no end record in its time limit of 1440 minutes. The command starts no builder for this start record.'
+    }
+
+    It 'a start record with <Name> is Not known, and starts nothing' -ForEach @(
+        @{ Name = 'no time'; Time = $null; Want = 'Not known: the start record of the builder has no time that the factory can read. The command starts no builder for this start record.' }
+        @{ Name = 'a time after now'; Time = '2030-01-01T00:00:00Z'; Want = 'Not known: the start record of the builder has a time more than 5 minutes after the time of this run. The command starts no builder for this start record.' }
+    ) {
+        $record = Add-SfTestStartRecord -Hub $script:h
+        $record['created_at'] = $Time
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 0
+        $script:h.comments['7'].Count | Should -Be 1
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: $Want"
+    }
+
+    It 'a start record 2 minutes after the clock of the PC starts its worker: that clock is behind GitHub' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddMinutes(2)
+        (Invoke-SfTestRun).Started | Should -Be 1
+    }
+
+    It 'a start record that goes past its time limit while the command waits after its claim starts no worker' {
+        $null = Add-SfTestStartRecord -Hub $script:h -At $script:start.AddMinutes(-1439)
+        $script:h.onWait = { $script:h.now = $script:h.now.AddMinutes(2) }
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 1
+        $script:h.clones.Count | Should -Be 0
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        $r.Started | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'in its time limit of 1440 minutes\. The command starts no builder'
     }
 
     It 'never reads the lock issue or the control issue as a job ticket' {
@@ -853,6 +893,201 @@ Describe 'a PC worker that ended, or a stopped job' {
         $null = Invoke-SfTestRun
         $script:h.scriptRuns.Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+    }
+}
+
+Describe 'a PC worker past its time limit (SF-WORKER-TIME-LIMIT-1, design section 14.3)' {
+    BeforeEach {
+        $script:h = New-SfTestHub
+        Add-SfTestIssue -Hub $script:h -Number 7
+        Use-SfTestHub $script:h
+        function Add-SfTestLateWorker {
+            <# A worker of the PC that started -Minutes ago, claimed one minute later. #>
+            param([long]$Issue = 7, [int]$Minutes = 1441)
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue $Issue -At $script:start.AddMinutes(-$Minutes)
+            $null = Add-SfTestPcClaim -Hub $script:h -Issue $Issue -At $script:start.AddMinutes(1 - $Minutes)
+        }
+    }
+
+    It 'the command runs the stop script, and then writes the end record failed: stop <Answer>' -ForEach @(
+        @{ Answer = 'stopped'; Did = 'The command stopped the worker and wrote the end record with failed.' }
+        @{ Answer = 'not-running'; Did = 'The command found no worker process that runs. It wrote the end record with failed.' }
+    ) {
+        Add-SfTestLateWorker
+        $a = $Answer
+        $script:h.stopAnswer = { param($in) $a }.GetNewClosure()
+        $script:h.beforePost = { $script:stopRunsAtPost = (Get-SfTestRuns -Hub $script:h -Script stop).Count }
+        $r = Invoke-SfTestRun
+        $script:stopRunsAtPost | Should -Be 1 -Because 'the stop script runs before the end record'
+        (Get-SfTestRuns -Hub $script:h -Script status).Count | Should -Be 0
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+        $body = @($script:h.comments['7'] | Where-Object { ([string]$_.body).StartsWith('end worker ') })[0].body
+        $body | Should -Match "The builder wrote no end record in its time limit of 1440 minutes\. The stop script of the builder answered $Answer\."
+        $r.Stopped | Should -Be 1
+        $r.Running | Should -Be 0
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. $Did"
+    }
+
+    It 'two jobs with different start times against one clock: only the worker past its limit is stopped' {
+        Add-SfTestIssue -Hub $script:h -Number 8
+        Add-SfTestLateWorker -Issue 7 -Minutes 1441
+        Add-SfTestLateWorker -Issue 8 -Minutes 1430
+        $script:h.statusAnswer = { param($in) 'running' }
+        $script:h.stopAnswer = { param($in) 'stopped' }
+        $r = Invoke-SfTestRun
+        @(Get-SfTestRuns -Hub $script:h -Script stop | ForEach-Object { $_.Input.job }) | Should -Be @(7)
+        @(Get-SfTestRuns -Hub $script:h -Script status | ForEach-Object { $_.Input.job }) | Should -Be @(8)
+        (Get-SfTestFirstLines -Hub $script:h -Issue 8 -Prefix 'end worker ').Count | Should -Be 0
+        $r.Stopped | Should -Be 1
+        $r.Running | Should -Be 1
+    }
+
+    It 'a read wait does not stop the stop script of a worker past its limit, and starts no worker in its place (SF-READ-WAIT-TIME-1)' {
+        Add-SfTestLateWorker
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark)
+        $script:h.stopAnswer = { param($in) 'stopped' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script stop).Count | Should -Be 1
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+        $r.Started | Should -Be 0
+        # A new start record beside the mark gets no claim, with its time inside the limit.
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $before = (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count
+        (Invoke-SfTestRun).Started | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be $before
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        # Without the mark, the same start record starts.
+        @($script:h.comments['7'] | Where-Object { ([string]$_.body).Contains('software-factory:job-status') })[0].body = New-SfTestStatusBody
+        (Invoke-SfTestRun).Started | Should -Be 1
+    }
+
+    It 'a stop script that answers <Answer> writes no end record, and the worker still counts as running' -ForEach @(@{ Answer = 'failed' }, @{ Answer = 'not-known' }) {
+        Add-SfTestLateWorker
+        $a = $Answer
+        $script:h.stopAnswer = { param($in) $a }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        $r.Running | Should -Be 1
+        $r.Stopped | Should -Be 0
+        ($r.Report -join "`n") | Should -Match "the worker is past its time limit of 1440 minutes\. The stop script answered $Answer\."
+    }
+
+    It 'a late end record that came during the stop wins: the command writes no second one' {
+        Add-SfTestLateWorker
+        $script:h.stopAnswer = { param($in) $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestEndBody -Result finished) -App $null -At $script:h.now; 'stopped' }
+        $r = Invoke-SfTestRun
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result finished')
+        $r.Ended | Should -Be 1
+    }
+
+    It 'a claimed worker whose start time is Not known is never stopped: the status script runs' {
+        Add-SfTestLateWorker
+        $script:h.comments['7'][0]['created_at'] = $null
+        $script:h.statusAnswer = { param($in) 'running' }
+        $r = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script stop).Count | Should -Be 0
+        $r.Running | Should -Be 1
+    }
+
+    It 'the PC limit and the stop agree: with 4 workers past their limit, <Name>' -ForEach @(
+        @{ Name = 'stopped, a new start record starts'; Answer = 'stopped'; Starts = 1 }
+        @{ Name = 'not stopped, each keeps its place and nothing starts'; Answer = 'failed'; Starts = 0 }
+    ) {
+        foreach ($n in 21..24) { Add-SfTestIssue -Hub $script:h -Number $n; Add-SfTestLateWorker -Issue $n }
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $a = $Answer
+        $script:h.stopAnswer = { param($in) $a }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be $Starts
+        if (-not $Starts) { ($r.Report -join "`n") | Should -Match 'The limit is 4 PC builders, and 4 run\.' }
+    }
+
+    It 'kill and resume (hard rule 3): a run stopped at step <KillAt> (1 the stop script, 2 the end record) ends in one end record failed and no start' -ForEach @(@{ KillAt = 1 }, @{ KillAt = 2 }) {
+        Add-SfTestLateWorker
+        # The worker runs until a stop script that was not cut off ends it.
+        $script:gone = $false
+        $script:h.stopAnswer = { param($in) if ($script:gone) { 'not-running' } else { $script:gone = $true; 'stopped' } }
+        $script:h.killAt = $KillAt
+        try { $null = Invoke-SfTestRun } catch { $null = $_ }
+        $script:h.dead | Should -BeTrue
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        $script:h.dead = $false; $script:h.killAt = 0
+        foreach ($i in 1..2) { $script:h.now = $script:h.now.AddHours(1); $null = Invoke-SfTestRun }
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        $script:gone | Should -BeTrue
+    }
+
+    # Where the time limit meets SF-PC-WORKER-FOLDER-MOVE-1: the folder of the
+    # late worker was moved, so the command cannot prove which worker is in it.
+    It 'past its limit with a folder that was moved: no script, no end record, and the line says that nothing was stopped; the folder is back, and the next run stops it' {
+        Add-SfTestLateWorker
+        $folder = Get-SfTestWorkerFolder -Hub $script:h
+        [System.IO.Directory]::Move($folder, "$folder-moved")
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        [System.IO.Directory]::Exists($folder) | Should -BeFalse -Because 'an empty folder would read as no worker started'
+        $r.Running | Should -Be 1
+        $r.Stopped | Should -Be 0
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: something moved or deleted the folder, or the command cannot read it. Or another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push. The command stopped nothing and wrote no end record. If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        # The coordinator reads the same records as a failed worker that can still run.
+        $read = InModuleScope SoftwareFactory -Parameters @{ c = @($script:h.comments['7']); s = ($script:settingsText | ConvertFrom-Json -AsHashtable); r = $script:registryText; n = $script:h.now } {
+            param($c, $s, $r, $n)
+            $all = Get-SfJobWorkers -Comments $c -CoordinatorSources @($s.trustedSources | Where-Object { $_.kind -ceq 'coordinator' }) -TrustedSources @($s.trustedSources) -Owners ([string[]]@($s.owners))
+            Add-SfWorkerTimeLimit -Workers $all.Workers -Registry (ConvertFrom-SfWorkTypeRegistry -Json $r).Registry -Now $n
+        }
+        @($read).Count | Should -Be 1
+        $read['state'] | Should -BeExactly 'failed'
+        $read['pastLimit'] | Should -BeTrue
+        [System.IO.Directory]::Move("$folder-moved", $folder)
+        $script:h.stopAnswer = { param($in) 'stopped' }
+        (Invoke-SfTestRun).Stopped | Should -Be 1
+        Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
+    }
+
+    It 'past its limit with a folder that was moved, the worker keeps its place in the PC limit until the owner posts the end record' {
+        foreach ($n in 21..24) {
+            Add-SfTestIssue -Hub $script:h -Number $n
+            Add-SfTestLateWorker -Issue $n
+            $folder = Get-SfTestWorkerFolder -Hub $script:h -Issue $n
+            [System.IO.Directory]::Move($folder, "$folder-moved")
+        }
+        $null = Add-SfTestStartRecord -Hub $script:h -Issue 7
+        $r = Invoke-SfTestRun
+        $r.Started | Should -Be 0
+        ($r.Report -join "`n") | Should -Match 'The limit is 4 PC builders, and 4 run\.'
+        $null = Add-SfTestComment -Hub $script:h -Issue 21 -Body (New-SfTestEndBody -Result failed) -App $null -At $script:h.now
+        (Invoke-SfTestRun).Started | Should -Be 1
+        @(Get-SfTestRuns -Hub $script:h -Script start | ForEach-Object { $_.Input.job }) | Should -Be @(7)
+    }
+
+    It 'a start that stopped at step <KillAt> (1 the claim, 2 the clone, 3 the start script), read again past the limit: no worker starts, and <Ends> end record' -ForEach @(
+        @{ KillAt = 1; Ends = 0 }, @{ KillAt = 2; Ends = 1 }, @{ KillAt = 3; Ends = 1 }
+    ) {
+        $script:h.realScripts = $true
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $script:h.killAt = $KillAt
+        try { $null = Invoke-SfTestRun } catch { $null = $_ }
+        $script:h.dead | Should -BeTrue
+        $script:h.dead = $false; $script:h.killAt = 0
+        $script:h.now = $script:h.now.AddDays(1)
+        $r = Invoke-SfTestRun
+        $null = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be $Ends
+        if ($Ends) { @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. The command found no worker process that runs. It wrote the end record with failed.' }
+    }
+
+    It 'past its limit, a worker process that can have begun with no worker.json is Not known: no end record, and it still counts' {
+        $script:h.realScripts = $true
+        Add-SfTestLateWorker
+        [System.IO.File]::WriteAllText((Join-Path (Get-SfTestWorkerFolder -Hub $script:h) 'run-worker.ps1'), '# the wrapper')
+        $r = Invoke-SfTestRun
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
+        $r.Running | Should -Be 1
+        ($r.Report -join "`n") | Should -Match 'past its time limit of 1440 minutes\. The stop script answered not-known\..*The worker can still run and push\.'
     }
 }
 

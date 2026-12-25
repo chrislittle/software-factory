@@ -158,6 +158,8 @@ BeforeAll {
             if ($Matches[1] -ceq 'labels') { return , @([ordered]@{ name = 'factory:paused' }) }
             , @([ordered]@{ id = 1; event = 'labeled'; label = [ordered]@{ name = 'factory:paused' }; actor = [ordered]@{ login = 'contoso-owner' }; performed_via_github_app = $null; created_at = '2026-12-15T09:00:00Z' })
         }
+        # 5 minutes after the comments (SF-WORKER-TIME-LIMIT-1).
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { [DateTimeOffset]'2026-12-15T10:05:00Z' }
         Mock -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds { }
         Mock -ModuleName SoftwareFactory Invoke-SfWorkerScript {
             $h = $script:hub

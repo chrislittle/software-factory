@@ -1195,7 +1195,7 @@ window.SF_DEMO_SNAPSHOT = {
       "registry": {
         "result": "ok",
         "document": {
-          "schemaVersion": 3,
+          "schemaVersion": 5,
           "workTypes": [
             {
               "key": "claude-code-pc-builder",
@@ -1221,6 +1221,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reason": "Each PC builder runs the full suite on the owner's PC. At most 2 suites run at once."
               },
               "order": 30,
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's Claude plan",
               "on": true,
               "proof": "proven",
@@ -1260,6 +1261,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reason": "Each PC builder runs the full suite on the owner's PC. At most 2 suites run at once."
               },
               "order": 40,
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's GitHub Copilot plan",
               "on": true,
               "proof": "to-prove",
@@ -1296,6 +1298,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reason": "One agent works on each issue. It runs on a GitHub-hosted runner, not on the PC."
               },
               "order": 10,
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's GitHub Copilot plan",
               "on": true,
               "proof": "to-prove",
@@ -1330,6 +1333,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reason": "One builder works on each issue in Anthropic's cloud, not on the PC."
               },
               "order": 20,
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's Claude plan, or the Claude API credit",
               "on": true,
               "proof": "to-prove",
@@ -1359,6 +1363,7 @@ window.SF_DEMO_SNAPSHOT = {
               "runsOn": "pc",
               "canDo": [],
               "ciRunners": [],
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's Claude plan",
               "on": true,
               "proof": "to-prove",
@@ -1385,6 +1390,7 @@ window.SF_DEMO_SNAPSHOT = {
               "runsOn": "pc",
               "canDo": [],
               "ciRunners": [],
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's Claude plan",
               "on": true,
               "proof": "to-prove",
@@ -1411,6 +1417,7 @@ window.SF_DEMO_SNAPSHOT = {
               "runsOn": "github-hosted-runner",
               "canDo": [],
               "ciRunners": [],
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's GitHub Copilot plan, about $10 for each review",
               "on": false,
               "proof": "to-prove",
@@ -1433,6 +1440,7 @@ window.SF_DEMO_SNAPSHOT = {
               "runsOn": "to-prove",
               "canDo": [],
               "ciRunners": [],
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's GitHub Copilot plan",
               "on": false,
               "proof": "to-prove",
@@ -1459,6 +1467,7 @@ window.SF_DEMO_SNAPSHOT = {
               "runsOn": "to-prove",
               "canDo": [],
               "ciRunners": [],
+              "timeLimitMinutes": 1440,
               "paidBy": "The owner's GitHub Copilot plan",
               "on": false,
               "proof": "to-prove",
