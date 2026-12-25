@@ -407,7 +407,7 @@ The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
 It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
 The job ticket gets the label `factory:to-sort`, and its text names the item file.
 When GitHub already lists the new job ticket, the coordinator writes the job facts that the risk rules give in the same run. If not, the next run writes them.
-The decider gives the other job facts. Until it is built, the job waits for you.
+The decider gives the other job facts, and it says if the job is for the factory. When it says yes, the coordinator moves the job to Ready. Until the decider workflow is built, the job waits for you.
 If an issue already names the item file, and it has a `factory:` label, the coordinator makes no second job ticket.
 If two item files have one item ID, the coordinator makes no job ticket for them. Give each item its own ID.
 [Coming](backlog/sf-decider-1-the-decider.md): the decider sorts the job.
@@ -420,6 +420,7 @@ Until then, sort the job yourself.
 5. Add the label `scope:one-job`.
 6. Add one complexity label: `complexity:simple` or `complexity:complex`. The Routing rules screen shows the definition of each.
 7. If the job is risky, add the label `risk:risky`. The coordinator also adds it when the branch changes a risky path. A risky job goes only to a builder on your PC or in Anthropic's cloud. If no such builder is on, the job waits. If the job becomes risky after its builder started elsewhere, the job waits for you. Replace its `worker:` label with one of a builder on your PC or in Anthropic's cloud. If the coordinator cannot read the changed files of the branch, the job waits for you. Add the label `risk:risky`, and the security reviewer reads the branch. [Coming](backlog/sf-route-runner-host-1-a-builder-on-a-runner-takes-risky-and-complex-jobs-after-its-probe.md): a builder on a runner for a risky job.
+8. If the job ticket has the label `factory:needs-owner`, remove that label last.
 
 You can do the same with `gh`:
 
@@ -429,6 +430,11 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 
 - Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).
 - At Ready, routing chooses the work type. Then the coordinator starts the builder when the builder has room.
+- You can set the `worker:` label yourself. If that work type cannot start the job, the job waits. The reason on the job ticket says why, and what to do.
+  - If the work type is only off, set it on. The job then goes on by itself.
+  - If the work type is not built, replace the label with the label of another builder. The job then goes on by itself.
+  - For each other cause, the job waits for you. Do what the reason says, then remove the label `factory:needs-owner`.
+- If you set the label of a builder in the cloud or on a runner, the job needs an item file that the factory can read. Write its path in the job ticket text. The item file needs a Paths line and a Needs line.
 
 ### Watch the jobs
 
@@ -548,7 +554,7 @@ The Settings file line names the schema version of the file. It also says if the
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
 Reviewer identity is Missing when the reviewer posts as an account that a builder, the coordinator or the decider also uses.
 Decider identity is Missing when the settings file has no decider source, or when the decider posts as an account that another role also uses.
-Then no comment counts as an answer of the decider, and each new job with a missing job fact waits for you. [The owner's steps](owner-actions.md), action 16, make a decider GitHub App.
+Then no comment counts as an answer of the decider, and each new job waits for you, also when all its job facts are on labels. [The owner's steps](owner-actions.md), action 16, make a decider GitHub App.
 Merge identity is Passed only when GitHub lets one GitHub App alone change the default branch, and only by a pull request.
 When it is Missing, any account with write access can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.
 Passed does not stop a worker that uses an account with admin rights on the target. That worker can change the rules or take the App's key ([the item](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md)).

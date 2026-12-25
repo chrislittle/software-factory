@@ -429,8 +429,8 @@ and what waits for it.
     - What was found: the decider answers the job facts of each new job.
       The coordinator counts an answer only from an account that no other
       role uses. A cloud scheduled task posts as your GitHub user, as a
-      builder does. So today no decider answer counts, and each new job with
-      a missing job fact waits for you.
+      builder does. So today no decider answer counts, and each new job waits
+      for you, also when all its job facts are on labels.
     - The plan: one GitHub App of yours is the decider's identity. A
       workflow on main makes a token of the App and writes the answer with
       it. Only that workflow can read the App's key.

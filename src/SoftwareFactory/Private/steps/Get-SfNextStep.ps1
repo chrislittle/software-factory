@@ -389,6 +389,9 @@ function Get-SfFactsStep {
         - ask (with nothing to add and no owner): the question to the decider,
           its start, or the wait for its answer (Get-SfDeciderAskStep;
           SF-DECIDER-FIRE-1).
+        - ready ($true, with nothing to add, no owner and no ask): the job
+          moves from To sort to Ready, then the status (design section 4, The
+          intake answer; SF-INTAKE-READY-1).
         A document of any other shape, a label outside the five job fact
         labels, or two labels of one kind is Not known (hard rule 13).
     #>
@@ -407,9 +410,18 @@ function Get-SfFactsStep {
     if (@($kinds | Sort-Object -Unique).Count -ne $kinds.Count) { return (& $unreadable) }
 
     if ($Facts.Contains('ask')) {
-        $askStep = if (-not $owner -and -not $add.Count) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
+        $askStep = if (-not $owner -and -not $add.Count -and -not $Facts.Contains('ready')) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
         if ($null -eq $askStep) { return (& $unreadable) }
         return $askStep
+    }
+
+    # The one step of the coordinator that moves a job to Ready. The label
+    # call adds the new state, then removes the old one; a stop between the
+    # two is repaired by the next run (Get-SfLabelRepair).
+    if ($Facts.Contains('ready')) {
+        if ($Facts['ready'] -isnot [bool] -or -not $Facts['ready'] -or $owner -or $add.Count) { return (& $unreadable) }
+        return (Build-SfNextStepResult -Context $Context -Step 'move-to-ready' -Reason $why -State 'ready' `
+                -Actions @([ordered]@{ do = 'labels'; add = @('factory:ready'); remove = @('factory:to-sort') }))
     }
 
     # The status is written in the same step as the label call, so it is
@@ -519,10 +531,17 @@ function Get-SfNextStep {
         the answer of Get-SfJobRouting (result = chosen|waits|not-known;
         workType; needsOwner; reason; SF-ROUTE-1). Missing there, it is Not
         known. A route step writes the worker:<type> label and the status.
+        One more key is read only at Ready with a work type label:
+        workTypeAnswer, the answer of Get-SfWorkTypeLabelAnswer (result = can|
+        waits|cannot|not-known; reason; SF-ROUTE-PIN-1). waits is a plain
+        wait; cannot and not-known wait for the owner. Missing there, it is
+        Not known.
         One more key is read only at To sort: facts, the answer of
         Get-SfJobFactsWrite (add; needsOwner; reason; SF-ROUTE-INPUTS-1).
         Missing there, it is Not known. A write-facts step writes the job
-        fact labels and the status; the job stays at To sort.
+        fact labels and the status; the job stays at To sort. A
+        move-to-ready step (the key ready) moves the job to Ready
+        (SF-INTAKE-READY-1).
         One more key is read only at Building (when the reviewers would
         start) and at Review, for a job with no risk: label: branchRisk, the
         answer of Get-SfBranchRisk (result = risky|normal|not-known; reason;
@@ -608,7 +627,7 @@ function Get-SfNextStep {
         round          = $round
         workType       = $(if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null })
         ciRunners      = $Job['ciRunners']
-        securityNeeded = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
+        securityNeeded = Test-SfRiskLabel -Labels $labels
         head           = $branchHead
         verdicts       = @($Job['verdicts'])
         ciRuns         = @($Job['ciRuns'])
@@ -737,9 +756,9 @@ function Get-SfNextStep {
         }
     }
 
-    # The states the step table does not move. At To sort it writes only the
-    # job facts (SF-ROUTE-INPUTS-1): the decider's intake answer moves the
-    # job to Ready (SF-DECIDER-1, not built).
+    # The states the step table does not move. At To sort it writes the job
+    # facts (SF-ROUTE-INPUTS-1) and moves the job to Ready on the decider's
+    # intake answer (SF-INTAKE-READY-1).
     $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
     # A state the step table does not move still starts the count of failed
     # reads again: a run whose reads all work writes 0 (design section 14.1;
@@ -888,6 +907,10 @@ function Get-SfNextStep {
             # label that is on the job is never replaced, whoever set it: the
             # owner's pin wins (SF-ROUTE-PIN-1), so routing is read only here.
             if ($workerLabels.Count -eq 0) { return (Get-SfRouteStep -Context $ctx -Routing $(if ($Job.Contains('routing')) { $Job['routing'] } else { $null })) }
+            # The check of the label, before the place and the room: it knows
+            # why a type cannot take the job (SF-ROUTE-PIN-1).
+            $labelStop = Get-SfWorkTypeLabelStop -Answer $(if ($Job.Contains('workTypeAnswer')) { $Job['workTypeAnswer'] } else { $null })
+            if ($null -ne $labelStop) { return (Build-SfNextStepResult -Context $ctx -Step $labelStop.Step -Reason $labelStop.Reason) }
             $placeStop = & $riskyPlaceStop
             if ($null -ne $placeStop) { return $placeStop }
             if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown $(if ($Job['builderRoomWhy']) { [string]$Job['builderRoomWhy'] } else { 'Not known: the coordinator could not count the free builders.' })) }
