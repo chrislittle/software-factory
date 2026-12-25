@@ -6397,6 +6397,28 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $null = Invoke-SfIntakeRun $gh
                 Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
                 (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read who changed the labels of the job ticket. *' -Because 'one cause is one failed read'
+            }
+
+            # The label rules read the newest event only; the risk check reads
+            # each removal (Get-SfOwnerLabelRemovedTime).
+            It 'an old removal by an account that is not known, before the owner''s: the risk check says that its read failed, and nothing moves' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $gh.issues['7'].events[-1].Remove('performed_via_github_app')
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known.*'
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the issue events of the job ticket. *'
             }
 
             It 'the wait label is on the job ticket: the issue events are not read, and the reason stays' {

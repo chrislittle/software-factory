@@ -1074,8 +1074,6 @@ function ConvertTo-SfCoordinatorJob {
         if ($Read['itemError']) { $failedReads.Add('the item file') }
         if ($Read['factsAnswerError']) { $failedReads.Add('the answer of the decider') }
         if ($Read['deciderAskError']) { $failedReads.Add([string]$Read['deciderAskError']) }
-        # A failed read of the events is named one time, by the label rules below.
-        if ($Read['riskAcceptedError'] -and -not $Read['labelEventsError']) { $failedReads.Add('the issue events of the job ticket') }
         if (-not $Read['itemError'] -and -not $Read['factsAnswerError'] -and -not $Read['deciderAskError']) {
             $itemFile = if ($Read.Contains('itemFile')) { $Read['itemFile'] } else { $null }
             # The read of the decider (Get-SfJobFactsAnswer; SF-DECIDER-1). A
@@ -1117,6 +1115,9 @@ function ConvertTo-SfCoordinatorJob {
             if (-not $labelRules.known -and -not $labelRules.ownerWait -and -not $labelRules.round -and -not $labelRules.workType) { $failedReads.Add('who changed the labels of the job ticket') }
         }
     }
+    # The risk check reads the same events (Get-SfRiskAcceptedState). It names
+    # them only when the label rules did not: one cause is one failed read.
+    if ($Read['riskAcceptedError'] -and -not $Read['labelEventsError'] -and ($null -eq $labelRules -or $labelRules.known)) { $failedReads.Add('the issue events of the job ticket') }
 
     $job = [ordered]@{
         issue         = $number

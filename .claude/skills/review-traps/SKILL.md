@@ -230,6 +230,9 @@ reviewer reports it under NEW TRAP KINDS).
   approved. A new document with the same doubt then inherits the approval of
   the old one. Spot: for each "the owner accepted X", replace X after the
   approval, and stop the run before it writes the new state.
+- The test model repairs the fault that the test puts in: a removed event comes
+  back, or a delay ends on a read of something else. The test passes and proves
+  nothing. Spot: check that the fault is still there when the code reads it.
 
 ## A guard reaches less, or more, than its rule
 
