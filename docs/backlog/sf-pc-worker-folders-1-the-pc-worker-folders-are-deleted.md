@@ -62,7 +62,7 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 221 tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 223 tests, one of
 them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` holds the tests of the joined start.
 
@@ -282,7 +282,39 @@ Commit cd6d6a0d of that branch is merged in. The decisions:
    before the starts. The clean-up begins no folder after 510 seconds and stops
    a delete at 570.
 
-@M7@
+Mutation checks on the code of the join: 205 applied, 205 caught. 53 are new for the
+join, and 152 are the older rules, run again. Four were not caught at first. Three
+got a test: the worker root itself stays, a refused empty folder does not end
+the delete of the others, and the case of a folder name counts. The fourth
+changed nothing in the code, so another mutation of the same rule replaced it,
+and the test now also reads that the clone is gone. One mutation gave code that
+does not parse; it was corrected and run again. These five ran on 4c53f894, the
+others on feecc6f0; only tests changed between the two. The mutations that
+SF-PC-OWN-END-DENIALS-1 lists for its own rules were not run again. The new
+ones:
+
+delete: start-record.json not kept; kept: a mark is no proof; marks: any end;
+marks: any name; marks: go while a folder is there; marks: left after an empty
+folder; marks: left marks not listed in a job folder; marks: left marks not
+listed in the root; marks: listed while a folder is there; marks: no limit;
+marks: no lock; marks: no time check; marks: of every folder of the job;
+marks: silent; marks: stay after the delete; marks: the job folder stays;
+marks: the root can go; names: a broken names file is as none; names: a link
+counts; names: another start record counts; names: another worker name counts;
+names: not from the folder beside it; names: the newest claim is the owner of
+the log; pipe: a names file opened; pipe: exit.json opened; pipe: worker.json
+opened; place: aside not asked; place: name end open; place: name ignores
+case; place: name start open; place: round 4 is a name; run: the marks before
+the clean-up; start: start-record.json has no place in the order; start:
+start-record.json moves before the log; start: the folder mark does not go to
+the new folder; start: the folder mark is not looked for; start: the log has
+no place in the order; start: the log moves before the other files; start: the
+old folder mark stays; wait: a folder with no log waits; wait: another tool
+waits; wait: every log of the name; wait: goes on with no clone; wait: never
+waits; wait: not asked in the clean-up; wait: only its own log; wait: silent;
+wait: the clone stays too; wait: the folder mark counts for a named log; wait:
+the folder mark is not read; walk: a first folder with no log is not looked
+at; walk: a folder moved aside with no log counts; walk: any name.
 
 The pull request says on which commit the full suite passed.
 
