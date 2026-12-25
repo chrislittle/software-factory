@@ -80,3 +80,37 @@ Describe 'Get-SfSchemaProblem: one JSON text against one schema' {
         }
     }
 }
+
+Describe 'Read-SfFactorySchema: the text of one schema of the factory' {
+
+    BeforeEach { InModuleScope SoftwareFactory { $script:SfSchemaTexts.Clear() } }
+
+    It 'gives the text of the file, the first time and the next' {
+        $want = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/work-types.schema.json'))
+        foreach ($n in 1..2) { InModuleScope SoftwareFactory { Read-SfFactorySchema -Path 'schemas/work-types.schema.json' } | Should -BeExactly $want }
+    }
+
+    It 'gives each schema its own text' {
+        $texts = InModuleScope SoftwareFactory { foreach ($n in 1..2) { Read-SfFactorySchema -Path 'schemas/worker-script-input.schema.json'; Read-SfFactorySchema -Path 'schemas/worker-script-result.schema.json' } }
+        $texts[0] | Should -Match '"title": "Worker script input"'
+        $texts[1] | Should -Match '"title": "Worker script result"'
+        $texts[2] | Should -BeExactly $texts[0]
+        $texts[3] | Should -BeExactly $texts[1]
+    }
+
+    It 'finds the file one time' {
+        InModuleScope SoftwareFactory {
+            $script:tfile = Get-SfFactoryFilePath -Path 'schemas/work-types.schema.json'
+            Mock Get-SfFactoryFilePath { $script:tfile }
+            foreach ($n in 1..3) { $null = Read-SfFactorySchema -Path 'schemas/work-types.schema.json' }
+            Should -Invoke Get-SfFactoryFilePath -Times 1 -Exactly
+        }
+    }
+
+    It 'throws each time for a schema that is not there, and keeps nothing for it' {
+        InModuleScope SoftwareFactory {
+            foreach ($n in 1..2) { { Read-SfFactorySchema -Path 'schemas/none.schema.json' } | Should -Throw '*schemas/none.schema.json is not there*' }
+            $script:SfSchemaTexts.Count | Should -Be 0
+        }
+    }
+}

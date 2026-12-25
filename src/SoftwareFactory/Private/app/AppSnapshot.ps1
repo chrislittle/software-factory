@@ -25,11 +25,10 @@
 #   registry  = the same, for the work-type registry
 
 function Get-SfAppSnapshotSchemaText {
-    <# The app-snapshot schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The app-snapshot schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/app-snapshot.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/app-snapshot.schema.json'
 }
 
 function Test-SfAppSnapshotDocument {

@@ -33,3 +33,25 @@ function Get-SfSchemaProblem {
     }
     $messages
 }
+
+# The text of each schema that this process has read, by its path.
+$script:SfSchemaTexts = @{}
+
+function Read-SfFactorySchema {
+    <#
+        The text of one schema of the factory, from its path in the factory
+        repository (Get-SfFactoryFilePath says where it is). The module reads
+        a schema one time in a process, as it reads its own code one time, so
+        the code and its schema are always of one version. A file that is not
+        there throws each time.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    $text = $script:SfSchemaTexts[$Path]
+    if ($null -eq $text) {
+        $text = [System.IO.File]::ReadAllText((Get-SfFactoryFilePath -Path $Path))
+        $script:SfSchemaTexts[$Path] = $text
+    }
+    $text
+}

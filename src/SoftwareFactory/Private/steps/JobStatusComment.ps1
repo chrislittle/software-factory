@@ -34,11 +34,10 @@ function Get-SfJobStatusMarker {
 }
 
 function Get-SfJobStatusSchemaText {
-    <# The job-status schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The job-status schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/job-status.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/job-status.schema.json'
 }
 
 function Test-SfJobStatusDocument {

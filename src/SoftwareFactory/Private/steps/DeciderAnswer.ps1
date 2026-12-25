@@ -52,9 +52,7 @@ function New-SfJobFactsAnswerComment {
     $marker = Get-SfJobFactsAnswerMarker
     # In JSON, @ and # are only inside a string, so the escape is always good.
     $json = ($Answer | ConvertTo-Json -Depth 5 -EscapeHandling EscapeHtml).Replace('@', '\u0040').Replace('#', '\u0023')
-    $tjErrors = $null
-    $ok = Test-Json -Json $json -Schema (Get-SfJobFactsAnswerSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
-    if (-not $ok -or @($tjErrors).Count) { throw 'The job-facts-answer schema refuses this answer. The decider writes no answer comment.' }
+    if (@(Get-SfSchemaProblem -Json $json -SchemaText (Get-SfJobFactsAnswerSchemaText)).Count) { throw 'The job-facts-answer schema refuses this answer. The decider writes no answer comment.' }
     $lines = @(
         "The decider answers the job facts of $($Answer['item'])."
         ''

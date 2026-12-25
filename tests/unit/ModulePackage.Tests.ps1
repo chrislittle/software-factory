@@ -184,9 +184,13 @@ Describe 'the package folder' {
         foreach ($entry in $map.Values) { Join-Path $script:package 'src/app' $entry.File | Should -Exist }
         $have = @(Get-SfRelFiles $script:package)
         $asked = 0
+        $passedOn = 0
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory') -Recurse -Filter '*.ps1' -File) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-            foreach ($call in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -eq 'Get-SfFactoryFilePath' }, $true)) {
+            foreach ($call in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -in 'Get-SfFactoryFilePath', 'Read-SfFactorySchema' }, $true)) {
+                # The one call that passes on the path of its caller. Each
+                # caller of Read-SfFactorySchema is read here itself.
+                if ($file.Name -ceq 'SchemaCheck.ps1' -and $call.Extent.Text -ceq 'Get-SfFactoryFilePath -Path $Path') { $passedOn++; continue }
                 $call.CommandElements.Count | Should -Be 3 -Because "$($file.Name) calls it with -Path and one word"
                 # A word made at run time counts as any one name.
                 $pattern = [string]$call.CommandElements[2].Value -replace '\$\([^)]*\)', '*' -replace '\$\w+(\.\w+)?', '*'
@@ -195,6 +199,7 @@ Describe 'the package folder' {
             }
         }
         $asked | Should -BeGreaterThan 7
+        $passedOn | Should -Be 1
     }
 
     It 'the tool never writes into a folder that is there, or into the clone' {

@@ -12,12 +12,11 @@
 # one shared limit with two sizes is never read as a guess.
 
 function Get-SfWorkTypeSchemaText {
-    <# The work-types schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The work-types schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/work-types.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/work-types.schema.json'
 }
 
 function Test-SfWorkTypeDocument {

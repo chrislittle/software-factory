@@ -9215,6 +9215,9 @@ package holds it when SF-RELEASE-RECORD-1 is built. The rules:
 - One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
   other part of the module makes a path that leaves the module folder, and
   a test holds that.
+- `Read-SfFactorySchema` gives the text of a schema through that function. It
+  reads each schema one time in a process, as the module reads its own code
+  one time.
 - The function knows three places of the module, each from a sign. The name
   `src/SoftwareFactory` alone is no sign: any repository can have it.
 
