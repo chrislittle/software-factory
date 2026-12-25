@@ -34,7 +34,9 @@ example after a CI run of the target. Not verified in the sandbox.
 
 Decide in the design first. SF-DECIDER-NO-ANSWER-RUN-1 lists a schedule in the
 coordinator workflow as one choice. A schedule uses GitHub Actions minutes, so
-its hours are a choice of the owner (SF-ACTIONS-SPEND-1).
+its hours are a choice of the owner (SF-ACTIONS-SPEND-1). The owner can
+already add the schedule by hand: design section 14.5 gives the lines. So the
+gap is the default only.
 
 ## What it must prove
 

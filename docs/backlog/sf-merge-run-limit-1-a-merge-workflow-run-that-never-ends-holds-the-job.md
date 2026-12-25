@@ -9,8 +9,9 @@
 Design section 5, The merge identity. While a run of the merge workflow for
 the commit is not completed, the ask answers wait (`Get-SfMergeRunAsk`). The
 coordinator then sends no second dispatch, and the job stays at CI with no
-`factory:needs-owner` label. The wait has no time limit in the factory. A run
-that stays queued or never ends holds the job, and Your actions does not show
+`factory:needs-owner` label. The wait has no time limit in the factory. It
+also ends when main moves, because the ask reads only the runs on the head of
+main. While main is quiet, a run that stays queued or never ends holds the job, and Your actions does not show
 it.
 
 Not verified: how long GitHub keeps such a run before it ends it.
