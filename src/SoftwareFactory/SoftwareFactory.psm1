@@ -22,8 +22,12 @@ $sfLoadFiles = @($sfLoadPrivate + $sfLoadPublic | Sort-Object FullName)
 # Read every file through the parser BEFORE loading any of them.
 # Top-level statements only: a helper nested in a function body is not a
 # module function. The exported names come from the code, not the file names.
+# Each file is parsed once: the check of scoped names below reads the same
+# trees (SF-CI-BALANCE-1).
+$sfLoadAsts = @{}
 $sfLoadDefined = @(foreach ($sfLoadFile in $sfLoadFiles) {
         $sfLoadAst = [System.Management.Automation.Language.Parser]::ParseFile($sfLoadFile.FullName, [ref]$null, [ref]$null)
+        $sfLoadAsts[$sfLoadFile.FullName] = $sfLoadAst
         foreach ($sfLoadFn in @($sfLoadAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] })) {
             [pscustomobject]@{
                 Name     = $sfLoadFn.Name
@@ -48,13 +52,13 @@ if ($sfLoadTwice.Count) {
 # (function global:X) or an assignment to ${function:X} reaches past this
 # module or past the checks here (SF-MODULE-1 re-review), so it is refused.
 $sfLoadScoped = @(foreach ($sfLoadFile in $sfLoadFiles) {
-        $sfLoadAst = [System.Management.Automation.Language.Parser]::ParseFile($sfLoadFile.FullName, [ref]$null, [ref]$null)
         $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
-        foreach ($sfLoadFn in $sfLoadAst.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
-            if ($sfLoadFn.Name -match '^(global|script|local|private):') { "$sfLoadRel defines $($sfLoadFn.Name)" }
-        }
-        foreach ($sfLoadAssign in $sfLoadAst.FindAll({ $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
-            $sfLoadLeft = $sfLoadAssign.Left
+        foreach ($sfLoadPart in $sfLoadAsts[$sfLoadFile.FullName].FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+            if ($sfLoadPart -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
+                if ($sfLoadPart.Name -match '^(global|script|local|private):') { "$sfLoadRel defines $($sfLoadPart.Name)" }
+                continue
+            }
+            $sfLoadLeft = $sfLoadPart.Left
             if ($sfLoadLeft -is [System.Management.Automation.Language.ConvertExpressionAst]) { $sfLoadLeft = $sfLoadLeft.Child }
             if ($sfLoadLeft -is [System.Management.Automation.Language.VariableExpressionAst] -and $sfLoadLeft.VariablePath.DriveName -eq 'function') {
                 "$sfLoadRel assigns $($sfLoadLeft.Extent.Text)"
@@ -95,24 +99,36 @@ try {
     # replaces or removes another part's function, by any means (a nested
     # block, Set-Item, Invoke-Expression, a helper dot-sourced from elsewhere,
     # Remove-Item), is refused (SF-MODULE-1 re-reviews).
+    #
+    # The function drive is listed ONCE after each file. One question for each
+    # function after each file was 47,517 questions, and most of the 4 to 5 s
+    # that an import took (SF-CI-BALANCE-1). A listing gives the function that
+    # a call would run, as the question did, so a global function that shows
+    # through in place of a part's own is still a refusal. The keys are in lower
+    # case, because function names ignore case.
     $sfLoadOwned = @{}
+    $sfLoadNames = @{}
+    $sfLoadNow = @{}
+    foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadNow[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock; $sfLoadNames[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.Name }
     foreach ($sfLoadFile in $sfLoadFiles) {
-        $sfLoadBefore = @{}
-        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadBefore[$sfLoadItem.Name.ToLowerInvariant()] = $true }
+        $sfLoadBefore = $sfLoadNow
 
         . $sfLoadFile.FullName
 
         $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
-        foreach ($sfLoadKey in @($sfLoadOwned.Keys)) {
-            $sfLoadNow = Get-Item -Path "function:$($sfLoadOwned[$sfLoadKey].Name)" -ErrorAction Ignore
-            if (-not $sfLoadNow -or -not [object]::ReferenceEquals($sfLoadNow.ScriptBlock, $sfLoadOwned[$sfLoadKey].ScriptBlock)) {
+        $sfLoadNow = @{}
+        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadNow[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock; $sfLoadNames[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.Name }
+        foreach ($sfLoadKey in $sfLoadOwned.Keys) {
+            if (-not [object]::ReferenceEquals($sfLoadNow[$sfLoadKey], $sfLoadOwned[$sfLoadKey].ScriptBlock)) {
                 throw ('SoftwareFactory: {0} replaced or removed the function {1} that {2} defines. Rename one.' -f $sfLoadRel, $sfLoadOwned[$sfLoadKey].Name, $sfLoadOwned[$sfLoadKey].File)
             }
         }
-        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) {
-            $sfLoadKey = $sfLoadItem.Name.ToLowerInvariant()
-            if (-not $sfLoadBefore.ContainsKey($sfLoadKey) -and -not $sfLoadOwned.ContainsKey($sfLoadKey)) {
-                $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadItem.Name; ScriptBlock = $sfLoadItem.ScriptBlock; File = $sfLoadRel }
+        # A function is this part's own when it was not there before the file,
+        # or when it is another one now: a global function can have the name of
+        # a part's function before the load (SF-CI-BALANCE-1).
+        foreach ($sfLoadKey in $sfLoadNow.Keys) {
+            if (-not $sfLoadOwned.ContainsKey($sfLoadKey) -and -not [object]::ReferenceEquals($sfLoadBefore[$sfLoadKey], $sfLoadNow[$sfLoadKey])) {
+                $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadNames[$sfLoadKey]; ScriptBlock = $sfLoadNow[$sfLoadKey]; File = $sfLoadRel }
             }
         }
     }
