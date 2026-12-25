@@ -66,6 +66,23 @@ to 7 and 9 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
 `tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
 samples).
 
+## job-facts-answer v1 -> v2 (2026-12-24, SF-INTAKE-READY-1)
+
+**Change.** A new required field, `intake`: the answer `eligible`,
+`not-for-the-factory` or `not-sure`, and its one-line reason. The decider's
+prompt asks for it, `New-SfDeciderAnswerComment` writes it, and
+`ConvertFrom-SfJobFactsAnswer` reads it. Two answers that differ in it do
+not agree.
+
+**Why.** Nothing said that a job is for the factory, so no job left To sort.
+The answer is one field of the same document, so one question to the decider
+still gives one answer (design section 4, The intake answer).
+
+**Old documents.** A document of version 1 has no intake answer. The reader
+refuses it by its number. Then each fact and the intake answer are not sure,
+and the job waits for the owner. No decider workflow ran before version 2,
+so no target has such an answer.
+
 ## merge-proof v6 -> v7 (2026-12-24, SF-OWNER-LABEL-RULE-1)
 
 **Change.** `schemaVersion` is 7. The required field `ownerWait` is new: true,

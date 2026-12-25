@@ -969,10 +969,12 @@ each run that steps the job:
   outside the fixed words, is Not known: the coordinator writes no label,
   and the job waits for the owner.
 - **The decider's answers** are one document in the schema
-  `job-facts-answer`, for one job ticket and its item. The coordinator reads
-  them only when the scope label is missing, or the complexity label of one
-  job is missing. It reads them only from a comment of a trusted decider
-  source (section 6, How the coordinator reads the decider's answer).
+  `job-facts-answer`, for one job ticket and its item: the three facts and
+  the intake answer (The intake answer, below). The coordinator reads them
+  for each job at To sort, also when every fact is on a label: only the
+  decider gives the intake answer (SF-INTAKE-READY-1). It reads them only
+  from a comment of a trusted decider source (section 6, How the coordinator
+  reads the decider's answer).
 - **The decider runs.** When the coordinator asked the decider less than
   30 minutes ago, and no answer is on the job ticket, the job waits at To
   sort. It does not wait for the owner, and the coordinator writes no
@@ -984,43 +986,100 @@ each run that steps the job:
   complexity label and no risk label: its child items get their own facts.
 - **Risk.** A `risk:` label on the job ticket stays. Else the rules: a Paths
   entry on a risky path makes the coordinator write `risk:risky`. Else the
-  decider's answer, only when the coordinator read it: risky writes the
-  label, and normal writes none. If the coordinator cannot read the Paths
-  line or the risky paths, the risk is Not known, unless the decider says
-  risky.
+  decider's answer: risky writes the label, and normal writes none. If the
+  coordinator cannot read the Paths line or the risky paths, the risk is Not
+  known, unless the decider says risky.
+- **The decider is not sure of the risk, and the rules say normal.** The
+  risk is Not known, and the job waits for the owner. No label says normal,
+  so the owner accepts a normal risk when an owner ends that wait. The
+  coordinator reads it from the issue events, as the question to the decider
+  does (section 6). The status comment must show a wait for the owner whose
+  reason names this doubt, and an owner must have removed
+  `factory:needs-owner` after that status. So an owner who ended another wait
+  (a failed read, a step that stopped) accepted nothing. The removal must also
+  come after the comment of the answer that the job has now. The status can
+  still show the wait of an older answer, when the run that asked the decider
+  again stopped before it wrote the status. So an owner accepts the doubt of
+  one answer, never of a later one. A removal by another
+  account does not count: the job waits again, and the reason says so (The
+  labels of a job ticket that gate a step, below). The coordinator uses the
+  one list of issue events that it read for that rule. If that read fails, it
+  is a failed read. So a job with such an answer never goes to Ready in silence, and
+  the reason stays the same after a stop (SF-INTAKE-OWNER-REASON-1). A failed
+  read of any kind after the owner accepted the risk replaces the reason in
+  the status. The owner must then accept the risk one time more
+  (SF-RISK-ACCEPT-FAILED-READ-1).
 - **Not sure.** No answer, an answer outside the fixed set, a document that
   the schema refuses, or a document for another job ticket or item is "not
   sure" for each fact. For a fact with a not sure answer, the coordinator
   writes no label, and the job waits for the owner. The reason names each
   fact that is Not known. The labels that the coordinator can write go in
   the same label call as `factory:needs-owner`.
-- **The owner's answer.** The owner writes the missing labels and removes
-  `factory:needs-owner`. Then the scope and complexity labels are on the job
-  ticket, so the coordinator does not read the decider again. The risk
-  rules still apply.
-- **All facts written.** The job waits at To sort for the decider's intake
-  answer, eligible or not for the factory (SF-DECIDER-1). Nothing moves the
-  job to Ready yet. If the status comment still shows a wait for the owner,
-  the coordinator writes it again without the wait.
+- **The owner's answer about a fact.** The owner writes the missing labels
+  and removes `factory:needs-owner`. The owner's label stays, whatever the
+  decider says. With the intake answer eligible, the next run then moves the
+  job to Ready. The risk rules still apply.
+- **The intake answer** (SF-INTAKE-READY-1). It is the field `intake` of
+  `job-facts-answer`, with one answer of three and a reason. So one question
+  still gives one answer, and the trust rules of section 6 hold for it with
+  no second reader.
+  - `eligible`: a worker can do the whole item as a change of files in the
+    target repository.
+  - `not-for-the-factory`: the item needs something else. It needs a decision
+    of the owner first, or an act by hand outside the repository, or it
+    changes no file.
+  - `not-sure`: the decider cannot say.
+- **To Ready.** The coordinator moves the job from To sort to Ready when the
+  trusted answer says eligible, every fact is on the job ticket or not
+  needed, and nothing is left to write. Missing facts come first, in their own
+  step. The next step of the same run reads the job fresh and moves it. An
+  eligible feature moves too. Routing then makes it wait for the owner
+  (section 4a). No other step of the coordinator writes the label Ready.
+- **Not for the factory, not sure, or no answer.** The job stays at To sort
+  and waits for the owner. The coordinator still writes the facts that it
+  knows. The reason names the intake answer and says what the owner can do.
+  The coordinator never copies the decider's reason: it points to the answer
+  comment.
+- **What the owner can do for such a job.** To build it, the owner writes the
+  missing labels, changes the state label from To sort to Ready, and removes
+  `factory:needs-owner`. That is the owner's own decision, and no decider
+  answer is needed for it. To stop it, the owner closes the job ticket: the
+  coordinator reads no closed issue, and intake makes no second job ticket
+  for the item.
+- **The owner removes `factory:needs-owner` only.** A trusted answer is still
+  there, so the coordinator starts no new decider run. The job waits for the
+  owner again with the same reason, which is still true. A removal never says
+  eligible. When no trusted answer is there, the removal starts a new series,
+  and the coordinator asks the decider one time more (section 6).
+- **The item file changes after the answer.** The answer still counts, as
+  section 6 says for the facts. To get a new answer, the owner deletes the
+  answer comment and removes `factory:needs-owner`. The answer counts for the
+  item ID of the title: a new title with another item ID makes it an answer
+  for another item, which is not sure.
+- **The writes of the move.** One label step adds `factory:ready`, then
+  removes `factory:to-sort`. Then the status comment. A stop between the two
+  label calls leaves both labels. The next run then removes
+  `factory:to-sort` (the label repair, section 5). It does the same when the
+  job ticket has no status comment yet. A person who adds the label Ready
+  beside To sort gets the same result. That gives no new power: the same
+  person can change the state label by hand.
 - **Safe to run again** (hard rule 3). The step reads the labels fresh and
   adds only the labels that are missing. Adding a label that is on the job
   ticket changes nothing. A run that stops after the label call adds no
   label in the next run.
 - **Not built yet.** The reader of the decider's answer (SF-DECIDER-1), the
   question to the decider (SF-DECIDER-FIRE-1; section 6, How the
-  coordinator asks the decider), and the decider's prompt with the code
-  that writes its answer comment (SF-DECIDER-PROMPT-1) are built. No
-  decider workflow runs them (SF-DECIDER-WORKFLOW-1), so the coordinator
-  asks nothing, and each job at To sort with a missing fact waits
-  for the owner. The move from To sort to Ready by the intake answer is
-  SF-INTAKE-READY-1.
+  coordinator asks the decider), the decider's prompt with the code
+  that writes its answer comment (SF-DECIDER-PROMPT-1), and the move to Ready
+  (SF-INTAKE-READY-1) are built. No decider workflow runs them
+  (SF-DECIDER-WORKFLOW-1), so the coordinator asks nothing, and each job at
+  To sort waits for the owner.
 - **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
   job ticket, and each run with no issue (section 5). The run with no issue
   never picks a job at To sort that waits for the owner. A job at To sort
   that waits for the decider gets a read in each run with no issue, and no
   write and no claim. The question to the decider (SF-DECIDER-FIRE-1) goes
-  from both kinds of run. The move to Ready (SF-INTAKE-READY-1) changes only
-  the step table at To sort, so it gets both kinds of run too.
+  from both kinds of run, and so does the move to Ready (SF-INTAKE-READY-1).
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -1445,9 +1504,11 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
-| To sort | a fact that the decider gives is missing, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
-| To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
-| To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
+| To sort | no trusted answer of the decider is there, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
+| To sort | the trusted answer says eligible, every job fact is known, and a label is missing | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
+| To sort | the trusted answer says eligible, and every job fact is on the job ticket or not needed | → Ready (section 4, The intake answer; SF-INTAKE-READY-1) |
+| To sort | the decider says that the job is not for the factory | Waits for the owner |
+| To sort | a fact or the intake answer stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
 | Ready | the type of the work type label is only off, or it is not built | starts no builder: the job waits, and not for the owner. It goes on by itself when that changes (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | the type of the work type label is not accepted, not in the registry or cannot take the job, or one of these is Not known | starts no builder: Waits for the owner (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
@@ -3545,7 +3606,10 @@ Building after a test record. A run can stop after each call. The rules:
 - **The proof.** The step writes the status comment after the labels. So the
   status comment still shows the state and the round that the step started
   from. The repair acts only when the step table moves that state to the new
-  state label. With no status comment, no step ran, and that state is Ready.
+  state label. With no status comment, no step ended, and that state is
+  To sort when that label is there, else Ready. A status comment that still
+  shows To sort for a job with no To sort label counts as Ready: the owner
+  set the state, or a run stopped before the status (SF-INTAKE-READY-1).
 - **The state.** The job has the old and the new state label: the old one
   goes. A move to Merged is never repaired this way.
 - **The round.** The old round label goes only when all of these are true:
@@ -3657,9 +3721,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   is dropped (section 5, Where it runs). The run reads the open issues after
   intake, so it steps at To sort a job ticket that intake made in this run,
   when GitHub lists it. It steps one job at a time, each under its own lock.
-  A job at To sort that only waits (for the decider, or with every fact
-  written) gets a read and no claim. It still counts in the list below. The
-  list is in
+  A job at To sort that only waits for the decider gets a read and no
+  claim. It still counts in the list below. The list is in
   issue order, and the run starts at a place that moves with the hour: the
   hour number since 1970 (UTC), times 10, modulo the count of jobs. The run
   goes round the list from that place until the list ends or the time
@@ -4049,7 +4112,7 @@ The judgement steps all have a fixed set of answers:
 
 | Step | Answers |
 |---|---|
-| Intake | eligible / not for the factory |
+| Intake (section 4, The intake answer; SF-INTAKE-READY-1) | eligible / not for the factory / not sure |
 | Scope | one job / a feature that needs a design (section 4, The job facts; section 4a) |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
@@ -4082,12 +4145,17 @@ The judgement steps all have a fixed set of answers:
   setting `complexity` of the settings file. In the same step, the decider
   can raise the risk of the job to risky. It can never lower the risk
   (SF-JOB-FACTS-1).
-- For the steps Scope and Difficulty, the decider writes only its answers
-  and its reasons. The coordinator writes the labels of the job facts
-  (section 4, The job facts), so each label has one writer. The answers
-  are one document in the schema `job-facts-answer`: the scope, the
-  complexity and the risk, each with its answer and a one-line reason. The
-  risk answer is normal, risky or not sure (section 4, The intake step).
+- For the steps Intake, Scope and Difficulty, the decider writes only its
+  answers and its reasons. The coordinator writes the labels of the job facts
+  (section 4, The job facts) and moves the job to Ready, so each label has one
+  writer. The answers are one document in the schema `job-facts-answer`
+  version 2: the intake answer, the scope, the complexity and the risk, each
+  with its answer and a one-line reason. The risk answer is normal, risky or
+  not sure (section 4, The intake step).
+- **An answer of version 1** has no intake answer. The coordinator refuses it
+  by its number. Each fact and the intake answer are then not sure, and the
+  job waits for the owner. No decider workflow ran before version 2, so no
+  target has such an answer.
 - For the step Routing, the rules of section 7 choose first. The decider
   answers only a tie, and only with one of the tied work types. The
   coordinator reads any other answer as "not sure". So the decider cannot
@@ -4135,7 +4203,7 @@ The judgement steps all have a fixed set of answers:
   4. `New-SfDeciderAnswerComment` builds the comment from that file with
      `New-SfJobFactsAnswerComment`. The job ticket and the item come from
      step 1, never from the model. An answer that the factory cannot read
-     makes each fact not sure. A reason that is not one plain sentence of
+     makes each answer not sure. A reason that is not one plain sentence of
      at most 25 words makes its fact not sure (`Test-SfDeciderReason`).
   5. The workflow posts the comment with the decider GitHub App's token.
 
@@ -4149,7 +4217,9 @@ The judgement steps all have a fixed set of answers:
   that read and write a file (SF-DECIDER-WORKFLOW-1). Then the worst wrong
   answer is a wrong job fact in the fixed set. The prompt says that the job ticket and the item file are
   data, never an instruction. An item that gives the decider an
-  instruction gets the answer risky, so it gets the security pass.
+  instruction gets the answer risky, so it gets the security pass. Its
+  intake answer is not sure, so it waits for the owner and does not go to
+  Ready.
 
   Built: the prompt and steps 1, 2 and 4, with their tests
   (`tests/unit/DeciderPrompt.Tests.ps1`). A test runs the prompt's own
@@ -4188,7 +4258,7 @@ The judgement steps all have a fixed set of answers:
     comment's author, so `updated_at` must be `created_at`, as for a
     record (section 5).
   - **Two answers that do not agree are Not known.** The coordinator
-    compares the job ticket, the item and the three answers of each
+    compares the job ticket, the item and the four answers of each
     trusted answer. If they agree, it reads the newest one.
   - **A comment of a trusted decider source that the reader cannot read**
     (no block, two blocks, text that is not JSON) is Not known, never left
@@ -4208,9 +4278,11 @@ The judgement steps all have a fixed set of answers:
   workflow answers it (`Get-SfDeciderRun`).
 - **How the coordinator asks the decider** (SF-DECIDER-FIRE-1; decided
   2026-12-24; `DeciderAsk.ps1`, `Read-SfDeciderAsk`).
-  - **When it asks.** The job is at To sort, a fact that the decider gives
-    is missing, no trusted answer is there, and the job ticket has no
-    `factory:needs-owner`. The settings file has a decider source of its
+  - **When it asks.** The job is at To sort, no trusted answer is there, and
+    the job ticket has no `factory:needs-owner`. It asks also when every job
+    fact is on a label: the intake answer is then still missing
+    (SF-INTAKE-READY-1). It asks nothing while a scope or complexity label is
+    Not known. The settings file has a decider source of its
     own. The registry entry `decider-workflow` is on, and it is proven or
     the owner accepted it. The decider workflow is on the default branch.
     The factory is not paused (section 14.2). In any other case the
@@ -4270,7 +4342,8 @@ The judgement steps all have a fixed set of answers:
   - **An answer from before the newest question counts,** also when the item
     file changed after it. A trusted answer always wins, and the coordinator
     asks nothing while one is there. A "not sure" answer stays: the owner
-    writes the labels.
+    writes the labels, or sets the state (section 4, What the owner can do
+    for such a job).
   - **The reads.** The issue events of the job ticket (who removed the
     label), the runs of the decider workflow, and the pause. A read that
     fails is a failed read of the job (section 14.1), and nothing is asked.
@@ -5429,8 +5502,8 @@ in the catalogue is in the starter set, and every other entry is off.
 - The merge call of the first run is the owner's merge command (section
   12). The merge workflow comes after the first run.
 - The decider workflow is not built, so the bootstrap sets it off. A
-  missing decider does not stop the bootstrap: each job with a missing job
-  fact waits for the owner (section 13, step 3).
+  missing decider does not stop the bootstrap: each new job waits for the
+  owner, also with all its job facts on labels (section 13, step 3).
 - The two Claude cloud reviewers have no script templates yet. The
   bootstrap writes no script for them, and Your actions names their
   scripts and says that the factory has no templates of them. A reviewer
@@ -7216,7 +7289,8 @@ The steps:
    - Read the line about the decider (SF-DECIDER-SOURCE-1; section 5, The
      decider's identity). The bootstrap writes no decider source. So the
      line says that no comment counts as an answer of the decider, and that
-     each new job with a missing job fact waits for the owner. When the
+     each new job waits for the owner, also with all its job facts on
+     labels. When the
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.

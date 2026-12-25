@@ -738,8 +738,12 @@ function Get-SfLabelRepair {
         does all of it without replacing every label. The status comment is
         written after the labels, so it still shows the state and the round
         the step started from. It is the proof of the stopped step: the new
-        state must be one that the step table moves that state to (Ready when
-        the job has no status comment yet: no step ran). Two cases:
+        state must be one that the step table moves that state to. With no
+        status comment yet, that state is To sort when its label is there,
+        else Ready. A status comment can still show To sort for a job at Ready
+        (the owner set the state, or a run stopped before the status write),
+        so with no To sort label it counts as Ready (SF-INTAKE-READY-1). Two
+        cases:
         - Two state labels, the old one and the new one: the old one goes.
         - One state label, the new one: an older version removed the state
           label first (SF-LABEL-REPAIR-PARTIAL-1). Only a round can be left.
@@ -756,7 +760,7 @@ function Get-SfLabelRepair {
     $all = @($Labels | ForEach-Object { [string]$_ })
     $states = @($all | Where-Object { $_ -clike 'factory:*' -and $_ -cne 'factory:needs-owner' })
     if ($states.Count -notin 1, 2) { return , @() }
-    $from = 'ready'
+    $from = 'to-sort'
     $fromRound = 1
     if ($null -ne $StatusBody -and $StatusBody -ne '') {
         $read = ConvertFrom-SfStatusComment -Body $StatusBody
@@ -764,7 +768,8 @@ function Get-SfLabelRepair {
         $from = [string]$read.Status['state']
         $fromRound = [int]$read.Status['round']
     }
-    $moves = @{ 'ready' = @('building'); 'building' = @('review'); 'review' = @('building', 'ci'); 'ci' = @('building') }
+    if ($from -ceq 'to-sort' -and $states -cnotcontains 'factory:to-sort') { $from = 'ready' }
+    $moves = @{ 'to-sort' = @('ready'); 'ready' = @('building'); 'building' = @('review'); 'review' = @('building', 'ci'); 'ci' = @('building') }
     $names = @($states | ForEach-Object { $_.Substring('factory:'.Length) })
     $to = @($names | Where-Object { $_ -cne $from })
     if ($to.Count -ne 1 -or -not $moves.ContainsKey($from) -or $moves[$from] -cnotcontains $to[0]) { return , @() }
@@ -1083,7 +1088,7 @@ function ConvertTo-SfCoordinatorJob {
             # read that -Read does not hold is not sure for each fact that
             # the decider gives, never "no answer".
             $deciderRead = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
-            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true)
         }
     }
 
@@ -1118,6 +1123,9 @@ function ConvertTo-SfCoordinatorJob {
             if (-not $labelRules.known -and -not $labelRules.ownerWait -and -not $labelRules.round -and -not $labelRules.workType) { $failedReads.Add('who changed the labels of the job ticket') }
         }
     }
+    # The risk check reads the same events (Get-SfRiskAcceptedState). It names
+    # them only when the label rules did not: one cause is one failed read.
+    if ($Read['riskAcceptedError'] -and -not $Read['labelEventsError'] -and ($null -eq $labelRules -or $labelRules.known)) { $failedReads.Add('the issue events of the job ticket') }
 
     $job = [ordered]@{
         issue         = $number

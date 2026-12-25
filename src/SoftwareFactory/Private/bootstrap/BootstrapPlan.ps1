@@ -1471,7 +1471,7 @@ function New-SfBootstrapPlan {
     $deciderGo = "Make a decider GitHub App of its own. The factory's docs/owner-actions.md, action 16, gives the steps."
     $deciderLogins = @(@($settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider' } | ForEach-Object { [string]$_['login'] } | Select-Object -Unique)
     if (-not $deciderLogins.Count) {
-        $actions.Add("$settingsPath has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for you. $deciderGo")
+        $actions.Add("$settingsPath has no trusted source for the decider. No comment counts as an answer of the decider. Each new job waits for you, also when all its job facts are on labels. $deciderGo")
     }
     else {
         $deciderRefused = @(Get-SfDeciderRefusedLogin -TrustedSources @($settings.trustedSources) -Owners @($settings.owners))

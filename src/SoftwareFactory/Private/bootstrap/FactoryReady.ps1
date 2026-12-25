@@ -234,8 +234,8 @@ function Get-SfDeciderIdentityLine {
         known).
 
         Missing when the settings file has no decider source: no comment
-        counts as an answer of the decider, and each new job with a missing
-        job fact waits for the owner. Missing when a decider source uses a
+        counts as an answer of the decider, and each new job waits for the
+        owner, also with all its job facts on labels. Missing when a decider source uses a
         login that another role can post as: the reader's own list
         (Get-SfDeciderRefusedLogin), compared without case as the reader
         does. The coordinator counts no answer from such a source. Passed
@@ -248,7 +248,7 @@ function Get-SfDeciderIdentityLine {
     $go = "Make a decider GitHub App of its own. The factory's docs/owner-actions.md, action 16, gives the steps."
     $logins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider' } | ForEach-Object { [string]$_['login'] } | Select-Object -Unique)
     if (-not $logins.Count) {
-        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for the owner. ' + $go))
+        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job waits for the owner, also when all its job facts are on labels. ' + $go))
     }
     $refused = @(Get-SfDeciderRefusedLogin -TrustedSources @($Settings.trustedSources) -Owners @($Settings.owners))
     $shared = @($logins | Where-Object { $refused -contains $_ })
