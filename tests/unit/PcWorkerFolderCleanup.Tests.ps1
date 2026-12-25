@@ -138,6 +138,8 @@ BeforeAll {
         $script:onIssue = $null
         $script:deletes = [System.Collections.Generic.List[string]]::new()
         $script:locked = '\A\z'
+        $script:stopAfter = $null
+        $script:stopped = $false
         Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { $script:clock = $script:clock.AddSeconds($script:tick); $script:clock }
         Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue {
             $script:reads.Add("issue $Issue")
@@ -161,10 +163,13 @@ BeforeAll {
         }
         # The one delete call: a locked entry refuses, and so does a read-only file, as on Windows.
         Mock -ModuleName SoftwareFactory Remove-SfPcDiskEntry {
+            # A run that stopped deletes nothing more.
+            if ($script:stopped) { throw [System.IO.IOException]::new('The run stopped.') }
             $script:deletes.Add($Path)
             if ($Path -match $script:locked) { throw [System.IO.IOException]::new('The file is in use.') }
             if (-not $IsFolder -and [System.IO.File]::Exists($Path) -and -not ([System.IO.File]::GetAttributes($Path) -band [System.IO.FileAttributes]::ReparsePoint) -and [System.IO.FileInfo]::new($Path).IsReadOnly) { throw [System.UnauthorizedAccessException]::new('Access is denied.') }
             if ($IsFolder) { [System.IO.Directory]::Delete($Path, $false) } else { [System.IO.File]::Delete($Path) }
+            if ($script:stopAfter -and [System.IO.Path]::GetFileName($Path) -ceq $script:stopAfter) { $script:stopped = $true }
         }
     }
 }
@@ -194,7 +199,8 @@ Describe 'the three conditions of a delete' {
         @{ Name = 'a start record of another work type'; Set = { New-SfTestTicket -WorkType 'copilot-cli-pc-builder' }; Line = 'Not known: the start record on the job ticket is not the one' }
         @{ Name = 'a start record of another round'; Set = { New-SfTestTicket -Round 2 }; Line = 'Not known: the start record on the job ticket is not the one' }
         @{ Name = 'the process runs'; Set = { New-SfTestTicket; $script:alive['1007'] = $true }; Line = 'The process of the worker still runs' }
-        @{ Name = 'the process cannot be read'; Set = { New-SfTestTicket; $script:alive['1007'] = 'throw' }; Line = 'Not known: the command could not read the worker process' }
+        @{ Name = 'the process cannot be read'; Set = { New-SfTestTicket; $script:alive['1007'] = 'throw' }; Line = 'Not known: the command could not read the worker process. If you know that the worker does not run, delete the folder ' }
+        @{ Name = 'the read of the process gives no answer'; Set = { New-SfTestTicket; Mock -ModuleName SoftwareFactory Test-SfPcProcessId { $null } }; Line = 'Not known: the command could not read the worker process. If you know that the worker does not run, delete the folder ' }
         @{ Name = 'worker.json cannot be read'; Set = { New-SfTestTicket; [System.IO.File]::WriteAllText((Join-Path (Get-SfTestPath) 'worker.json'), 'no') }; Line = 'Not known: the command could not read which process the worker had. If you know that the worker does not run, delete the folder ' }
         @{ Name = 'worker.json is gone and the wrapper is there'; Set = { New-SfTestTicket; [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker.json')); [System.IO.File]::Delete((Join-Path (Get-SfTestPath) 'worker-command.json')) }; Line = 'Not known: the command could not read which process the worker had. If you know that the worker does not run, delete the folder ' }
         @{ Name = 'the id of the process runs with another start time, and there is no exit code'; Set = { New-SfTestTicket; $script:idRuns['1007'] = $true }; Line = 'Not known: a process with the id of the worker runs, and the folder has no exit code of the worker. If you know that the worker does not run, delete the folder ' }
@@ -685,6 +691,21 @@ Describe 'only a folder that the factory made' {
 Describe 'a delete that fails or stops' {
     BeforeEach { Initialize-SfTest }
 
+    It 'a worker folder that cannot be listed gives the advice with its name' {
+        $folder = New-SfTestFolder -NeverStarted
+        Mock -ModuleName SoftwareFactory Get-SfPcFolderEntries { throw 'Access is denied.' }
+        $line = InModuleScope SoftwareFactory -Parameters @{ f = $folder } { param($f) Get-SfPcFolderProcessProblem -Folder $f }
+        $line | Should -Match '^Not known: the command could not read the worker folder\. If you know that the worker does not run, delete the folder [0-9a-f]{12}/builder-1-[0-9a-f]{8} in the worker root\.$'
+    }
+
+    It 'the name of each last file is asked for too: a refused name stays, with the files after it' {
+        $folder = New-SfTestFolder
+        Mock -ModuleName SoftwareFactory Test-SfPcEntryPath { $Name -cne 'exit.json' }
+        $why = InModuleScope SoftwareFactory -Parameters @{ f = $folder; u = $script:now0.AddHours(1) } { param($f, $u) Remove-SfPcWorkerFolder -Path $f -Until $u }
+        $why | Should -BeExactly 'Not known: the command could not delete every file.'
+        @([System.IO.Directory]::GetFiles($folder) | ForEach-Object { [System.IO.Path]::GetFileName($_) } | Sort-Object) | Should -Be @(('claim-' + 't' * 24 + '00000100'), 'exit.json', 'worker-folder.json')
+    }
+
     It 'a locked file is Not known, the rest goes, and the next run ends it: <What>' -ForEach @(@{ What = 'the clone of the worker'; Days = 1 }, @{ What = 'the worker folder'; Days = 20 }) {
         $folder = New-SfTestFolder
         $other = New-SfTestFolder -Job 8
@@ -712,7 +733,65 @@ Describe 'a delete that fails or stops' {
         $null = New-SfTestFolder
         New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
         $null = Invoke-SfTestCleanup
-        @($script:deletes | ForEach-Object { [System.IO.Path]::GetFileName($_) })[-5..-3] | Should -Be @('worker.json', ('claim-' + 't' * 24 + '00000100'), 'worker-folder.json')
+        @($script:deletes | ForEach-Object { [System.IO.Path]::GetFileName($_) })[-6..-3] | Should -Be @('worker.json', 'exit.json', ('claim-' + 't' * 24 + '00000100'), 'worker-folder.json')
+    }
+
+    It 'a delete that stops just after <After> goes ends in the next run: <Case>' -ForEach @(
+        # Every file of a worker folder, so each one that a check reads is here.
+        # The process id is in use in each case: only the exit code then proves the end.
+        foreach ($case in @(
+                @{ Case = 'worker.json and an exit code, and another process has the id'; Gone = @(); IdRuns = $true; Exit = $true }
+                @{ Case = 'worker.json and no exit code'; Gone = @('exit.json'); IdRuns = $false; Exit = $false }
+                @{ Case = 'no worker.json, and an exit code'; Gone = @('worker.json'); IdRuns = $true; Exit = $true }
+                @{ Case = 'a worker that never started'; Gone = @('worker.json', 'exit.json', 'run-worker.ps1'); IdRuns = $false; Exit = $false }
+            )) {
+            foreach ($name in 'readme.md', 'run-worker.ps1', 'worker-command.json', 'worker.log', 'worker.json', 'exit.json', ('claim-' + 't' * 24 + '00000100'), 'worker-folder.json') {
+                if ($case.Gone -notcontains $name) { $case + @{ After = $name } }
+            }
+        }
+    ) {
+        $folder = New-SfTestFolder
+        if ($Exit) { [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), '{ "exitCode": 1 }') }
+        foreach ($name in $Gone) { [System.IO.File]::Delete((Join-Path $folder $name)) }
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $script:idRuns['1007'] = $IdRuns
+        $script:stopAfter = $After
+        $null = Invoke-SfTestCleanup
+        $script:stopped | Should -BeTrue
+        @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder))).Count | Should -Be 1
+        $script:stopAfter = $null
+        $script:stopped = $false
+        $lines = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($folder)) | Should -BeFalse -Because ($lines -join ' ')
+    }
+
+    It 'a locked <Locked> keeps each file that proves the end of the worker, and the next run ends the delete: <Case>' -ForEach @(
+        @{ Locked = 'run-worker.ps1'; Case = 'with worker.json'; Gone = ''; Left = @('exit.json', 'run-worker.ps1', 'worker-folder.json', 'worker.json') }
+        @{ Locked = 'run-worker.ps1'; Case = 'with no worker.json'; Gone = 'worker.json'; Left = @('exit.json', 'run-worker.ps1', 'worker-folder.json') }
+        @{ Locked = 'worker.json'; Case = 'with worker.json'; Gone = ''; Left = @('exit.json', 'worker-folder.json', 'worker.json') }
+        @{ Locked = 'exit.json'; Case = 'with worker.json'; Gone = ''; Left = @('exit.json', 'worker-folder.json') }
+    ) {
+        $folder = New-SfTestFolder
+        [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), '{ "exitCode": 1 }')
+        if ($Gone) { [System.IO.File]::Delete((Join-Path $folder $Gone)) }
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $script:idRuns['1007'] = $true
+        $script:locked = [regex]::Escape($Locked) + '$'
+        (Invoke-SfTestCleanup) | Should -Be @('Issue 7, builder, round 1: The command did not delete all of the worker folder. Not known: the command could not delete every file. The next run tries again.')
+        $jobFolder = [System.IO.Path]::GetDirectoryName($folder)
+        @(Get-ChildItem -LiteralPath $jobFolder -Recurse -Force -File | ForEach-Object { $_.Name } | Where-Object { $_ -notlike 'claim-*' } | Sort-Object) | Should -Be $Left
+        $script:locked = '\A\z'
+        (Invoke-SfTestCleanup) | Should -Be @('Issue 7, builder, round 1: The job ticket is closed. The command deleted the worker folder.')
+        [System.IO.Directory]::Exists($jobFolder) | Should -BeFalse
+    }
+
+    It 'a folder with the name <Name> in the worker folder goes too' -ForEach @(@{ Name = 'exit.json' }, @{ Name = 'claim-x' }) {
+        $folder = New-SfTestFolder
+        [System.IO.File]::Delete((Join-Path $folder $Name))
+        $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder $Name 'deep'))
+        New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($folder)) | Should -BeFalse
     }
 
     It 'a read-only file goes: git writes its objects read-only' {
@@ -990,5 +1069,123 @@ Describe 'the files of the claims (SF-PC-WORKER-FOLDER-MOVE-1)' {
         $left | Should -Be @(('claim-' + 'c' * 32), 'worker.json', 'zz-locked')
         $script:locked = '^$'
         (Invoke-SfTestCleanup)[0] | Should -Match 'The command deleted the worker folder'
+    }
+}
+
+Describe 'an empty folder that a stopped start or a stopped delete left' {
+    BeforeEach {
+        Initialize-SfTest
+        $script:jobFolder = [System.IO.Path]::GetDirectoryName((Get-SfTestPath))
+        $script:empty = (Get-SfTestPath) + '-old-0123abcd'
+        $null = [System.IO.Directory]::CreateDirectory($script:empty)
+    }
+
+    It 'goes with no read of GitHub, and the job folder goes with it' {
+        (Invoke-SfTestCleanup) | Should -Be @('Empty worker folders that a stopped run left: the command deleted 1.')
+        [System.IO.Directory]::Exists($script:jobFolder) | Should -BeFalse
+        [System.IO.Directory]::Exists($script:root) | Should -BeTrue
+        $script:reads.Count | Should -Be 0
+        $script:deletes | Should -Be @($script:empty, $script:jobFolder)
+    }
+
+    It 'goes, and a worker folder beside it stays, with its job folder' {
+        $folder = New-SfTestFolder
+        New-SfTestTicket -State open
+        $before = Get-SfTestTree -Path $folder
+        $null = Invoke-SfTestCleanup
+        [System.IO.Directory]::Exists($script:empty) | Should -BeFalse
+        Get-SfTestTree -Path $folder | Should -BeExactly $before
+        $script:deletes | Should -Be @($script:empty)
+    }
+
+    It 'a start that stops just after it made the folder leaves one that the next run deletes' {
+        [System.IO.Directory]::Delete($script:empty)
+        $null = New-SfTestFolder
+        Mock -ModuleName SoftwareFactory Move-SfPcFolderEntry { throw 'The run stopped.' }
+        { New-SfTestFolder -Id 300 } | Should -Throw 'The run stopped.'
+        $left = @([System.IO.Directory]::GetDirectories($script:jobFolder, '*-old-*'))
+        $left.Count | Should -Be 1
+        [System.IO.Directory]::GetFileSystemEntries($left[0]).Count | Should -Be 0
+        New-SfTestTicket -State open
+        $null = Invoke-SfTestCleanup
+        @([System.IO.Directory]::GetDirectories($script:jobFolder)) | Should -Be @((Get-SfTestPath))
+    }
+
+    It 'an empty folder with another name stays: <Name>' -ForEach @(
+        @{ Name = 'builder-1-0123abcd' }, @{ Name = 'mine' }, @{ Name = 'mine-old-0123abcd' }, @{ Name = 'builder-1-0123abcd-old-0123ABCD' }, @{ Name = 'builder-1-0123abcd-old-0123abcde' }, @{ Name = 'xbuilder-1-0123abcd-old-0123abcd' }
+    ) {
+        $path = Join-Path $script:jobFolder $Name
+        [System.IO.Directory]::Delete($script:empty)
+        $null = [System.IO.Directory]::CreateDirectory($path)
+        (Invoke-SfTestCleanup).Count | Should -Be 0
+        [System.IO.Directory]::Exists($path) | Should -BeTrue
+        $script:deletes.Count | Should -Be 0
+    }
+
+    It 'stays while a start that runs now moves files into it: the folder is read again under the lock' {
+        # The start holds the lock when the list sees the folder empty. The lock is free after its moves.
+        $real = InModuleScope SoftwareFactory { ${function:Invoke-SfPcWithFolderLock} }
+        $script:realLock = $real
+        $script:locks = 0
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithFolderLock {
+            $script:locks++
+            [System.IO.File]::WriteAllText((Join-Path $script:empty 'worker.log'), 'x')
+            & $script:realLock -Root $Root -Action $Action
+        }
+        (Invoke-SfTestCleanup).Count | Should -Be 0
+        $script:locks | Should -Be 1
+        [System.IO.File]::Exists((Join-Path $script:empty 'worker.log')) | Should -BeTrue
+        $script:deletes.Count | Should -Be 0
+    }
+
+    It 'stays, and is Not known, when another run holds the lock' {
+        Mock -ModuleName SoftwareFactory Start-Sleep { }
+        $lock = [System.IO.FileStream]::new((Join-Path $script:root '.folders.lock'), [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        try { (Invoke-SfTestCleanup) | Should -Be @('Empty worker folders that a stopped run left: Not known. The command could not delete 1. The next run tries again.') }
+        finally { $lock.Dispose() }
+        [System.IO.Directory]::Exists($script:empty) | Should -BeTrue
+    }
+
+    It 'stays, and is Not known, when the system refuses the delete, and the others go' {
+        $other = $script:empty -replace 'abcd$', 'ffff'
+        $null = [System.IO.Directory]::CreateDirectory($other)
+        $script:locked = 'abcd$'
+        (Invoke-SfTestCleanup) | Should -Be @('Empty worker folders that a stopped run left: the command deleted 1.', 'Empty worker folders that a stopped run left: Not known. The command could not delete 1. The next run tries again.')
+        [System.IO.Directory]::Exists($script:empty) | Should -BeTrue
+        [System.IO.Directory]::Exists($other) | Should -BeFalse
+    }
+
+    It 'nothing outside goes when <Part> became a link after the list' -ForEach @(@{ Part = 'the job folder' }, @{ Part = 'the empty folder' }) {
+        $script:moves = if ($Part -ceq 'the job folder') { $script:jobFolder } else { $script:empty }
+        $script:out = Join-Path $script:base 'outside'
+        $script:realLock = InModuleScope SoftwareFactory { ${function:Invoke-SfPcWithFolderLock} }
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithFolderLock {
+            [System.IO.Directory]::Move($script:moves, $script:out)
+            $null = New-Item -ItemType SymbolicLink -Path $script:moves -Target $script:out
+            & $script:realLock -Root $Root -Action $Action
+        }
+        (Invoke-SfTestCleanup)[0] | Should -Match '^Empty worker folders that a stopped run left: Not known\. The command could not delete 1\.'
+        [System.IO.Directory]::Exists($script:out) | Should -BeTrue
+        if ($Part -ceq 'the job folder') { [System.IO.Directory]::Exists((Join-Path $script:out ([System.IO.Path]::GetFileName($script:empty)))) | Should -BeTrue }
+        [System.IO.FileInfo]::new($script:moves).LinkTarget | Should -BeExactly $script:out
+        $script:deletes.Count | Should -Be 0
+    }
+
+    It 'folders that stay block no other for good' {
+        $other = $script:empty -replace 'abcd$', 'ffff'
+        $script:paths = @(1..10 | ForEach-Object { (Get-SfTestPath) + ('-old-{0:x8}' -f $_) }) + @($other)
+        foreach ($path in $script:paths) { $null = [System.IO.Directory]::CreateDirectory($path) }
+        $script:locked = '-old-0000'
+        foreach ($run in 1..12) { $null = InModuleScope SoftwareFactory -Parameters @{ r = $script:root; l = $script:paths } { param($r, $l) Remove-SfPcEmptyFolders -Root $r -Paths $l } }
+        [System.IO.Directory]::Exists($other) | Should -BeFalse
+    }
+
+    It 'at most 10 go in one run, and none in a run with no time left' {
+        foreach ($k in 1..11) { $null = [System.IO.Directory]::CreateDirectory((Get-SfTestPath) + ('-old-{0:x8}' -f $k)) }
+        (Invoke-SfTestCleanup -Elapsed 511).Count | Should -Be 0
+        $script:deletes.Count | Should -Be 0
+        (Invoke-SfTestCleanup) | Should -Be @('Empty worker folders that a stopped run left: the command deleted 10.')
+        [System.IO.Directory]::GetDirectories($script:jobFolder).Count | Should -Be 2
+        (Invoke-SfTestCleanup) | Should -Be @('Empty worker folders that a stopped run left: the command deleted 2.')
     }
 }

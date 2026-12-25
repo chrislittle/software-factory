@@ -1431,10 +1431,8 @@ Describe 'the folder of a worker that ended (SF-PC-WORKER-FOLDERS-1)' {
         foreach ($file in [System.IO.Directory]::GetFiles([System.IO.Path]::GetDirectoryName($script:folder), '*', [System.IO.SearchOption]::AllDirectories)) { [System.IO.File]::SetLastWriteTimeUtc($file, $script:h.now.AddDays(-20).UtcDateTime) }
         $r = Invoke-SfTestRun
         ($r.Report -join ' / ') | Should -Not -Match 'Not known'
-        # A stop before the first move leaves an empty folder: it holds nothing, and it stays.
-        $jobFolder = [System.IO.Path]::GetDirectoryName($script:folder)
-        if ($After) { [System.IO.Directory]::Exists($jobFolder) | Should -BeFalse -Because ($r.Report -join ' / ') }
-        else { @([System.IO.Directory]::GetFiles($jobFolder, '*', [System.IO.SearchOption]::AllDirectories)).Count | Should -Be 0 }
+        # A stop before the first move leaves an empty folder. It goes too.
+        [System.IO.Directory]::Exists([System.IO.Path]::GetDirectoryName($script:folder)) | Should -BeFalse -Because ($r.Report -join ' / ')
     }
 
     It 'a second start record posts no claim while the process of the first still runs' {

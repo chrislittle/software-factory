@@ -89,7 +89,7 @@ function Get-SfPcFolderProcessProblem {
     $record = Read-SfPcWorkerRecord -Folder $Folder
     if ($record -is [string]) {
         if ($record -ceq 'none') {
-            try { $names = @(Get-SfPcFolderEntries -Path $Folder | ForEach-Object { $_.Name }) } catch { return 'Not known: the command could not read the worker folder.' }
+            try { $names = @(Get-SfPcFolderEntries -Path $Folder | ForEach-Object { $_.Name }) } catch { return "Not known: the command could not read the worker folder. $byHand" }
             if ($names -notcontains 'worker.json' -and ($ended -or $names -notcontains 'run-worker.ps1')) { return $null }
         }
         return "Not known: the command could not read which process the worker had. $byHand"
@@ -98,8 +98,8 @@ function Get-SfPcFolderProcessProblem {
         $alive = Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks
         $idRuns = Test-SfPcProcessId -Id $record.Id
     }
-    catch { return 'Not known: the command could not read the worker process.' }
-    if ($alive -isnot [bool] -or $idRuns -isnot [bool]) { return 'Not known: the command could not read the worker process.' }
+    catch { return "Not known: the command could not read the worker process. $byHand" }
+    if ($alive -isnot [bool] -or $idRuns -isnot [bool]) { return "Not known: the command could not read the worker process. $byHand" }
     if ($alive) { return 'The process of the worker still runs.' }
     if ($idRuns -and -not $ended) { return "Not known: a process with the id of the worker runs, and the folder has no exit code of the worker. $byHand" }
     $null
@@ -370,10 +370,18 @@ function Remove-SfPcTree {
 
 function Remove-SfPcWorkerFolder {
     <#
-        Deletes a worker folder that was moved aside. worker.json and
-        worker-folder.json go last, so a delete that stops leaves a folder
-        that the next run still knows. Returns $null, or the reason that it is
-        not gone.
+        Deletes a worker folder that was moved aside. Returns $null, or the
+        reason that it is not gone.
+
+        The next run must know what a delete that stops leaves. So what a check
+        reads goes last, one file at a time, and only when all the rest is gone:
+        1. worker.json, after run-worker.ps1. With run-worker.ps1 alone, the
+           process is Not known for good (Get-SfPcFolderProcessProblem);
+        2. exit.json. With worker.json and no exit code, another process that
+           has the id of the worker keeps the folder;
+        3. the claim files, and then worker-folder.json: they name the worker.
+        The empty folder goes in the end, or in a later run
+        (Remove-SfPcEmptyFolders).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -383,16 +391,21 @@ function Remove-SfPcWorkerFolder {
         $problem = Get-SfPcFolderLinkProblem -Path $Path
         if ($problem) { return (Get-SfPcFolderLinkWords -Problem $problem -Folder $Path) }
         $entries = @(Get-SfPcFolderEntries -Path $Path)
-        $last = @('worker.json') + @($entries | Where-Object { $_ -is [System.IO.FileInfo] -and $_.Name -clike 'claim-*' } | ForEach-Object { $_.Name }) + @('worker-folder.json')
+        # A folder with one of these names proves nothing, and goes with the rest.
+        $rank = { param($entry) if ($entry -isnot [System.IO.FileInfo]) { 0 } elseif ($entry.Name -eq 'worker.json') { 1 } elseif ($entry.Name -eq 'exit.json') { 2 } elseif ($entry.Name -like 'claim-*') { 3 } elseif ($entry.Name -eq 'worker-folder.json') { 4 } else { 0 } }
+        $last = @($entries | Where-Object { (& $rank $_) -gt 0 } | Sort-Object { & $rank $_ })
         foreach ($entry in $entries) {
-            if ($last -contains $entry.Name) { continue }
+            if ((& $rank $entry) -gt 0) { continue }
             $why = if (Test-SfPcEntryPath -Directory $Path -Name $entry.Name) { Remove-SfPcTree -Path $entry.FullName -Until $Until } else { $failed }
             if ($why) { $problem = $why }
             # Something changes the folder while the command deletes: delete no more.
             if ($why -clike 'Not known: a file or a folder became a link*') { return $why }
         }
         if ($problem) { return $problem }
-        foreach ($name in $last) { Remove-SfPcEntry -Path (Join-Path $Path $name) -IsFolder $false }
+        foreach ($entry in $last) {
+            if (-not (Test-SfPcEntryPath -Directory $Path -Name $entry.Name)) { return $failed }
+            Remove-SfPcEntry -Path $entry.FullName -IsFolder $false
+        }
         Remove-SfPcEntry -Path $Path -IsFolder $true
     }
     catch [System.InvalidOperationException] { return $_.Exception.Message }
@@ -467,14 +480,16 @@ function Get-SfPcFolderList {
     <#
         The worker folders in the worker root. Returns Folders (each with Path,
         Names, HasClone and MadeAt, the newest write time of
-        worker-folder.json and the claim files) and
+        worker-folder.json and the claim files); Empty, the paths of the empty
+        folders with a name that a move aside gives; and
         Unknown, the count of the folders that the command cannot read as its
-        own. A link is never entered. An empty folder counts nowhere.
+        own. A link is never entered. Another empty folder counts nowhere.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Root)
     $unknown = 0
     $folders = [System.Collections.Generic.List[object]]::new()
+    $empty = [System.Collections.Generic.List[string]]::new()
     foreach ($jobFolder in @(Get-SfPcFolderEntries -Path $Root | Where-Object { $_ -is [System.IO.DirectoryInfo] })) {
         try {
             if ($jobFolder.Name -cnotmatch '\A[0-9a-f]{12}\z' -or (Test-SfPcLink -Path $jobFolder.FullName)) { $unknown++; continue }
@@ -484,7 +499,11 @@ function Get-SfPcFolderList {
         foreach ($one in $inside) {
             try {
                 if (Test-SfPcLink -Path $one.FullName) { $unknown++; continue }
-                if (-not @(Get-SfPcFolderEntries -Path $one.FullName).Count) { continue }
+                if (-not @(Get-SfPcFolderEntries -Path $one.FullName).Count) {
+                    # The names of Get-SfPcWorkerFolder, with the end that a move aside adds.
+                    if ($one.Name -cmatch '\A(builder|reviewer|security-reviewer)-[1-3]-[0-9a-f]{8}-old-[0-9a-f]{8}\z') { $empty.Add($one.FullName) }
+                    continue
+                }
                 $names = Read-SfPcWorkerFolderFile -Root $Root -Folder $one.FullName
                 if ($null -eq $names) { $unknown++; continue }
                 $folders.Add([pscustomobject]@{
@@ -498,7 +517,49 @@ function Get-SfPcFolderList {
             catch { $unknown++ }
         }
     }
-    [pscustomobject]@{ Folders = $folders.ToArray(); Unknown = $unknown }
+    [pscustomobject]@{ Folders = $folders.ToArray(); Empty = $empty.ToArray(); Unknown = $unknown }
+}
+
+function Remove-SfPcEmptyFolders {
+    <#
+        Deletes the empty -old- folders of Get-SfPcFolderList, and returns the
+        report lines. A start that stopped just after it made such a folder
+        leaves one (New-SfPcWorkerFolder), and so does a delete that stopped
+        just before its last step.
+
+        No start can be about to move files into one that goes: a start makes
+        the folder and moves the files under the one lock that this function
+        holds, and it always makes a new name. The list was read without the
+        lock, so each folder is read again here: one that holds something now
+        stays. The delete call refuses a folder that is not empty too.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths)
+    if (-not $Paths.Count) { return }
+    # The random order: folders that stay never block the others for good.
+    $take = @($Paths | Get-Random -Count ([Math]::Min($Paths.Count, (Get-SfPcWorkerLimits).MaxFolders)))
+    $count = @{ Gone = 0; Stay = $take.Count }
+    try {
+        Invoke-SfPcWithFolderLock -Root $Root -Action {
+            foreach ($path in $take) {
+                try {
+                    Assert-SfPcNoLinkAbove -Path $path -Itself
+                    if (@(Get-SfPcFolderEntries -Path $path).Count) { $count.Stay--; continue }
+                    Remove-SfPcEntry -Path $path -IsFolder $true
+                    $count.Stay--
+                    $count.Gone++
+                }
+                catch { continue }
+                # The job folder goes with its last worker folder.
+                $jobFolder = [System.IO.Path]::GetDirectoryName($path)
+                try { if (-not @(Get-SfPcFolderEntries -Path $jobFolder).Count) { Remove-SfPcEntry -Path $jobFolder -IsFolder $true } } catch { $null = $_ }
+            }
+        }
+    }
+    catch { $null = $_ }
+    if ($count.Gone) { "Empty worker folders that a stopped run left: the command deleted $($count.Gone)." }
+    if ($count.Stay) { "Empty worker folders that a stopped run left: Not known. The command could not delete $($count.Stay). The next run tries again." }
 }
 
 function Get-SfPcFolderDecision {
@@ -597,6 +658,7 @@ function Invoke-SfPcFolderCleanup {
     }
     catch { return 'The worker folders stay. Not known: the command could not read the worker root.' }
     if ($list.Unknown) { "Not known: the command cannot read what $($list.Unknown) of the folders in the worker root are. They stay." }
+    if (Test-SfPcRunHasTime -Elapsed ((Get-SfCoordinatorClock) - $Began).TotalSeconds -Step folder) { Remove-SfPcEmptyFolders -Root $Root -Paths $list.Empty }
 
     $now = Get-SfCoordinatorClock
     $wait = @($list.Folders | Where-Object {

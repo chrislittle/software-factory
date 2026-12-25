@@ -5697,8 +5697,8 @@ the worst result, so doubt keeps the folder.
   end record of the worker, and no process of the worker runs. When one is
   Not known, the folder stays, and the report says so.
   - The start record id in `worker-folder.json`, or in the newest claim file,
-    names the worker. The end
-    record is read as the start reads it (`Get-SfJobWorkers`).
+    names the worker. The end record is read as the start reads it
+    (`Get-SfJobWorkers`).
   - `worker.json` names the process, with its id and its start time. The
     worker does not run when no process has that id. While a process has that
     id with another start time, the folder stays, unless `exit.json` holds an
@@ -5770,12 +5770,23 @@ the worst result, so doubt keeps the folder.
     status script answers `not-running` for that folder. It deletes nothing,
     so it needs less proof.
   - When the files do not say which process the worker had, the start, the
-    clean-up and the status script all say Not known.
-  - In both cases the report line of the start names the folder. The owner
-    can delete it by hand when the worker does not run.
+    clean-up and the status script all say Not known. The start and the
+    clean-up say it too when the PC does not answer the read of the process.
+  - In each of these cases the report line names the folder by its last two
+    names. The owner can delete it by hand when the worker does not run.
 - A file that cannot be deleted is Not known, and never ends the run. The
-  rest goes, and the next run tries again. `worker.json`, the claim files and
-  `worker-folder.json` go last, so a half-deleted folder is still known.
+  rest goes, and the next run tries again. The files that a check reads go
+  last, one by one, and only when the rest is gone: `worker.json`,
+  `exit.json`, the claim files and then `worker-folder.json`. So a delete that
+  stops after any file leaves a folder that the next run can delete.
+- An empty folder with a name that a move aside gives goes too. A start that
+  stopped just after it made the folder leaves one, and so does a delete that
+  stopped before its last step. It holds nothing, so no job ticket is read.
+  Under the lock file the command reads it again and deletes it with the call
+  that does not recurse. A start makes such a folder and moves the files under
+  the same lock, so no start can be about to use it. One run deletes at most
+  10. The report gives the count. Another empty folder stays
+  (SF-PC-WORKER-FOLDER-NO-NAMES-1).
 - The reads. The list of open issues, which the run has already, takes out
   each open job with no read. A folder with no clone that is younger than 14
   days costs no read. Each other folder costs one read of the issue, and one
