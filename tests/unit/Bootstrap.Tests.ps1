@@ -644,8 +644,16 @@ Describe 'the bootstrap plan: an existing repository with CI and its own backlog
 
 Describe 'the bootstrap plan: a CI result job is already there' {
 
+    BeforeAll {
+        # The steps of the factory's own job: the guard accepts no other
+        # check (SF-CI-RESULT-STEP-1).
+        $new = InModuleScope SoftwareFactory { New-SfCiWorkflowText -DefaultBranch 'main' }
+        $script:ownTail = $new.Substring($new.LastIndexOf("    runs-on: ubuntu-latest", [System.StringComparison]::Ordinal)).TrimEnd() + "`n"
+        $script:ownTail | Should -Match 'toJSON\(needs\)'
+    }
+
     It 'reads a complete CI result job, says it needs every job, and changes nothing' {
-        $ci = $script:existingCi.TrimEnd() + "`n  ci-result:`n    name: CI result`n    needs: [build, test]`n    if: `${{ always() }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: echo ok`n"
+        $ci = $script:existingCi.TrimEnd() + "`n  ci-result:`n    name: CI result`n    needs: [build, test]`n    if: `${{ always() }}`n$script:ownTail"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be 'present-complete'
         $plan.CiResult.Sentence | Should -Match 'needs every other job'
@@ -667,7 +675,7 @@ Describe 'the bootstrap plan: a CI result job is already there' {
         @{ Case = 'always(), a need missing'; Needs = '[build]'; If = "`n    if: always()"; Expect = 'present-incomplete' }
         @{ Case = 'both'; Needs = '[build, test]'; If = "`n    if: always()"; Expect = 'present-complete' }
     ) {
-        $ci = $script:existingCi.TrimEnd() + "`n  r:`n    name: CI result`n    needs: $Needs$If`n    runs-on: ubuntu-latest`n"
+        $ci = $script:existingCi.TrimEnd() + "`n  r:`n    name: CI result`n    needs: $Needs$If`n$script:ownTail"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be $Expect
     }
@@ -684,14 +692,59 @@ Describe 'the bootstrap plan: a CI result job is already there' {
         Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
     }
 
-    It 'says Not known, never complete, when it cannot read if a job has continue-on-error' {
+    It 'says Not known, never complete, when it cannot read the workflow' {
         $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n    steps:`n      - run: 'b`n          c'`n  r:`n    name: CI result`n    needs: a`n    if: always()`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be 'present-not-known'
-        @($plan.YourActions | Where-Object { $_ -like '*Not known: the factory cannot read if a job in .github/workflows/ci.yml has continue-on-error: line 6 has a quoted text*' }).Count | Should -Be 1
-        # A job that is not needed is known to be wrong, so that comes first.
+        @($plan.YourActions | Where-Object { $_ -like '*Not known: the factory cannot read .github/workflows/ci.yml, so it cannot tell if the job CI result is there: line 6 has a quoted text*' }).Count | Should -Be 1
+        # The needs come from the same tree (SF-CI-RESULT-READ-TREE-1), so
+        # nothing is known to be wrong here either.
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci.Replace('needs: a', 'needs: []') })
+        $plan.CiResult.State | Should -Be 'present-not-known'
+    }
+
+    # SF-CI-RESULT-STEP-1: the guard refuses each merge of such a target, so
+    # the owner reads it at the install, with what to do.
+    It 'says what to do when the CI result job of the target is not in the accepted form, and changes nothing: <Case>' -ForEach @(
+        @{ Case = 'its own script'; Top = ''; Tail = "    runs-on: ubuntu-latest`n    steps:`n      - run: ./all-ok.sh`n"; Want = "Copy the job from the section The CI result job of the factory's docs/agent-guide.md." }
+        @{ Case = 'env at the top'; Top = "env:`n  A: b`n"; Tail = $null; Want = 'Move each variable to the env of the jobs that use it.' }
+        @{ Case = 'defaults at the top'; Top = "defaults:`n  run:`n    working-directory: app`n"; Tail = $null; Want = 'Move them to the defaults of the jobs that use them.' }
+    ) {
+        $ci = "on: [pull_request]`n${Top}jobs:`n  a:`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n$(if ($Tail) { $Tail } else { $script:ownTail })"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be 'present-incomplete'
+        @($plan.YourActions | Where-Object { $_.Contains($Want) }).Count | Should -Be 1
+        Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
+    }
+
+    It 'adds the CI result job to a workflow with env at the top, and says in Your actions to move it' {
+        $ci = "on: [pull_request]`nenv:`n  A: b`njobs:`n  a:`n    runs-on: x`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'add'
+        @($plan.YourActions | Where-Object { $_.Contains('Move each variable to the env of the jobs that use it.') }).Count | Should -Be 1
+    }
+
+    It 'says so when two workflows have a CI result job, or two jobs of one workflow' {
+        $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n$script:ownTail"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci; '.github/workflows/more.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'present-incomplete'
+        @($plan.YourActions | Where-Object { $_.Contains('These workflows each have a job CI result: .github/workflows/ci.yml, .github/workflows/more.yml.') }).Count | Should -Be 1
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci.Replace("  a:`n", "  a:`n    name: CI result`n") })
+        $plan.CiResult.State | Should -Be 'present-incomplete'
+        @($plan.YourActions | Where-Object { $_.Contains('2 jobs in .github/workflows/ci.yml have the name CI result.') }).Count | Should -Be 1
+    }
+
+    It 'names another workflow that the factory cannot read, for each state: <State>' -ForEach @(
+        @{ State = 'present-not-known'; Ci = 'own' }
+        @{ State = 'add'; Ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n" }
+        @{ State = 'new-workflow'; Ci = "on: push`njobs:`n  a:`n    runs-on: x`n" }
+    ) {
+        # The line reader reads this one, and the tree reader does not.
+        $odd = "on: push`njobs:`n  z:`n    name: !!str Release`n    runs-on: x`n"
+        $text = if ($Ci -ceq 'own') { "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n$script:ownTail" } else { $Ci }
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/build.yml' = $text; '.github/workflows/odd.yml' = $odd })
+        $plan.CiResult.State | Should -Be $State
+        @($plan.YourActions | Where-Object { $_.Contains('Not known: the factory cannot read .github/workflows/odd.yml, so it cannot tell if the job CI result is there: ') }).Count | Should -Be 1
     }
 
     It 'adds the CI result job to a CI that has continue-on-error, and names the job in Your actions' {
@@ -707,7 +760,7 @@ Describe 'the bootstrap plan: a CI result job is already there' {
     }
 
     It 'reads needs written as one name' {
-        $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n"
+        $ci = "on: [pull_request]`njobs:`n  a:`n    runs-on: x`n  r:`n    name: CI result`n    needs: a`n    if: always()`n$script:ownTail"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be 'present-complete'
     }
@@ -734,7 +787,7 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         $why = $plan.StopReasons -join ' '
         $why | Should -Match 'Not known'
         $why | Should -Match 'The job deploy in \.github/workflows/ci\.yml has its own if: condition'
-        $why | Should -Match 'Add the CI result job by hand'
+        $why.Contains('Remove the condition, or move the job to another workflow.') | Should -BeTrue
         $why | Should -Not -Match 'The job unit'
         $plan.Files | Should -BeNullOrEmpty
         $plan.Labels | Should -BeNullOrEmpty
@@ -758,7 +811,7 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         $ci = "on:`n  pull_request:`n$Yaml`n  push:`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match "has the filter $Filter\. A pull request outside the filter gets no CI result\. Remove the filter"
+        ($plan.StopReasons -join ' ') | Should -Match "has the filter $Filter\. A pull request outside the filter gets no CI result, and the factory does not merge it\. Remove the filter"
         $plan.Files | Should -BeNullOrEmpty
     }
 
@@ -783,7 +836,53 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         $ci = "on: pull_request`ndefaults:`n  run:`n    working-directory: app`njobs:`n  unit:`n    runs-on: ubuntu-latest`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match 'sets a working directory for every run step'
+        $why = $plan.StopReasons -join ' '
+        $why | Should -Match 'sets a working directory for every run step'
+        # Review round 1: the guard refuses the job while that working
+        # directory is there, so the job by hand is no way out.
+        $why | Should -Not -Match 'by hand'
+        $why.Contains('Move that working directory to the defaults of the jobs that use it.') | Should -BeTrue -Because $why
+        # The advice works: with it, the bootstrap adds a job that the guard accepts.
+        $moved = "on: pull_request`njobs:`n  unit:`n    runs-on: ubuntu-latest`n    defaults:`n      run:`n        working-directory: app`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $moved })
+        $plan.CiResult.State | Should -Be 'add'
+        ($plan.YourActions -join ' ') | Should -Not -Match 'the guard refuses each merge'
+    }
+
+    It 'names the section with the job each time it tells the owner to add the job: <Case>' -ForEach @(
+        @{ Case = 'several workflows'; Files = @{ 'a.yml' = "on: pull_request`njobs:`n  a:`n    runs-on: x`n"; 'b.yml' = "on: pull_request`njobs:`n  b:`n    runs-on: x`n" } }
+        @{ Case = 'a workflow that cannot be read'; Files = @{ 'a.yml' = "jobs:`n`ta:`n" } }
+        @{ Case = 'a trigger on one line'; Files = @{ 'a.yml' = "on: {pull_request: {paths: ['src/**']}}`njobs:`n  a:`n    runs-on: x`n" } }
+        @{ Case = 'a filter'; Files = @{ 'a.yml' = "on:`n  pull_request:`n    paths: ['src/**']`njobs:`n  a:`n    runs-on: x`n" } }
+        @{ Case = 'both names taken'; Files = @{ 'ci.yml' = "on: push`njobs:`n  a:`n    runs-on: x`n"; 'factory-ci.yml' = "on: push`njobs:`n  a:`n    runs-on: x`n" } }
+    ) {
+        $all = @{}; foreach ($name in $Files.Keys) { $all[".github/workflows/$name"] = $Files[$name] }
+        $plan = Get-SfPlan (New-SfTestTarget -Files $all)
+        $lines = @(@($plan.StopReasons) + @($plan.YourActions) | Where-Object { $_ -match '[Aa]dd (the|a) (CI result )?job' })
+        $lines.Count | Should -BeGreaterThan 0
+        # The section must be in the advice itself: the sentence about a file
+        # that cannot be read names it too.
+        foreach ($line in $lines) { $line | Should -Match "[Aa]dd the (CI result )?job (by hand, as|that) the section The CI result job of the factory's docs/agent-guide\.md shows" }
+    }
+
+    It 'gives no way out by hand when a job has its own if: condition, because CI result fails when that job does not run' {
+        $ci = "on: pull_request`njobs:`n  unit:`n    if: github.actor != 'x'`n    runs-on: ubuntu-latest`n"
+        $why = (Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })).StopReasons -join ' '
+        $why | Should -Not -Match 'by hand'
+        $why.Contains('Remove the condition, or move the job to another workflow.') | Should -BeTrue -Because $why
+    }
+
+    It 'names an unrelated workflow that the factory cannot read, and how to correct it: <Case>' -ForEach @(
+        @{ Case = 'several workflows'; Files = @{ 'a.yml' = "on: pull_request`njobs:`n  a:`n    runs-on: x`n"; 'b.yml' = "on: pull_request`njobs:`n  b:`n    runs-on: x`n" } }
+        @{ Case = 'one more workflow that cannot be read at all'; Files = @{ 'a.yml' = "jobs:`n`ta:`n" } }
+        @{ Case = 'a stop'; Files = @{ 'a.yml' = "on: pull_request`ndefaults:`n  run:`n    working-directory: app`njobs:`n  a:`n    runs-on: x`n" } }
+    ) {
+        $all = @{ '.github/workflows/release.yml' = "on: push`njobs:`n  z:`n    runs-on: x`n    steps:`n      - run: 'a`n          b'`n" }
+        foreach ($name in $Files.Keys) { $all[".github/workflows/$name"] = $Files[$name] }
+        $plan = Get-SfPlan (New-SfTestTarget -Files $all)
+        $said = @($plan.StopReasons) + @($plan.YourActions) -join ' '
+        $said.Contains('Not known: the factory cannot read .github/workflows/release.yml, so it cannot tell if the job CI result is there: line 6 has a quoted text that does not end on the same line.') | Should -BeTrue -Because $said
+        $said.Contains("The forms that the factory reads are in the section The CI result job of the factory's docs/agent-guide.md.") | Should -BeTrue -Because $said
     }
 
     It 'adds the job when the top-level defaults set only a shell' {
@@ -816,12 +915,22 @@ Describe 'the bootstrap plan: the trigger and the shape of the target''s CI' {
         ($plan.YourActions -join "`n") | Should -Match 'b\.yaml'
     }
 
+    It 'reads the trigger and the jobs of a workflow that has a comment after on: and after jobs:' {
+        $ci = "on: # when`n  pull_request:`njobs: # what`n  unit:`n    runs-on: ubuntu-latest`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
+        $plan.CiResult.State | Should -Be 'add'
+        $plan.CiResult.Workflow | Should -Be '.github/workflows/ci.yml'
+    }
+
     It 'changes no workflow it cannot read, and says so' {
         $ci = "on: pull_request`njobs: {}`n"
         $plan = Get-SfPlan (New-SfTestTarget -Files @{ '.github/workflows/ci.yml' = $ci })
         $plan.CiResult.State | Should -Be 'not-known'
         Get-SfPlanFile $plan '.github/workflows/ci.yml' | Should -BeNullOrEmpty
         ($plan.YourActions -join "`n") | Should -Match 'Not known'
+        # The reason is there one time (SF-CI-RESULT-STEP-1, review round 2).
+        [regex]::Matches($plan.CiResult.Sentence, 'its jobs are not written as a block').Count | Should -Be 1
+        $plan.CiResult.Sentence | Should -Match '^CI: Not known\. The bootstrap changed no workflow, because it cannot read \.github/workflows/ci\.yml\. Not known: '
     }
 
     It 'keeps the line endings of a workflow written with CRLF' {
