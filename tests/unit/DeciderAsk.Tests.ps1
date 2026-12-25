@@ -113,6 +113,23 @@ Describe 'which question to the decider counts (Get-SfDeciderSeries, Get-SfDecid
         $r.Question | Should -BeNullOrEmpty
     }
 
+    # SF-CONTROL-LABEL-REMOVAL-1: Id 1 has no performed_via_github_app.
+    It 'a removal by a Not known author, and an owner removed the label <When>: <Do>' -ForEach @(
+        @{ When = 'after it'; OwnerAgo = 10; Do = 'ask' }
+        @{ When = 'before it'; OwnerAgo = 40; Do = 'not-known' }
+        @{ When = 'never'; OwnerAgo = $null; Do = 'not-known' }
+    ) {
+        $unread = New-SfLabelEvent 1 20
+        $unread.Remove('performed_via_github_app')
+        $events = @($unread) + @(if ($null -ne $OwnerAgo) { New-SfLabelEvent 2 $OwnerAgo })
+        (Get-SfState -Questions @((New-SfQ 11 50)) -Events $events).Do | Should -BeExactly $Do
+        if ($Do -ceq 'ask') {
+            # The series starts at the owner's removal: a question or a run
+            # after it counts, so nothing is asked two times.
+            (Get-SfState -Questions @((New-SfQ 11 50), (New-SfQ 12 5)) -Events $events -Runs @((New-SfDRun 5 'Factory decider: job 7, question 12'))).Do | Should -BeExactly 'wait'
+        }
+    }
+
     It 'two events in the same second: the higher id is the newer one' {
         (Get-SfState -Events @((New-SfLabelEvent 2 5), (New-SfLabelEvent 1 5 'labeled'))).Do | Should -BeExactly 'ask'
     }
