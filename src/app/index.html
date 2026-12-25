@@ -1743,7 +1743,8 @@ function statusRecord(v) {
     'independent review: ' + v.review,
     'security pass: ' + v.security,
     'CI result: ' + v.ciResult,
-    'waits for the owner: ' + (d.needsOwner ? 'yes' : 'no'),
+    // From the label: the status can say false while the reason is not found.
+    'waits for the owner: ' + (!v.labels ? 'Not known' : v.needsOwner ? 'yes' : 'no'),
     'reason: ' + d.reason
   ];
 }
