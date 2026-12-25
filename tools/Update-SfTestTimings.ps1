@@ -20,7 +20,8 @@
 
     In GitHub Actions each share writes these lines without a switch. Give
     the logs of all the shares of one system together: a line may start with
-    GitHub's time stamp.
+    GitHub's time stamp. The tool warns, by name, when the logs have no time
+    for a test file or for a part of one.
 
     A file this output does not name keeps the time the timings file gives
     it. A file that is no longer in the test folder is removed. The names are
@@ -85,6 +86,41 @@ function Get-SfCutFiles {
     <# The files that a text names as run in parts: "sf-test-seconds <seconds> <file> (part 2 of 3)". #>
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
     [regex]::Matches($Text, '(?m)sf-test-seconds \d+(?:\.\d+)? (\S+\.Tests\.ps1) \(part \d+ of \d+\)\s*$') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique
+}
+
+function Get-SfMissingTimings {
+    <#
+    .SYNOPSIS
+        The test files, and the parts of a cut file, that no log has a time
+        for: the logs of only some shares give an old and a new time in one
+        file. A name counts by its exact text. In ordinal order.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string[]]$Texts, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Present)
+    $whole = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $parts = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $cuts = [System.Collections.Generic.Dictionary[string, int[]]]::new([System.StringComparer]::Ordinal)
+    foreach ($text in $Texts) {
+        foreach ($m in [regex]::Matches($text, '(?m)sf-test-seconds \d+(?:\.\d+)? (\S+\.Tests\.ps1)(?: \(part (\d+) of (\d+)\))?\s*$')) {
+            $file = $m.Groups[1].Value
+            if (-not $m.Groups[2].Success) { $null = $whole.Add($file); continue }
+            $of = [int]$m.Groups[3].Value
+            $null = $parts.Add("$file (part $([int]$m.Groups[2].Value) of $of)")
+            $cuts[$file] = [int[]]@(@(if ($cuts.ContainsKey($file)) { $cuts[$file] }) + $of | Select-Object -Unique)
+        }
+    }
+    $missing = [string[]]@(foreach ($file in $Present) {
+            if ($whole.Contains($file)) { continue }
+            if (-not $cuts.ContainsKey($file)) { $file; continue }
+            # Logs of two runs can cut a file in two ways: one whole set is enough.
+            $least = $null
+            foreach ($of in $cuts[$file]) {
+                $gone = @(foreach ($n in 1..$of) { $name = "$file (part $n of $of)"; if (-not $parts.Contains($name)) { $name } })
+                if ($null -eq $least -or $gone.Count -lt $least.Count) { $least = $gone }
+            }
+            $least
+        })
+    [Array]::Sort($missing, [System.StringComparer]::Ordinal)
+    $missing
 }
 
 function Add-SfBlockTimingLines {
@@ -179,8 +215,10 @@ if (-not $LogPath) { throw 'Give -LogPath: the saved output of a run with -ShowT
 $measured = @{}
 $blockSeconds = @{}
 $cutFiles = @{}
+$texts = [System.Collections.Generic.List[string]]::new()
 foreach ($log in $LogPath) {
     $text = [System.IO.File]::ReadAllText((Resolve-Path -LiteralPath $log).Path)
+    $texts.Add($text)
     Add-SfBlockTimingLines -Text $text -Found $blockSeconds
     foreach ($key in @(Get-SfCutFiles -Text $text)) { $cutFiles[$key] = $true }
     $lines = Get-SfTimingLines -Text $text
@@ -193,6 +231,10 @@ if (-not $measured.Count -and -not $cutFiles.Count) {
 $root = (Resolve-Path -LiteralPath $TestRoot).Path
 $present = @(Get-ChildItem -LiteralPath $root -Filter '*.Tests.ps1' -Recurse -File |
         ForEach-Object { [System.IO.Path]::GetRelativePath($root, $_.FullName).Replace('\', '/') })
+# The tables here ignore case, so two such files would share one time. The
+# runner refuses them too (Get-SfSplitErrors).
+$twins = @($present | Group-Object | Where-Object Count -gt 1 | ForEach-Object { $_.Group -join ', ' })
+if ($twins.Count) { throw "The names of these test files differ only in case: $($twins -join '; '). Rename one." }
 $old = @{}
 $oldBlocks = @{}
 if (Test-Path -LiteralPath $OutPath -PathType Leaf) {
@@ -227,3 +269,7 @@ $fullOut = [System.IO.Path]::GetFullPath($OutPath)
 [System.IO.File]::WriteAllText($fullOut, $json + "`n", [System.Text.UTF8Encoding]::new($false))
 $measuredHere = @($present | Where-Object { $measured.ContainsKey($_) }).Count
 Write-Host ('{0}: {1} test files measured, {2} kept from before, {3} with no time.' -f $fullOut, $measuredHere, (@($seconds.Keys).Count - $measuredHere), ($present.Count - @($seconds.Keys).Count))
+$missing = @(Get-SfMissingTimings -Texts $texts -Present $present)
+if ($missing.Count) {
+    Write-Host (Format-SfWarningLine -InActions $false -Text "The logs have no time for $($missing.Count) test files or parts: $($missing -join ', '). Give the logs of all the shares.") -ForegroundColor Yellow
+}

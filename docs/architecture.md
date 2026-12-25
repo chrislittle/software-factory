@@ -387,6 +387,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 - Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
 - [`tools/Invoke-SfPesterParallel.ps1`](../tools/Invoke-SfPesterParallel.ps1) cuts a very heavy test file into parts by its top-level Describe blocks. A file is cut when it takes 60 s or more, and more than one eighth of the time of all the files. A part counts as one file in the split and in the report.
 - Each part proves that it ran all the tests of its blocks, and no other test. A file that the parser cannot divide safely runs whole.
+- The runner stops before any test when the split lost a test file, and names it. Two files whose names differ only in case give this error on Linux.
 - In GitHub Actions, each share writes the seconds of its files and blocks to the log. [`tools/Update-SfTestTimings.ps1`](../tools/Update-SfTestTimings.ps1) reads the logs and writes `tests/test-timings.json`. A run gives a warning when those times are too old for an even split. A warning never fails the run.
 - The job `js` runs the node tests on Ubuntu.
 - The job `CI result` needs the three, with `if: always()`. It passes only when every other job gave success. On each system, every share must report the same split, and the files of the shares, with their parts, must add up to every test file. The two systems must count the same test files.

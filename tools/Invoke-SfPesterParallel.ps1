@@ -303,11 +303,13 @@ function Get-SfTestBlocks {
           #Requires and param;
         - a Describe does not start with its name as plain text, so its times
           have no name to be kept under;
-        - two Describe blocks start on one line, so one line names both;
-        - a -Skip or a splat stands on the line where a Describe starts.
-          Pester 5.9.1 runs what a line filter names even when it has -Skip
-          (Test-ShouldRun in its source, read 2026-12-25), so a part would
-          run a test that the whole file skips.
+        - another command, not one inside the Describe, starts on the line of
+          a Describe, so one line names both: a second Describe, or the last
+          test of the block before;
+        - a -Skip or a splat stands on the line where a Describe starts, or in
+          a command that starts there. Pester 5.9.1 runs what a line filter
+          names even when it has -Skip (Test-ShouldRun in its source, read
+          2026-12-25), so a part would run a test that the whole file skips.
     .OUTPUTS
         Why, and Blocks: Key (the name with its white space made single, and
         " #2" for the second block with one name), Line and Size.
@@ -322,7 +324,15 @@ function Get-SfTestBlocks {
     }
     $blocks = [System.Collections.Generic.List[object]]::new()
     $keys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    $lines = [System.Collections.Generic.HashSet[int]]::new()
+    $commands = @($tree.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true))
+    $skipLines = [System.Collections.Generic.HashSet[int]]::new()
+    foreach ($each in $commands) {
+        foreach ($word in $each.CommandElements) {
+            $skips = $word -is [System.Management.Automation.Language.CommandParameterAst] -and 'Skip'.StartsWith($word.ParameterName, [System.StringComparison]::OrdinalIgnoreCase)
+            $splat = $word -is [System.Management.Automation.Language.VariableExpressionAst] -and $word.Splatted
+            if ($skips -or $splat) { $null = $skipLines.Add($each.Extent.StartLineNumber); $null = $skipLines.Add($word.Extent.StartLineNumber) }
+        }
+    }
     foreach ($statement in @(if ($tree.EndBlock) { $tree.EndBlock.Statements })) {
         $line = $statement.Extent.StartLineNumber
         $command = $null
@@ -339,14 +349,12 @@ function Get-SfTestBlocks {
         $at = if ($words.Count -gt 1 -and $words[1] -is [System.Management.Automation.Language.CommandParameterAst] -and $words[1].ParameterName -eq 'Name' -and -not $words[1].Argument) { 2 } else { 1 }
         $name = if ($words.Count -gt $at -and $words[$at] -is [System.Management.Automation.Language.StringConstantExpressionAst]) { ($words[$at].Value -replace '\s+', ' ').Trim() }
         if (-not $name) { $why.Add("the Describe on line $line does not start with its name as plain text"); continue }
-        if (-not $lines.Add($line)) { $why.Add("two Describe blocks start on line $line") }
-        $sameLine = $statement.FindAll({
-                $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].Extent.StartLineNumber -eq $line
-            }, $true)
-        foreach ($word in @($sameLine | ForEach-Object { $_.CommandElements })) {
-            $skips = $word -is [System.Management.Automation.Language.CommandParameterAst] -and 'Skip'.StartsWith($word.ParameterName, [System.StringComparison]::OrdinalIgnoreCase)
-            $splat = $word -is [System.Management.Automation.Language.VariableExpressionAst] -and $word.Splatted
-            if ($skips -or $splat) { $why.Add("line $line has a -Skip or a splat, and a line filter runs a skipped block"); break }
+        if ($skipLines.Contains($line)) { $why.Add("line $line has a -Skip or a splat, and a line filter runs a skipped block") }
+        foreach ($each in $commands) {
+            if ($each.Extent.StartLineNumber -ne $line) { continue }
+            if ($each.Extent.StartOffset -lt $statement.Extent.StartOffset -or $each.Extent.StartOffset -ge $statement.Extent.EndOffset) {
+                $why.Add("another command starts on line $line, where a Describe starts"); break
+            }
         }
         $key = $name
         for ($n = 2; -not $keys.Add($key); $n++) { $key = "$name #$n" }
@@ -444,6 +452,34 @@ function Get-SfTestUnits {
                 Known = [int[]]@($found.Blocks.Line)
             }
         }
+    }
+}
+
+function Get-SfSplitErrors {
+    <#
+    .SYNOPSIS
+        SF-CI-BALANCE-1 (review): what the split lost, one sentence each. No
+        line when each test file is in the split, and each block of a cut file
+        is in exactly one part.
+    .DESCRIPTION
+        The tables of the split ignore case, so on a file system that does not,
+        A.Tests.ps1 and a.Tests.ps1 became one unit, and a failing file was
+        lost with exit code 0. -Files is the list that the folder gave, and no
+        table stands between it and this check. It compares by exact text.
+    #>
+    param([Parameter(Mandatory)][string[]]$Files, [Parameter(Mandatory)][object[]]$Units)
+    $placed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    foreach ($unit in $Units) { $null = $placed.Add([string]$unit.File) }
+    foreach ($file in $Files) {
+        if ($placed.Contains($file)) { continue }
+        $same = @($Files | Where-Object { $_ -eq $file })
+        if ($same.Count -gt 1) { "The names of these files differ only in case, and only one of them would run: $($same -join ', '). Rename one." }
+        else { "This test file has no place in the split, so it would not run: $file." }
+    }
+    foreach ($group in @($Units | Where-Object { $_.Known } | Group-Object -Property File)) {
+        $ran = @($group.Group | ForEach-Object { $_.Lines } | Sort-Object) -join ','
+        $known = @($group.Group[0].Known | Sort-Object) -join ','
+        if ($ran -cne $known) { "Each block of a cut test file must be in exactly one part, and it is not so for $($group.Name)." }
     }
 }
 
@@ -982,6 +1018,10 @@ $byTime = @($sizes.Keys | Where-Object { $measured.ContainsKey($_) }).Count
 # SF-CI-BALANCE-1: what the split shares out. One file alone is never cut.
 $units = @(Get-SfTestUnits -Files $byKey -Weights (Get-SfTestWeights -Sizes $sizes -Measured $measured) -Measured $measured `
         -BlockTimes (Read-SfBlockTimings -Path $TimingsFile) -NoCut:$isFile)
+# Every count and every list from here on comes from the units, so what they
+# lost would be lost in silence: compare them with the folder first.
+$lost = @(Get-SfSplitErrors -Files $allFiles -Units $units)
+if ($lost.Count) { throw ($lost -join ' ') }
 $unitOf = @{}
 $weights = @{}
 $blocksOf = @{}

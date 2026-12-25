@@ -201,6 +201,34 @@ Describe 'the module loader' {
         finally { Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
     }
 
+    It 'refuses two part files that both set one global function, <Case>' -ForEach @(
+        @{ Case = 'when it was there before the load'; Before = $true }
+        @{ Case = 'when it is new'; Before = $false }
+    ) {
+        # The rule is the same: no part replaces a function that another part
+        # set. The loader before SF-CI-BALANCE-1 refused the second case only.
+        $psd = New-SfPlantedModule @{
+            'Private/guard/A.ps1' = 'Set-Item -Path function:global:Get-SfX -Value { ''a'' }'
+            'Private/steps/B.ps1' = 'Set-Item -Path function:global:Get-SfX -Value { ''b'' }'
+        }
+        if ($Before) { Set-Item -Path function:global:Get-SfX -Value { 'global' } }
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*steps*B.ps1 replaced or removed the function Get-SfX that *guard*A.ps1 defines*' }
+        finally { Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
+    }
+
+    It 'checks both of two part files whose names differ only in case: <Bad> has a scoped name' -ForEach @(@{ Bad = 'a.ps1'; Good = 'A.ps1' }, @{ Bad = 'A.ps1'; Good = 'a.ps1' }) {
+        # Review of SF-CI-BALANCE-1: the trees were in a table that ignores
+        # case, so the tree of one file was never read. Only a file system
+        # that keeps the two apart can have this case.
+        $psd = New-SfPlantedModule @{ "Private/steps/$Bad" = 'function global:Get-SfY { 1 }' }
+        $steps = Join-Path (Split-Path $psd -Parent) 'Private/steps'
+        if (Test-Path -LiteralPath (Join-Path $steps $Good)) { Set-ItResult -Skipped -Because 'this file system ignores case, so it cannot hold the two files'; return }
+        [System.IO.File]::WriteAllText((Join-Path $steps $Good), 'function Get-SfX { 1 }')
+        @([System.IO.Directory]::GetFiles($steps)).Count | Should -Be 2
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*plain "function Name"*defines global:Get-SfY*' }
+        finally { Remove-Item -Path function:Get-SfY -ErrorAction Ignore }
+    }
+
     It 'names the third file when it replaces a function of the first' {
         $psd = New-SfPlantedModule @{
             'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'

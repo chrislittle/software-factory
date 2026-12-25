@@ -23,11 +23,12 @@ $sfLoadFiles = @($sfLoadPrivate + $sfLoadPublic | Sort-Object FullName)
 # Top-level statements only: a helper nested in a function body is not a
 # module function. The exported names come from the code, not the file names.
 # Each file is parsed once: the check of scoped names below reads the same
-# trees (SF-CI-BALANCE-1).
-$sfLoadAsts = @{}
+# trees (SF-CI-BALANCE-1). They are in a list, each beside its file: a table
+# by path ignores case, and lost the tree of a.ps1 when A.ps1 was there too.
+$sfLoadTrees = [System.Collections.Generic.List[object]]::new()
 $sfLoadDefined = @(foreach ($sfLoadFile in $sfLoadFiles) {
         $sfLoadAst = [System.Management.Automation.Language.Parser]::ParseFile($sfLoadFile.FullName, [ref]$null, [ref]$null)
-        $sfLoadAsts[$sfLoadFile.FullName] = $sfLoadAst
+        $sfLoadTrees.Add([pscustomobject]@{ File = $sfLoadFile.FullName; Ast = $sfLoadAst })
         foreach ($sfLoadFn in @($sfLoadAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] })) {
             [pscustomobject]@{
                 Name     = $sfLoadFn.Name
@@ -51,9 +52,9 @@ if ($sfLoadTwice.Count) {
 # A part defines its functions with a plain "function Name". A scoped name
 # (function global:X) or an assignment to ${function:X} reaches past this
 # module or past the checks here (SF-MODULE-1 re-review), so it is refused.
-$sfLoadScoped = @(foreach ($sfLoadFile in $sfLoadFiles) {
-        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
-        foreach ($sfLoadPart in $sfLoadAsts[$sfLoadFile.FullName].FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+$sfLoadScoped = @(foreach ($sfLoadTree in $sfLoadTrees) {
+        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadTree.File)
+        foreach ($sfLoadPart in $sfLoadTree.Ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
             if ($sfLoadPart -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
                 if ($sfLoadPart.Name -match '^(global|script|local|private):') { "$sfLoadRel defines $($sfLoadPart.Name)" }
                 continue
@@ -125,7 +126,8 @@ try {
         }
         # A function is this part's own when it was not there before the file,
         # or when it is another one now: a global function can have the name of
-        # a part's function before the load (SF-CI-BALANCE-1).
+        # a part's function before the load (SF-CI-BALANCE-1). So two parts
+        # that set one global function are refused in that case too.
         foreach ($sfLoadKey in $sfLoadNow.Keys) {
             if (-not $sfLoadOwned.ContainsKey($sfLoadKey) -and -not [object]::ReferenceEquals($sfLoadBefore[$sfLoadKey], $sfLoadNow[$sfLoadKey])) {
                 $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadNames[$sfLoadKey]; ScriptBlock = $sfLoadNow[$sfLoadKey]; File = $sfLoadRel }

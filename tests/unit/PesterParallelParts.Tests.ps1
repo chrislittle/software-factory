@@ -108,6 +108,7 @@ Describe 'Get-SfTestBlocks: the blocks of a file, from the parser' {
         @{ What = 'using, #Requires and param'; Text = "#Requires -Version 7`nusing namespace System.IO`nparam([string]`$X)`nDescribe 'x' { }" }
         @{ What = 'the name after -Name'; Text = "Describe -Name 'x' { }" }
         @{ What = 'a skipped test on a line of its own'; Text = "Describe 'x' {`nIt 'y' -Skip { }`n}" }
+        @{ What = 'a block that is all on one line'; Text = "Describe 'x' { It 'y' { 1 | Should -Be 1 } }" }
     ) {
         $found = Get-SfTestBlocks -Path (New-SfPartFile -Text $Text)
         $found.Why | Should -BeExactly ''
@@ -130,11 +131,16 @@ Describe 'Get-SfTestBlocks: the blocks of a file, from the parser' {
         @{ What = 'a name that is not plain text'; Text = 'Describe "d $x" { }'; Want = 'the Describe on line 2 does not start with its name' }
         @{ What = 'a name that does not come first'; Text = "Describe -Tag 'fast' 'd' { }"; Want = 'the Describe on line 2 does not start with its name' }
         @{ What = 'an empty name'; Text = "Describe ' ' { }"; Want = 'the Describe on line 2 does not start with its name' }
-        @{ What = 'two blocks on one line'; Text = "Describe 'd' { }; Describe 'e' { }"; Want = 'two Describe blocks start on line 2' }
+        @{ What = 'two blocks on one line'; Text = "Describe 'd' { }; Describe 'e' { }"; Want = 'another command starts on line 2, where a Describe starts' }
         @{ What = 'a Describe with -Skip'; Text = "Describe 'd' -Skip { }"; Want = 'line 2 has a -Skip or a splat' }
         @{ What = 'a Describe with a short -Sk'; Text = "Describe 'd' -Sk:`$true { }"; Want = 'line 2 has a -Skip or a splat' }
         @{ What = 'a splatted Describe'; Text = "Describe 'd' @more { }"; Want = 'line 2 has a -Skip or a splat' }
         @{ What = 'a skipped test on the line of its Describe'; Text = "Describe 'd' { It 'y' -Skip { } }"; Want = 'line 2 has a -Skip or a splat' }
+        @{ What = 'a skipped test that ends where a Describe starts'; Text = "Describe 'c' {`n It 'x' -Skip { } }; Describe 'd' {`n}"; Want = 'line 3 has a -Skip or a splat' }
+        @{ What = 'a -Skip on the line of a Describe, for a test that starts before'; Text = "Describe 'c' {`n It 'x' ```n -Skip { } }; Describe 'd' {`n}"; Want = 'line 4 has a -Skip or a splat' }
+        @{ What = 'a splat on the line of a Describe, for a test that starts before'; Text = "Describe 'c' {`n It 'x' ```n @more { } }; Describe 'd' {`n}"; Want = 'line 4 has a -Skip or a splat' }
+        @{ What = 'a test of another block on the line of a Describe'; Text = "Describe 'c' {`n It 'x' { } }; Describe 'd' {`n}"; Want = 'another command starts on line 3, where a Describe starts' }
+        @{ What = 'a set-up on the line of a Describe'; Text = "BeforeAll { }; Describe 'd' { }"; Want = 'another command starts on line 2, where a Describe starts' }
         @{ What = 'a syntax error'; Text = "Describe 'd' { "; Want = 'the parser finds an error in it' }
     ) {
         $found = Get-SfTestBlocks -Path (New-SfPartFile -Text "Describe 'first' { }`n$Text")
@@ -144,6 +150,40 @@ Describe 'Get-SfTestBlocks: the blocks of a file, from the parser' {
 
     It 'cannot cut a file with a named block' {
         (Get-SfTestBlocks -Path (New-SfPartFile -Text "begin { }`nend { Describe 'x' { } }")).Why | Should -BeLike '*named block or a trap*'
+    }
+}
+
+Describe 'Get-SfSplitErrors: each test file and each block has a place in the split' {
+    # Review of SF-CI-BALANCE-1: two files whose names differ only in case
+    # became one unit, and a failing file was lost with exit code 0. The rule
+    # is pure, so it is proven on every system, one that ignores case too.
+    BeforeAll {
+        function New-SfPlace { param([string]$File, [int[]]$Lines, [int[]]$Known) [pscustomobject]@{ File = $File; FileKey = $File; Lines = $Lines; Known = $Known } }
+        $script:places = @((New-SfPlace 'x/A.Tests.ps1'), (New-SfPlace 'x/H.Tests.ps1' @(4, 9) @(4, 8, 9)), (New-SfPlace 'x/H.Tests.ps1' @(8) @(4, 8, 9)))
+    }
+
+    It 'gives nothing when each file is there, and each block is in one part' {
+        @(Get-SfSplitErrors -Files 'x/H.Tests.ps1', 'x/A.Tests.ps1' -Units $script:places) | Should -BeNullOrEmpty
+    }
+
+    It 'names both files when one name differs only in case' {
+        $found = @(Get-SfSplitErrors -Files 'x/a.Tests.ps1', 'x/A.Tests.ps1', 'x/H.Tests.ps1' -Units $script:places)
+        $found.Count | Should -Be 1
+        $found[0] | Should -BeExactly 'The names of these files differ only in case, and only one of them would run: x/a.Tests.ps1, x/A.Tests.ps1. Rename one.'
+    }
+
+    It 'names both files when only a folder differs in case' {
+        $found = @(Get-SfSplitErrors -Files 'X/A.Tests.ps1', 'x/A.Tests.ps1' -Units $script:places[0])
+        $found | Should -Be @('The names of these files differ only in case, and only one of them would run: X/A.Tests.ps1, x/A.Tests.ps1. Rename one.')
+    }
+
+    It 'names a file that is lost for another reason' {
+        @(Get-SfSplitErrors -Files 'x/A.Tests.ps1', 'x/N.Tests.ps1' -Units $script:places) | Should -Be @('This test file has no place in the split, so it would not run: x/N.Tests.ps1.')
+    }
+
+    It 'names a cut file with a block that is in <What>' -ForEach @(@{ What = 'no part'; Second = @() }, @{ What = 'two parts'; Second = @(8, 9) }) {
+        $units = @($script:places[1], (New-SfPlace 'x/H.Tests.ps1' $Second @(4, 8, 9)))
+        @(Get-SfSplitErrors -Files 'x/H.Tests.ps1' -Units $units) | Should -Be @('Each block of a cut test file must be in exactly one part, and it is not so for x/H.Tests.ps1.')
     }
 }
 
@@ -337,6 +377,32 @@ Describe 'the run of a file in parts' {
         $r.Text | Should -Match 'FAIL four\.inner\.g'
         $r.Text | Should -Match '10 passed, 1 failed'
         $r.ExitCode | Should -Be 1
+    }
+
+    It 'stops before any test when two files differ only in case, though one of them fails: <Mode>' -ForEach @(@{ Mode = 'every file'; More = @() }, @{ Mode = 'a share'; More = @('-Shard', '1', '-ShardCount', '1') }) {
+        $good = New-SfPartFile -Name 'a.Tests.ps1' -Text "Describe 'a' { It 'x' { 1 | Should -Be 1 } }"
+        $dir = Split-Path $good -Parent
+        $bad = Join-Path $dir 'A.Tests.ps1'
+        if (Test-Path -LiteralPath $bad) { Set-ItResult -Skipped -Because 'this file system ignores case, so it cannot hold the two files (Get-SfSplitErrors has the rule)'; return }
+        $mark = Join-Path $dir 'ran.txt'
+        [System.IO.File]::WriteAllText($bad, "Describe 'A' { It 'x' { [System.IO.File]::WriteAllText('$mark', 'x'); 1 | Should -Be 2 } }")
+        [System.IO.File]::WriteAllText($good, "Describe 'a' { It 'x' { [System.IO.File]::WriteAllText('$mark', 'x'); 1 | Should -Be 1 } }")
+        $r = Invoke-SfPartTool -Path $script:tool -Arguments (@('-TestPath', $dir, '-TimingsFile', (Join-Path $TestDrive 'none.json'), '-PesterVersion', $script:pesterVersion, '-Groups', '1') + $More)
+        $r.ExitCode | Should -Be 1
+        $plain = ($r.Text -replace '\x1b\[[0-9;]*m', '') -replace '\s+\|?\s*', ' '
+        $plain | Should -Match 'differ only in case'
+        $plain | Should -MatchExactly 'A\.Tests\.ps1'
+        $plain | Should -MatchExactly 'a\.Tests\.ps1'
+        $r.Text | Should -Not -Match '\d passed'
+        Test-Path -LiteralPath $mark | Should -BeFalse
+    }
+
+    It 'runs a file whole when a skipped test ends where a Describe starts, and the test stays skipped' {
+        $suite = New-SfHeavySuite -Heavy "Describe 'one' {`n    It 'a' { 1 | Should -Be 1 }`n    It 'x' -Skip { 1 | Should -Be 2 } }; Describe 'four' {`n    It 'b' { 1 | Should -Be 1 }`n}"
+        $r = Invoke-SfPartTool -Path $script:tool -Arguments ($suite.Args + @('-Groups', '1'))
+        $r.Text | Should -Not -Match 'runs in \d parts'
+        $r.Text | Should -Match '5 passed, 0 failed, 1 skipped'
+        $r.ExitCode | Should -Be 0
     }
 
     It 'fails when Pester finds a block that the parser does not, though no test fails' {
@@ -645,6 +711,44 @@ Describe 'Update-SfTestTimings: the times of the blocks' {
         $r = Invoke-SfPartTool -Path $script:tool -Arguments ($suite.Args + @('-Groups', '1'))
         $r.Text | Should -Match 'H\.Tests\.ps1 runs in 4 parts'
         $r.ExitCode | Should -Be 0
+    }
+
+    It 'names what no log has: a file, a part of a file, and nothing that is there' {
+        $all = 'A.Tests.ps1', 'sub/B.Tests.ps1', 'H.Tests.ps1'
+        $stamp = '2026-12-25T10:00:00.1234567Z '
+        $one = "${stamp}sf-test-seconds 1.00 A.Tests.ps1`r`n${stamp}sf-test-seconds 9.00 H.Tests.ps1 (part 1 of 3)`r`n"
+        @(Get-SfMissingTimings -Texts $one -Present $all) | Should -Be @('H.Tests.ps1 (part 2 of 3)', 'H.Tests.ps1 (part 3 of 3)', 'sub/B.Tests.ps1')
+        $two = "sf-test-seconds 1.00 sub/B.Tests.ps1`nsf-test-seconds 9.00 H.Tests.ps1 (part 3 of 3)`nsf-test-seconds 9.00 H.Tests.ps1 (part 2 of 3)`n"
+        @(Get-SfMissingTimings -Texts $one, $two -Present $all) | Should -BeNullOrEmpty
+        # The whole file is there too, or a run that cut it in another way.
+        @(Get-SfMissingTimings -Texts $one, "sf-test-seconds 9.00 H.Tests.ps1`n" -Present @('H.Tests.ps1')) | Should -BeNullOrEmpty
+        @(Get-SfMissingTimings -Texts $one, "sf-test-seconds 9.00 H.Tests.ps1 (part 1 of 2)`nsf-test-seconds 9.00 H.Tests.ps1 (part 2 of 2)`n" -Present @('H.Tests.ps1')) | Should -BeNullOrEmpty
+        # A name in another case is another file.
+        @(Get-SfMissingTimings -Texts $one -Present @('a.Tests.ps1', 'A.Tests.ps1')) | Should -BeExactly @('a.Tests.ps1')
+    }
+
+    It 'warns with the names when the logs hold only some shares, and still writes: <Mode>' -ForEach @(@{ Mode = 'one share'; All = $false }, @{ Mode = 'every share'; All = $true }) {
+        $suite = New-SfHeavySuite
+        $logs = @(Join-Path $TestDrive 's1.log')
+        [System.IO.File]::WriteAllText($logs[0], "sf-test-seconds 9.00 A.Tests.ps1`nsf-test-seconds 9.00 H.Tests.ps1`n")
+        if ($All) { $logs += Join-Path $TestDrive 's2.log'; [System.IO.File]::WriteAllText($logs[1], "sf-test-seconds 8.00 B.Tests.ps1`nsf-test-seconds 8.00 C.Tests.ps1`n") }
+        $command = "& '$script:timingsTool' -LogPath '$($logs -join "', '")' -TestRoot '$($suite.Dir)' -OutPath '$($suite.Timings)'"
+        $text = @(& ([System.Environment]::ProcessPath) -NoProfile -NonInteractive -Command "$command; exit `$LASTEXITCODE" *>&1 | ForEach-Object { [string]$_ }) -join "`n"
+        $LASTEXITCODE | Should -Be 0
+        ([System.IO.File]::ReadAllText($suite.Timings) | ConvertFrom-Json).seconds.'A.Tests.ps1' | Should -Be 9
+        if ($All) { $text | Should -Not -Match 'WARNING' }
+        else { $text | Should -Match 'WARNING The logs have no time for 2 test files or parts: B\.Tests\.ps1, C\.Tests\.ps1\. Give the logs of all the shares\.' }
+    }
+
+    It 'stops when two test files differ only in case, and writes nothing' {
+        $suite = New-SfHeavySuite
+        if (Test-Path -LiteralPath (Join-Path $suite.Dir 'a.Tests.ps1')) { Set-ItResult -Skipped -Because 'this file system ignores case, so it cannot hold the two files'; return }
+        [System.IO.File]::WriteAllText((Join-Path $suite.Dir 'a.Tests.ps1'), 'x')
+        $log = Join-Path $TestDrive 'case.log'
+        [System.IO.File]::WriteAllText($log, "sf-test-seconds 9.00 A.Tests.ps1`n")
+        $before = [System.IO.File]::ReadAllText($suite.Timings)
+        { & $script:timingsTool -LogPath $log -TestRoot $suite.Dir -OutPath $suite.Timings 6>$null } | Should -Throw -ExpectedMessage '*differ only in case*'
+        [System.IO.File]::ReadAllText($suite.Timings) | Should -BeExactly $before
     }
 
     It 'reads a log that names parts only' {
