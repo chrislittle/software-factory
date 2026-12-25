@@ -1,8 +1,8 @@
 # SF-DONE-MEANS-INTAKE-1: no step asks the decider what "done" means, so every start record says Not known
 
-**OPEN.** Filed 2026-12-04 by SF-DONE-MEANS-1. Kind: code and a sandbox run. The exception to the scope freeze (design section 14.10) names SF-DONE-MEANS-1 and does not name this item. So this item waits for the freeze to end, unless the owner adds it to the exception.
+**DONE 2026-12-25.** PR: feat/sf-done-means-intake-1-ask-what-done-means. Filed 2026-12-04 by SF-DONE-MEANS-1. Kind: code. The owner approved this item in the plan of 2026-12-24, so the scope freeze (design section 14.10) does not hold it.
 
-> **Open board** | Stage 1: pieces | 11 | **SF-DONE-MEANS-INTAKE-1** | **No step at intake asks the decider what "done" means, so each worker gets "Not known" and checks against the item file only** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-DONE-MEANS-INTAKE-1** | 2026-12-25. **The coordinator stores the decider's sentences of what "done" means before a job goes to Ready, and each worker gets them** |
 
 ## What is wrong
 
@@ -63,4 +63,5 @@ says `What "done" means: Not known. No decider wrote the sentences.`
 - A mutation check on each rule.
 - One run in `factory-sandbox`: a job ticket shows its sentences, the start
   record of the reviewer holds them, and the review report names them. This
-  is the sandbox run that SF-DONE-MEANS-1 left open.
+  is the sandbox run that SF-DONE-MEANS-1 left open. (Not done here. It is
+  now in SF-DECIDER-SANDBOX-1.)

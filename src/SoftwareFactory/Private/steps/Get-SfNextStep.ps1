@@ -389,14 +389,19 @@ function Get-SfFactsStep {
         - ask (with nothing to add and no owner): the question to the decider,
           its start, or the wait for its answer (Get-SfDeciderAskStep;
           SF-DECIDER-FIRE-1).
+        - doneMeans (answer, sentences; SF-DONE-MEANS-INTAKE-1): the answer
+          goes into the status write of the step, through
+          Set-SfStatusDoneMeans, so the first answer stays. With nothing to
+          add and no owner, that write is the whole step (store-done-means).
         - ready ($true, with nothing to add, no owner and no ask): the job
           moves from To sort to Ready, then the status (design section 4, The
-          intake answer; SF-INTAKE-READY-1).
+          intake answer; SF-INTAKE-READY-1). Only while the status comment
+          holds a written answer for what "done" means, or with -Feature.
         A document of any other shape, a label outside the five job fact
         labels, or two labels of one kind is Not known (hard rule 13).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][object]$Facts, [Parameter()][bool]$OwnerShown = $false)
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][object]$Facts, [Parameter()][bool]$OwnerShown = $false, [Parameter()][bool]$Feature = $false)
     $unreadable = { Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason 'Not known: the coordinator did not read the job facts.' }
     if ($Facts -isnot [System.Collections.IDictionary]) { return (& $unreadable) }
     $why = $Facts['reason']
@@ -410,7 +415,7 @@ function Get-SfFactsStep {
     if (@($kinds | Sort-Object -Unique).Count -ne $kinds.Count) { return (& $unreadable) }
 
     if ($Facts.Contains('ask')) {
-        $askStep = if (-not $owner -and -not $add.Count -and -not $Facts.Contains('ready')) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
+        $askStep = if (-not $owner -and -not $add.Count -and -not $Facts.Contains('ready') -and -not $Facts.Contains('doneMeans')) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
         if ($null -eq $askStep) { return (& $unreadable) }
         return $askStep
     }
@@ -419,7 +424,8 @@ function Get-SfFactsStep {
     # call adds the new state, then removes the old one; a stop between the
     # two is repaired by the next run (Get-SfLabelRepair).
     if ($Facts.Contains('ready')) {
-        if ($Facts['ready'] -isnot [bool] -or -not $Facts['ready'] -or $owner -or $add.Count) { return (& $unreadable) }
+        if ($Facts['ready'] -isnot [bool] -or -not $Facts['ready'] -or $owner -or $add.Count -or $Facts.Contains('doneMeans')) { return (& $unreadable) }
+        if (-not $Feature -and $Context.doneMeans['answer'] -cne 'written') { return (& $unreadable) }
         return (Build-SfNextStepResult -Context $Context -Step 'move-to-ready' -Reason $why -State 'ready' `
                 -Actions @([ordered]@{ do = 'labels'; add = @('factory:ready'); remove = @('factory:to-sort') }))
     }
@@ -434,6 +440,17 @@ function Get-SfFactsStep {
         $after = $Context.Clone()
         $after.securityNeeded = $true
     }
+    $stores = $false
+    if ($Facts.Contains('doneMeans')) {
+        $done = $Facts['doneMeans']
+        if ($done -isnot [System.Collections.IDictionary] -or $done['answer'] -cnotin 'written', 'not sure') { return (& $unreadable) }
+        $set = Set-SfStatusDoneMeans -Status ([ordered]@{ doneMeans = $Context.doneMeans }) -Answer $done['answer'] -Sentences $done['sentences']
+        # An answer that is not written always comes with the wait.
+        if ($set.NeedsOwner -and -not $owner) { return (& $unreadable) }
+        $stores = $set.Changed
+        $after = $after.Clone()
+        $after.doneMeans = $set.Status['doneMeans']
+    }
     if ($owner) {
         $waits = Build-SfNextStepResult -Context $after -Step 'wait-for-owner' -Reason $why
         if ($add.Count -and $waits.Reason -ceq $why) {
@@ -445,6 +462,7 @@ function Get-SfFactsStep {
     if ($add.Count) {
         return (Build-SfNextStepResult -Context $after -Step 'write-facts' -Reason $why -Actions @([ordered]@{ do = 'labels'; add = [string[]]$add; remove = @() }))
     }
+    if ($stores) { return (Build-SfNextStepResult -Context $after -Step 'store-done-means' -Reason $why) }
     if ($OwnerShown) { return (Build-SfNextStepResult -Context $Context -Step 'wait' -Reason $why) }
     $why
 }
@@ -536,6 +554,8 @@ function Get-SfNextStep {
         Get-SfJobFactsWrite (add; needsOwner; reason; SF-ROUTE-INPUTS-1).
         Missing there, it is Not known. A write-facts step writes the job
         fact labels and the status; the job stays at To sort. A
+        store-done-means step writes only the status, with what "done"
+        means (the key doneMeans; SF-DONE-MEANS-INTAKE-1). A
         move-to-ready step (the key ready) moves the job to Ready
         (SF-INTAKE-READY-1).
         One more key is read only at Building (when the reviewers would
@@ -763,7 +783,7 @@ function Get-SfNextStep {
         if ($read.Result -eq 'not-known') { return (& $notKnown $read.Reason) }
         if ($problem) { return (& $notKnown $problem) }
         $factsStep = Get-SfFactsStep -Context $ctx -Facts $(if ($Job.Contains('facts')) { $Job['facts'] } else { $null }) `
-            -OwnerShown ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true)
+            -OwnerShown ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) -Feature ($labels -ccontains 'scope:feature')
         if ($factsStep -is [string]) { return (& $nothing $factsStep) }
         return $factsStep
     }

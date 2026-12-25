@@ -190,6 +190,9 @@ function New-SfDeciderAnswerComment {
           version) makes every fact not-sure, with one fixed reason.
         - A fact whose reason is not one plain sentence (Test-SfDeciderReason)
           is not-sure, with one fixed reason. The other facts stay.
+        - What "done" means (doneMeans) is one more such answer. Sentences
+          that break a rule (ConvertTo-SfDoneMeans) make only it not-sure,
+          with no sentence and the rule as its reason (SF-DONE-MEANS-INTAKE-1).
         The body comes from New-SfJobFactsAnswerComment, so a model never
         writes the markers. It throws for a job ticket number or an item
         that is not an item ID, and for a cause that is not one plain
@@ -208,10 +211,11 @@ function New-SfDeciderAnswerComment {
     $unread = 'The factory could not read the answer of the model, so the decider is not sure.'
     $badReason = 'The reason of the model was not one plain sentence, so the decider is not sure.'
     $facts = 'intake', 'scope', 'complexity', 'risk'
-    $doc = [ordered]@{ schemaVersion = 2; issue = $Issue; item = $Item }
+    $doc = [ordered]@{ schemaVersion = 3; issue = $Issue; item = $Item }
     $allNotSure = {
         param($why)
         foreach ($fact in $facts) { $doc[$fact] = [ordered]@{ answer = 'not-sure'; reason = $why } }
+        $doc['doneMeans'] = [ordered]@{ answer = 'not-sure'; sentences = @(); reason = $why }
     }
     if ($null -ne $NotSureCause) {
         if (-not (Test-SfDeciderReason -Reason $NotSureCause)) { throw 'The cause is not one plain sentence. The decider writes no answer comment.' }
@@ -227,6 +231,12 @@ function New-SfDeciderAnswerComment {
                 $doc[$fact] = if (Test-SfDeciderReason -Reason $reason) { [ordered]@{ answer = [string]$model[$fact]['answer']; reason = $reason } }
                 else { [ordered]@{ answer = 'not-sure'; reason = $badReason } }
             }
+            $written = ([string]$model['doneMeans']['answer'] -ceq 'written')
+            $done = ConvertTo-SfDoneMeans -Answer $(if ($written) { 'written' } else { 'not sure' }) -Sentences $model['doneMeans']['sentences']
+            $field = [ordered]@{ answer = $done.DoneMeans['answer']; sentences = @($done.DoneMeans['sentences']); reason = $model['doneMeans']['reason'] }
+            if ($written -and $done.NeedsOwner) { $field['reason'] = $done.Reason; $field['sentences'] = @() }
+            elseif (-not (Test-SfDeciderReason -Reason $field['reason'])) { $field['answer'] = 'not-sure'; $field['reason'] = $badReason }
+            $doc['doneMeans'] = $field
         }
     }
     New-SfJobFactsAnswerComment -Answer $doc

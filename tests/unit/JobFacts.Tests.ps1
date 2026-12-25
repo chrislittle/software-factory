@@ -2,7 +2,7 @@
 # SF-ROUTE-INPUTS-1: the coordinator writes the job fact labels at intake
 # (design section 4, The job facts and The intake step). Two pure parts:
 # - ConvertFrom-SfJobFactsAnswer reads the decider's answers (schema
-#   job-facts-answer v2). Anything but a good document for this job ticket
+#   job-facts-answer v3). Anything but a good document for this job ticket
 #   and item is "not sure" for each fact (hard rule 13).
 # - Get-SfJobFactsWrite gives the labels to add, whether the job waits for the
 #   owner, and the reason. It writes only a fact with no label, applies the
@@ -65,10 +65,13 @@ BeforeAll {
             $ItemFile = @{ path = $script:itemPath; found = $true; text = (New-SfItemText) },
             $Settings = $script:settings,
             [AllowNull()][object]$Answer = (New-SfAnswer),
-            [bool]$RiskAccepted = $false
+            [bool]$RiskAccepted = $false,
+            # SF-DONE-MEANS-INTAKE-1: the sentences are stored, unless a test says
+            # else, so the tests of the facts read the facts only.
+            [AllowNull()][object]$Stored = @{ answer = 'written'; sentences = @('The first sentence.', 'The second sentence.') }
         )
-        InModuleScope SoftwareFactory -Parameters @{ i = $Issue; f = $ItemFile; s = $Settings; a = $Answer; r = $RiskAccepted } {
-            param($i, $f, $s, $a, $r) Get-SfJobFactsWrite -Issue $i -ItemFile $f -Settings $s -Answer $a -RiskAccepted $r
+        InModuleScope SoftwareFactory -Parameters @{ i = $Issue; f = $ItemFile; s = $Settings; a = $Answer; r = $RiskAccepted; d = $Stored } {
+            param($i, $f, $s, $a, $r, $d) Get-SfJobFactsWrite -Issue $i -ItemFile $f -Settings $s -Answer $a -RiskAccepted $r -StoredDoneMeans $d
         }
     }
     function Get-SfRouteFactsOf {
@@ -88,13 +91,15 @@ AfterAll {
 
 Describe 'the job-facts-answer schema (hard rule 1)' {
 
-    It 'the sample is a version 2 document with every fact and the intake answer, and the reader reads it' {
+    It 'the sample is a version 3 document with every fact, the intake answer and what "done" means, and the reader reads it' {
         $doc = $script:sampleText | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion | Should -Be 2
-        foreach ($k in 'intake', 'scope', 'complexity', 'risk') { $doc[$k].answer | Should -Not -BeNullOrEmpty; $doc[$k].reason | Should -Not -BeNullOrEmpty }
+        $doc.schemaVersion | Should -Be 3
+        foreach ($k in 'intake', 'scope', 'complexity', 'risk', 'doneMeans') { $doc[$k].answer | Should -Not -BeNullOrEmpty; $doc[$k].reason | Should -Not -BeNullOrEmpty }
         $r = Read-SfAnswer -Json $script:sampleText -Issue 41 -Item 'SB-DEMO-1'
         $r.Cause | Should -BeNullOrEmpty
         @($r.Intake, $r.Scope, $r.Complexity, $r.Risk) | Should -Be @('eligible', 'one-job', 'simple', 'normal')
+        $r.DoneMeans.answer | Should -BeExactly 'written'
+        @($r.DoneMeans.sentences) | Should -BeExactly @($doc.doneMeans.sentences)
     }
 
     It 'the fixed sets of the schema are the sets the reader gives: <Fact>' -ForEach @(
@@ -168,12 +173,13 @@ Describe 'ConvertFrom-SfJobFactsAnswer: the decider''s answers, or not sure' {
 
     # SF-INTAKE-READY-1: version 1 has no intake answer. It is never read as
     # eligible, whatever its facts say.
-    It 'a document of schema version <V> is refused by its version' -ForEach @(@{ V = 1 }, @{ V = 3 }) {
+    It 'a document of schema version <V> is refused by its version' -ForEach @(@{ V = 1 }, @{ V = 2 }, @{ V = 4 }) {
         $doc = New-SfAnswer -Change @{ schemaVersion = $V } | ConvertFrom-Json -AsHashtable
         if ($V -eq 1) { $doc.Remove('intake') }
         $r = Read-SfAnswer -Json ($doc | ConvertTo-Json -Depth 5)
         @($r.Intake, $r.Scope, $r.Complexity, $r.Risk) | Should -Be @('not-sure', 'not-sure', 'not-sure', 'not-sure')
-        $r.Cause | Should -BeExactly "The answer of the decider has the schema version $V. The coordinator reads only version 2."
+        $r.Cause | Should -BeExactly "The answer of the decider has the schema version $V. The coordinator reads only version 3."
+        $r.DoneMeans | Should -BeNullOrEmpty
     }
 
     It 'a document for <What>: each fact is not sure' -ForEach @(
@@ -475,9 +481,156 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         InModuleScope SoftwareFactory -Parameters @{ r = $Reason; s = $series; a = $answerAt } { param($r, $s, $a) Get-SfRiskAccepted -ShownReason $r -Series $s -AnswerAt $a } | Should -Be $Want
     }
 
+    # SF-DONE-MEANS-INTAKE-1 (design section 4, What "done" means, The step at intake).
+    Context 'what "done" means (SF-DONE-MEANS-INTAKE-1)' {
+        BeforeAll {
+            $script:two = @('The page shows the count of open job tickets.', 'A test proves the count.')
+            $script:none = @{ answer = 'none'; sentences = @() }
+            $script:doneStays = 'What "done" means: Not known. The first answer of the decider was not sure, and it stays.'
+            $script:doneUnsure = 'What "done" means: Not known. The decider is not sure what "done" means for this job. Its answer on the job ticket says why.'
+            $script:allFacts = New-SfIssue -Labels @('factory:to-sort', 'scope:one-job', 'complexity:simple')
+            function New-SfDone { param([string]$Answer = 'written', [object[]]$Sentences = $script:two) @{ answer = $Answer; sentences = @($Sentences); reason = 'The item says it.' } }
+        }
+
+        It 'a written answer goes with the facts, and alone when every fact is there; then the job is ready' {
+            $a = New-SfAnswer -Change @{ doneMeans = (New-SfDone) }
+            foreach ($empty in $script:none, $null) {
+                $w = Get-SfWrite -Answer $a -Stored $empty
+                @($w.add) | Should -Be @('scope:one-job', 'complexity:simple')
+                $w.doneMeans.answer | Should -BeExactly 'written'
+                @($w.doneMeans.sentences) | Should -BeExactly $script:two
+                $w = Get-SfWrite -Issue $script:allFacts -Answer $a -Stored $empty
+                @($w.add).Count | Should -Be 0
+                $w.Contains('ready') | Should -BeFalse
+                $w.needsOwner | Should -BeFalse
+                @($w.doneMeans.sentences) | Should -BeExactly $script:two
+                $w.reason | Should -BeExactly 'The coordinator stored what "done" means for the job. The job facts are known.'
+            }
+            $w = Get-SfWrite -Issue $script:allFacts -Answer $a
+            $w.ready | Should -BeTrue
+            $w.Contains('doneMeans') | Should -BeFalse
+        }
+
+        It 'the answer is not written (<What>): stored as not sure, never ready, and the reason says the cause and what the owner can do' -ForEach @(
+            @{ What = 'not sure'; Answer = 'not-sure'; Sentences = @(); Why = $null }
+            @{ What = 'one sentence'; Answer = 'written'; Sentences = @('One sentence.'); Why = 'The decider wrote 1 sentence for what "done" means. It must write 2 or 3.' }
+            @{ What = 'a name with @'; Answer = 'written'; Sentences = @('One sentence.', 'Tell @contoso.'); Why = 'Sentence 2 of what "done" means holds the character @.' }
+        ) {
+            $a = New-SfAnswer -Change @{ doneMeans = (New-SfDone $Answer $Sentences) }
+            $said = if ($Why) { "What `"done`" means: Not known. $Why" } else { $script:doneUnsure }
+            foreach ($issue in (New-SfIssue), $script:allFacts) {
+                $w = Get-SfWrite -Issue $issue -Answer $a -Stored $script:none
+                $w.needsOwner | Should -BeTrue
+                $w.Contains('ready') | Should -BeFalse
+                $w.doneMeans.answer | Should -BeExactly $(if ($Answer -eq 'written') { 'written' } else { 'not sure' })
+                $w.reason | Should -BeExactly "$said $script:guide"
+            }
+        }
+
+        It 'a stored not sure answer stays: a new answer with good sentences stores nothing, and the job waits with a true reason' {
+            $w = Get-SfWrite -Issue $script:allFacts -Answer (New-SfAnswer -Change @{ doneMeans = (New-SfDone) }) -Stored @{ answer = 'not-sure'; sentences = @() }
+            $w.needsOwner | Should -BeTrue
+            $w.Contains('ready') | Should -BeFalse
+            $w.Contains('doneMeans') | Should -BeFalse
+            $w.reason | Should -BeExactly "$script:doneStays $script:guide"
+        }
+
+        It 'a stored written answer stays: a new answer (<Answer>) stores nothing, and the job is ready' -ForEach @(@{ Answer = 'written' }, @{ Answer = 'not-sure' }) {
+            $w = Get-SfWrite -Issue $script:allFacts -Answer (New-SfAnswer -Change @{ doneMeans = (New-SfDone $Answer) })
+            $w.ready | Should -BeTrue
+            $w.Contains('doneMeans') | Should -BeFalse
+        }
+
+        It 'a stored field the reader does not read counts for no written answer: the job is not ready' {
+            $w = Get-SfWrite -Issue $script:allFacts -Answer (New-SfAnswer -Change @{ doneMeans = (New-SfDone) }) -Stored @{ answer = 'maybe'; sentences = @() }
+            $w.Contains('ready') | Should -BeFalse
+        }
+
+        It 'not sure is stored only for an eligible answer and one job: <What> stores nothing, and the reason names the doubt' -ForEach @(
+            @{ What = 'the intake is not sure'; Change = @{ Intake = 'not-sure' } }
+            @{ What = 'the intake is not for the factory'; Change = @{ Intake = 'not-for-the-factory' } }
+            @{ What = 'the scope is not sure'; Change = @{ Scope = 'not-sure' } }
+        ) {
+            $w = Get-SfWrite -Answer (New-SfAnswer @Change -Change @{ doneMeans = (New-SfDone 'not-sure' @()) }) -Stored $script:none
+            $w.needsOwner | Should -BeTrue
+            $w.Contains('doneMeans') | Should -BeFalse
+            $w.reason.Contains($script:doneUnsure) | Should -BeTrue
+            ([regex]::Matches($w.reason, 'To build the job')).Count | Should -Be 1 -Because 'the reason says one time what the owner can do'
+            # A written answer is stored: the owner can set Ready by hand.
+            $w = Get-SfWrite -Answer (New-SfAnswer @Change -Change @{ doneMeans = (New-SfDone) }) -Stored $script:none
+            $w.needsOwner | Should -BeTrue
+            @($w.doneMeans.sentences) | Should -BeExactly $script:two
+        }
+
+        It 'a feature: nothing is stored, and the answer <Answer> never stops its move to Ready' -ForEach @(@{ Answer = 'written' }, @{ Answer = 'not-sure' }) {
+            $a = New-SfAnswer -Scope 'feature' -Change @{ doneMeans = (New-SfDone $Answer) }
+            $w = Get-SfWrite -Answer $a -Stored $script:none
+            @($w.add) | Should -Be @('scope:feature')
+            $w.needsOwner | Should -BeFalse
+            $w.Contains('doneMeans') | Should -BeFalse
+            $w = Get-SfWrite -Issue (New-SfIssue -Labels @('factory:to-sort', 'scope:feature')) -Answer $a -Stored $script:none
+            $w.ready | Should -BeTrue
+        }
+
+        It 'an answer that does not count (<What>) stores nothing' -ForEach @(
+            @{ What = 'none'; Json = { $null } }
+            @{ What = 'for another job ticket'; Json = { New-SfAnswer -Issue 8 } }
+            @{ What = 'for another item'; Json = { New-SfAnswer -Item 'SF-DEMO-2' } }
+            @{ What = 'of version 2'; Json = { New-SfAnswer -Change @{ schemaVersion = 2 } } }
+        ) {
+            $w = Get-SfWrite -Issue $script:allFacts -Answer (& $Json) -Stored $script:none
+            $w.needsOwner | Should -BeTrue
+            $w.Contains('doneMeans') | Should -BeFalse
+            $w.reason | Should -Not -BeLike '*What "done" means*'
+        }
+
+        It 'not sure (<Stored>) with a risk doubt: the end of the wait accepts nothing, the reason names both and stays the same' -ForEach @(@{ Stored = 'none' }, @{ Stored = 'not-sure' }) {
+            $a = New-SfAnswer -Risk 'not-sure' -Change @{ doneMeans = (New-SfDone 'not-sure' @()) }
+            $reasons = foreach ($accepted in $false, $true, $false) {
+                $w = Get-SfWrite -Issue $script:allFacts -Answer $a -Stored @{ answer = $Stored; sentences = @() } -RiskAccepted $accepted
+                $w.needsOwner | Should -BeTrue
+                $w.reason
+            }
+            @($reasons | Sort-Object -Unique).Count | Should -Be 1
+            $reasons[0] | Should -BeLike 'Risk: Not known. The decider is not sure. What "done" means: Not known. *'
+            $reasons[0].Contains($script:guide) | Should -BeTrue
+            $reasons[0].Contains($script:acceptRisk) | Should -BeFalse -Because 'the removal alone does not help'
+        }
+
+        It 'written with a risk doubt: the sentences are stored with the wait, and the end of the wait accepts the risk' {
+            $a = New-SfAnswer -Risk 'not-sure' -Change @{ doneMeans = (New-SfDone) }
+            $w = Get-SfWrite -Issue $script:allFacts -Answer $a -Stored $script:none
+            $w.needsOwner | Should -BeTrue
+            @($w.doneMeans.sentences) | Should -BeExactly $script:two
+            $w.reason | Should -BeExactly "Risk: Not known. The decider is not sure. $script:acceptRisk"
+            (Get-SfWrite -Issue $script:allFacts -Answer $a -RiskAccepted $true).ready | Should -BeTrue
+        }
+
+        It 'two trusted answers: the sentences are of the oldest, and an oldest answer that does not count makes the whole answer not sure' {
+            $newest = New-SfAnswer -Change @{ doneMeans = (New-SfDone 'written' @('A new sentence.', 'One more new sentence.')) }
+            $call = {
+                param($first)
+                $read = [pscustomobject]@{ Result = 'answer'; Text = $newest; FirstText = $first; Cause = $null }
+                InModuleScope SoftwareFactory -Parameters @{ i = $script:allFacts; f = @{ path = $script:itemPath; found = $true; text = (New-SfItemText) }; s = $script:settings; r = $read } {
+                    param($i, $f, $s, $r) Get-SfJobFactsWrite -Issue $i -ItemFile $f -Settings $s -DeciderRead $r
+                }
+            }
+            @((& $call (New-SfAnswer -Change @{ doneMeans = (New-SfDone) })).doneMeans.sentences) | Should -BeExactly $script:two
+            $w = & $call (New-SfAnswer -Change @{ schemaVersion = 2 })
+            $w.needsOwner | Should -BeTrue
+            $w.Contains('doneMeans') | Should -BeFalse
+            $w.reason | Should -BeLike '*Intake: Not known. The answer of the decider has the schema version 2.*'
+        }
+    }
+
     It 'the longest reasons fit in the status comment (1000 characters)' {
         $long = 'The decider source of the settings file posts as an account that another role also uses.'
         $w = InModuleScope SoftwareFactory -Parameters @{ i = (New-SfIssue); c = $long } { param($i, $c) Get-SfJobFactsWrite -Issue $i -ItemFile $null -Settings $null -DeciderRead ([pscustomobject]@{ Result = 'not-known'; Text = $null; Cause = $c }) }
+        $w.reason.Length | Should -BeLessThan 1000
+        # The longest reason with what "done" means (SF-DONE-MEANS-INTAKE-1).
+        $a = New-SfAnswer -Intake 'not-for-the-factory' -Scope 'not-sure' -Complexity 'not-sure' -Risk 'not-sure' -Change @{ doneMeans = @{ answer = 'written'; sentences = @('One.', "Two`tthree."); reason = 'r' } }
+        $w = Get-SfWrite -Answer $a -Stored $null
+        $w.reason | Should -BeLike '*has a line break or a control character.*'
         $w.reason.Length | Should -BeLessThan 1000
     }
 }

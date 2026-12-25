@@ -35,13 +35,14 @@ BeforeAll {
     $script:owners = @('contoso-owner')
 
     function New-SfAnswerDoc {
-        param([long]$Issue = 7, [string]$Item = 'SF-DEMO-1', [string]$Scope = 'one-job', [string]$Complexity = 'simple', [string]$Risk = 'normal', [string]$Intake = 'eligible', [string]$Reason = 'The item says exactly what to change.')
+        param([long]$Issue = 7, [string]$Item = 'SF-DEMO-1', [string]$Scope = 'one-job', [string]$Complexity = 'simple', [string]$Risk = 'normal', [string]$Intake = 'eligible', [string]$Reason = 'The item says exactly what to change.', [string]$Done = 'written', [object[]]$Sentences = @('The page shows the count.', 'A test proves the count.'))
         $doc = $script:answerSample | ConvertFrom-Json -AsHashtable
         $doc.issue = $Issue; $doc.item = $Item
         $doc.scope = [ordered]@{ answer = $Scope; reason = $Reason }
         $doc.complexity = [ordered]@{ answer = $Complexity; reason = $Reason }
         $doc.risk = [ordered]@{ answer = $Risk; reason = $Reason }
         $doc.intake = [ordered]@{ answer = $Intake; reason = $Reason }
+        $doc.doneMeans = [ordered]@{ answer = $Done; sentences = @($Sentences); reason = $Reason }
         $doc
     }
     function New-SfAnswerBody {
@@ -279,6 +280,7 @@ Describe 'Get-SfJobFactsAnswer: only a trusted decider answer counts' {
         @{ What = 'the complexity'; Doc = @{ Complexity = 'complex' } }
         @{ What = 'the risk'; Doc = @{ Risk = 'risky' } }
         @{ What = 'the intake answer (SF-INTAKE-READY-1)'; Doc = @{ Intake = 'not-sure' } }
+        @{ What = 'what "done" means (SF-DONE-MEANS-INTAKE-1)'; Doc = @{ Done = 'not-sure' } }
         @{ What = 'the job ticket'; Doc = @{ Issue = 8 } }
         @{ What = 'the item'; Doc = @{ Item = 'SF-DEMO-2' } }
     ) {
@@ -287,6 +289,29 @@ Describe 'Get-SfJobFactsAnswer: only a trusted decider answer counts' {
         $r = Read-SfFactsAnswer -Comments @($first, $second)
         $r.Result | Should -BeExactly 'not-known'
         $r.Cause | Should -BeExactly 'The decider gave two answers that do not agree.'
+    }
+
+    # SF-DONE-MEANS-INTAKE-1: two runs of a model seldom write the same text.
+    It 'two trusted answers that differ only in the sentences and the reasons agree: the newest is the text, the oldest is the first text' {
+        $old = New-SfComment -Id 10 -Body (New-SfAnswerBody (New-SfAnswerDoc -Sentences @('The old sentence.', 'The old test.'))) -Made $script:now.AddMinutes(-9)
+        $new = New-SfComment -Id 30 -Body (New-SfAnswerBody (New-SfAnswerDoc -Reason 'Another reason.')) -Made $script:now.AddMinutes(-2)
+        $r = Read-SfFactsAnswer -Comments @($new, $old)
+        $r.Result | Should -BeExactly 'answer'
+        ($r.Text | ConvertFrom-Json -AsHashtable).doneMeans.sentences | Should -BeExactly @('The page shows the count.', 'A test proves the count.')
+        ($r.FirstText | ConvertFrom-Json -AsHashtable).doneMeans.sentences | Should -BeExactly @('The old sentence.', 'The old test.')
+        $one = Read-SfFactsAnswer -Comments @($new)
+        $one.FirstText | Should -BeExactly $one.Text
+    }
+
+    # SF-DONE-MEANS-INTAKE-1: no account can get a notice from text that has
+    # no @ and no #. The JSON escape gives the reader the same text.
+    It 'the answer comment holds no @ and no # of a sentence or a reason, and the reader gets the same text' {
+        $doc = New-SfAnswerDoc -Reason 'Ask @contoso about #12.' -Sentences @('Tell @contoso of #12.', 'A path C:\@x is "text".')
+        $body = New-SfAnswerBody $doc
+        $body | Should -Not -Match '[@#]'
+        $read = (Read-SfFactsAnswer -Comments @(New-SfComment -Id 10 -Body $body)).Text | ConvertFrom-Json -AsHashtable
+        @($read.doneMeans.sentences) | Should -BeExactly @($doc.doneMeans.sentences)
+        $read.scope.reason | Should -BeExactly 'Ask @contoso about #12.'
     }
 
     It 'a comment list GitHub gave in a form the reader does not know: the read fails' {

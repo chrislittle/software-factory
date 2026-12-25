@@ -5950,7 +5950,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
 
     BeforeAll {
         $script:sortItem = 'docs/backlog/sf-demo-1-a-demo-item.md'
-        $script:sortAnswer = '{"schemaVersion":2,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"simple","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
+        $script:sortAnswer = '{"schemaVersion":3,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"simple","reason":"r"},"risk":{"answer":"normal","reason":"r"},"doneMeans":{"answer":"written","sentences":["The page shows the count of open job tickets.","A test proves the count."],"reason":"r"}}'
         # Changed on purpose by SF-INTAKE-READY-1: an eligible answer moves the
         # job on. So the end state of a job with such an answer is Building
         # with one builder start, not a wait at To sort.
@@ -6646,6 +6646,280 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             }
         }
 
+        # SF-DONE-MEANS-INTAKE-1 (design section 4, What "done" means, The step
+        # at intake): the decider's sentences are in the status comment before
+        # the job can get to Ready.
+        Context 'what "done" means is stored at intake (SF-DONE-MEANS-INTAKE-1)' {
+            BeforeAll {
+                $script:doneTwo = @('The page shows the count of open job tickets.', 'A test proves the count.')
+                $script:doneOther = @('Another answer is true.', 'Another test proves it.')
+                function Get-SfDoneAnswer {
+                    <# The good answer, with another answer for what "done" means. #>
+                    param([string]$Answer = 'written', [object[]]$Sentences = $script:doneTwo, [hashtable]$Change = @{})
+                    $c = $Change.Clone()
+                    $d = (Get-SfAnswerWith $c) | ConvertFrom-Json -AsHashtable
+                    $d.doneMeans = @{ answer = $Answer; sentences = @($Sentences); reason = 'r' }
+                    $d | ConvertTo-Json -Depth 5 -Compress
+                }
+                function Get-SfStatusComments { param($Gh) @($Gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }) }
+                function Add-SfDeciderAnswer { param($Gh, [string]$Json) $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body (New-SfSortAnswerBody $Json) -Login $script:deciderLogin -App $script:deciderApp }
+                function Remove-SfDeciderAnswer { param($Gh) foreach ($c in @($Gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })) { $null = $Gh.issues['7'].comments.Remove($c) } }
+                function Close-SfOwnerWait { param($Gh) Set-SfOwnerWait $Gh labeled -App 'claude'; $Gh.clock = $Gh.clock.AddMinutes(1); Set-SfOwnerWait $Gh unlabeled }
+                $script:doneSorted = 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
+            }
+
+            It 'written, <Lock> lock, <From>: one status comment with exactly the sentences, then Ready; a second run writes nothing' -ForEach @(
+                foreach ($l in 'comment', 'none') { foreach ($f in 'with no fact label', 'with every fact label') { @{ Lock = $l; From = $f } } }
+            ) {
+                $gh = New-SfIntakeGitHub -Lock $Lock -Labels @(if ($From -eq 'with every fact label') { 'scope:one-job', 'complexity:simple' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                @(Get-SfStatusComments $gh).Count | Should -Be 1
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'written'
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+                $writes = $gh.writes
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                $gh.writes | Should -Be $writes
+            }
+
+            It 'the start record of the builder holds the sentences of the decider' {
+                $gh = New-SfIntakeGitHub -NotPaused
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                $start = @(Get-SfStarts $gh)
+                $start.Count | Should -Be 1
+                ([string]$start[0].body).Contains("What `"done`" means:`n1. $($script:doneTwo[0])`n2. $($script:doneTwo[1])") | Should -BeTrue
+            }
+
+            It 'not sure, <Lock> lock, a stop before write <K>: one status comment, one answer, the owner label, and never Ready (hard rule 3)' -ForEach @(
+                foreach ($l in 'comment', 'none') { foreach ($k in 0..5) { @{ Lock = $l; K = $k } } }
+            ) {
+                $gh = New-SfIntakeGitHub -Lock $Lock -Json (Get-SfDoneAnswer 'not-sure' @('The proposed sentence.'))
+                Use-SfFakeGitHub $gh
+                $gh.killAt = $K
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                $gh.dead = $false; $gh.killAt = 0
+                1..2 | ForEach-Object { $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock }
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                @(Get-SfStatusComments $gh).Count | Should -Be 1
+                $doc = Get-SfStatusDoc $gh
+                $doc.doneMeans.answer | Should -BeExactly 'not-sure'
+                @($doc.doneMeans.sentences) | Should -BeExactly @('The proposed sentence.')
+                $doc.needsOwner | Should -BeTrue
+                $doc.reason | Should -BeLike 'What "done" means: Not known. The decider is not sure*To build the job, the owner writes*'
+                $writes = $gh.writes
+                $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
+                $gh.writes | Should -Be $writes
+            }
+
+            It 'not sure: the owner removes only the wait label, and the job waits again; then the owner sets Ready, and the builder gets Not known' {
+                $gh = New-SfIntakeGitHub -NotPaused -Json (Get-SfDoneAnswer 'not-sure' @())
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                foreach ($n in 1..2) {
+                    Close-SfOwnerWait $gh
+                    $null = Invoke-SfIntakeRun $gh
+                    Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                    (Get-SfStatusDoc $gh).reason | Should -BeLike 'What "done" means: Not known. The first answer of the decider was not sure, and it stays. To build the job, the owner writes*'
+                }
+                @(Get-SfStarts $gh).Count | Should -Be 0
+                # What the reason says: Ready by hand, then the wait label goes.
+                $null = $gh.issues['7'].labels.Remove('factory:to-sort')
+                $gh.issues['7'].labels.Add('factory:ready')
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:building')
+                $start = @(Get-SfStarts $gh)
+                $start.Count | Should -Be 1
+                ([string]$start[0].body).Contains('What "done" means: Not known. The decider is not sure.') | Should -BeTrue
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'not-sure'
+            }
+
+            It 'the owner deletes the answer and a new one comes, with <First> stored: the first answer stays' -ForEach @(@{ First = 'written' }, @{ First = 'not-sure' }) {
+                # The risk doubt keeps the job at To sort after the first answer.
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer $First -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly $First
+                Remove-SfDeciderAnswer $gh
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' $script:doneOther)
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                $doc = Get-SfStatusDoc $gh
+                $doc.doneMeans.answer | Should -BeExactly $First
+                @($doc.doneMeans.sentences) | Should -BeExactly $script:doneTwo
+                if ($First -eq 'written') { Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady }
+                else {
+                    Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                    $doc.reason | Should -BeLike 'What "done" means: Not known. The first answer of the decider was not sure, and it stays.*'
+                }
+            }
+
+            It 'the first answer was not sure of all, so nothing is stored: a new answer is stored, and the job goes to Ready' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer 'not-sure' @() -Change @{ intake = 'not-sure'; scope = 'not-sure'; complexity = 'not-sure'; risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'none'
+                Remove-SfDeciderAnswer $gh
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer)
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'two trusted answers agree in all but the sentences: the sentences of the oldest are stored' {
+                $gh = New-SfIntakeGitHub
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' $script:doneOther)
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'a second answer comes after the first was stored: nothing changes' {
+                $gh = New-SfIntakeGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' $script:doneOther)
+                $writes = $gh.writes
+                $null = Invoke-SfIntakeRun $gh
+                $gh.writes | Should -Be $writes
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'an answer from <Who> is not used: nothing is stored, and the trusted answer is' -ForEach @(
+                @{ Who = 'the owner through the GitHub App claude, as a builder posts'; Login = 'contoso-owner'; App = 'claude' }
+                @{ Who = 'a stranger'; Login = 'contoso-stranger'; App = $null }
+                @{ Who = 'the decider login with no GitHub App'; Login = 'contoso-decider[bot]'; App = $null }
+            ) {
+                $gh = New-SfIntakeGitHub -Json $null -Labels 'scope:one-job', 'complexity:simple' -NotPaused
+                $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfDoneAnswer 'written' $script:doneOther)) -Login $Login -App $App
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'none'
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer)
+                $null = Invoke-SfIntakeRun $gh
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'the read of the answer fails (<What>): nothing is stored, and the job waits; the next good run stores it' -ForEach @(
+                @{ What = 'the comments cannot be read'; Reader = $false }
+                @{ What = 'the reader of the answer fails'; Reader = $true }
+            ) {
+                $gh = New-SfIntakeGitHub -Labels 'scope:one-job', 'complexity:simple'
+                Use-SfFakeGitHub $gh
+                if ($Reader) { $gh.issues['7'].comments.Insert(0, 'not a comment') }
+                else { $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/comments*' } }
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                if ($Reader) { $gh.issues['7'].comments.RemoveAt(0) }
+                $doc = Get-SfStatusDoc $gh
+                if ($null -ne $doc) { $doc.doneMeans.answer | Should -BeExactly 'none' }
+                $gh.failOn = $null
+                $null = Invoke-SfIntakeRun $gh 31
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'a sentence with <What>: no comment on the job ticket holds it, nothing is stored as written, and the reason names the rule' -ForEach @(
+                @{ What = 'a name with @'; Bad = 'Tell @contoso-owner about it.'; Text = '@contoso-owner'; Why = 'holds the character @.' }
+                @{ What = 'an issue reference'; Bad = 'It does what #12 says.'; Text = '#12'; Why = 'holds an issue reference.' }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer 'written' @('One thing is true.', $Bad))
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'not-sure'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike "What `"done`" means: Not known. Sentence 2 of what `"done`" means $Why*"
+                $bodies = @($gh.issues['7'].comments | ForEach-Object { [string]$_.body })
+                $bodies.Count | Should -Be 2 -Because 'the answer comment and the status comment'
+                foreach ($b in $bodies) { $b.Contains($Text) | Should -BeFalse }
+            }
+
+            It 'another run for the same job starts before write <K> of the first is done: it does nothing, and the sentences stay' -ForEach @(@{ K = 1 }, @{ K = 2 }, @{ K = 3 }) {
+                $gh = New-SfIntakeGitHub
+                Use-SfFakeGitHub $gh
+                $script:doneGh = $gh
+                $script:doneInner = $null
+                $gh.afterWrite[$K] = {
+                    $before = $script:doneGh.issues['7'].comments.Count
+                    $labels = Get-SfLabelsSorted $script:doneGh
+                    $r = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7'
+                    $script:doneInner = @{ Summary = $r.Summary; Same = ($before -eq $script:doneGh.issues['7'].comments.Count -and $labels -ceq (Get-SfLabelsSorted $script:doneGh)) }
+                }
+                $null = Invoke-SfIntakeRun $gh
+                $script:doneInner | Should -Not -BeNullOrEmpty
+                $script:doneInner.Summary | Should -Match 'another coordinator run holds the lock'
+                $script:doneInner.Same | Should -BeTrue
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                @(Get-SfStatusComments $gh).Count | Should -Be 1
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+            }
+
+            It 'a feature with the answer <Answer> goes to Ready, and nothing is stored' -ForEach @(@{ Answer = 'not-sure' }, @{ Answer = 'written' }) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer $Answer -Change @{ scope = 'feature' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                $gh.issues['7'].labels | Should -Contain 'factory:ready'
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'none'
+            }
+
+            It 'the status comment cannot be read (<What>): nothing is stored or written over, and the job waits for the owner' -ForEach @(
+                @{ What = 'a body that the reader refuses'; Two = $false }
+                @{ What = 'two status comments'; Two = $true }
+            ) {
+                $gh = New-SfIntakeGitHub
+                Use-SfFakeGitHub $gh
+                # A good status body of a job at To sort.
+                $body = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) } {
+                    param($t) $d = $t | ConvertFrom-Json -AsHashtable; $d.issue = 7; $d.item = 'SF-DEMO-1'; $d.state = 'to-sort'; $d.doneMeans = Get-SfDoneMeansNone; ConvertTo-SfStatusComment -Status $d
+                }
+                if ($Two) { 1..2 | ForEach-Object { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body } }
+                else { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body.Replace('"schemaVersion": 3', '"schemaVersion": 9') }
+                $before = @(Get-SfStatusComments $gh | ForEach-Object { [string]$_.body })
+                1..2 | ForEach-Object { $null = Invoke-SfIntakeRun $gh }
+                Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+                @(Get-SfStatusComments $gh | ForEach-Object { [string]$_.body }) | Should -BeExactly $before
+            }
+
+            It 'not sure, and not sure of the risk: each run gives both doubts, and Ready by hand settles both' {
+                $gh = New-SfIntakeGitHub -NotPaused -Json (Get-SfDoneAnswer 'not-sure' @() -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                foreach ($n in 1..3) {
+                    (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure. *What "done" means: Not known.*To build the job, the owner writes*'
+                    (Get-SfStatusDoc $gh).reason | Should -Not -BeLike '*To accept a normal risk*'
+                    Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                    Close-SfOwnerWait $gh
+                    $null = Invoke-SfIntakeRun $gh
+                }
+                $null = $gh.issues['7'].labels.Remove('factory:to-sort')
+                $gh.issues['7'].labels.Add('factory:ready')
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:building')
+            }
+
+            It 'the status shows the risk doubt with no sentences: the owner accepts the risk one time more, and the job goes to Ready' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                $c = @(Get-SfStatusComments $gh)[0]
+                $c.body = InModuleScope SoftwareFactory -Parameters @{ b = [string]$c.body } { param($b) $d = (ConvertFrom-SfStatusComment -Body $b).Status; $d.doneMeans = Get-SfDoneMeansNone; ConvertTo-SfStatusComment -Status $d }
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known.*To accept a normal risk*'
+                Close-SfOwnerWait $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+            }
+        }
+
         # A stop before every write of the move, on both hosts. After the stop
         # the job has one or two state labels, never none; after the next run
         # that can act, exactly one.
@@ -6661,12 +6935,15 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh.killAt = $K
             $null = Invoke-SfIntakeRun $gh -Lock $Lock
             @(Get-SfStateLabels $gh).Count | Should -BeIn 1, 2
+            # SF-DONE-MEANS-INTAKE-1: never Ready before the sentences are stored.
+            if ($gh.issues['7'].labels -ccontains 'factory:ready') { (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'written' }
             $gh.dead = $false; $gh.killAt = 0
             $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
             @(Get-SfStateLabels $gh).Count | Should -Be 1
             $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
             Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
             (Get-SfStatusDoc $gh).state | Should -BeExactly 'ready'
+            @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly @('The page shows the count of open job tickets.', 'A test proves the count.')
             Get-SfStatusBody $gh | Should -BeExactly (Get-SfStatusBody $clean)
             @(Get-SfFakeQuestions $gh).Count | Should -Be 0
             # The end is settled: one more run writes nothing.

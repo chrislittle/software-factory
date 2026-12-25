@@ -143,6 +143,15 @@ Describe 'what "done" means: the answer of the decider' {
         @{ What = 'a comment start marker'; Bad = { 'A marker <!-- starts here.' };         Want = 'Sentence 2 of what "done" means holds a comment marker.' }
         @{ What = 'a comment end marker';   Bad = { 'A marker --> ends here.' };            Want = 'Sentence 2 of what "done" means holds a comment marker.' }
         @{ What = '301 characters';         Bad = { ('a' * 150) + ' ' + ('b' * 150) };      Want = 'Sentence 2 of what "done" means has more than 300 characters.' }
+        # SF-DONE-MEANS-INTAKE-1: text that GitHub can make a mention or a reference.
+        @{ What = 'a name with @';          Bad = { 'Tell @contoso about it.' };            Want = 'Sentence 2 of what "done" means holds the character @.' }
+        @{ What = 'an @ in a word';         Bad = { 'Write to a@example.com.' };            Want = 'Sentence 2 of what "done" means holds the character @.' }
+        @{ What = 'an issue number';        Bad = { 'It does what #12 says.' };             Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'an issue of another repository'; Bad = { 'It does contoso/target#12.' }; Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'an issue as GH-12';      Bad = { 'It does what gh-12 says.' };           Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'a link';                 Bad = { 'It does https://example.com/x too.' }; Want = 'Sentence 2 of what "done" means holds a link.' }
+        @{ What = 'a character code';       Bad = { 'Tell &commat;contoso about it.' };     Want = 'Sentence 2 of what "done" means holds an HTML character code.' }
+        @{ What = 'a character number';     Bad = { 'Tell &#x40;contoso about it.' };       Want = 'Sentence 2 of what "done" means holds an HTML character code.' }
         @{ What = 'a number';               Bad = { 42 };                                   Want = 'Sentence 2 of what "done" means is not text.' }
     ) {
         $r = ConvertTo-SfTestDoneMeans 'written' @($script:first[0], (& $Bad), $script:first[1])
@@ -158,6 +167,13 @@ Describe 'what "done" means: the answer of the decider' {
         $r = ConvertTo-SfTestDoneMeans 'written' @((New-SfWords 25), $long)
         $r.DoneMeans.answer | Should -BeExactly 'written'
         @($r.DoneMeans.sentences).Count | Should -Be 2
+    }
+
+    It 'text near the refused forms is good: # with no number, GH- in a word, & with a space' {
+        $near = @('The C# file SGH-12 & its test stay; a & b.', 'The page shows 12 # signs: one for each job.')
+        $r = ConvertTo-SfTestDoneMeans 'written' $near
+        $r.DoneMeans.answer | Should -BeExactly 'written'
+        @($r.DoneMeans.sentences) | Should -BeExactly $near
     }
 
     It 'a not sure answer keeps the sentences that the decider proposed, when each is good' {
@@ -473,6 +489,7 @@ Describe 'what "done" means: the status comment (schema job-status version 3)' {
         @{ What = 'a tab';                Bad = { "One`tsentence." } }
         @{ What = 'only spaces';          Bad = { '   ' } }
         @{ What = 'a comment end marker'; Bad = { 'A --> marker.' } }
+        @{ What = 'a name with @';        Bad = { 'Tell @contoso.' } }
     ) {
         foreach ($answer in 'written', 'not-sure') {
             $doc = New-SfJobStatus -DoneMeans ([ordered]@{ answer = $answer; sentences = @($script:first[0], (& $Bad)) })

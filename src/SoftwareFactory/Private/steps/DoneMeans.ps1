@@ -31,8 +31,9 @@ function Test-SfDoneMeansSentence {
         Checks one sentence against the rules of design section 4. Returns
         $null for a good sentence, or the end of a plain sentence that says
         which rule failed ("has more than 25 words."). The schema checks the
-        type, the length and the line break; the control character, the
-        comment marker and the count of words are checked only here.
+        type, the length and the line break; the other rules are checked only
+        here. Text that GitHub can make a mention or a reference is refused,
+        so no sentence can send a notice (SF-DONE-MEANS-INTAKE-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -48,6 +49,12 @@ function Test-SfDoneMeansSentence {
     # A comment marker in the plain lines would give the status comment a
     # second block, and the reader would give Not known for the whole comment.
     if ($text.Contains('<!--') -or $text.Contains('-->')) { return 'holds a comment marker.' }
+    # A name, a reference or a link: GitHub can send a notice to an account.
+    # A character code can stand for @ or #, so it is read first.
+    if ($text -match '&(#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);') { return 'holds an HTML character code.' }
+    if ($text.Contains('@')) { return 'holds the character @.' }
+    if ($text -match '#[0-9]|(?<![a-z0-9])GH-[0-9]') { return 'holds an issue reference.' }
+    if ($text.Contains('://')) { return 'holds a link.' }
     if ($text.Length -gt 300) { return 'has more than 300 characters.' }
     if (@($text -split '\s+' | Where-Object { $_ }).Count -gt 25) { return 'has more than 25 words.' }
     $null
@@ -202,7 +209,8 @@ function Set-SfStatusDoneMeans {
     .SYNOPSIS
         Stores the decider's answer for What "done" means in a status document.
     .DESCRIPTION
-        The pure part of the step at intake (SF-DONE-MEANS-INTAKE-1 calls it).
+        The pure part of the step at intake (Get-SfFactsStep calls it;
+        SF-DONE-MEANS-INTAKE-1).
         Returns Status (the document to write), Changed, NeedsOwner and Reason.
         - The document has no answer yet (none, or version 1 or 2): the answer
           is stored, in a version 3 copy. A not sure answer also stores the

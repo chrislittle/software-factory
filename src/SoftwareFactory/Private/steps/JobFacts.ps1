@@ -22,6 +22,9 @@
 #     to write, says ready, and only that moves the job to Ready
 #     (SF-INTAKE-READY-1). Anything else is a wait for the owner, whose
 #     reason says what the owner can do.
+#   - The sentences of what "done" means go into the status comment before
+#     the job can be ready, one time. An answer that is not written is a wait
+#     for the owner (SF-DONE-MEANS-INTAKE-1).
 #   - The step adds labels and never removes one, so a run that stops after
 #     the label call adds nothing in the next run (hard rule 3).
 #
@@ -46,7 +49,9 @@ function ConvertFrom-SfJobFactsAnswer {
         number and item ID. Returns Intake (eligible, not-for-the-factory or
         not-sure), Scope (one-job, feature or not-sure),
         Complexity (simple, complex or not-sure), Risk (normal, risky or
-        not-sure) and Cause: $null for a document that the reader accepts, or
+        not-sure), DoneMeans (answer, written or not-sure, and sentences, as
+        the decider gave them; $null when a Cause is there) and Cause: $null
+        for a document that the reader accepts, or
         one plain sentence that says why each answer is not sure:
         - no answer, or an answer that is not text;
         - text that is not one JSON object, or that the schema refuses (an
@@ -63,7 +68,7 @@ function ConvertFrom-SfJobFactsAnswer {
         [Parameter(Mandatory)][long]$Issue,
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Item
     )
-    $none = { param($cause) [pscustomobject]@{ Intake = 'not-sure'; Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $cause } }
+    $none = { param($cause) [pscustomobject]@{ Intake = 'not-sure'; Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; DoneMeans = $null; Cause = $cause } }
     $badForm = 'The answer of the decider does not have the form of its schema.'
     if ($Json -isnot [string] -or -not $Json.Trim()) { return (& $none 'The decider gave no answer.') }
     try { $doc = $Json | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop }
@@ -71,10 +76,11 @@ function ConvertFrom-SfJobFactsAnswer {
     if ($doc -isnot [System.Collections.IDictionary]) { return (& $none $badForm) }
     # A version the reader does not know is refused by its number (the
     # schemas-and-contracts skill). Only a whole number goes into the words.
-    # Version 1 had no intake answer (SF-INTAKE-READY-1).
+    # Version 1 had no intake answer (SF-INTAKE-READY-1), and version 2 had
+    # no answer for what "done" means (SF-DONE-MEANS-INTAKE-1).
     $version = $doc['schemaVersion']
-    if (($version -is [int] -or $version -is [long]) -and $version -ne 2) {
-        return (& $none "The answer of the decider has the schema version $version. The coordinator reads only version 2.")
+    if (($version -is [int] -or $version -is [long]) -and $version -ne 3) {
+        return (& $none "The answer of the decider has the schema version $version. The coordinator reads only version 3.")
     }
     # Test-Json's answer alone is not enough: it can answer True and still
     # write an error (measured in tests/unit/Schemas.Tests.ps1), so every
@@ -88,6 +94,7 @@ function ConvertFrom-SfJobFactsAnswer {
         Scope      = [string]$doc['scope']['answer']
         Complexity = [string]$doc['complexity']['answer']
         Risk       = [string]$doc['risk']['answer']
+        DoneMeans  = [ordered]@{ answer = [string]$doc['doneMeans']['answer']; sentences = @($doc['doneMeans']['sentences']) }
         Cause      = $null
     }
 }
@@ -115,7 +122,8 @@ function Test-SfJobFactsNeedDecider {
 function Get-SfIntakeOwnerWords {
     <#
         What the owner can do for a job that the decider did not call
-        eligible (design section 4, What the owner can do for such a job).
+        eligible (design section 4, What the owner can do for such a job), or
+        for which it did not write what "done" means (SF-DONE-MEANS-INTAKE-1).
         Each reason of such a wait ends with it: with only the wait label
         removed, the job waits again with the same reason.
     #>
@@ -184,11 +192,21 @@ function Get-SfJobFactsWrite {
         (SF-DECIDER-FIRE-1).
         -RiskAccepted: the owner accepted a normal risk that the decider was
         not sure of (Get-SfRiskAccepted).
+        -StoredDoneMeans: the field doneMeans that the status comment holds,
+        or $null when there is no status comment (SF-DONE-MEANS-INTAKE-1).
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).
         One key more, ready ($true), only when the decider says eligible,
         every fact is there, nothing is to add and nothing needs the owner:
         the step table then moves the job to Ready (SF-INTAKE-READY-1).
+        One key more, doneMeans (answer, sentences), when an answer for what
+        "done" means is to be stored: the words that Set-SfStatusDoneMeans
+        reads. It is never beside ready.
+        - What "done" means (design section 4): a stored answer stays. With
+          none stored, a written answer is stored. One that is not written
+          waits for the owner, and is stored only for an eligible intake and
+          one job. The risk is not accepted while it is not written. A
+          feature needs none.
         - A scope or complexity label on the job ticket stays, whatever the
           decider says. Two of one kind, or a value outside the fixed words,
           is Not known: nothing is added.
@@ -210,7 +228,8 @@ function Get-SfJobFactsWrite {
         [Parameter()][AllowNull()][object]$Settings,
         [Parameter()][AllowNull()][AllowEmptyString()][object]$Answer,
         [Parameter()][AllowNull()][object]$DeciderRead,
-        [Parameter()][bool]$RiskAccepted = $false
+        [Parameter()][bool]$RiskAccepted = $false,
+        [Parameter()][AllowNull()][object]$StoredDoneMeans
     )
     $notKnown = { param($why) [ordered]@{ add = [string[]]@(); needsOwner = $true; reason = $why } }
     $labels = @()
@@ -263,8 +282,15 @@ function Get-SfJobFactsWrite {
         }
         if ($result -cne 'answer' -and -not $readCause) { $readCause = 'The coordinator could not read the answer of the decider.' }
     }
-    $decider = if ($readCause) { [pscustomobject]@{ Intake = 'not-sure'; Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $readCause } }
+    $decider = if ($readCause) { [pscustomobject]@{ Intake = 'not-sure'; Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; DoneMeans = $null; Cause = $readCause } }
     else { ConvertFrom-SfJobFactsAnswer -Json $Answer -Issue $number -Item (Get-SfJobItemId -Title $title) }
+    # Two trusted answers that agree: the sentences are of the oldest one
+    # (design section 4, The step at intake). An oldest answer that does not
+    # count makes the whole answer not sure, never a guess.
+    if (-not $decider.Cause -and $null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['FirstText'] -and $DeciderRead.FirstText -cne $Answer) {
+        $first = ConvertFrom-SfJobFactsAnswer -Json $DeciderRead.FirstText -Issue $number -Item (Get-SfJobItemId -Title $title)
+        if ($first.Cause) { $decider = $first } else { $decider.DoneMeans = $first.DoneMeans }
+    }
     $cause = if ($decider.Cause) { $decider.Cause } else { 'The decider is not sure.' }
     $add = [System.Collections.Generic.List[string]]::new()
     $words = [System.Collections.Generic.List[string]]::new()
@@ -278,6 +304,27 @@ function Get-SfJobFactsWrite {
             $words.Add($(if ($scope -ceq 'feature') { 'Scope: a feature.' } else { 'Scope: one job.' }))
         }
         else { $unknown.Add("Scope: Not known. $cause") }
+    }
+    # What "done" means (design section 4, The step at intake;
+    # SF-DONE-MEANS-INTAKE-1). The first answer that is stored stays.
+    $store = $null
+    $doneWhy = $null
+    $storedAnswer = if ($StoredDoneMeans -is [System.Collections.IDictionary]) { [string]$StoredDoneMeans['answer'] } else { 'none' }
+    if ($scope -cne 'feature' -and $storedAnswer -cne 'written') {
+        if ($storedAnswer -cne 'none') { $doneWhy = 'What "done" means: Not known. The first answer of the decider was not sure, and it stays.' }
+        elseif ($null -ne $decider.DoneMeans) {
+            $word = if ($decider.DoneMeans['answer'] -ceq 'not-sure') { 'not sure' } else { $decider.DoneMeans['answer'] }
+            $said = ConvertTo-SfDoneMeans -Answer $word -Sentences $decider.DoneMeans['sentences']
+            if ($said.NeedsOwner) {
+                $doneWhy = 'What "done" means: Not known. ' + $said.Reason
+                if ($word -ceq 'not sure') { $doneWhy += ' Its answer on the job ticket says why.' }
+            }
+            # Not sure stays for good, so it is stored only when nothing
+            # else is missing that a new answer can still give.
+            if (-not $said.NeedsOwner -or ($decider.Intake -ceq 'eligible' -and $scope -ceq 'one-job')) {
+                $store = [ordered]@{ answer = $word; sentences = [object[]]@($decider.DoneMeans['sentences']) }
+            }
+        }
     }
     # A feature goes to no builder (design section 4a): its child items get
     # their own facts, so it gets no complexity and no risk label.
@@ -304,7 +351,7 @@ function Get-SfJobFactsWrite {
                 $rest = ([string]$rules.Why) -replace '^Not known: ', ''
                 $unknown.Add('Risk: Not known. ' + $rest.Substring(0, 1).ToUpperInvariant() + $rest.Substring(1))
             }
-            elseif ($decider.Risk -cne 'normal' -and ($decider.Cause -or -not $RiskAccepted)) {
+            elseif ($decider.Risk -cne 'normal' -and ($decider.Cause -or -not $RiskAccepted -or $doneWhy)) {
                 $unknown.Add($(if ($decider.Cause) { "Risk: Not known. $cause" } else { Get-SfRiskNotSureWords }))
                 $acceptRisk = (-not $decider.Cause)
             }
@@ -320,17 +367,26 @@ function Get-SfJobFactsWrite {
         $intakeWhy = if ($decider.Intake -ceq 'not-for-the-factory') { "Intake: the decider says that the job is not for the factory. $said" }
         elseif ($decider.Cause) { "Intake: Not known. $cause" }
         else { "Intake: Not known. $cause $said" }
-        $intakeWhy += " $(Get-SfIntakeOwnerWords)"
     }
 
-    if ($unknown.Count -or $intakeWhy) {
+    if ($unknown.Count -or $intakeWhy -or $doneWhy) {
         $why = [System.Collections.Generic.List[string]]::new()
         foreach ($u in $unknown) { $why.Add($u) }
         if ($unknown.Count -and $add.Count) { $why.Add('The coordinator wrote the other job facts.') }
+        if ($doneWhy) { $why.Add($doneWhy) }
         if ($intakeWhy) { $why.Add($intakeWhy) }
+        if ($intakeWhy -or $doneWhy) { $why.Add((Get-SfIntakeOwnerWords)) }
         elseif ($acceptRisk) { $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.') }
-        return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = ($why -join ' ') }
+        $waits = [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = ($why -join ' ') }
+        if ($store) { $waits['doneMeans'] = $store }
+        return $waits
     }
-    if ($add.Count) { return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $false; reason = 'The coordinator wrote the job facts. ' + ($words -join ' ') } }
+    if ($add.Count) {
+        $facts = [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $false; reason = 'The coordinator wrote the job facts. ' + ($words -join ' ') }
+        if ($store) { $facts['doneMeans'] = $store }
+        return $facts
+    }
+    # A run stopped between the labels and the status: the sentences first.
+    if ($store) { return [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = 'The coordinator stored what "done" means for the job. The job facts are known.'; doneMeans = $store } }
     [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = 'The decider says that the factory can do the job. The job facts are known. The job is at Ready.'; ready = $true }
 }
