@@ -65,3 +65,50 @@ says `What "done" means: Not known. No decider wrote the sentences.`
   record of the reviewer holds them, and the review report names them. This
   is the sandbox run that SF-DONE-MEANS-1 left open. (Not done here. It is
   now in SF-DECIDER-SANDBOX-1.)
+
+## Done (2026-12-25)
+
+**What changed.**
+
+- `job-facts-answer` is version 3: the field `doneMeans` holds the answer, the
+  sentences and a reason. One question to the decider still gives one answer.
+  The prompt asks a fifth question. Version 1 and 2 are refused by number.
+- At To sort, the coordinator stores the answer in the status comment through
+  `Set-SfStatusDoneMeans`, in the same status write as the job facts. After a
+  stop between the labels and that write, the new step `store-done-means`
+  writes the status first. The step table refuses Ready without a written
+  answer.
+- "Not sure" waits for the owner and never goes to Ready by a coordinator
+  step. The reason says what the owner can do today: set Ready by hand. The
+  workers then get Not known.
+- A sentence with `@`, an issue reference, a link or an HTML character code is
+  refused. The answer comment writes each `@` and `#` as its JSON escape, so
+  this holds for the reasons too.
+
+**Decided in the design** (section 4, What "done" means, The step at intake).
+Two trusted answers that differ only in the sentences agree, and the oldest
+sentences count. The first stored answer stays, also a stored not sure. Not
+sure is stored only with an eligible intake and one job, so an answer that is
+not sure of all does not block a later one. While the sentences are not sure,
+the end of the wait does not accept the risk, and the reason names both doubts.
+A feature needs no sentences. A status comment that cannot be read is never
+written over.
+
+**Tests.** `JobFacts`, `DeciderAnswer`, `DeciderPrompt`, `DoneMeans`,
+`StepTable` and `Coordinator` in `tests/unit`. They failed first for the
+missing field, parameter and rules. The kill-resume tests stop a run before
+each write, with the comment lock and with `-Lock none`.
+
+**Mutation checks.** 40 applied. 39 were caught at first. One survived: a line
+of `New-SfDeciderAnswerComment` that emptied the sentences. It was not needed,
+because `ConvertTo-SfDoneMeans` drops each bad sentence, and it lost one good
+proposed sentence. The line is gone. A new test and a new mutation hold the
+rule, and that mutation was caught.
+
+**Not measured.** No model ran with the new prompt, and no sandbox run was
+done: SF-DECIDER-SANDBOX-1 holds it. What GitHub does with a mention or a
+reference is not verified: its documentation was not reachable on 2026-12-25.
+The factory refuses the text, so nothing depends on it.
+
+**Left out, filed:** SF-DONE-MEANS-MARKUP-1 (Markdown or HTML in a sentence).
+The owner's choice of the sentences stays in SF-DONE-MEANS-OWNER-1.

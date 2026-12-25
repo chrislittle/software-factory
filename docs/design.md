@@ -4050,8 +4050,8 @@ The judgement steps all have a fixed set of answers:
      makes each answer not sure. A reason that is not one plain sentence of
      at most 25 words makes its fact not sure (`Test-SfDeciderReason`).
      Sentences that break a rule of section 4 make only What "done" means
-     not sure. The comment then holds no sentence, and its reason names the
-     rule.
+     not sure. The comment never holds a sentence that breaks a rule, and
+     its reason names the rule.
   5. The workflow posts the comment with the decider GitHub App's token.
 
   Why the model does not write the comment: the reader needs one exact

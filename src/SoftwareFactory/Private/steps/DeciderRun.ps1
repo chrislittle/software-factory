@@ -192,7 +192,8 @@ function New-SfDeciderAnswerComment {
           is not-sure, with one fixed reason. The other facts stay.
         - What "done" means (doneMeans) is one more such answer. Sentences
           that break a rule (ConvertTo-SfDoneMeans) make only it not-sure,
-          with no sentence and the rule as its reason (SF-DONE-MEANS-INTAKE-1).
+          with the rule as its reason. The comment never holds a sentence
+          that breaks a rule (SF-DONE-MEANS-INTAKE-1).
         The body comes from New-SfJobFactsAnswerComment, so a model never
         writes the markers. It throws for a job ticket number or an item
         that is not an item ID, and for a cause that is not one plain
@@ -234,7 +235,7 @@ function New-SfDeciderAnswerComment {
             $written = ([string]$model['doneMeans']['answer'] -ceq 'written')
             $done = ConvertTo-SfDoneMeans -Answer $(if ($written) { 'written' } else { 'not sure' }) -Sentences $model['doneMeans']['sentences']
             $field = [ordered]@{ answer = $done.DoneMeans['answer']; sentences = @($done.DoneMeans['sentences']); reason = $model['doneMeans']['reason'] }
-            if ($written -and $done.NeedsOwner) { $field['reason'] = $done.Reason; $field['sentences'] = @() }
+            if ($written -and $done.NeedsOwner) { $field['reason'] = $done.Reason }
             elseif (-not (Test-SfDeciderReason -Reason $field['reason'])) { $field['answer'] = 'not-sure'; $field['reason'] = $badReason }
             $doc['doneMeans'] = $field
         }

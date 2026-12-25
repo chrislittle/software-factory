@@ -454,14 +454,15 @@ Describe 'New-SfDeciderAnswerComment: the factory builds the answer comment' {
     }
 
     # SF-DONE-MEANS-INTAKE-1: a bad sentence never costs the other answers.
-    It 'sentences that break a rule (<What>) make only what "done" means not sure, with the rule and no sentence' -ForEach @(
-        @{ What = 'a name with @'; Sentences = @('One is true.', 'Tell @contoso.'); Why = 'Sentence 2 of what "done" means holds the character @.' }
-        @{ What = 'four sentences'; Sentences = @('One.', 'Two.', 'Three.', 'Four.'); Why = 'The decider wrote 4 sentences for what "done" means. It must write 2 or 3.' }
-        @{ What = 'no sentence'; Sentences = @(); Why = 'The decider wrote 0 sentences for what "done" means. It must write 2 or 3.' }
+    It 'sentences that break a rule (<What>) make only what "done" means not sure, with the rule and <Kept> sentences' -ForEach @(
+        @{ What = 'a name with @'; Sentences = @('One is true.', 'Tell @contoso.'); Why = 'Sentence 2 of what "done" means holds the character @.'; Kept = 0 }
+        @{ What = 'one good sentence, which stays as proposed'; Sentences = @('One is true.'); Why = 'The decider wrote 1 sentence for what "done" means. It must write 2 or 3.'; Kept = 1 }
+        @{ What = 'four sentences'; Sentences = @('One.', 'Two.', 'Three.', 'Four.'); Why = 'The decider wrote 4 sentences for what "done" means. It must write 2 or 3.'; Kept = 0 }
+        @{ What = 'no sentence'; Sentences = @(); Why = 'The decider wrote 0 sentences for what "done" means. It must write 2 or 3.'; Kept = 0 }
     ) {
         $doc = Read-SfAnswerDoc -Body (New-SfAnswer -Text (New-SfModelAnswer -Sentences $Sentences))
         $doc.doneMeans.answer | Should -BeExactly 'not-sure'
-        @($doc.doneMeans.sentences).Count | Should -Be 0
+        @($doc.doneMeans.sentences).Count | Should -Be $Kept
         $doc.doneMeans.reason | Should -BeExactly $Why
         $doc.risk.answer | Should -BeExactly 'risky'
         $doc.intake.answer | Should -BeExactly 'eligible'
