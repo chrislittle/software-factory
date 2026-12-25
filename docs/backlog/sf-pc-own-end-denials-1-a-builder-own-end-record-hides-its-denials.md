@@ -316,6 +316,11 @@ suite passed.
    line Not known in the run after its status line. Now the status line also
    writes the mark of that problem line, so no second line follows.
 
+**A limit of the folder mark.** The mark `<folder>.0.denials-not-known` belongs
+to the folder and not to one worker. A later worker in the same folder that also
+loses both files, and posts its own end record, gets no line. Two files must go,
+two times, in one folder. The review traced this, and no test reads it.
+
 **A known limit.** When the time of the status logs is over, the command writes
 no mark for a status line. A folder that does not say whose it is can then get a
 line Not known beside the line that has its denials. This comes from a read of
@@ -342,4 +347,5 @@ writes the same mark. A twelfth mutation passed because a check for a link could
 not matter there. That check is gone.
 
 This round ran the touched test files, Ledger, FactoryWords and SourceHygiene.
-It did not run the full suite.
+It did not run the full suite. The pull request says on which commit the full
+suite passed.

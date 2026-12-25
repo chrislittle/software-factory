@@ -5710,7 +5710,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     whole copy is there for the start record id in its `start-record.json`.
     The clear deletes that file last. When that file is gone too, and the line
     of a status script names the denials, that line counts for the folder. No
-    line Not known follows it.
+    line Not known follows it, unless the time of the status logs is over: then
+    no mark is written, and that line can still come.
   - A copy that fails does not stop the start. One line says so. It also says
     where the denials of the earlier worker are: in this report, in the report
     of another run, or Not known. The command decides that after it writes the
