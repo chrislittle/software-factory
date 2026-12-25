@@ -803,11 +803,11 @@ function Get-SfNextStep {
     $pastLimitStop = {
         $late = @($workers | Where-Object { $_['kind'] -ceq 'builder' -and $_['pastLimit'] -eq $true })
         if (-not $late.Count) { return $null }
-        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The builder wrote no end record in its time limit of $($late[-1]['limitMinutes']) minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label factory:needs-owner from the job ticket. If the branch has no new commit, the job then waits for you again."
+        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The builder wrote no end record in its time limit of $($late[-1]['limitMinutes']) minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label ""Waits for the owner"" (factory:needs-owner) from the job ticket. If the branch has no new commit, the job then waits for you again."
     }
     # What moves a job whose reviewer gave no verdict on the head commit. The
     # label alone does not: the next run reads the same records.
-    $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label factory:needs-owner from the job ticket.'
+    $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
     $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
     # The test record of the job, an optional key (SF-TEST-RECORD-WRITER-1):

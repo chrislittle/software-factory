@@ -2419,7 +2419,7 @@ Describe 'Invoke-SfCoordinatorRun: a worker past its time limit (SF-WORKER-TIME-
     AfterEach { Complete-SfFakeGitHubTest }
 
     BeforeAll {
-        $script:lateWords = 'The builder wrote no end record in its time limit of 1440 minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label factory:needs-owner from the job ticket. If the branch has no new commit, the job then waits for you again.'
+        $script:lateWords = 'The builder wrote no end record in its time limit of 1440 minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. If the branch has no new commit, the job then waits for you again.'
         function New-SfLateGitHub {
             <#
                 Job 7 and job 8 at Building, each with a builder that wrote no
