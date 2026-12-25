@@ -29,18 +29,17 @@ Step 2, the merge with SF-PC-WORKER-FOLDER-MOVE-1 (merge commits 2f5bf516 and
   SF-PC-WORKER-FOLDER-MOVE-1 and in SF-PC-WORKER-FOLDER-NO-PROCESS-1.
 - The mutation checks ran on the code of fc4aaeb9. Three ran again after new
   tests. None ran after the merge 09321106, which brought in a newer main.
-- Full suite: it did not finish on the joined code. A run on
-  09321106 was stopped after about 14 minutes, before it gave a result. The
-  last full suite that passed was in the first fix round, before step 1.
-  ModulePackage and Ledger passed alone on 09321106. PcWorkerFolderCleanup,
-  PcWorkerStart and PcWorkerScript did not run after 09321106.
-- Not run: the tests after the change of this item file.
+- CI on 040899bb failed on Windows in two tests of a file with the name "... ".
+  The tests could not make that file on Windows, so they never reached the
+  delete there. They make it now, and they also prove that it stays. The
+  product code did not change.
+- The pull request says on which commit the full suite passed.
 - Not started: the review and the security pass of the joined code; a run on
   Windows (SF-PC-WORKER-FOLDERS-WINDOWS-1); a sentence in the design about the
   empty folder that an interrupted move can leave (Known limits below).
 
-Next step: the full suite runs once on the head. Then an independent review and a security pass read the joined
-code. When both are clean, this item closes.
+Next step: an independent review and a security pass read the joined code.
+When both are clean, this item closes.
 
 ## What it is
 

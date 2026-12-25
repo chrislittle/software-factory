@@ -99,6 +99,29 @@ BeforeAll {
         $path
     }
     function Assert-SfTestOutside { foreach ($name in 'keep.txt', 'deep/keep.txt') { [System.IO.File]::ReadAllText((Join-Path $script:base 'outside' $name)) | Should -BeExactly 'keep' } }
+    function New-SfTestOddFile {
+        <#
+            Makes a file with the name "... " in -Folder. Windows drops the
+            dots and the space at the end of a normal path, so a normal call
+            finds no file name there (seen in CI on Windows, 2026-12-25). The
+            prefix \\?\ gives the name to the file system as it is.
+        #>
+        param([Parameter(Mandatory)][string]$Folder)
+        $path = [System.IO.Path]::GetFullPath($Folder) + [System.IO.Path]::DirectorySeparatorChar + '... '
+        [System.IO.File]::WriteAllText($(if ($IsWindows) { '\\?\' + $path } else { $path }), 'x')
+        @(Get-SfTestOddFile).Count | Should -Be 1 -Because 'the test needs the odd name on the PC, as a worker could make it'
+    }
+
+    function Get-SfTestOddFile {
+        <# The path of each file named "... " that is under the base folder of this test now. #>
+        @([System.IO.Directory]::GetFiles($script:base, '*', [System.IO.SearchOption]::AllDirectories) | Where-Object { $_.EndsWith('... ', [System.StringComparison]::Ordinal) })
+    }
+
+    function Remove-SfTestOddFile {
+        <# Deletes these files: the clean-up of Pester uses normal paths, so on Windows it could not. #>
+        foreach ($path in @(Get-SfTestOddFile)) { [System.IO.File]::Delete($(if ($IsWindows) { '\\?\' + $path } else { $path })) }
+    }
+
     function Initialize-SfTest {
         <# A new target and a new worker root for one test. -RealProcess: the reads of a process are the real ones. #>
         param([switch]$RealProcess)
@@ -600,17 +623,25 @@ Describe 'no link is followed' {
     It 'the delete of the tree asks for each name: a refused name stays, and is Not known' {
         $folder = New-SfTestFolder
         New-SfTestTicket
-        [System.IO.File]::WriteAllText((Join-Path $folder 'clone/... '), 'x')
-        (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the clone of the worker\. Not known: the command could not delete every file\.'
-        @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
+        try {
+            New-SfTestOddFile -Folder (Join-Path $folder 'clone')
+            (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the clone of the worker\. Not known: the command could not delete every file\.'
+            @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
+            @(Get-SfTestOddFile).Count | Should -Be 1 -Because 'the refused name stays'
+        }
+        finally { Remove-SfTestOddFile }
     }
 
     It 'the delete of the worker folder asks for each name too' {
         $folder = New-SfTestFolder
         New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
-        [System.IO.File]::WriteAllText((Join-Path $folder '... '), 'x')
-        (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the worker folder\. Not known: the command could not delete every file\.'
-        @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
+        try {
+            New-SfTestOddFile -Folder $folder
+            (Invoke-SfTestCleanup)[0] | Should -Match 'did not delete all of the worker folder\. Not known: the command could not delete every file\.'
+            @($script:deletes | Where-Object { $_.EndsWith('... ') }).Count | Should -Be 0
+            @(Get-SfTestOddFile).Count | Should -Be 1 -Because 'the refused name stays'
+        }
+        finally { Remove-SfTestOddFile }
     }
 }
 
