@@ -6649,9 +6649,12 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             # SF-INTAKE-READY-1 this was a failed read for ever, which
             # SF-RISK-ACCEPT-FAILED-READ-1 names as a defect. A removal by an
             # account that is not known AFTER the owner's still accepts nothing.
+            # With a known account's removal as the newest, the label rules see
+            # nothing wrong: only the risk check can report the failed read.
             It 'a removal by an account that is not known, <When>: <Then>' -ForEach @(
-                @{ When = 'before the owner''s'; After = $false; Then = 'the owner''s newest removal accepts the risk, and the job goes to Ready' }
-                @{ When = 'after the owner''s'; After = $true; Then = 'a failed read, and nothing moves' }
+                @{ When = 'before the owner''s'; After = $false; Other = $false; Then = 'the owner''s newest removal accepts the risk, and the job goes to Ready' }
+                @{ When = 'after the owner''s'; After = $true; Other = $false; Cause = 'who changed the labels'; Then = 'a failed read, and nothing moves' }
+                @{ When = 'after the owner''s, and then one by another known account'; After = $true; Other = $true; Cause = 'the issue events'; Then = 'a failed read that the risk check reports, and nothing moves' }
             ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
                 Use-SfFakeGitHub $gh
@@ -6672,11 +6675,16 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                     Set-SfOwnerWait $gh unlabeled
                     $gh.issues['7'].events[-1].Remove('performed_via_github_app')
                 }
+                if ($Other) {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    Set-SfOwnerWait $gh unlabeled -Login 'contoso-writer'
+                }
                 $null = Invoke-SfIntakeRun $gh
                 if ($After) {
                     Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
                     (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
-                    (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read who changed the labels of the job ticket. *'
+                    (Get-SfStatusDoc $gh).reason | Should -BeLike "Not known: the coordinator could not read $Cause of the job ticket. *"
                 }
                 else { Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady }
             }
