@@ -327,6 +327,9 @@ The plain-language rules do not read a string the code builds at run time.
 - A sample or a fixture made shorter until a length test passes. The test is
   green, and the defect that it found stays in the product. Spot: read each
   removal from a sample in the diff, and ask which failure it took away.
+- A text sends the reader to a second check for the full answer, and that check
+  reads another commit (`main`, not the head). Spot: for each such pointer,
+  compare the commit that each side reads.
 - A guide names a button by its name in the code, not by its text on the
   screen. Spot: search the page for the exact words of each button that a
   guide names.

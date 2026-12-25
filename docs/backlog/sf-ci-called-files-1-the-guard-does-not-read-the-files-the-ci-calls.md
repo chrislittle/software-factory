@@ -114,3 +114,12 @@ and each fact that is not verified. One of them: an action of another repository
 can use `./<path>` and so run a file of the target, and the guard does not see
 that call. The guard also does not read an action or a workflow of another
 repository, or the program of an action. The design says so.
+
+Three limits of the words, which open nothing in the guard:
+
+- When two jobs call the same file and it is not there, the guard names only
+  the first job.
+- Two long names that differ only in the middle look the same in the comment.
+- The reason for a `./` action says to write `$/`, also on GitHub Enterprise
+  Server, which does not have it. The section of the agent guide that the
+  reason names gives the way out there.

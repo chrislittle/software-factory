@@ -1975,7 +1975,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   It refuses a merge for `continue-on-error` in such a file by the same rule,
   and names the file and the job or the step. The status comment holds 1000
   characters, so the guard cuts a long name in its middle, names the first
-  places and counts the others. The readiness check gives each one in full.
+  places and counts the others. The readiness check gives each one in full, but
+  only for the default branch: it does not read the head of a pull request.
   - **Which calls it follows.** `$/<path>`, which GitHub resolves to the
     repository "at the running commit". A job can also call a reusable
     workflow with `./<path>`: GitHub documents that it "is from the same
@@ -2022,8 +2023,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     files, so it runs a file of the target, and a pull request can change that
     file. The guard does not read the other repository. So it does not see the
     call, and it does not see `continue-on-error` in that file. The security
-    reviewer looks for it. The guard also does not read the program of an
-    action, and a program can hide a failure. A called workflow can have a job
+    reviewer looks for it, but only in a pull request that needs a security
+    pass: such a file alone does not make its path a risky one. The guard also
+    does not read the program of an action, and a program can hide a failure. A called workflow can have a job
     that did not run, and what `needs.<job_id>.result` then is, is not
     verified (SF-CI-CALLED-FILES-SANDBOX-1).
   - **Before the first merge.** The bootstrap and the readiness check follow
