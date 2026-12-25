@@ -49,15 +49,8 @@ What changed:
   in this session). The command uses only the call that does not recurse, so
   it does not rest on that page.
 
-How it fits SF-PC-OWN-END-DENIALS-1: in this branch, no report reads the
-`worker.log` of a worker that posted its own end record. The log stays for at
-least 14 days after the end record, and then it goes. A second start into the
-same folder moves it aside, to `<name>-old-<8 characters>/worker.log`. The
-item of that branch, read on 2026-12-25, puts its read before the clean-up of
-the same run, as this item says. It asks for more than this branch does: the
-clean-up deletes the log of a Claude Code worker only when a mark of an earlier
-run is there. That branch merges first, so the rule comes in when this branch
-joins it.
+How it fits SF-PC-OWN-END-DENIALS-1: see The join with SF-PC-OWN-END-DENIALS-1
+below. A log goes only after an earlier run reported its denied commands.
 
 **No real PC run has proven this.** No real worker folder was deleted by it on
 any PC. CI runs the unit tests on Windows, and no more than that. The clean-up
@@ -69,7 +62,7 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 182 tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 221 tests, one of
 them for Windows only) uses real files and real symbolic links.
 `tests/unit/PcWorkerStart.Tests.ps1` holds the tests of the joined start.
 
@@ -255,10 +248,48 @@ read through a link; tree: links entered; tree: no time limit; unreadable
 worker.json ok; worker folder: goes on after a link; worker folder: link words
 lost; worker folder: no link check first.
 
+### The join with SF-PC-OWN-END-DENIALS-1 (2026-12-25)
+
+Commit cd6d6a0d of that branch is merged in. The decisions:
+
+1. **One flow for the start, and no copy.** The move aside keeps the log, so
+   `Copy-SfPcUnshownLog` and the line of a failed copy are gone. The order of
+   the moves is: the claim files and `worker-folder.json`, `run-worker.ps1`
+   (deleted), `worker.json`, the rest, `worker.log`, `start-record.json`. The
+   claim file of the new start never moves.
+2. **Whose log it is.** `Read-SfPcLogNames` reads `worker-folder.json`. When
+   that file is gone, it takes the id in `start-record.json` and the names with
+   that id in an `-old-` folder. So a start that stops at any move still gets
+   the line of the earlier worker, one time.
+3. **The denials come first, then the clean-up, then the marks.** The clean-up
+   deletes a log only with a mark, and that mark is of an earlier run
+   (`Test-SfPcDenialsWait`). The clone goes at any time.
+4. **A log that no report names stays, and each run says so.** The line says
+   why, and that the command perhaps cannot write its marks.
+5. **The delete keeps `start-record.json` until the log is gone.** The order of
+   the last files is `start-record.json`, `worker.json`, `exit.json`, the claim
+   files, `worker-folder.json`.
+6. **The marks go last.** They go with the last folder of their name. A mark
+   whose folders are gone goes in a later run (`Remove-SfPcLeftMarks`).
+7. **The mark of a folder with no names moves with its files.** This closes the
+   limit that SF-PC-OWN-END-DENIALS-1 records: that mark hid the line of a
+   later worker in the same folder.
+8. **One place for the names** of worker folders, and one reader of a names
+   file (`Read-SfPcNamesFile`). It opens only a plain file: no link and no named
+   pipe. The read of the process in the clean-up does the same for `exit.json`
+   and `worker.json`.
+9. **The time limits stay as they were.** The report takes 3 parts of 10 seconds
+   before the starts. The clean-up begins no folder after 510 seconds and stops
+   a delete at 570.
+
+@M7@
+
 The pull request says on which commit the full suite passed.
 
 Known limits:
 
+- Two runs at once: one can read a folder while the other moves the log out of
+  it. Its line can say Not known, and a later run still names the denials.
 - An empty job folder, or an empty worker folder with no `-old-` name, stays
   (SF-PC-WORKER-FOLDER-NO-NAMES-1).
 - A process that the tool started and that outlives the wrapper is not known

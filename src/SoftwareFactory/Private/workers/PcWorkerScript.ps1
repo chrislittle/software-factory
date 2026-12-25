@@ -97,7 +97,8 @@ function Write-SfPcWorkerFolderFile {
         (Get-SfPcWorkerFolder). The start record id in the file says that the
         folder is this worker's (Test-SfPcWorkerFolderOwner), and the names
         prove to the clean-up that the factory made the folder
-        (Read-SfPcWorkerFolderFile, SF-PC-WORKER-FOLDERS-1).
+        (Read-SfPcWorkerFolderFile, SF-PC-WORKER-FOLDERS-1). The report of
+        the denials reads them too (Read-SfPcLogNames).
         -FileName: the file of a claim holds the same names.
     #>
     [CmdletBinding()]
@@ -296,6 +297,35 @@ function Read-SfPcStartRecordFile {
     [long]$id
 }
 
+function Get-SfPcOwnFileState {
+    <#
+        'plain' for a file of -Path itself, 'none' when nothing has that name,
+        and 'other' for everything that the command does not open: a link of
+        any kind (a reparse point), a folder, a named pipe or a device, a file
+        over -MaxBytes, or an entry that it cannot read. It reads the entry,
+        never its target, and it opens nothing: the open of a named pipe waits
+        until a process writes to it (SF-PC-OWN-END-DENIALS-1, review finding
+        of 2026-12-24).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter()][long]$MaxBytes = [long]::MaxValue)
+    try {
+        $marks = [System.IO.File]::GetAttributes($Path)
+        if ($marks -band ([System.IO.FileAttributes]::ReparsePoint -bor [System.IO.FileAttributes]::Directory -bor [System.IO.FileAttributes]::Device)) { return 'other' }
+        # .NET gives a named pipe the attributes of a file. PowerShell adds
+        # UnixStat, with the kind of the entry, on a system that has it.
+        $entry = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        $stat = $entry.PSObject.Properties['UnixStat']
+        if ($null -ne $stat -and [string]$stat.Value.ItemType -cne 'File') { return 'other' }
+        if ($entry.Length -gt $MaxBytes) { return 'other' }
+        'plain'
+    }
+    catch [System.IO.FileNotFoundException] { 'none' }
+    catch [System.IO.DirectoryNotFoundException] { 'none' }
+    catch { 'other' }
+}
+
 function Get-SfPcWorkerLogLimit {
     <# The largest worker.log, in bytes, that the status script reads for the permission denials (8 MB). #>
     [CmdletBinding()]
@@ -333,9 +363,23 @@ function ConvertFrom-SfPcWorkerDenials {
           tool only.
 
         The rules:
-        - The result is the whole text, or one line that starts with "{"
-          (the last first), or the text from the first line that starts
-          with "{" to the end. It is one JSON object with type "result".
+        - The result is one line that starts with "{" (the last first), or
+          the text from the first line that starts with "{" to the end. It is
+          one JSON object with type "result".
+        - The limits of one read (review finding of 2026-12-24). A worker can
+          write its log, and a parse of each line of a long log took minutes.
+          So only a line that holds "result" in double quotes is looked at,
+          and at most 100 of them, from the last one back. The result of
+          Claude Code is one line, and Claude Code prints it when the run
+          ends. After it, the log can hold only lines from stderr. So the
+          result is lost only when 100 later lines hold that word in double
+          quotes. Then the answer is Not known.
+        - One parse has no limit of its own time. Its size limits it: a line
+          is at most the log, 8 MB (Get-SfPcWorkerLogLimit), and
+          ConvertFrom-Json stops at 1024 levels. The slowest text of 8 MB that
+          was tried took 4 seconds (Linux, PowerShell 7.5.4, 2026-12-24). The
+          lines share the 8 MB, and the text from the first "{" is parsed one
+          time more. So a read costs at most two parses of 8 MB.
         - permission_denials must be a list. Each denial has a tool_name that
           is a text that is not empty, and a tool_input that is an object; a
           command, when there is one, is a text.
@@ -352,21 +396,30 @@ function ConvertFrom-SfPcWorkerDenials {
     $badShape = 'The JSON result of Claude Code has no list of permission denials in the documented shape.'
     if (-not $Text -or -not $Text.Trim()) { return (& $notKnown $notJson) }
 
-    $lines = @($Text -split '\r?\n')
-    # One line that starts with "{", from the last line back: the result on
-    # one line, with lines from stderr before or after it.
-    $oneLine = @(for ($i = $lines.Count - 1; $i -ge 0; $i--) { if ($lines[$i].TrimStart().StartsWith('{')) { $lines[$i] } })
-    $fromBrace = $null
-    for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i].TrimStart().StartsWith('{')) { $fromBrace = ($lines[$i..($lines.Count - 1)] -join "`n"); break }
+    $resultOf = {
+        param([string]$candidate)
+        try { $parsed = ConvertFrom-Json -InputObject $candidate -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return }
+        if ($parsed -is [System.Collections.IDictionary] -and $parsed['type'] -is [string] -and $parsed['type'] -ceq 'result') { $parsed }
     }
     $doc = $null
-    foreach ($candidate in @(@($Text) + $oneLine + @($fromBrace))) {
-        if (-not $candidate) { continue }
-        $parsed = $null
-        try { $parsed = ConvertFrom-Json -InputObject $candidate -AsHashtable -NoEnumerate -ErrorAction Stop } catch { continue }
-        if ($parsed -is [System.Collections.IDictionary] -and $parsed['type'] -is [string] -and $parsed['type'] -ceq 'result') { $doc = $parsed; break }
+    # The result on many lines, or with nothing before it.
+    $first = [regex]::Match($Text, '(?m)^[ \t]*\{')
+    $fromFirst = if ($first.Success) { $Text.Substring($first.Index) }
+    $isFirst = $first.Success -and -not $Text.Substring(0, $first.Index).Trim()
+    if ($isFirst) { $doc = & $resultOf $fromFirst }
+    # The result on one line, from the last line back.
+    $at = $Text.Length - 1
+    for ($seen = 0; $null -eq $doc -and $at -ge 0; $seen++) {
+        $at = $Text.LastIndexOf('"result"', $at, [System.StringComparison]::Ordinal)
+        if ($at -lt 0) { break }
+        if ($seen -ge 100) { return (& $notKnown 'worker.log has too many lines that can be the JSON result of Claude Code.') }
+        $begin = $Text.LastIndexOf("`n", $at) + 1
+        $end = $Text.IndexOf("`n", $at)
+        $line = $Text.Substring($begin, $(if ($end -lt 0) { $Text.Length } else { $end }) - $begin).Trim()
+        if ($line.StartsWith('{', [System.StringComparison]::Ordinal)) { $doc = & $resultOf $line }
+        $at = $begin - 1
     }
+    if ($null -eq $doc -and $first.Success -and -not $isFirst) { $doc = & $resultOf $fromFirst }
     if ($null -eq $doc) { return (& $notKnown $notJson) }
 
     $list = $doc['permission_denials']
@@ -392,15 +445,18 @@ function Read-SfPcWorkerDenials {
     <#
         The permission denials in worker.log of a worker folder
         (ConvertFrom-SfPcWorkerDenials). A folder with no worker.log, a file
-        that cannot be read, or a file over Get-SfPcWorkerLogLimit is Not
-        known. worker.log is a file of the worker folder on this PC, never a
+        that cannot be read, a file over Get-SfPcWorkerLogLimit, or an entry
+        that is no plain file (a link, a named pipe) is Not known. worker.log is a file of the worker folder on this PC, never a
         call that leaves the process.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Folder)
     $notKnown = { param($why) [pscustomobject]@{ Known = $false; Denials = @(); Why = $why } }
     $file = Join-Path $Folder 'worker.log'
-    if (-not [System.IO.File]::Exists($file)) { return (& $notKnown 'The worker folder has no worker.log.') }
+    switch (Get-SfPcOwnFileState -Path $file) {
+        'none' { return (& $notKnown 'The worker folder has no worker.log.') }
+        'other' { return (& $notKnown 'worker.log is a link or no plain file, or the command cannot read it.') }
+    }
     $limit = Get-SfPcWorkerLogLimit
     $text = $null
     try {

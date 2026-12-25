@@ -5653,9 +5653,117 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     and a command at 200. The report line shows it, and nothing obeys it.
   - The reason goes into the report line of the worker, never into the end
     record. So a denied command never goes to GitHub.
-  - A `worker.log` that is missing, too large (over 8 MB), not the JSON
-    result, or not in the documented shape is Not known for the denials. It
-    never reads as "no denials".
+  - A `worker.log` that is missing, too large (over 8 MB), a link or no plain
+    file, not the JSON result, or not in the documented shape is Not known for
+    the denials. It never reads as "no denials". The command does not open a
+    named pipe: that open waits with no end.
+  - One log cannot hold the command (SF-PC-OWN-END-DENIALS-1). The reader looks
+    only at a line that holds `"result"`, from the last line back, and at most
+    at 100 of them. Claude Code prints its result when the run ends, on one
+    line. So only 100 later lines with that word can hide it, and then the
+    answer is Not known. One parse has no time limit of its own. The 8 MB and
+    the 1024 levels of `ConvertFrom-Json` limit it. The slowest text of 8 MB
+    that was tried took 4 seconds for a parse and 9 seconds for the read
+    (Linux, 2026-12-24). A crafted log of 8.3 MB used 1.9 to 3.4 GB of memory
+    in the review. The size of a true result has no known limit, because a
+    denial holds the whole input of the tool. So a smaller limit for one line
+    could hide a true denial (SF-PC-DENIAL-READ-MEMORY-1).
+  - A builder that posts its own end record is named too (built,
+    SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
+    with no end record, on a job ticket at Building, at Review or stopped. So
+    a builder that posted its own end record got no status script, and no
+    report named its denials. Before the starts, the command now walks the
+    worker folders on the PC. It reads the log of each ended Claude Code
+    worker of the target, and adds one line. This costs no read of GitHub, so
+    the job ticket can be in any state, or closed.
+  - One time for each worker. An empty file beside the worker folder is the
+    mark: `<worker folder>.<start record id>.denials-shown`, or
+    `.denials-not-known`. A log that is Not known is said once. A later run
+    that can read it still names the denials. When a status script already
+    named them, the same mark counts, and a later line leaves them out.
+  - The mark is a local file, not a record on GitHub. It is no state of a job:
+    it says what this PC showed of a log that only this PC has. A lost mark
+    shows a line again, and changes no job. A mark on GitHub would also tell
+    everybody who reads the job ticket that a command was denied.
+  - The command writes the marks as its last act, just before it gives the
+    report. A run that stops earlier leaves no mark, and the next run shows
+    the line. Only one of two runs at once can make the file, and the other
+    leaves the line out. A mark that cannot be written shows the line again.
+    One gap is left: a run that stops after the mark and before its output
+    loses the line. The command cannot know that the session showed its
+    output.
+  - A worker can change its folder. So nothing read there decides more than a
+    report line. The names in `worker-folder.json` must give the name of the
+    folder. The command follows no link. Below the worker root, a link is Not
+    known, one time. When the worker root or a folder above it is a link, the
+    command reads no log, and the report says so in each run. Just before it
+    writes a mark, the command checks the path again. The check and the read
+    are two steps, so a process that changes the folder between them is a
+    limit.
+  - A start into the folder of an earlier worker moves its files into a new
+    folder beside it (`<name>-old-<8 characters>`), so its log stays. There is
+    no copy: the log is in one folder at each point. The first folder keeps its
+    name and the file `claim-<token>` at every point where a run can stop.
+    The order is part of the proof. `worker-folder.json` moves first,
+    `worker.log` moves after the other files, and `start-record.json` moves
+    last. So a run that stops in between leaves the log in the first folder,
+    with the id of its start record. The names are in the new folder, with the
+    same id. The next run reads both and names the denials.
+  - A start that stops before the move is complete leaves files of the earlier
+    worker in the folder. The status script of the new worker reads them. The
+    denials in that log are not of the new worker, so its line leaves them
+    out, and the line of the earlier worker names them.
+  - A folder with no `worker-folder.json` that the command can read gets the
+    line Not known, one time. A claim file proves nothing here: the folder of
+    each started worker has one. When the file is not there at all, two things
+    still say whose log it is. One is a mark for the start record id in its
+    `start-record.json`: then the folder gets no line. The other is an `-old-`
+    folder beside it with the names of that id: then the denials get their
+    line. When `start-record.json` is gone too, and the line of a status script
+    names the denials, that line counts for the folder. No line Not known
+    follows it, unless the time of the status logs is over: then no mark is
+    written, and that line can still come.
+  - The mark of such a folder is `<worker folder>.0.denials-not-known`. It is
+    for what is in the folder, not for one start record. So the move aside
+    takes it along: the new folder gets the mark first, and the old mark goes
+    when all files have moved. A later worker in the same folder then gets its
+    own line. A start that stops between the two leaves both marks, until the
+    next start into that folder.
+  - A file that does not move stops the start, and the report says so. The log
+    then stays in one of the two folders, and it is still named one time.
+  - An earlier worker that still runs at that start keeps its folder: the
+    command posts no claim. An `-old-` folder with no `worker.log` gives no
+    line.
+  - Two runs at once are a limit. One run can read a folder while the other
+    moves the log out of it. Its line can then say Not known. A later run still
+    names the denials.
+  - The clean-up of the folders runs after this step, and before the marks of
+    the run. So a mark that it finds is one of an earlier run. It deletes a log
+    only with that mark. How a worker folder goes away, below, has the rule.
+  - The step has three parts: the logs of the lines of the status scripts, the
+    list of the folders, and the logs of those folders. Each part has its own
+    10 seconds, and begins no read after them, or after the first 510 seconds
+    of a run. So planted folders cannot take the time of the logs.
+  - One read that began goes on to its end. The read of the names of one folder
+    is such a read: 400,000 names took 13.7 seconds (Linux, the review of
+    2026-12-24). A stop inside it would hide the last names in every run,
+    because the file system gives them in its own order.
+  - A status line whose log the command had no time to read keeps its words,
+    and gets no mark. The report then gives that worker no second line.
+  - One report shows the lines of 20 worker folders at most. The report says
+    how many of the listed folders wait, and only a line that shows gets a
+    mark. Each run takes the folders in a new random order, those with no mark
+    first. When the list is complete, the marks can be written and the time is
+    enough for 20 logs, N waiting folders take N/20 runs, rounded up. When
+    not, no fixed number of runs is sure. Then the chance of a folder in each
+    run is the part of the folders that the run lists, times the part of the
+    waiting folders that it shows. No folder keeps a place before the others.
+  - Between the start of the process and the write of `worker.json`, another
+    run cannot tell that the worker runs. So a folder that says that a process
+    began (`run-worker.ps1`, and no `worker.json` and no `exit.json`) gets no
+    line until `run-worker.ps1` is as old as the grace time of a claim (15
+    minutes). After that, its denials are Not known, one time. The status
+    script answers Not known for such a folder at any age.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
@@ -5724,6 +5832,34 @@ the worst result, so doubt keeps the folder.
     end. A time that cannot be read, or that is after that clock, keeps the
     log and is Not known. A PC clock that is wrong and too early keeps the log
     longer. One that is too late deletes it sooner.
+- No log goes before a report showed it. The log of a Claude Code worker holds
+  the commands that Claude Code denied. The clean-up deletes the folder only
+  when a mark of the denial report is there (`Test-SfPcDenialsWait`). A mark
+  that says Not known counts too: a report said it.
+  - The command writes its marks after the clean-up. So the report of one run
+    names the denials, and a later run deletes the folder. The 14 days are
+    the shortest time, and not the longest.
+  - The clone goes at any time. With no log, or with a tool that names no
+    denials, no mark is needed.
+  - A folder that holds only the names of a log in the first folder also
+    stays, until that log has its mark.
+  - A log that never gets a mark stays, and never in silence. Each run that
+    takes the folder says that the log stays and why, and that the command
+    perhaps cannot write its marks. When the marks can be written, each folder gets its
+    line in some run (A denied tool call names itself, above).
+  - The marks go after the first folder and each of its `-old-` folders, and
+    then the job folder goes. A mark whose folders are gone goes in the next
+    run, for at most 100 folders in a run. A mark that cannot be deleted
+    gives a line.
+- One place gives and reads the names of the worker folders, with and without
+  `-old-<8 characters>` (`Get-SfPcAsidePath`, `Get-SfPcFirstFolder`,
+  `Test-SfPcWorkerFolderName`). The denial report, the clean-up and the start
+  all use it.
+- The time. The denial report has three parts of 10 seconds before the starts.
+  It begins no read after the first 510 seconds. The clean-up runs after the
+  starts, with the same 510 seconds for a new folder and 570 for a delete. The
+  marks and the report come last. So a slow denial report takes at most its own
+  time, and one read, from the starts and the clean-up.
 - Only a folder that the factory made. The names in `worker-folder.json` or in
   a claim file must give the name that the folder has
   (`Get-SfPcWorkerFolder`). When the files name more than one start record,
@@ -5776,8 +5912,8 @@ the worst result, so doubt keeps the folder.
     names. The owner can delete it by hand when the worker does not run.
 - A file that cannot be deleted is Not known, and never ends the run. The
   rest goes, and the next run tries again. The files that a check reads go
-  last, one by one, and only when the rest is gone: `worker.json`,
-  `exit.json`, the claim files and then `worker-folder.json`. So a delete that
+  last, one by one, and only when the rest is gone: `start-record.json`,
+  `worker.json`, `exit.json`, the claim files and then `worker-folder.json`. So a delete that
   stops after any file leaves a folder that the next run can delete.
 - An empty folder with a name that a move aside gives goes too. A start that
   stopped just after it made the folder leaves one, and so does a delete that

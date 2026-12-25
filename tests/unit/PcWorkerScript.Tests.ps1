@@ -15,6 +15,7 @@ BeforeAll {
     $script:manifest = Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1'
     Import-Module $script:manifest -Force
     Block-SfExternalCalls
+    . (Join-Path $PSScriptRoot '_WorkerExit.ps1')
 
     $script:pwsh = [System.Environment]::ProcessPath
     $script:templates = Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types'
@@ -348,7 +349,16 @@ Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
         @{ Name = 'no process'; Begins = $false }, @{ Name = 'a process, and then an error'; Begins = $true }
     ) {
         $script:processBegins = $Begins
-        Mock -ModuleName SoftwareFactory Invoke-SfPcWithoutSessionVariable { if ($script:processBegins) { $null = & $Action }; throw 'planted' }
+        # The boundary throws, so it returns no process: the mock keeps the one
+        # that $Action started, for the wait below.
+        $script:begun = $null
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithoutSessionVariable {
+            if ($script:processBegins) {
+                $null = & $Action
+                $script:begun = & $Action.Module { [pscustomobject]@{ Id = [int]$began.Process.Id; StartTicks = [long]$began.Process.StartTime.ToUniversalTime().Ticks } }
+            }
+            throw 'planted'
+        }
         $folder = New-SfTestFolder -Clone
         {
             InModuleScope SoftwareFactory -Parameters @{ f = $folder; e = $script:pwsh } {
@@ -356,7 +366,7 @@ Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
             }
         } | Should -Throw 'planted'
         [System.IO.File]::Exists((Join-Path $folder 'run-worker.ps1')) | Should -Be $Begins
-        if ($Begins) { Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue }
+        if ($Begins) { Wait-SfTestWorkerExit -Folder $folder -Process $script:begun | Should -Be 0 }
     }
 }
 
@@ -482,6 +492,71 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $read = Read-SfTestDenials -Text $t
             $read.Known | Should -BeFalse
             $read.Why | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    Context 'one log cannot hold the command (SF-PC-OWN-END-DENIALS-1, review finding of 2026-12-24)' {
+        BeforeEach {
+            # The parses of one read, counted. The limit makes a test fail, and
+            # never hang.
+            $script:parses = 0
+            Mock -ModuleName SoftwareFactory ConvertFrom-Json {
+                $script:parses++
+                if ($script:parses -gt 400) { throw 'The read of the log does not stop.' }
+                Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $InputObject -AsHashtable -NoEnumerate -ErrorAction Stop
+            }
+        }
+
+        It 'a log of many lines that start with "{" is parsed one time, and is Not known' {
+            $read = Read-SfTestDenials -Text ("{x`n" * 3000)
+            $read.Known | Should -BeFalse
+            $read.Why | Should -BeExactly 'worker.log does not hold the JSON result of Claude Code.'
+            $script:parses | Should -Be 1
+        }
+
+        It 'a log with more than 100 lines that can be the result is Not known, with its reason' {
+            $read = Read-SfTestDenials -Text ((New-SfTestResultJson) + "`n" + ('{ "result"' + "`n") * 300)
+            $read.Known | Should -BeFalse
+            $read.Why | Should -BeExactly 'worker.log has too many lines that can be the JSON result of Claude Code.'
+            $script:parses | Should -Be 101
+        }
+
+        It 'the result with <Count> such lines after it is still found' -ForEach @(@{ Count = 0 }, @{ Count = 99 }) {
+            $read = Read-SfTestDenials -Text ("Warning: x`n" + (New-SfTestResultJson -Denials @(New-SfTestDenial)) + "`n" + ('{ "result"' + "`n") * $Count)
+            $read.Known | Should -BeTrue
+            $read.Denials[0].Command | Should -BeExactly 'gh api repos/contoso/target/issues/comments/5001'
+        }
+
+        It 'the result after a very long run of other lines is found with one parse' {
+            $read = Read-SfTestDenials -Text ("x`n" + ("{x`n" * 3000) + (New-SfTestResultJson -Denials @(New-SfTestDenial)) + "`r`n")
+            $read.Known | Should -BeTrue
+            $script:parses | Should -Be 1
+        }
+
+        It 'a named pipe as worker.log is never opened' {
+            $mkfifo = Get-Command mkfifo -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $mkfifo -or [System.IO.Path]::DirectorySeparatorChar -eq '\') { Set-ItResult -Skipped -Because 'the test makes its named pipe with mkfifo, and not on Windows'; return }
+            $folder = New-SfTestFolder
+            & $mkfifo.Source (Join-Path $folder 'worker.log')
+            $LASTEXITCODE | Should -Be 0
+            # In another process with a time limit: an open would wait with no end.
+            # The one file of the reader is enough: an import of the module takes
+            # many seconds on a busy machine.
+            $reader = Join-Path $script:repoRoot 'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
+            $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
+            foreach ($word in '-NoProfile', '-NonInteractive', '-Command', ". '$reader'; (Read-SfPcWorkerDenials -Folder '$folder').Why") { $start.ArgumentList.Add($word) }
+            $start.UseShellExecute = $false
+            $start.CreateNoWindow = $true
+            $start.RedirectStandardOutput = $true
+            $process = [System.Diagnostics.Process]::Start($start)
+            try {
+                $out = $process.StandardOutput.ReadToEndAsync()
+                $ended = $process.WaitForExit(60000)
+                if (-not $ended) { $process.Kill($true) }
+                $ended | Should -BeTrue
+                $out.Result.Trim() | Should -BeExactly 'worker.log is a link or no plain file, or the command cannot read it.'
+            }
+            finally { $process.Dispose() }
         }
     }
 
@@ -663,7 +738,7 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh; t = $tool } {
                 param($f, $x, $t) Start-SfPcWorkerProcess -Folder $f -FilePath $x -Arguments @('-NoProfile', '-NonInteractive', '-Command', $t) -WorkingDirectory (Join-Path $f 'clone')
             }
-            Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+            Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
             $until = [DateTime]::UtcNow.AddSeconds(30)
             while ((InModuleScope SoftwareFactory -Parameters @{ i = $proc.Id; s = $proc.StartTicks } { param($i, $s) Test-SfPcWorkerProcess -Id $i -StartTicks $s }) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
             [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), (@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = 'claude-code' } | ConvertTo-Json))
@@ -742,8 +817,7 @@ Describe 'the worker process on this PC (real local processes)' {
             param($f, $p) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-NoProfile', '-NonInteractive', '-Command', 'Write-Output worker-ran; exit 3') -WorkingDirectory (Join-Path $f 'clone')
         }
         $proc.Id | Should -BeGreaterThan 0
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
-        ([System.IO.File]::ReadAllText((Join-Path $folder 'exit.json')) | ConvertFrom-Json -AsHashtable).exitCode | Should -Be 3
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 3
         [System.IO.File]::ReadAllText((Join-Path $folder 'worker.log')) | Should -Match 'worker-ran'
         # The wrapper ends after the tool.
         $until = [DateTime]::UtcNow.AddSeconds(30)
@@ -912,7 +986,9 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         $inputJson = New-SfTestInput
         $r = Invoke-SfTestOnPath -Dir $dir -Action { Invoke-SfTestScript -Folder $folder -InputJson $inputJson }
         $r.Doc.result | Should -BeExactly 'started'
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        # worker.json holds the id and the start time of the worker.
+        $proc = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse -Because 'the batch file must never get the brief'
         $argsFile = Join-Path $dir 'ps1-args.json'
         [System.IO.File]::Exists($argsFile) | Should -BeTrue -Because 'the worker runs claude.ps1'
@@ -933,10 +1009,10 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         $brief = "line one`nline two with `"double`" and 'single' quotes & an ampersand`nline three: the end"
         $resolved = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
         $resolved.Kind | Should -BeExactly 'script'
-        $null = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
+        $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
             param($f, $p, $b) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-p', $b, '--permission-mode', 'acceptEdits') -WorkingDirectory (Join-Path $f 'clone')
         }
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         $got = [string[]]([System.IO.File]::ReadAllText((Join-Path $dir 'ps1-args.json')) | ConvertFrom-Json)
         $got | Should -Be @('-p', $brief, '--permission-mode', 'acceptEdits')
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
@@ -1001,6 +1077,7 @@ Describe 'no call that only one operating system has' {
             'src/SoftwareFactory/Public/Invoke-SfPcWorkerScript.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerStart.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
+            'src/SoftwareFactory/Private/workers/PcWorkerDenialReport.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerFolder.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerProcess.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerGitHub.ps1'
@@ -1026,7 +1103,7 @@ Describe 'no call that only one operating system has' {
     }
 
     It 'the command, the scripts, the boundary and the prompt hold none' {
-        $script:osFiles.Count | Should -Be 16
+        $script:osFiles.Count | Should -Be 17
         foreach ($rel in $script:osFiles) {
             $path = Join-Path $script:repoRoot $rel
             [System.IO.File]::Exists($path) | Should -BeTrue -Because "$rel must exist"

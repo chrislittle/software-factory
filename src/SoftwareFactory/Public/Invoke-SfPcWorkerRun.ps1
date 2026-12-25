@@ -47,6 +47,10 @@ function Invoke-SfPcWorkerRun {
         The status script of a Claude Code builder names the tool calls that
         Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
         the report line of the worker, cleaned, and never into an end record.
+        A builder that posted its own end record has no status script any
+        more. Between 3 and 4, the command reads the logs of the ended workers
+        on this PC, and names their denials in one report, one time
+        (Add-SfPcDenialLines, SF-PC-OWN-END-DENIALS-1).
         The worker folder (SF-PC-WORKER-PATH-1): a path of the clone that is
         too long posts no claim (Get-SfPcWorkerPathProblem), and a clone that
         fails gives git's reason in the line of the worker.
@@ -240,6 +244,12 @@ function Invoke-SfPcWorkerRun {
         }
     }
 
+    # ---- the denied commands of the workers that ended (SF-PC-OWN-END-DENIALS-1) ----
+    $statusRead = @($plans | Where-Object { $_.Item.Action -ceq 'status' } | ForEach-Object {
+            [pscustomobject]@{ Head = (& $lineOf $_.Job $_.Item.Worker); Folder = (Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $_.Job -Worker $_.Item.Worker); StartRecordId = [long]$_.Item.Worker['id'] }
+        })
+    $denialMarks = @(Add-SfPcDenialLines -Root $root -Repository $Repository -Registry $registry -Lines $lines -Workers $statusRead -Began $began)
+
     # ---- 4. the new start records ----
     $claims = 0
     $toolSignIn = @{}
@@ -416,7 +426,12 @@ function Invoke-SfPcWorkerRun {
     }
 
     # ---- 5. the folders of the workers that ended ----
+    # Before the marks of this run: only a mark of an earlier run lets a log go.
     $openJobs = [long[]]@(@($open) | Where-Object { $_ -is [System.Collections.IDictionary] } | ForEach-Object { $_['number'] })
-    foreach ($line in @(Invoke-SfPcFolderCleanup -Root $root -Repository $Repository -OpenJobs $openJobs -TrustedSources $trusted -Owners $owners -Began $began)) { $lines.Add($line) }
+    foreach ($line in @(Invoke-SfPcFolderCleanup -Root $root -Repository $Repository -OpenJobs $openJobs -Registry $registry -TrustedSources $trusted -Owners $owners -Began $began)) { $lines.Add($line) }
+
+    # The last act: a run that stops before it leaves no mark, so the next run
+    # shows the denied commands again.
+    $lines = @(Complete-SfPcDenialLines -Lines $lines -Pending $denialMarks)
     & $finish
 }
