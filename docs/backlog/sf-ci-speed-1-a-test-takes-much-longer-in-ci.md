@@ -11,7 +11,7 @@ on Linux and 1120 s on Windows. The same share took 221 s in a Linux container
 with 4 cores. Share 2 of that run took 490 s and 521 s.
 
 Known differences: CI has PowerShell 7.6.11, and the container has 7.5.4. The
-disk, the memory and the processor can differ too. None of these is measured.
+file system, the memory and the processor can differ too. None of these is measured.
 That share imported the module many times, and SF-CI-BALANCE-1 made an import
 faster. So a part of the difference can be gone.
 
