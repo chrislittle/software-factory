@@ -299,10 +299,10 @@ Describe 'the example data of the demo' {
         $root = Join-Path $TestDrive 'planted'
         $null = New-Item -ItemType Directory -Force (Join-Path $root 'src/app/demo'), (Join-Path $root 'schemas')
         Copy-Item (Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json') (Join-Path $root 'schemas')
-        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":1,"repositories":[]}')
+        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":2,"repositories":[]}')
         & $script:tool -Root $root
         $js = [System.IO.File]::ReadAllText((Join-Path $root 'src/app/demo/demo-snapshot.js'))
-        $js | Should -Match "(?m)^window\.SF_DEMO_SNAPSHOT = \{`"schemaVersion`":1,`"repositories`":\[\]\};$"
+        $js | Should -Match "(?m)^window\.SF_DEMO_SNAPSHOT = \{`"schemaVersion`":2,`"repositories`":\[\]\};$"
         $js | Should -Not -Match "`r"
     }
 
@@ -310,7 +310,7 @@ Describe 'the example data of the demo' {
         $root = Join-Path $TestDrive 'bad'
         $null = New-Item -ItemType Directory -Force (Join-Path $root 'src/app/demo'), (Join-Path $root 'schemas')
         Copy-Item (Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json') (Join-Path $root 'schemas')
-        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":2,"repositories":[]}')
+        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":3,"repositories":[]}')
         { & $script:tool -Root $root } | Should -Throw '*app-snapshot*'
         Test-Path (Join-Path $root 'src/app/demo/demo-snapshot.js') | Should -BeFalse
     }
