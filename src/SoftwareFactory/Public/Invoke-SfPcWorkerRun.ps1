@@ -365,7 +365,12 @@ function Invoke-SfPcWorkerRun {
         # The worker folder (computed before the claim), with the full names
         # of the worker and a new clone of the default branch.
         try {
-            $linkProblem = Clear-SfPcWorkerFolder -Folder $folder -Token $token -Root $root -WorkTypeEntry $entry
+            $lostLogs = [System.Collections.Generic.List[string]]::new()
+            $linkProblem = Clear-SfPcWorkerFolder -Folder $folder -Token $token -Root $root -WorkTypeEntry $entry -Lost $lostLogs
+            foreach ($markPath in $lostLogs) {
+                $end = if (@($denialMarks | ForEach-Object { $_.MarkPath }) -ccontains $markPath) { 'This report has the line of its permission denials.' } else { 'Its permission denials are Not known.' }
+                $lines.Add("${head}: The command could not copy the log of an earlier worker in the same folder. $end The start goes on.")
+            }
             if ($linkProblem) { $lines.Add("${head}: $(Get-SfPcFolderLinkWords -Problem $linkProblem -Folder $folder) The command cleared nothing and wrote no end record."); continue }
             Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
         }

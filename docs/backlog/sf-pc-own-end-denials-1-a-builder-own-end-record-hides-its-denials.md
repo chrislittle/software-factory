@@ -1,8 +1,41 @@
 # SF-PC-OWN-END-DENIALS-1: when a PC builder posts its own end record, no report names the commands that Claude Code denied it
 
-**DONE 2026-12-24.** PR: fix/sf-pc-own-end-denials-1-denied-calls-are-reported. Filed 2026-12-10 by SF-PC-WORKER-SANDBOX-1 (the fourth run). Kind: code.
+**OPEN.** Branch: fix/sf-pc-own-end-denials-1-denied-calls-are-reported. Filed 2026-12-10 by SF-PC-WORKER-SANDBOX-1 (the fourth run). Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-PC-OWN-END-DENIALS-1** | 2026-12-24. **The PC run names the commands that Claude Code denied an ended builder, one time, also when the builder posted its own end record** |
+> **Open board** | Stage 1: pieces | 106 | **SF-PC-OWN-END-DENIALS-1** | **A PC builder that posts its own failed end record hides the commands that Claude Code denied it** |
+
+## State on 2026-12-25, 00:34 UTC: not finished
+
+The re-check at 36acb2d2 said FIX FIRST. The fix round for it stopped early.
+The code is not broken half way: `PcWorkerStart.Tests.ps1` passed on it (252
+passed, 0 failed). On the code before the round, 20 of the 252 tests failed.
+14 of them failed only because a new function was not there.
+
+**Fixed and tested, with no mutation check yet**
+
+- The must-fix: a claim file proved a stopped clear, so a worker that ran and
+  had no `worker-folder.json` got no line. Now only a mark or a whole copy for
+  the same start record is proof (`Test-SfPcLogKept`). Both cases have a test.
+- A copy that fails does not stop the start, and one line says so.
+- A copy with no `worker.log` does not count as a folder that waits.
+
+**Fixed, with no test**
+
+- The clear deletes `start-record.json` last. No test names this order.
+- An earlier worker that still runs at the start: the design now states the
+  limit. The code did not change for it.
+
+**Not started**
+
+- The mutation checks of this round.
+- `PcWorkerScript`, `PcWorkerFolder`, Boundary, SourceHygiene and FactoryWords
+  on this code.
+- A record of this round in the Done section below. That section describes the
+  code before this round.
+
+**Next step.** Merge main. Add a test for the order of the clear. Run a mutation
+check for each rule above and the test files named above. Then ask for the
+re-check, and close this item again.
 
 ## What is wrong
 
@@ -76,7 +109,7 @@ this branch; SF-PC-WORKER-FOLDER-MOVE-1 is merged in, see below)
 - `New-SfPcWorkerFolder` moves the files of the earlier worker one by one, the
   names first. A run that stops there leaves the log in the first folder, with
   a claim file and no names. This branch gives such a folder no line, because
-  its own copy was whole before the first delete (`Test-SfPcClearStopped`). So
+  its own copy was whole before the first delete (`Test-SfPcLogKept`). So
   `Copy-SfPcUnshownLog` must stay before the first move. If the move replaces
   it, the log must reach the `-old-` folder before the names leave the first
   folder. The kill tests of the joined start must pass with the new function.

@@ -5525,7 +5525,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     link: they delete nothing, and the files still prove the worker. So a
     worker that runs under a linked root is still read and stopped.
   - The clear deletes first what proves the folder for an earlier claim,
-    then `run-worker.ps1`, then the rest. So a clear that stops partway
+    then `run-worker.ps1`, then the rest, with `start-record.json` last. So a clear that stops partway
     never says that an earlier worker did not start.
   - The start writes `run-worker.ps1` before the process begins, and
     removes it when no process began. So a folder with no `worker.json`
@@ -5703,9 +5703,18 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - A start that stops before the clear is complete leaves files of the earlier
     worker in the folder. The status script of the new worker reads them. The
     denials in that log are not of the new worker, so its line leaves them
-    out, and the line of the earlier worker names them. A folder with a claim
-    file and no `worker-folder.json` gives no line of its own: its log was
-    shown, or it is in the copy.
+    out, and the line of the earlier worker names them.
+  - A folder with no `worker-folder.json` that the command can read gets the
+    line Not known, one time. A claim file proves nothing here: the folder of
+    each started worker has one. The folder gets no line only when a mark or a
+    whole copy is there for the start record id in its `start-record.json`.
+    The clear deletes that file last.
+  - A copy that fails does not stop the start. One line says so, and says that
+    the denials of the earlier worker are Not known when the same report does
+    not name them.
+  - An earlier worker that still runs at that start is a limit. The copy has
+    its log as it was, so its denials are Not known, also when it runs on. A
+    copy with no `worker.log` gives no line.
   - Each part that deletes a worker folder must keep this true: the log of a
     Claude Code worker goes only when a mark of an earlier run is there. The
     marks go with the folder, after it.

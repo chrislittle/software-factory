@@ -198,7 +198,9 @@ function Clear-SfPcWorkerFolder {
         worker when no report showed its denials (Copy-SfPcUnshownLog,
         SF-PC-OWN-END-DENIALS-1). That comes after the check for a link, and
         before the first delete. It is a copy: the folder keeps its name, so
-        the file of the claim stays in it at every point.
+        the file of the claim stays in it at every point. When the copy fails,
+        the path of the mark of the earlier worker goes into -Lost, and the
+        clear goes on.
 
         The order, for a run that stops partway:
         1. what proves the folder for an earlier claim (the other claim files
@@ -206,19 +208,23 @@ function Clear-SfPcWorkerFolder {
            its wrapper, the folder would say that it never started;
         2. run-worker.ps1. While an old one is there, the folder says that a
            process of the new claim began;
-        3. the rest.
+        3. the rest, with start-record.json last: it says whose log is in the
+           folder (Get-SfPcLogRecordId).
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token, [string]$Root, [System.Collections.IDictionary]$WorkTypeEntry)
+    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token, [string]$Root, [System.Collections.IDictionary]$WorkTypeEntry, [System.Collections.Generic.List[string]]$Lost)
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
     $problem = Get-SfPcFolderLinkProblem -Path $Folder
     if ($problem) { return $problem }
-    if ($WorkTypeEntry) { Copy-SfPcUnshownLog -Root $Root -Folder $Folder -Entry $WorkTypeEntry }
+    if ($WorkTypeEntry) {
+        $failed = Copy-SfPcUnshownLog -Root $Root -Folder $Folder -Entry $WorkTypeEntry
+        if ($failed -and $null -ne $Lost) { $Lost.Add($failed) }
+    }
     $entries = @([System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos() | Where-Object { $_.Name -cne "claim-$Token" })
     $proofs = @($entries | Where-Object { $_.Name -clike 'claim-*' -or $_.Name -ceq 'worker-folder.json' })
     $wrapper = @($entries | Where-Object { $_.Name -ceq 'run-worker.ps1' })
-    $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper })
+    $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper } | Sort-Object { $_.Name -ceq 'start-record.json' })
     foreach ($entry in $proofs + $wrapper + $rest) { Remove-SfPcWorkerFolderEntry -Entry $entry }
     $null
 }

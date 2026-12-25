@@ -151,19 +151,44 @@ function Test-SfPcDenialLogReady {
     try { -not (Test-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks) } catch { $true }
 }
 
-function Test-SfPcClearStopped {
+function Get-SfPcLogRecordId {
     <#
-        True when a start deleted the names of the earlier worker in -Folder
-        and did not write its own yet: the file of a claim is there, and
-        worker-folder.json is not (Clear-SfPcWorkerFolder). A log there is of
-        the earlier worker. Its denials were shown, or Copy-SfPcUnshownLog
-        kept the log, so this folder says nothing more of them.
+        The start record id in start-record.json of -Folder, or $null: whose
+        log is there, when worker-folder.json does not say it. A clear deletes
+        that file last (Clear-SfPcWorkerFolder), and a start writes it again
+        before its worker begins.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Folder)
+    $file = Join-Path $Folder 'start-record.json'
+    if ((Get-SfPcOwnFileState -Path $file -MaxBytes 65536) -cne 'plain') { return $null }
+    try { $doc = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop } catch { return $null }
+    if ($doc -isnot [System.Collections.IDictionary]) { return $null }
+    $id = $doc['startRecord']
+    if (($id -is [int] -or $id -is [long]) -and $id -ge 1) { [long]$id }
+}
+
+function Test-SfPcLogKept {
+    <#
+        True when it is proven that the log in -Folder needs no line of its
+        own: a report of this PC showed the denials of that start record (its
+        mark), or a whole copy of the log is there (Copy-SfPcUnshownLog). A
+        claim file proves nothing: the folder of each started worker has one,
+        and a worker can delete worker-folder.json. A mark or a copy of
+        another start record proves nothing either.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)][string]$Folder)
-    if ((Get-SfPcOwnFileState -Path (Join-Path $Folder 'worker-folder.json')) -cne 'none') { return $false }
-    try { [System.IO.Directory]::GetFiles($Folder, 'claim-*').Count -gt 0 } catch { $false }
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder, [Parameter()][AllowNull()][object]$RecordId)
+    if ($null -eq $RecordId) { return $false }
+    if ((Get-SfPcDenialMark -MarkPath (Get-SfPcDenialMarkPath -Folder $Folder -StartRecordId $RecordId)) -cne 'none') { return $true }
+    try { $copies = [System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($Folder), "$([System.IO.Path]::GetFileName($Folder))-old-*") } catch { return $false }
+    foreach ($copy in $copies) {
+        if (-not (Test-SfPcOwnFolder -Path $copy) -or (Get-SfPcOwnFileState -Path (Join-Path $copy 'worker.log')) -cne 'plain') { continue }
+        $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $copy
+        if ($names -and $names['startRecord'] -eq $RecordId) { return $true }
+    }
+    $false
 }
 
 function Read-SfPcOwnDenials {
@@ -190,7 +215,8 @@ function Get-SfPcStatusDenials {
         A start that stopped after its claim leaves the log of the earlier
         worker in the folder, and the status script reads it as the log of
         the new worker. Then the words go out of the line: the line of the
-        earlier worker gives them (Get-SfPcDenialFolders).
+        earlier worker gives them (Get-SfPcDenialFolders). When nothing proves
+        that (Test-SfPcLogKept), the words stay in the line.
     #>
     [CmdletBinding()]
     param(
@@ -209,7 +235,8 @@ function Get-SfPcStatusDenials {
             if (-not $line.StartsWith("$($one.Head): ", [System.StringComparison]::Ordinal) -or -not $line.Contains('Claude Code')) { continue }
             if ($null -eq $read) {
                 if (Test-SfPcOwnFolder -Path $one.Folder) { $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $one.Folder }
-                $ofRecord = if ($names) { [long]$names['startRecord'] } else { $one.StartRecordId }
+                $ofRecord = if ($names) { $names['startRecord'] } elseif (Test-SfPcOwnFolder -Path $one.Folder) { Get-SfPcLogRecordId -Folder $one.Folder }
+                if ($null -eq $ofRecord) { $ofRecord = $one.StartRecordId }
                 if (-not $isLate) { $isLate = (Get-SfCoordinatorClock) -ge $Until }
                 if ($isLate) {
                     if ($line -cmatch 'Claude Code denied |Permission denials of Claude Code: ') { $State.Unread += Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $ofRecord }
@@ -220,11 +247,11 @@ function Get-SfPcStatusDenials {
             $words = Get-SfPcWorkerDenialWords -Read $read
             if (-not $line.Contains(" $words")) { continue }
             $without = $line.Replace(" The status script said: $words", '').Replace(" $words", '')
-            if ($ofRecord -ne $one.StartRecordId -or ($null -eq $names -and (Test-SfPcClearStopped -Folder $one.Folder))) { $Lines[$i] = $without; continue }
-            $markPath = Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $one.StartRecordId
+            if ($ofRecord -ne $one.StartRecordId -and ($names -or (Test-SfPcLogKept -Root $Root -Folder $one.Folder -RecordId $ofRecord))) { $Lines[$i] = $without; continue }
+            $markPath = Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $ofRecord
             $mark = Get-SfPcDenialMark -MarkPath $markPath
             if ($mark -ceq 'shown' -or ($mark -ceq 'not-known' -and -not $read.Known)) { $Lines[$i] = $without; continue }
-            [pscustomobject]@{ MarkPath = $markPath; Known = [bool]$read.Known; Index = $i; Without = $without }
+            [pscustomobject]@{ MarkPath = $markPath; Known = [bool]$read.Known; Index = $i; Without = $without; Folder = $one.Folder }
         }
     }
 }
@@ -279,9 +306,11 @@ function Get-SfPcDenialFolders {
             if ($looked % 50 -eq 0 -and (Get-SfCoordinatorClock) -ge $Until) { $State.Cut = $true; return }
             if ($leaf -cnotmatch '\A(builder|reviewer|security-reviewer)-[1-3]-[0-9a-f]{8}(-old-[0-9a-f]{8})?\z') { continue }
             if (-not (Test-SfPcOwnFolder -Path $folder)) { & $problemOf $folder "$jobName/$leaf" $isLink; continue }
+            # A copy that a stopped run did not end: the first folder is still whole.
+            if ($leaf -clike '*-old-*' -and (Get-SfPcOwnFileState -Path (Join-Path $folder 'worker.log')) -ceq 'none') { continue }
             $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $folder
             if ($null -eq $names) {
-                if (Test-SfPcClearStopped -Folder $folder) { continue }
+                if (Test-SfPcLogKept -Root $Root -Folder $folder -RecordId (Get-SfPcLogRecordId -Folder $folder)) { continue }
                 if (Test-SfPcDenialLogReady -Folder $folder) { & $problemOf $folder "$jobName/$leaf" 'The command could not read whose worker it was.' }
                 continue
             }
@@ -344,7 +373,8 @@ function Add-SfPcDenialLines {
         $endOfPart = { $end = (Get-SfCoordinatorClock).AddSeconds(10); if ($last -lt $end) { $last } else { $end } }
         foreach ($one in @(Get-SfPcStatusDenials -Root $Root -Lines $Lines -Workers $Workers -Until (& $endOfPart) -State $state)) { $pending.Add($one) }
         $taken = @($pending | ForEach-Object { $_.MarkPath }) + $state.Unread
-        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry -Until (& $endOfPart) -State $state | Where-Object { $taken -cnotcontains $_.MarkPath } | Sort-Object { $_.Mark -ceq 'not-known' }, { Get-Random })
+        $told = @($pending | ForEach-Object { $_.Folder })
+        $list = @(Get-SfPcDenialFolders -Root $Root -Repository $Repository -Registry $Registry -Until (& $endOfPart) -State $state | Where-Object { $taken -cnotcontains $_.MarkPath -and -not ($_.Problem -and $told -ccontains $_.Folder) } | Sort-Object { $_.Mark -ceq 'not-known' }, { Get-Random })
         if ($state.Cut) { $Lines.Add('Not known: the command had no time to look at every worker folder. Each run takes the folders in a new random order.') }
         $until = & $endOfPart
         $shown = 0
@@ -402,6 +432,17 @@ function Copy-SfPcUnshownFile {
     try { $file.SetLength($limit + 1) } finally { $file.Dispose() }
 }
 
+function Remove-SfPcUnshownCopy {
+    <# Deletes a copy that failed, when that is possible. What stays has no worker.log, so it gives no line. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Folder)
+    try {
+        foreach ($name in 'worker.log.part', 'worker-folder.json') { [System.IO.File]::Delete((Join-Path $Folder $name)) }
+        [System.IO.Directory]::Delete($Folder, $false)
+    }
+    catch { $null = $_ }
+}
+
 function Copy-SfPcUnshownLog {
     <#
         Before a start clears the folder of an earlier worker
@@ -418,20 +459,33 @@ function Copy-SfPcUnshownLog {
         The names come first, and the log gets its name when it is whole. So a
         run that stops partway leaves a folder with no worker.log, which gives
         no line, and the first folder is still whole. When both folders are
-        whole, they have one mark, so one line shows. A copy that fails
-        throws. The caller checked the path for a link.
+        whole, they have one mark, so one line shows. The caller checked the
+        path for a link.
+
+        A report must not stop a start. So a copy that fails (a full disk)
+        throws nothing: the part of it goes, and the function returns the path
+        of the mark of the earlier worker. Else it returns $null.
     #>
     [CmdletBinding()]
+    [OutputType([string])]
     param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][System.Collections.IDictionary]$Entry)
     if ((Get-SfPcDenialTool -Entry $Entry) -ceq 'other') { return }
     $log = Join-Path $Folder 'worker.log'
     if ((Get-SfPcOwnFileState -Path $log) -cne 'plain') { return }
     $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $Folder
-    if ($null -eq $names -or (Get-SfPcDenialMark -MarkPath (Get-SfPcDenialMarkPath -Folder $Folder -StartRecordId $names['startRecord'])) -cne 'none') { return }
+    if ($null -eq $names) { return }
+    $markPath = Get-SfPcDenialMarkPath -Folder $Folder -StartRecordId $names['startRecord']
+    if ((Get-SfPcDenialMark -MarkPath $markPath) -cne 'none') { return }
     $aside = '{0}-old-{1}' -f $Folder, [guid]::NewGuid().ToString('n').Substring(0, 8)
-    $null = [System.IO.Directory]::CreateDirectory($aside)
-    Copy-SfPcUnshownFile -From (Join-Path $Folder 'worker-folder.json') -To (Join-Path $aside 'worker-folder.json')
-    $part = Join-Path $aside 'worker.log.part'
-    Copy-SfPcUnshownFile -From $log -To $part
-    [System.IO.File]::Move($part, (Join-Path $aside 'worker.log'))
+    try {
+        $null = [System.IO.Directory]::CreateDirectory($aside)
+        Copy-SfPcUnshownFile -From (Join-Path $Folder 'worker-folder.json') -To (Join-Path $aside 'worker-folder.json')
+        $part = Join-Path $aside 'worker.log.part'
+        Copy-SfPcUnshownFile -From $log -To $part
+        [System.IO.File]::Move($part, (Join-Path $aside 'worker.log'))
+    }
+    catch {
+        Remove-SfPcUnshownCopy -Folder $aside
+        $markPath
+    }
 }
