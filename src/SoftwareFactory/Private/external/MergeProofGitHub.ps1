@@ -99,6 +99,63 @@ function Get-SfMergeProofWorkflowFile {
     , $files.ToArray()
 }
 
+function Read-SfMergeProofCalledFile {
+    <#
+        Every file of the repository that the CI workflow calls, at the head
+        commit (SF-CI-CALLED-FILES-1; design section 5, Merging): the answer
+        of Read-SfCalledFile, which holds the rules and the limits. A
+        workflow file that -HeadWorkflowFiles holds takes no read. Another
+        one takes one read. An action takes two: its folder, then its file.
+        A CI workflow with no such call takes none.
+
+        The coordinator holds its lock during these reads. So no read starts
+        after 30 seconds (Get-SfCalledFileLimit), and no retry waits past
+        that time: the answer is then Not known.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$Ref,
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)]$Tree,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$HeadWorkflowFiles
+    )
+    $sfRepository = $Repository; $sfRef = $Ref; $sfHeadFiles = $HeadWorkflowFiles
+    $sfEnd = (Get-SfGitHubClock).AddSeconds((Get-SfCalledFileLimit).Seconds)
+    $before = Get-SfGitHubDeadline
+    if ($null -eq $before -or $before -gt $sfEnd) { Set-SfGitHubDeadline -Until $sfEnd }
+    try {
+        Read-SfCalledFile -Path $Path -Tree $Tree -Repository $Repository -ReadFile {
+            param($kind, $calledPath)
+            if ((Get-SfGitHubClock) -ge $sfEnd) { return [pscustomobject]@{ State = 'tooSlow' } }
+            try {
+                $where = $calledPath
+                # -ccontains: the table does not see the case of a path.
+                if ($kind -ceq 'workflow' -and @($sfHeadFiles.Keys) -ccontains $calledPath) { $file = $sfHeadFiles[$calledPath] }
+                else {
+                    if ($kind -ceq 'action') {
+                        $listing = @(Invoke-SfGitHubRest -Method GET -Path "repos/$sfRepository/contents/$calledPath" -Query @{ ref = $sfRef })
+                        # GitHub gives at most 1000 entries of a folder: a
+                        # longer list is not whole (IntakeGitHub.ps1, with the source).
+                        if ($listing.Count -ge 1000) { throw 'The folder has too many files.' }
+                        foreach ($entry in $listing) { if ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string]) { throw 'GitHub gave an entry with no path.' } }
+                        $found = Find-SfCalledFilePath -Kind action -Path $calledPath -Paths ([string[]]@($listing | ForEach-Object { $_['path'] }))
+                        if ($found.State -cne 'found') { return $found }
+                        $where = $found.File
+                    }
+                    $file = Get-SfMergeProofFile -Repository $sfRepository -FilePath $where -Ref $sfRef
+                }
+                if (-not $file.found) { return [pscustomobject]@{ State = 'notThere' } }
+                [pscustomobject]@{ State = 'read'; File = $where; Text = $file.text }
+            }
+            catch {
+                [pscustomobject]@{ State = $(if ($_.Exception.Message -match 'HTTP 404 ') { 'notThere' } else { 'notRead' }) }
+            }
+        }
+    }
+    finally { Set-SfGitHubDeadline -Until $before }
+}
+
 function Get-SfMergeProofRunJobs {
     <#
         The jobs of each workflow run in -WorkflowRuns (SF-CI-RESULT-READ-1;
@@ -134,9 +191,12 @@ function Read-SfMergeProofAnswer {
     .DESCRIPTION
         Gives a hashtable: pull, files, mainBranch, compare, headWorkflowRuns,
         headRunJobs, mainWorkflowRuns, mainRunJobs, comments, labels,
-        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue, jobEvents,
-        itemFile, controlIssue, controlLabels and controlEvents. Each is the
-        answer, or $null when its read failed or a read it needs failed.
+        settingsFile, mainWorkflowFiles, headWorkflowFiles, headCalledFiles,
+        jobIssue, jobEvents, itemFile, controlIssue, controlLabels and
+        controlEvents. Each is the answer, or $null when its read failed or a
+        read it needs failed. workflowTexts is no answer of GitHub: it keeps
+        each workflow text that was read as a tree, so New-SfMergeProof does
+        not read a large one again (Read-SfWorkflowText).
 
         SF-MERGE-PROOF-2: the job ticket gives the item file it names, which
         is read from main at its head commit (itemFile, with its path). The
@@ -158,6 +218,7 @@ function Read-SfMergeProofAnswer {
         pull = $null; files = $null; mainBranch = $null; compare = $null
         headWorkflowRuns = $null; headRunJobs = $null; mainWorkflowRuns = $null; mainRunJobs = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
+        headCalledFiles = $null; workflowTexts = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
         jobIssue = $null; jobEvents = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
     $repoPath = "repos/$Repository"
@@ -238,6 +299,18 @@ function Read-SfMergeProofAnswer {
             $atHead = @{}
             foreach ($file in $answers.mainWorkflowFiles) { $atHead[$file.path] = Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha }
             $atHead
+        }
+    }
+    # The files that the CI workflow calls, at the same commit. With no clear
+    # CI workflow there is nothing to follow, and the guard refuses for that.
+    if ($null -ne $answers.headWorkflowFiles) {
+        $answers.headCalledFiles = & $try {
+            $ciPath = (Get-SfMergeProofCiWorkflow -WorkflowFiles $answers.mainWorkflowFiles -Known $answers.workflowTexts).Path
+            $ciFile = if ($ciPath) { $answers.headWorkflowFiles[$ciPath] } else { $null }
+            if ($null -ne $ciFile -and $ciFile.found) {
+                $tree = (Read-SfWorkflowText -Text $ciFile.text -Known $answers.workflowTexts).Tree
+                if ($tree.Known) { Read-SfMergeProofCalledFile -Repository $Repository -Ref $headSha -Path $ciPath -Tree $tree -HeadWorkflowFiles $answers.headWorkflowFiles }
+            }
         }
     }
     $answers

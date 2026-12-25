@@ -15,6 +15,16 @@
       "text": "CI result: the CI result job on the head commit does not need these jobs: lint."
     },
     {
+      "check": "ciResult",
+      "outcome": "refused",
+      "text": "CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: step 2 of .github/actions/test/action.yml. A test can fail there, and CI result still passes."
+    },
+    {
+      "check": "ciResult",
+      "outcome": "notKnown",
+      "text": "CI result: Not known. The guard cannot follow each file that the CI workflow calls on the head commit. The job lint of .github/workflows/ci.yml uses .github/actions/lint, and the repository does not have it: no such workflow file, or no action.yml in that folder. See the section The files that the CI calls of the factory's docs/agent-guide.md."
+    },
+    {
       "check": "review",
       "outcome": "refused",
       "text": "Review: the SHIP verdict is for commit 9a1e5c7, not for the head commit 3f6c1a9."

@@ -305,6 +305,42 @@ function Get-SfCiResultJobFinding {
     $null
 }
 
+function Get-SfCalledFileFinding {
+    <#
+        Checks the files of the repository that the CI workflow calls, as the
+        head commit holds them (SF-CI-CALLED-FILES-1): one reason when a place
+        in one has continue-on-error, and one when the factory could not
+        follow each of them. No reason when neither is there. A null, or an
+        entry in a form that this version does not write, is Not known.
+
+        A branch chose the names in the entries. Get-SfCalledFilePlace and
+        Get-SfCalledFileProblemText put only plain names into a sentence. The
+        sentence names three places at most, and counts the others.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$CalledFiles)
+    $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit.'
+    if ($CalledFiles -isnot [System.Collections.IDictionary]) { return $notKnown }
+    $soft = $CalledFiles['continueOnError']
+    $problems = $CalledFiles['notKnown']
+    if (-not (Test-SfGuardList $soft) -or -not (Test-SfGuardList $problems)) { return $notKnown }
+    $more = { param($count) if ($count -gt 3) { " and $($count - 3) more" } else { '' } }
+    if ($soft.Count) {
+        $places = @(foreach ($entry in $soft) { Get-SfCalledFilePlace -Entry $entry })
+        if (@($places | Where-Object { $_ }).Count -ne $soft.Count) { $notKnown }
+        else {
+            New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: {0}{1}. A test can fail there, and CI result still passes.' -f (@($places | Select-Object -First 3) -join ', '), (& $more $places.Count))
+        }
+    }
+    if ($problems.Count) {
+        $texts = @(foreach ($entry in $problems) { Get-SfCalledFileProblemText -Entry $entry })
+        if (@($texts | Where-Object { $_ }).Count -ne $problems.Count) { $notKnown }
+        else {
+            New-SfGuardReason -Check ciResult -Outcome notKnown -Text ("CI result: Not known. The guard cannot follow each file that the CI workflow calls on the head commit. {0}{1} See the section The files that the CI calls of the factory's docs/agent-guide.md." -f (@($texts | Select-Object -First 3) -join ' '), $(if ($texts.Count -gt 3) { " There are $($texts.Count - 3) more." } else { '' }))
+        }
+    }
+}
+
 function Get-SfRecordFinding {
     <#
         Checks a review, a security pass or a layer-2 scan record against the

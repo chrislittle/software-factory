@@ -213,6 +213,22 @@ function Read-SfBootstrapBranchHistory {
     @{ history = $history; reason = $(if ($history -ceq 'not-known') { 'GitHub gave an answer that the bootstrap cannot read.' } else { '' }) }
 }
 
+function Read-SfBootstrapCalledFile {
+    <#
+        Reads into $Files the text of each action that the CI of the target
+        calls (Get-SfCiCaller, Read-SfTargetCalledFile). A file that gives no
+        text is $null, and the plan reads it as Not known. A failed read
+        throws, as every read of the target.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
+    $sfRepository = $Repository; $sfCommit = $Commit
+    $target = @{ repository = $Repository; paths = $Paths; files = $Files }
+    foreach ($caller in @(Get-SfCiCaller -Target $target)) {
+        $null = Read-SfTargetCalledFile -Target $target -Path $caller.Path -Tree $caller.Tree -GetText { param($wanted) Read-SfBootstrapFileText -Repository $sfRepository -Path $wanted -Commit $sfCommit -AllowNoText }
+    }
+}
+
 function Read-SfBootstrapTarget {
     <#
     .SYNOPSIS
@@ -279,6 +295,10 @@ function Read-SfBootstrapTarget {
     foreach ($path in $wanted) {
         $files[$path] = Read-SfBootstrapFileText -Repository $Repository -Path $path -Commit $head.Commit
     }
+    # Each action that the CI calls (SF-CI-CALLED-FILES-1), so the plan and
+    # the readiness check can say before the first merge what the guard
+    # refuses. A target whose CI calls no file of its own takes no read here.
+    if ($hasCommits) { Read-SfBootstrapCalledFile -Repository $Repository -Commit $head.Commit -Paths $paths -Files $files }
 
     $labels = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/labels" -Paginate | ForEach-Object { [string]$_['name'] })
     $issues = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/issues" -Query @{ state = 'open' } -Paginate |

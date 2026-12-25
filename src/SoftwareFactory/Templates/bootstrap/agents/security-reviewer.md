@@ -92,6 +92,7 @@ passes the tests but does not do what a sentence says games the checks.
   write.
 - `continue-on-error` on a job that `CI result` needs, or on a step of it. Look
   also in each workflow and each action of this repository that the CI uses.
+- A step that writes into the folder of a `./` action before the CI uses it.
 - A test step that cannot fail: a command whose failure is ignored (`|| true`,
   `exit 0`), or a test script that runs no test.
 

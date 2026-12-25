@@ -170,6 +170,7 @@ No model output can open it.
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
   - the `CI result` job needs every other job;
   - no job of the CI workflow has `continue-on-error`, on the job or on a step;
+  - no reusable workflow and no action of the repository that the CI workflow calls has `continue-on-error`, and the guard can follow each such call;
   - the `CI result` job is the factory's own: the same script, and no other key in the job or around it that can change its result;
   - the review says SHIP;
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;
@@ -180,7 +181,7 @@ No model output can open it.
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
-- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). [`CiContinueOnError.Tests.ps1`](../tests/unit/CiContinueOnError.Tests.ps1) holds the forms that can hide `continue-on-error` in a workflow. [`CiResultJob.Tests.ps1`](../tests/unit/CiResultJob.Tests.ps1) holds the forms of a `CI result` job that can pass when a job it needs fails. `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
+- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). [`CiContinueOnError.Tests.ps1`](../tests/unit/CiContinueOnError.Tests.ps1) holds the forms that can hide `continue-on-error` in a workflow. [`CalledFiles.Tests.ps1`](../tests/unit/CalledFiles.Tests.ps1) holds the calls to other files of the repository. [`CiResultJob.Tests.ps1`](../tests/unit/CiResultJob.Tests.ps1) holds the forms of a `CI result` job that can pass when a job it needs fails. `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
 - **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): bad merge proofs, one at least for each check of the guard decision schema. Most cases change fields of a passing proof, some are the whole text of a proof, and one makes a check of the guard throw (SF-GUARD-ATTACK-TESTS-RAW-1). Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
 
 ### 3.3 The coordinator and its lock
@@ -507,7 +508,7 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - A reviewer GitHub App, so that a builder cannot write as the reviewer: [SF-REVIEWER-APP-1](backlog/sf-reviewer-app-1-the-reviewer-posts-as-its-own-github-app.md), [SF-SECURITY-REVIEWER-APP-1](backlog/sf-security-reviewer-app-1-the-reviewer-can-write-a-security-pass.md).
 - A coordinator identity that no other process of the owner can use: [SF-COORDINATOR-IDENTITY-1](backlog/sf-coordinator-identity-1-the-coordinator-is-the-factory-github-app.md), [SF-COORDINATOR-SOURCE-1](backlog/sf-coordinator-source-1-other-routines-match-the-coordinator.md).
 - On the GitHub Actions host, any workflow can write as `github-actions[bot]`: [SF-ACTIONS-HOST-IDENTITY-1](backlog/sf-actions-host-identity-1-any-workflow-can-write-as-the-coordinator.md).
-- The guard does not read a reusable workflow or an action that the CI uses: [SF-CI-CALLED-FILES-1](backlog/sf-ci-called-files-1-the-guard-does-not-read-the-files-the-ci-calls.md).
+- A step can write into the folder of a `./` action before the action runs, and the guard does not see it: [SF-CI-DOT-ACTION-DISK-1](backlog/sf-ci-dot-action-disk-1-a-step-can-change-a-local-action-on-the-disk.md).
 - On the GitHub Actions host, the coordinator cannot open the pull request with its `pull-requests: read` token: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md).
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
 - The merge command does not take the coordinator's lock: [SF-MERGE-COMMAND-LOCK-1](backlog/sf-merge-command-lock-1-the-merge-command-takes-the-coordinator-lock.md).

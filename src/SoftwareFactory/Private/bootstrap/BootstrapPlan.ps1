@@ -898,6 +898,33 @@ function Get-SfAgentFilePlan {
     }
 }
 
+function Get-SfCiCaller {
+    <#
+        The workflows of a target whose calls count for the guard, each as
+        Path and Tree: each one with a CI result job, or, when none has it,
+        each one that runs on pull requests, because the bootstrap can add
+        the job there. The bootstrap reads the actions that these call
+        (SF-CI-CALLED-FILES-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target)
+    $all = @(foreach ($path in @($Target['paths'] | Where-Object { $_ -match '^\.github/workflows/[^/]+\.ya?ml$' } | Sort-Object)) {
+            $text = Read-SfWorkflowText -Text ([string]$Target['files'][$path])
+            [pscustomobject]@{ Path = $path; Tree = $text.Tree; OnPullRequest = $text.Read.OnPullRequest; HasJob = [bool](Find-SfCiResultJob -Tree $text.Tree).Jobs.Count }
+        })
+    $withJob = @($all | Where-Object HasJob)
+    if ($withJob.Count) { $withJob } else { @($all | Where-Object { $_.OnPullRequest -and $_.Tree.Known }) }
+}
+
+function Get-SfCiTargetState {
+    <# Get-SfCiResultJobState for one workflow text of a target, with the files that it calls when it has the job. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read)
+    $tree = Read-SfWorkflowTree -Read $Read
+    $called = if ((Find-SfCiResultJob -Tree $tree).Jobs.Count) { Read-SfTargetCalledFile -Target $Target -Path $Path -Tree $tree } else { $null }
+    Get-SfCiResultJobState -Path $Path -Read $Read -Tree $tree -Called $called
+}
+
 function Get-SfCiPlan {
     <#
         What the bootstrap does to the target's CI. State is one of:
@@ -927,7 +954,7 @@ function Get-SfCiPlan {
     # The CI result job of each workflow, by the guard's own rule. A file that
     # the factory cannot read could hold the job, so the guard then does not
     # know which workflow is the CI (Get-SfMergeProofCiWorkflow).
-    $states = @(foreach ($r in $reads) { [pscustomobject]@{ Path = $r.Path; Read = $r.Read; State = (Get-SfCiResultJobState -Path $r.Path -Read $r.Read) } })
+    $states = @(foreach ($r in $reads) { [pscustomobject]@{ Path = $r.Path; Read = $r.Read; State = (Get-SfCiTargetState -Target $Target -Path $r.Path -Read $r.Read) } })
     $unclear = @($states | Where-Object { -not $_.State.Known })
     $unclearText = if ($unclear.Count) { @($unclear | ForEach-Object { $_.State.Sentence }) -join ' ' } else { $null }
     # The guard accepts only the factory's own job, so each advice to add it
@@ -943,7 +970,7 @@ function Get-SfCiPlan {
         $s = $first.State
         # What is known to be wrong comes before what is not known.
         # With two jobs of that name in the file, HasAlways is false.
-        $wrong = $withJob.Count -gt 1 -or ($s.Known -and ($s.Missing.Count -or -not $s.HasAlways -or $s.Differences.Count -or ($null -ne $s.ContinueOnError -and $s.ContinueOnError.Count)))
+        $wrong = $withJob.Count -gt 1 -or ($s.Known -and ($s.Missing.Count -or -not $s.HasAlways -or $s.Differences.Count -or ($null -ne $s.ContinueOnError -and $s.ContinueOnError.Count) -or ($null -ne $s.Called -and $s.Called.continueOnError.Count)))
         $name = if ($wrong) { 'present-incomplete' } elseif ($unclear.Count -or -not $s.Complete) { 'present-not-known' } else { 'present-complete' }
         return (& $result $name $first.Path ($sentences -join ' ') $null)
     }
@@ -986,11 +1013,11 @@ function Get-SfCiPlan {
             return (& $result 'stop' $wf.Path ($why -join ' ') $null)
         }
         $text = Add-SfCiResultJob -Read $onPr[0].Read
-        # The job goes in, and the guard can still refuse each merge: a job has
-        # continue-on-error, or the workflow has env at its top level. The
-        # owner reads it now, not at the first job. The text with the job in it
-        # is what the guard reads, so that text is asked.
-        $after = Get-SfCiResultJobState -Path $onPr[0].Path -Read (Read-SfWorkflowJobs -Text $text)
+        # The job goes in, and the guard can still refuse each merge: a job, or
+        # a file that it calls, has continue-on-error, or the workflow has env
+        # at its top level. The owner reads it now, not at the first job. The
+        # text with the job in it is what the guard reads, so that text is asked.
+        $after = Get-SfCiTargetState -Target $Target -Path $onPr[0].Path -Read (Read-SfWorkflowJobs -Text $text)
         $action = @(if (-not $after.Complete) { $after.Sentence }) + @($unclear | Where-Object { $_.Path -cne $onPr[0].Path } | ForEach-Object { $_.State.Sentence }) -join ' '
         $added = "The bootstrap adds the job CI result to $($onPr[0].Path). It needs every other job."
         return (& $result 'add' $onPr[0].Path "$added $action".TrimEnd() ([pscustomobject]@{ path = $onPr[0].Path; text = $text; change = 'change' }) $(if ($action) { $action } else { $null }))

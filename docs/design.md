@@ -1930,10 +1930,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     for example an upload, gets no merge until the owner removes it. The
     guard cannot tell which step is a test. The bootstrap names each such
     job at the install (section 13).
-  - **What the guard does not see.** The CI workflow can call a reusable
-    workflow, or use an action of the repository. Each has its own steps in
-    another file, and the guard does not read that file
-    (SF-CI-CALLED-FILES-1). A command that cannot fail (`npm test || true`)
+  - **What the guard does not see.** A step in another file is the subject of
+    the next bullet. A command that cannot fail (`npm test || true`)
     and a test script that runs no test are not a shape of the workflow at
     all. The security reviewer's agent definition names these checks. It
     reads the change when a changed path is risky; `.github/**` always is.
@@ -1942,6 +1940,68 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     and Contexts reference
     (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
     read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
+- **The files that the CI workflow calls** (SF-CI-CALLED-FILES-1). A job of
+  the CI workflow can call a reusable workflow, and a step can use an action.
+  The steps are then in another file, and `continue-on-error` there "Prevents
+  the action from failing when a step fails" (Metadata syntax,
+  `runs.steps[*].continue-on-error`). So the guard follows each call to a file
+  of the same repository, at the head commit, and from each file to the next.
+  It refuses a merge for `continue-on-error` in such a file by the same rule,
+  and names the file and the job or the step.
+  - **Which calls it follows.** `$/<path>`, which GitHub resolves to the
+    repository "at the running commit", and `./<path>`. The value must be a
+    plain or quoted text. An alias and an escape are read as the text that
+    YAML gives. A job can call only a file in `.github/workflows`. An action
+    is a folder with `action.yml` or `action.yaml`.
+  - **Not known, and so a refusal:** a `uses` with an expression, a `..`, an
+    absolute path or another unclear form; a file that is not there, was not
+    read or is not in the forms of the reader; a folder with both action
+    files, because the documentation does not say which one GitHub takes; and
+    a file that calls itself, directly or through others.
+  - **The limits,** for all called files of one CI workflow together: 20
+    files, 10 levels, 200000 characters, 100000 nodes and 30 seconds of
+    reads. Past a limit the answer is Not known. The coordinator holds its
+    lock while it reads, and a builder's branch writes the files. The time
+    limit starts no new read and no new wait after 30 seconds. A read that
+    already runs can end later. The limits are the factory's choice. GitHub's
+    own limits are 10 levels and 50 workflows (Reusing workflow
+    configurations).
+  - **The cost.** A CI workflow that calls no file of its repository takes no
+    more reads. A called workflow that is also on main takes none, because
+    the proof reads that file already. Another called workflow takes one
+    read. An action takes two: its folder and its file.
+  - **`./` and the disk.** GitHub reads a `./` action from "the runner's
+    checked-out workspace", and not from the commit. A step before it can put
+    other files there. So the guard does not know the action when the same
+    job has `actions/checkout` with the input `repository`, `ref` or `path`,
+    also in an action that the job uses. The way out is `$/`, which needs no
+    checkout. The documentation recommends `$/`. GitHub Enterprise Server
+    does not have it.
+  - **This repository by its name.** `<owner>/<name>/<path>@<ref>` with the
+    name of the target itself is Not known. The ref can be another commit,
+    which no review saw. The way out is `$/`. This is the stricter choice,
+    and the owner can reverse it. An old name of a renamed repository is not
+    seen.
+  - **What the guard does not see.** An action or a workflow of another
+    repository, and a Docker image, stay outside the guard: the target trusts
+    them by its own choice. The guard also does not see a `run` step, another
+    action, a cache or an artifact that writes into the folder of a `./`
+    action before the action runs (SF-CI-DOT-ACTION-DISK-1). It does not read
+    the program of an action, and a program can hide a failure. A called
+    workflow can have a job that did not run, and what `needs.<job_id>.result`
+    then is, is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
+  - **Before the first merge.** The bootstrap and the readiness check follow
+    the same calls on the default branch and say the same thing. The agent
+    guide lists the forms (The files that the CI calls), and one test holds
+    the list and the code together.
+  - **Not verified:** how `continue-on-error` in a called file reaches
+    `needs.<job_id>.result` of the CI workflow
+    (SF-CI-CALLED-FILES-SANDBOX-1). The refusal does not depend on it.
+  - **The sources.** Workflow syntax (`jobs.<job_id>.uses` and
+    `jobs.<job_id>.steps[*].uses`), Metadata syntax and Reusing workflow
+    configurations (the pages above and below), read 2026-12-24 from the page
+    source in `github/docs` at commit
     `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
 - **How the factory reads a workflow for the guard**
   (SF-CI-CONTINUE-ON-ERROR-1, `Read-SfWorkflowYaml`). A builder's branch
@@ -2316,7 +2376,8 @@ needs it, never an empty answer.
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
   job, what differs from the factory's own (since merge proof version 8), and
-  each job with `continue-on-error` (since version 6).
+  each job with `continue-on-error` (since version 6). The files that this
+  workflow calls, at the same commit, are in the proof since version 9.
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -3666,8 +3727,9 @@ the head commit.
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
-- The question has a cost. The merge proof is 19 GitHub reads with one
-  workflow file, and 2 more for each workflow file more. A job at CI with a
+- The question has a cost. The merge proof is 20 GitHub reads with one
+  workflow file, and 2 more for each workflow file more. The files that the CI
+  workflow calls can add 40 reads at most (Merging, above). A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
   even when nothing changed, and twice in a run that writes. Nothing in the
   status comment proves that the proof is the same as before: the pause, the
@@ -6798,6 +6860,8 @@ The steps:
      CI has `continue-on-error`, the bootstrap still adds the job, and Your
      actions names each such job, because the guard refuses each merge until
      the owner removes it (SF-CI-CONTINUE-ON-ERROR-1). It does the same for
+     each file that this CI calls, and for each call that the guard cannot
+     follow (SF-CI-CALLED-FILES-1). It does the same for
      `env` and other keys at the top of that workflow that the guard refuses
      (SF-CI-RESULT-STEP-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
@@ -6984,8 +7048,8 @@ and makes no second issue.
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
 bootstrap reads it and says whether it needs every other job, which jobs
-have `continue-on-error`, and what differs from the factory's own job. The
-guard refuses each merge until the owner puts in the factory's job (section 5,
+have `continue-on-error`, what is wrong in the files that the CI calls, and
+what differs from the factory's own job. The guard refuses each merge until the owner puts in the factory's job (section 5,
 Merging). The readiness check says Not known when the factory cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory

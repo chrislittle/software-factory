@@ -168,7 +168,7 @@ An existing repository has its own files, and it can have its own CI and its own
 
 Do the steps of "Install into a new repository" from step 4. Tell the owner these facts with the plan:
 
-- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it. If the CI has its own `CI result` job, or `env` at the top of the workflow, Your actions says what to change (the section [The CI result job](#the-ci-result-job)).
+- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it. The same is true for a file of the target that the CI calls (the section [The files that the CI calls](#the-files-that-the-ci-calls)). If the CI has its own `CI result` job, or `env` at the top of the workflow, Your actions says what to change (the section [The CI result job](#the-ci-result-job)).
 - **The backlog.** If the plan lists a backlog of issues or files, the owner approves the import. Nothing makes the import yet ([the item](backlog/sf-bootstrap-import-1-import-an-existing-backlog.md)).
 - **Factory files that are there.** A second run adds only what is missing. If the report asks for the removal of a branch, give the owner that line, with the commit that it names. The owner looks at the commit and deletes the branch. Then run the plan again.
 - **Branch protection.** Your actions has one line about the rules of the default branch. If a rule is missing, the owner changes it on GitHub.
@@ -241,6 +241,25 @@ The names `lint` and `tests` are examples.
 - Keep a file at 200,000 characters or less, and a line at 20,000 or less. Use 40 levels or less, and no long list that many aliases use.
 - In the job `CI result`, use no alias for the job. Write its `needs` as one job id or a list of job ids.
 - If the cause is a shape that the factory does not read, the health check names no line. Write the whole file in the forms of this list.
+
+### The files that the CI calls
+
+A job of the CI can call a reusable workflow of the target, and a step can use an action of the target.
+The factory reads each such file at the commit that it merges, and each file that such a file calls.
+`continue-on-error` in one of them stops each merge, as in the CI workflow itself.
+If the factory cannot follow a call, the guard refuses each merge. The health check names the place. The owner corrects it:
+
+- Write each `uses` as a text in one of these forms: `$/<path>`, `./<path>`, `<owner>/<name>@<ref>`, `<owner>/<name>/<path>@<ref>` or `docker://<image>`. Use no expression and no `..`. In a path of the target, use only letters, digits, `.`, `_`, `-` and `/`.
+- For a file of the target itself, write `$/` and the path, with no `@`. Do not write the name of the target.
+- Use `$/` for an action, and not `./`, in a job that has `actions/checkout` with `repository`, `ref` or `path`.
+- Make sure that each file is in the target: a workflow in `.github/workflows`, and an action as a folder with `action.yml`.
+- Keep one action file in a folder: `action.yml` or `action.yaml`, not both.
+- Write each called file in the forms of the list above. An action has one `runs` block.
+- Do not let a file call itself, directly or through another file.
+- Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together.
+- If GitHub did not give a file, or the reads took more than 30 seconds, try again later. If it occurs again, call fewer files.
+
+The factory does not read an action or a workflow of another repository. The owner decides to trust it.
 
 ## Update to the newest release
 
