@@ -155,9 +155,12 @@ writes one end record and starts nothing; the same with a closed job ticket,
 and the clean-up knows every folder; a move that stops partway for an earlier
 worker that still runs; and the claim files in the clean-up.
 
-Mutation checks: @M3@.
+Mutation checks, over all the rules of this item and of the join: 128 applied,
+128 caught. Three were not caught at first, and each got a test: the check
+just before the move, the advice about a link in the clean-up, and a refused
+link whose kind PowerShell does not name.
 
-Full suite on Linux: @S3@.
+Full suite on Linux: not yet run.
 
 Known limits:
 

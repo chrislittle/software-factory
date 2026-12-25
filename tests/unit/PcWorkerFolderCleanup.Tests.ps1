@@ -331,7 +331,7 @@ Describe 'no link is followed' {
         New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
         $script:onIssue = { [System.IO.Directory]::Move((Get-SfTestPath), (Join-Path $script:base 'away')); $null = New-Item -ItemType SymbolicLink -Path (Get-SfTestPath) -Target (Join-Path $script:base 'away') }
         $lines = Invoke-SfTestCleanup
-        $lines[0] | Should -Match 'is a link'
+        $lines[0] | Should -Match 'is a link\..* If the worker folder [0-9a-f]{12}/\S+ itself is the link, remove that link\.'
         [System.IO.File]::Exists((Join-Path $script:base 'away/clone/readme.md')) | Should -BeTrue
         $null = $folder
     }
@@ -722,7 +722,7 @@ Describe 'a delete that fails or stops' {
         $null = New-Item -ItemType SymbolicLink -Path $link -Target $target
         $script:locked = 'link$'
         Mock -ModuleName SoftwareFactory Get-Item { [pscustomobject]@{ LinkType = $null } }
-        { InModuleScope SoftwareFactory -Parameters @{ l = $link } { param($l) Remove-SfPcEntry -Path $l -IsFolder $false } } | Should -Throw
+        { InModuleScope SoftwareFactory -Parameters @{ l = $link } { param($l) Remove-SfPcEntry -Path $l -IsFolder $false } } | Should -Throw '*The file is in use*'
         [System.IO.FileInfo]::new($target).IsReadOnly | Should -BeTrue
         $script:deletes.Count | Should -Be 1
     }
