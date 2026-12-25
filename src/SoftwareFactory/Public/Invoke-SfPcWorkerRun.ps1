@@ -432,6 +432,6 @@ function Invoke-SfPcWorkerRun {
 
     # The last act: a run that stops before it leaves no mark, so the next run
     # shows the denied commands again.
-    $lines = @(Complete-SfPcDenialLines -Lines $lines -Pending $denialMarks)
+    $lines = @(Complete-SfPcDenialLines -Root $root -Lines $lines -Pending $denialMarks)
     & $finish
 }

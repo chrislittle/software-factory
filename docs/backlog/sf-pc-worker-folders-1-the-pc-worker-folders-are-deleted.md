@@ -271,9 +271,12 @@ Commit cd6d6a0d of that branch is merged in. The decisions:
    files, `worker-folder.json`.
 6. **The marks go last.** They go with the last folder of their name. A mark
    whose folders are gone goes in a later run (`Remove-SfPcLeftMarks`).
-7. **The mark of a folder with no names moves with its files.** This closes the
-   limit that SF-PC-OWN-END-DENIALS-1 records: that mark hid the line of a
-   later worker in the same folder.
+7. **The mark of a folder with no names goes where its files go.** A mark that is
+   there moves with them. A mark that the run still holds back goes to the
+   folder that has the log at the end of the run (`Add-SfPcFolderMark`). This
+   closes the limit that SF-PC-OWN-END-DENIALS-1 records: that mark hid the line
+   of a later worker in the same folder. The first version of the join did only
+   the first part (The review of the join, below).
 8. **One place for the names** of worker folders, and one reader of a names
    file (`Read-SfPcNamesFile`). It opens only a plain file: no link and no named
    pipe. The read of the process in the clean-up does the same for `exit.json`
@@ -315,6 +318,38 @@ waits; wait: not asked in the clean-up; wait: only its own log; wait: silent;
 wait: the clone stays too; wait: the folder mark counts for a named log; wait:
 the folder mark is not read; walk: a first folder with no log is not looked
 at; walk: a folder moved aside with no log counts; walk: any name.
+
+### The review of the join (2026-12-25, FIX FIRST at 9b3bdd2c)
+
+1. **A held-back mark landed on the wrong folder.** The report said Not known of
+   a folder. Then a start of the same run moved its files aside. The mark came
+   at the end of the run, on the path of the new worker. So the next run said
+   the line again. When the new worker lost its two files too, its log could go
+   with no report. Now the run keeps a stamp of the log (its size and its write
+   time). At the end, under the lock, it finds the folder that has that log.
+
+   The writes that a run holds back are the marks, and only them. The steps
+   between are the starts and the clean-up of this run, and all steps of another
+   run. The mark of a start record has the id in its name, so no step makes it
+   false. The clean-up can delete the folder first. Then the mark is left over,
+   and a later run deletes it. The mark of a folder follows the log:
+   - The move is complete: the mark is for the `-old-` folder.
+   - The move stops partway: the mark is for the folder that has the log. A test
+     stops it after 0, 1, 2 and 3 moves.
+   - The run stops between the move and the mark: there is no mark. A later run
+     says the line again, and marks the right folder.
+   - The log is gone, a link became a folder, or the lock is not free: there is
+     no mark.
+2. **The worker root in another form.** With `/a//w` as the root, the command
+   did not find the folders of one worker name. `Get-SfPcWorkerRoot` now gives
+   one form. The test has two separators, one at the end, a step up, and forward
+   slashes. The last one is another text on Windows only, so only CI shows it.
+
+@RJ@
+
+### The mutation checks of SF-PC-OWN-END-DENIALS-1, run again on the join
+
+@OD@
 
 The pull request says on which commit the full suite passed.
 

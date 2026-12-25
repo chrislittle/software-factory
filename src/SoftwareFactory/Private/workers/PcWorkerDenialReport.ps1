@@ -109,6 +109,55 @@ function Add-SfPcDenialMark {
     catch { -not [System.IO.File]::Exists($file) }
 }
 
+function Get-SfPcFolderStamp {
+    <#
+        What tells the content of a worker folder from that of another worker
+        in a folder of the same name: the name, the size and the write time of
+        worker.log, or of exit.json or worker.json when there is no log. A move
+        aside changes none of them (measured on Linux only). 'link' for no
+        folder of its own; 'none' for a folder with none of these files, or one
+        that cannot be read.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Folder)
+    if (-not (Test-SfPcOwnFolder -Path $Folder)) { return 'link' }
+    try {
+        $entries = @(Get-SfPcFolderEntries -Path $Folder)
+        foreach ($name in 'worker.log', 'exit.json', 'worker.json') {
+            foreach ($entry in $entries) {
+                if ($entry.Name -ceq $name) { return '{0}|{1}|{2}' -f $name, $(if ($entry -is [System.IO.FileInfo]) { $entry.Length }), $entry.LastWriteTimeUtc.Ticks }
+            }
+        }
+    }
+    catch { $null = $_ }
+    'none'
+}
+
+function Add-SfPcFolderMark {
+    <#
+        Writes the mark <folder>.0.denials-not-known for what a report said
+        Not known of. -Of: Folder, and the Stamp of its content when the report
+        read it. Returns what Add-SfPcDenialMark returns.
+
+        A run holds its marks back until its end. Before that, its own start,
+        its own clean-up or another run can move the content to an -old-
+        folder, whole or in part, and a new worker can be in the first folder.
+        So the mark goes to the folder that has the content now. When no
+        folder has it, there is no mark: a line that shows twice is better than
+        a mark that hides the line of another worker. The caller holds the lock
+        of the worker folders, so nothing moves between the read and the write.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][object]$Of)
+    $family = if ($Of.Stamp -clike '*|*') { try { @(Get-SfPcFolderFamily -Folder $Of.Folder) } catch { @() } }
+    foreach ($one in @($Of.Folder) + @($family | Where-Object { $_ })) {
+        if ((Get-SfPcFolderStamp -Folder $one) -ceq $Of.Stamp) { return (Add-SfPcDenialMark -MarkPath "$one.0" -Known $false) }
+    }
+    $true
+}
+
 function Get-SfPcDenialTool {
     <#
         Whether the log of a worker of one registry entry names its denials:
@@ -254,8 +303,8 @@ function Get-SfPcStatusDenials {
 
         A folder with no worker-folder.json and no start-record.json does not
         say whose it is, so the next run cannot find the mark of this worker.
-        FolderMark of the pending item is then the mark of the problem line of
-        that folder (Get-SfPcDenialFolders): this line is said in its place.
+        FolderMark of the pending item then names that folder and its content
+        (Add-SfPcFolderMark): this line is said in place of its problem line.
     #>
     [CmdletBinding()]
     param(
@@ -275,7 +324,7 @@ function Get-SfPcStatusDenials {
             if ($null -eq $read) {
                 if (Test-SfPcOwnFolder -Path $one.Folder) { $names = Read-SfPcLogNames -Root $Root -Folder $one.Folder }
                 $ofRecord = if ($names) { $names['startRecord'] } elseif (Test-SfPcOwnFolder -Path $one.Folder) { Get-SfPcLogRecordId -Folder $one.Folder }
-                $folderMark = if ($null -eq $ofRecord) { "$($one.Folder).0" }
+                $folderMark = if ($null -eq $ofRecord) { [pscustomobject]@{ Folder = $one.Folder; Stamp = (Get-SfPcFolderStamp -Folder $one.Folder) } }
                 if ($null -eq $ofRecord) { $ofRecord = $one.StartRecordId }
                 if (-not $isLate) { $isLate = (Get-SfCoordinatorClock) -ge $Until }
                 if ($isLate) {
@@ -326,7 +375,7 @@ function Get-SfPcDenialFolders {
         param([string]$path, [string]$name, [string]$why)
         # The name matched a fixed pattern, so it is safe to show.
         $markPath = "$path.0"
-        if ((Get-SfPcDenialMark -MarkPath $markPath) -ceq 'none') { [pscustomobject]@{ Folder = $path; MarkPath = $markPath; Mark = 'none'; Head = "The worker folder $name"; Tool = 'not-known'; Problem = $why } }
+        if ((Get-SfPcDenialMark -MarkPath $markPath) -ceq 'none') { [pscustomobject]@{ Folder = $path; MarkPath = $markPath; Mark = 'none'; Head = "The worker folder $name"; Tool = 'not-known'; Problem = $why; Stamp = (Get-SfPcFolderStamp -Folder $path) } }
     }
     $isLink = 'It is a link, or the command cannot read it.'
     foreach ($found in ([System.IO.Directory]::GetFileSystemEntries($Root) | Sort-Object { Get-Random })) {
@@ -435,7 +484,8 @@ function Add-SfPcDenialLines {
                     if ($one.Tool -ceq 'not-known') { $read.Why = 'The work-type registry does not name the tool of this worker.' }
                 }
             }
-            $pending.Add([pscustomobject]@{ MarkPath = $one.MarkPath; Known = [bool]$read.Known; Index = $Lines.Count; Without = ''; FolderMark = $null })
+            # A problem line is for a folder and not for a start record: its only mark is that of the folder.
+            $pending.Add([pscustomobject]@{ MarkPath = $(if (-not $one.Problem) { $one.MarkPath }); Known = [bool]$read.Known; Index = $Lines.Count; Without = ''; FolderMark = $(if ($one.Problem) { [pscustomobject]@{ Folder = $one.Folder; Stamp = $one.Stamp } }) })
             $Lines.Add("$($one.Head): $(Get-SfPcWorkerDenialWords -Read $read)")
             $shown++
         }
@@ -450,16 +500,34 @@ function Complete-SfPcDenialLines {
         show. The command calls it when nothing is left but to give the
         report. When another run showed the same words first, they go out of
         this report.
+
+        Which held-back write can meet a changed path? The mark of a start
+        record has the id in its name, and no step moves it, so it is true at
+        any time. The mark of a folder is for the content of the folder:
+        Add-SfPcFolderMark finds that content under the lock. When the lock is
+        not free, no such mark is written, and a later run says the line again.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
+        [Parameter(Mandatory)][string]$Root,
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Pending
     )
     foreach ($one in $Pending) {
-        if (-not (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known)) { $Lines[$one.Index] = $one.Without; continue }
-        if ($one.FolderMark) { $null = Add-SfPcDenialMark -MarkPath $one.FolderMark -Known $false }
+        if ($one.MarkPath -and -not (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known)) { $Lines[$one.Index] = $one.Without; $one.FolderMark = $null }
+    }
+    $ofFolders = @($Pending | Where-Object { $_.FolderMark })
+    if ($ofFolders.Count) {
+        try {
+            Invoke-SfPcWithFolderLock -Root $Root -Action {
+                foreach ($one in $ofFolders) {
+                    $isNew = Add-SfPcFolderMark -Of $one.FolderMark
+                    if (-not $one.MarkPath -and -not $isNew) { $Lines[$one.Index] = $one.Without }
+                }
+            }
+        }
+        catch { $null = $_ }
     }
     $Lines | Where-Object { $_ }
 }

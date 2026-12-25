@@ -68,7 +68,7 @@ move aside replaces `Copy-SfPcUnshownLog` and `Clear-SfPcWorkerFolder`. The
 clean-up deletes a log only after a mark of an earlier run. The parts below
 that name the copy, the clear or the line of a failed copy are the record of
 the rounds before the join.
-After the join `PcWorkerStart.Tests.ps1` has 284 tests, and all passed on
+After the join `PcWorkerStart.Tests.ps1` has 303 tests, and all passed on
 Linux. The tests of the copy became tests of the move.
 
 **Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
@@ -292,8 +292,9 @@ suite passed.
    line Not known in the run after its status line. Now the status line also
    writes the mark of that problem line, so no second line follows.
 
-**A limit of the folder mark** (closed by the join with SF-PC-WORKER-FOLDERS-1:
-the mark moves with the files, and a test reads it). The mark `<folder>.0.denials-not-known` belongs
+**A limit of the folder mark** (closed by SF-PC-WORKER-FOLDERS-1:
+the mark goes where the files go, also when the same run says the line and then
+starts a worker in that folder; tests read both). The mark `<folder>.0.denials-not-known` belongs
 to the folder and not to one worker. A later worker in the same folder that also
 loses both files, and posts its own end record, gets no line. Two files must go,
 two times, in one folder. The review traced this, and no test reads it.

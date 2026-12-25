@@ -77,6 +77,11 @@ function Get-SfPcWorkerRoot {
         gives for local application data on this system
         (Environment.SpecialFolder.LocalApplicationData): no path of one
         system is written here.
+
+        The answer is the one path text of the root: one separator between two
+        names, none at the end, and no step up. The parts that read the worker
+        folders compare paths as text (Get-SfPcFolderFamily). With /a//w, .NET
+        gave /a/w for a folder above a path, and no folder was found.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -84,7 +89,7 @@ function Get-SfPcWorkerRoot {
     $named = [System.Environment]::GetEnvironmentVariable('SF_PC_WORKER_ROOT')
     if ($named) {
         if (-not [System.IO.Path]::IsPathRooted($named)) { throw 'Not known: SF_PC_WORKER_ROOT is not a full path.' }
-        return $named
+        return [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($named))
     }
     $base = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData)
     if (-not $base) { throw 'Not known: this system gives no folder for local application data.' }

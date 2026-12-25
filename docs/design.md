@@ -5572,7 +5572,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   a folder of its own for each worker, and runs the start script there
   with the script contract above. The worker folders are under
   LocalApplicationData/SoftwareFactory/pc-workers, or under the full path
-  in the environment variable `SF_PC_WORKER_ROOT`.
+  in the environment variable `SF_PC_WORKER_ROOT`. The command writes that
+  path in one form: single separators, none at the end, and no step up.
 - The worker folder has a short name of a fixed length
   (SF-PC-WORKER-PATH-1): `<root>/<job folder>/<kind>-<round>-<worker>`.
   The job folder is 12 characters of the SHA-256 hash of the repository
@@ -5859,11 +5860,24 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     follows it, unless the time of the status logs is over: then no mark is
     written, and that line can still come.
   - The mark of such a folder is `<worker folder>.0.denials-not-known`. It is
-    for what is in the folder, not for one start record. So the move aside
-    takes it along: the new folder gets the mark first, and the old mark goes
-    when all files have moved. A later worker in the same folder then gets its
-    own line. A start that stops between the two leaves both marks, until the
-    next start into that folder.
+    for what is in the folder, not for one start record. So the mark goes
+    where the files go, and a later worker in the same folder gets its own
+    line:
+    - A mark that is there before the start moves with the files. The new
+      folder gets the mark first, and the old mark goes when all files have
+      moved. A start that stops between the two leaves both marks, until the
+      next start into that folder.
+    - A mark that this run still holds back is written after the starts and
+      the clean-up. By then this run or another one can have moved the files.
+      The command keeps the size and the write time of the log that it read.
+      At the end, it holds the lock of the worker folders, finds the folder
+      that has that log now, and writes the mark for that folder. With no log,
+      it uses `exit.json` or `worker.json`.
+    - When no folder has that log, or the lock is not free, the command writes
+      no mark. A later run then says the line again. The same holds for a run
+      that stops before its marks.
+    - The mark of a start record needs none of this. The id is in its name, and
+      no step moves it.
   - A file that does not move stops the start, and the report says so. The log
     then stays in one of the two folders, and it is still named one time.
   - An earlier worker that still runs at that start keeps its folder: the
@@ -5989,7 +6003,8 @@ the worst result, so doubt keeps the folder.
 - One place gives and reads the names of the worker folders, with and without
   `-old-<8 characters>` (`Get-SfPcAsidePath`, `Get-SfPcFirstFolder`,
   `Test-SfPcWorkerFolderName`). The denial report, the clean-up and the start
-  all use it.
+  all use it. They compare paths as text, so `Get-SfPcWorkerRoot` gives the
+  worker root in one form.
 - The time. The denial report has three parts of 10 seconds before the starts.
   It begins no read after the first 510 seconds. The clean-up runs after the
   starts, with the same 510 seconds for a new folder and 570 for a delete. The
