@@ -91,7 +91,7 @@ function Get-SfFactoryFilePath {
     param([Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\z')][string]$Path)
     $layout = Get-SfModuleLayout -ModuleFolder (Get-SfModuleFolder)
     if ($layout.Kind -ceq 'unknown') {
-        throw "The factory file $Path cannot be found. The module folder $($layout.Folder) is not a clone of the factory, a module copy of a target or an installed package."
+        throw "The module cannot find the factory file $Path. The module folder $($layout.Folder) is not a clone of the factory, a module copy of a target or an installed package."
     }
     $file = [System.IO.Path]::GetFullPath((Join-Path $layout.Root $Path))
     if (Test-Path -LiteralPath $file) { return $file }

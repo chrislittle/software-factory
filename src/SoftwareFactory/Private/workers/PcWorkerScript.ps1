@@ -600,12 +600,12 @@ function Get-SfPcWorkerScriptAnswer {
             return (& $say 'failed' (& $join "The worker ended with exit code $exit."))
         }
         'stop' {
-            if ($noRecord -ceq 'ended') { return (& $say 'not-running' 'The worker process was not running.') }
+            if ($noRecord -ceq 'ended') { return (& $say 'not-running' 'The script found no worker process that runs.') }
             if ($record -is [string]) { return (& $say 'failed' 'The script could not read worker.json, so it could not stop the worker.') }
             try { $done = Stop-SfPcWorkerProcess -Id $record.Id -StartTicks $record.StartTicks }
             catch { return (& $say 'failed' 'The worker process did not end.') }
             if ($done -ceq 'stopped') { return (& $say 'stopped' $null) }
-            return (& $say 'not-running' 'The worker process was not running.')
+            return (& $say 'not-running' 'The script found no worker process that runs.')
         }
     }
 }

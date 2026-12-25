@@ -314,7 +314,7 @@ Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
         (Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)).Doc.result | Should -BeExactly $Status
         $stop = (Invoke-SfTestScript -Script stop -Folder $folder -InputJson (New-SfTestInput -Script stop)).Doc
         $stop.result | Should -BeExactly 'not-running'
-        $stop.reason | Should -BeExactly 'The worker process was not running.'
+        $stop.reason | Should -BeExactly 'The script found no worker process that runs.'
     }
 
     It 'a start whose worker.json it cannot write: <Name>' -ForEach @(

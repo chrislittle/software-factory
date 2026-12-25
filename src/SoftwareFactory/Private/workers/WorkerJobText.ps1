@@ -91,7 +91,7 @@ function Get-SfWorkerJobTextAnswer {
     $made = $start['created_at']
     $changed = $start['updated_at']
     if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) {
-        return (New-SfWorkerJobTextRefusal -Reason 'The start record was edited after the coordinator wrote it.')
+        return (New-SfWorkerJobTextRefusal -Reason 'The start record changed after the coordinator wrote it.')
     }
     if ($worker['state'] -cne 'running') { return (New-SfWorkerJobTextRefusal -Reason 'The start record has its end record.') }
 
