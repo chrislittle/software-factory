@@ -90,21 +90,24 @@ function Write-SfPcStartRecordFile {
 
 function Write-SfPcWorkerFolderFile {
     <#
-        Writes worker-folder.json in a worker folder: the full names of the
+        Writes worker-folder.json (or -FileName) in a worker folder: the full names of the
         worker that the short folder name leaves out (SF-PC-WORKER-PATH-1).
         The command writes it before the clone, so a folder whose clone
         failed also says whose it is. The folder name alone finds the folder
-        (Get-SfPcWorkerFolder), and the start record id in the file says that
-        the folder is this worker's (Test-SfPcWorkerFolderOwner). The report
-        of the denials reads the names too, and checks them against the name
-        of the folder (Read-SfPcDenialWorkerNames).
+        (Get-SfPcWorkerFolder). The start record id in the file says that the
+        folder is this worker's (Test-SfPcWorkerFolderOwner), and the names
+        prove to the clean-up that the factory made the folder
+        (Read-SfPcWorkerFolderFile, SF-PC-WORKER-FOLDERS-1). The report of
+        the denials reads them too (Read-SfPcLogNames).
+        -FileName: the file of a claim holds the same names.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$Folder,
         [Parameter(Mandatory)][string]$Repository,
         [Parameter(Mandatory)][long]$Job,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker,
+        [Parameter()][string]$FileName = 'worker-folder.json'
     )
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
     $doc = [ordered]@{
@@ -116,7 +119,7 @@ function Write-SfPcWorkerFolderFile {
         startCommit = $(if ($Worker['startCommit']) { [string]$Worker['startCommit'] } else { $null })
         startRecord = [long]$Worker['id']
     }
-    [System.IO.File]::WriteAllText((Join-Path $Folder 'worker-folder.json'), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText((Join-Path $Folder $FileName), ($doc | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
 }
 
 function Get-SfPcFolderLinkWords {
@@ -137,13 +140,16 @@ function Write-SfPcWorkerClaimFile {
     <#
         Makes the worker folder when it is not there, and writes the file
         claim-<token> in it: the token of the claim that the command posts
-        next (SF-PC-WORKER-FOLDER-MOVE-1). It deletes nothing: a worker of
-        another run can be in the folder.
+        next (SF-PC-WORKER-FOLDER-MOVE-1), and the names of
+        worker-folder.json. It deletes nothing: a worker of another run can be
+        in the folder.
 
         Returns $null when the file is written. Returns the reason, and
         writes no file, when the folder or a folder above it is a link
-        (Get-SfPcFolderLinkProblem): the file, the clear and the clone would
-        then act in another place. Throws when it cannot write.
+        (Get-SfPcFolderLinkProblem): the file, the move and the clone would
+        then act in another place. Also when a worker of an earlier start can
+        still run in the folder (Get-SfPcFolderProblem,
+        SF-PC-WORKER-FOLDERS-1). Throws when it cannot write.
 
         Why before the claim: a run can stop just after its claim. Without
         this file, the next run finds a claim and no folder, and that is the
@@ -152,10 +158,19 @@ function Write-SfPcWorkerClaimFile {
         Why the token: two runs, or two PCs, can claim one worker, and only
         the lowest claim starts it. The file of a claim that lost proves
         nothing.
+        Why the names: the clean-up can then read a folder that holds only
+        this file (Read-SfPcWorkerFolderFile).
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token)
+    param(
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][string]$Folder,
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][long]$Job,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker,
+        [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token
+    )
     if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
     # The check comes before the folder is made, so nothing is made behind a
     # link. It begins at the first part of the path that is there. A link
@@ -170,71 +185,19 @@ function Write-SfPcWorkerClaimFile {
     }
     if (-not $there) { throw 'No part of the path of the worker folder is there.' }
     $problem = Get-SfPcFolderLinkProblem -Path $there
-    if ($problem) { return $problem }
-    $null = [System.IO.Directory]::CreateDirectory($Folder)
-    [System.IO.File]::WriteAllText((Join-Path $Folder "claim-$Token"), 'The Software Factory posted the claim with this token from this PC.', [System.Text.UTF8Encoding]::new($false))
-    $null
-}
-
-function Get-SfPcWorkerFolderEntry {
-    <# The entries of a worker folder, in the order that the file system gives. That order is no rule: the caller sorts. #>
-    [CmdletBinding()]
-    [OutputType([System.IO.FileSystemInfo])]
-    param([Parameter(Mandatory)][string]$Folder)
-    [System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos()
-}
-
-function Remove-SfPcWorkerFolderEntry {
-    <# Deletes one entry of a worker folder. For a link in the folder it deletes the link, never what the link points to. #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][System.IO.FileSystemInfo]$Entry)
-    if ($Entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($Entry.FullName, $true) } else { $Entry.Delete() }
-}
-
-function Clear-SfPcWorkerFolder {
-    <#
-        Deletes everything in a worker folder except the file of the claim
-        with -Token, for a new start. Returns $null, or the reason that it
-        deleted nothing: the folder or a folder above it is a link
-        (Get-SfPcFolderLinkProblem). A list of a linked folder gives the files
-        of its target, so the check is here again, just before the list: the
-        folder can change while the command waits after its claim. The check
-        and the list are two steps, so a change between them is a limit.
-        Throws when an entry cannot be deleted.
-
-        With -Root and -WorkTypeEntry, it first keeps the log of the earlier
-        worker when no report showed its denials (Copy-SfPcUnshownLog,
-        SF-PC-OWN-END-DENIALS-1). That comes after the check for a link, and
-        before the first delete. It is a copy: the folder keeps its name, so
-        the file of the claim stays in it at every point. When the copy fails,
-        the path of the mark of the earlier worker goes into -Lost, and the
-        clear goes on.
-
-        The order, for a run that stops partway:
-        1. what proves the folder for an earlier claim (the other claim files
-           and worker-folder.json). An earlier worker can still run. Without
-           its wrapper, the folder would say that it never started;
-        2. run-worker.ps1. While an old one is there, the folder says that a
-           process of the new claim began;
-        3. the rest, with start-record.json last: it says whose log is in the
-           folder (Get-SfPcLogRecordId).
-    #>
-    [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9]{16,64}$')][string]$Token, [string]$Root, [System.Collections.IDictionary]$WorkTypeEntry, [System.Collections.Generic.List[string]]$Lost)
-    if (-not [System.IO.Path]::IsPathRooted($Folder)) { throw 'The worker folder is not a full path.' }
-    $problem = Get-SfPcFolderLinkProblem -Path $Folder
-    if ($problem) { return $problem }
-    if ($WorkTypeEntry) {
-        $failed = Copy-SfPcUnshownLog -Root $Root -Folder $Folder -Entry $WorkTypeEntry
-        if ($failed -and $null -ne $Lost) { $Lost.Add($failed) }
+    if ($problem) { return (Get-SfPcFolderLinkWords -Problem $problem -Folder $Folder) }
+    $null = [System.IO.Directory]::CreateDirectory($Root)
+    # The lock: the clean-up of another run must not move the folder now.
+    Invoke-SfPcWithFolderLock -Root $Root -Action {
+        if ([System.IO.Directory]::Exists($Folder)) {
+            $stay = Get-SfPcFolderProblem -Folder $Folder
+            if ($stay) { return "The worker folder of an earlier start must stay. $stay" }
+        }
+        $file = "claim-$Token"
+        Assert-SfPcNoLinkAbove -Path (Join-Path $Folder $file) -Itself
+        $null = [System.IO.Directory]::CreateDirectory($Folder)
+        Write-SfPcWorkerFolderFile -Folder $Folder -Repository $Repository -Job $Job -Worker $Worker -FileName $file
     }
-    $entries = @(Get-SfPcWorkerFolderEntry -Folder $Folder | Where-Object { $_.Name -cne "claim-$Token" })
-    $proofs = @($entries | Where-Object { $_.Name -clike 'claim-*' -or $_.Name -ceq 'worker-folder.json' })
-    $wrapper = @($entries | Where-Object { $_.Name -ceq 'run-worker.ps1' })
-    $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper } | Sort-Object { $_.Name -ceq 'start-record.json' })
-    foreach ($entry in $proofs + $wrapper + $rest) { Remove-SfPcWorkerFolderEntry -Entry $entry }
-    $null
 }
 
 function Test-SfPcWorkerFolderOwner {

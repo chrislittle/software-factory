@@ -21,5 +21,6 @@ delete of a junction.
   record. With the first root again, the next run reads the worker.
 - The same with `factory:stopped`: the line says that the command stopped
   nothing. With the first root again, the stop script ends the worker.
-- A second start into the folder of an earlier worker clears the earlier
-  clone on Windows, or the line says that the command could not.
+- A second start into the folder of an earlier worker moves the earlier files
+  into `<name>-old-<8 characters>` on Windows, or the line says that the
+  command could not.

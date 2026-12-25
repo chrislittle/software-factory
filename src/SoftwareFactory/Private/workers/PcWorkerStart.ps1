@@ -44,23 +44,28 @@ function Get-SfPcWorkerLimits {
         - MaxClaims: the claims that one run posts. Each start posts one.
         - ClonePathChars: the longest path of a clone that the command
           claims a worker for (Get-SfPcWorkerPathProblem).
+        - MaxFolders: the worker folders whose job ticket one run reads for
+          the clean-up. FolderSeconds: the time that must be left for one
+          folder. FolderDays: the days that the log of a worker stays
+          (Invoke-SfPcFolderCleanup).
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160 }
+    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160; MaxFolders = 10; FolderSeconds = 60; FolderDays = 14 }
 }
 
 function Test-SfPcRunHasTime {
     <#
         True when one more step fits in the time of the run: -Elapsed seconds
         since the run began, and -Step 'start' (claim wait, clone, start
-        script) or 'script' (one status or stop script).
+        script), 'script' (one status or stop script) or 'folder' (the
+        clean-up of one worker folder).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)][double]$Elapsed, [Parameter(Mandatory)][ValidateSet('start', 'script')][string]$Step)
+    param([Parameter(Mandatory)][double]$Elapsed, [Parameter(Mandatory)][ValidateSet('start', 'script', 'folder')][string]$Step)
     $limits = Get-SfPcWorkerLimits
-    $need = if ($Step -ceq 'start') { (Get-SfCoordinatorLimits).ClaimWaitSeconds + $limits.CloneSeconds + $limits.ScriptSeconds } else { $limits.ScriptSeconds }
+    $need = if ($Step -ceq 'start') { (Get-SfCoordinatorLimits).ClaimWaitSeconds + $limits.CloneSeconds + $limits.ScriptSeconds } elseif ($Step -ceq 'folder') { $limits.FolderSeconds } else { $limits.ScriptSeconds }
     ($Elapsed + $need + $limits.MarginSeconds) -le $limits.TaskSeconds
 }
 
@@ -72,6 +77,11 @@ function Get-SfPcWorkerRoot {
         gives for local application data on this system
         (Environment.SpecialFolder.LocalApplicationData): no path of one
         system is written here.
+
+        The answer is the one path text of the root: one separator between two
+        names, none at the end, and no step up. The parts that read the worker
+        folders compare paths as text (Get-SfPcFolderFamily). With /a//w, .NET
+        gave /a/w for a folder above a path, and no folder was found.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -79,7 +89,7 @@ function Get-SfPcWorkerRoot {
     $named = [System.Environment]::GetEnvironmentVariable('SF_PC_WORKER_ROOT')
     if ($named) {
         if (-not [System.IO.Path]::IsPathRooted($named)) { throw 'Not known: SF_PC_WORKER_ROOT is not a full path.' }
-        return $named
+        return [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($named))
     }
     $base = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData)
     if (-not $base) { throw 'Not known: this system gives no folder for local application data.' }
