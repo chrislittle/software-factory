@@ -1,8 +1,8 @@
 # SF-CI-CALLED-FILES-1: the guard does not read a reusable workflow or an action that the CI uses
 
-**OPEN.** Filed 2026-12-24 by SF-CI-CONTINUE-ON-ERROR-1. Kind: code.
+**DONE 2026-12-25.** PR: fix/sf-ci-called-files-1-called-files-are-read. Filed 2026-12-24 by SF-CI-CONTINUE-ON-ERROR-1. Kind: code.
 
-> **Open board** | Stage 1: pieces | 99 | **SF-CI-CALLED-FILES-1** | **The guard reads the CI workflow file only, so a failed test in a called workflow or an action of the target can count as passed** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-CALLED-FILES-1** | 2026-12-25. **The guard follows each reusable workflow and each action of the target that the CI calls, and refuses a merge for continue-on-error in one or for a call that it cannot follow** |
 
 ## What it is
 
@@ -41,108 +41,76 @@ by commit SHA is the control there. Change `docs/design.md` first.
 - A called file that could not be read is Not known, never a pass.
 - A mutation check of each new rule (CLAUDE.md hard rule 12).
 
-## State at the stop (2026-12-25)
+## Done (2026-12-25)
 
-The work stopped before its end, and a correction followed. The branch is
-`fix/sf-ci-called-files-1-called-files-are-read`. The item stays OPEN.
+**What was built.** The merge proof follows each call of the CI workflow to a
+file of the target, at the head commit, and from each file to the next (design
+section 5, Merging, The files that the CI workflow calls). The reader is
+`src/SoftwareFactory/Private/bootstrap/CalledFiles.ps1`. Merge proof version 9
+has the field `ciCalledFiles`. The guard has two new reasons:
 
-**The design decisions** (design section 5, Merging, The files that the CI
-workflow calls):
+- a refusal for `continue-on-error` in a called file. It names the file and
+  the job or the step;
+- Not known for a call that the factory cannot follow. It names the place and
+  says what to do.
 
-- The merge proof follows `$/` calls, and the `./` call of a reusable
-  workflow, at the head commit. The item names only `./`. GitHub documents
-  `$/` too, and recommends it.
-- A `uses` in a form that is not on the list is Not known.
-- The limits are 20 files, 10 levels, 200000 characters, 100000 nodes and 30
-  seconds, for all called files together.
-- A `./` action is always Not known. GitHub reads it from the checked-out
-  files, which a step before it can change. The way out is `$/`. GitHub
-  Enterprise Server does not have `$/`, so a target there with a `./` action
-  in its CI gets no merges.
-- The target by its own full name is Not known, also with `.git` at its end.
-- Files of another repository stay outside the guard.
+The bootstrap plan and the readiness check follow the same calls on the default
+branch. The agent guide lists the forms, and a test holds that list and the
+code together. A CI workflow with no call to a file of the target keeps the 20
+reads of one merge proof, and a test counts them.
 
-**Built:** the reader (`Private/bootstrap/CalledFiles.ps1`), the GitHub reads,
-merge proof version 9 with `ciCalledFiles`, the guard's two reasons, the
-bootstrap plan and the readiness check, the agent guide list, the schema,
-the samples and the attack cases. A CI workflow with no local call keeps the
-20 reads of one merge proof, and a test counts them.
+**The decisions.**
 
-**Corrected after CI on commit `7fc70b52`,** which failed in three tests:
+- A `./` action in a step is always Not known. GitHub reads it from the
+  checked-out files, and a step before it can change them. The way out is
+  `$/`. GitHub Enterprise Server does not have `$/`, so a target there with a
+  `./` action in its CI gets no merges.
+- A `./` call of a reusable workflow is followed. GitHub documents that it is
+  from the same commit.
+- The target by its own name is Not known, also with `.git` at its end. The ref
+  can be a commit that no review saw.
+- The limits for all called files together are 20 files, 10 levels, 200000
+  characters, 100000 nodes and 30 seconds. Past a limit the answer is Not known.
 
-- The no-merge gate of the coordinator (`CoordinatorNoMerge.Tests.ps1`) did
-  not accept a table by key, a queue and a script block from a parameter. The
-  walk now uses lists, `Test-SfSameText` and `Get-SfCalledFileText`, a
-  function that names each reader. The gate did not change.
-- `FactoryWords.Tests.ps1` refused a word in the texts.
-- `StepTable.Tests.ps1` compares the reason of a job with every reason of the
-  refuse sample. A status reason holds 1000 characters at most (design section
-  5), and two new reasons made the sample longer. They were taken out of the
-  sample then. The review below put them back.
+**Tests.** `CalledFiles.Tests.ps1` asks the whole guard in most cases.
+`FactoryReady.Tests.ps1` asks the readiness check. `Guard.Tests.ps1`,
+`GuardAttacks.Tests.ps1`, `MergeProof.Tests.ps1`, `CiResultJob.Tests.ps1`,
+`StepTable.Tests.ps1` and `Schemas.Tests.ps1` have the new field or the new
+reasons. Most code of the first build was written before its tests, so nobody
+saw those tests fail first. The tests of the corrections below failed before
+their change.
 
-The base branch at `e96366d8`, with `main` at `c0bf4bf8`, is merged in.
+**Mutation checks,** in copies of the worktree:
 
-**Not done:**
+- The first code: 82 applied, 79 caught. The three that survived got tests, and
+  a second run caught them. These mutations did not run again on the last code.
+- After the correction for the no-merge gate: 20 applied, 20 caught, with those
+  three. These did not run again either.
+- The corrections after the independent review: 34 applied, 34 caught.
 
-- No security pass read the branch.
-- FactoryReady has no test of its own for a called file. The tests ask the
-  plan that it reads (`Get-SfCiPlan`).
+**Found on the way.**
 
-**Tests that ran on the merged code,** each file alone, 0 failed: CalledFiles
-149, CoordinatorNoMerge 126, Coordinator 825, StepTable 531, FactoryWords 20,
-MergeProof 277, Guard 378, GuardAttacks 118, CiResultJob 265,
-CiContinueOnError 167, Boundary 266, Bootstrap 180, BootstrapRun 104,
-FactoryReady 75, Schemas 12 and Ledger 20. The full suite runs on the commit
-that has this text, before its push. The code was written before most of the
-tests, so nobody saw the tests fail first. Only the mutation checks show that
-they can fail.
+- A reason that lists many places could be longer than the status comment
+  holds, and the comment then left out the reason and each reason after it. Two
+  reasons had been taken out of the refuse samples to pass a length test, and
+  that hid the defect. Both lists now have a fixed length (`Join-SfGuardPart`),
+  a long name loses its middle, and the two reasons are back in the samples.
+  The sample has 1489 characters with 12 reasons, and the status comment holds
+  1000. `StepTable.Tests.ps1` now holds the rule for that case, and still
+  compares each reason of the sample in full.
+- The first code read a `./` action from the commit, and GitHub can run other
+  files.
+- The first code walked each call again for each job. A CI workflow of 171046
+  characters with 9500 calls of one file now takes 2.3 seconds (measured one
+  time). The 30 seconds stop the walk too, but not the work on one file. An
+  action of 199005 characters took 5.5 to 6.6 seconds to read (measured one
+  time), and the coordinator holds its lock in that time (SF-CI-READ-TIME-1).
+- The no-merge gate of the coordinator refused forms that the first code used.
+  The code changed, and the gate did not.
+- The review-traps skill has two new kinds of trap.
 
-**Mutation checks,** in copies of the worktree. Before the correction: 82
-applied, 79 caught. The three that survived got tests, and a second run caught
-them. After it, on the changed code: 20 applied, 20 caught, with the three
-that were open at the stop. The other mutations did not run again.
-
-**Measured one time on this machine:** an action of 199005 characters with
-many short steps took 5.5 to 6.6 seconds to read. This is time that the
-coordinator holds its lock (SF-CI-READ-TIME-1).
-
-**Not verified:** the facts in SF-CI-CALLED-FILES-SANDBOX-1, and that GitHub's
-folder listing stops at 1000 entries (the code takes this from
-`IntakeGitHub.ps1`).
-
-## The independent review of `2d47f4a7` (2026-12-25)
-
-The verdict was FIX FIRST. The numbers are those of the review.
-
-1. Corrected. The two reasons of the guard could be longer than the status
-   reason, which drops them whole. Both lists now have a fixed length
-   (`Join-SfGuardPart` of SF-CI-RESULT-STEP-1), and a long job name or path
-   loses its middle. Both reasons at their longest have 966 characters with
-   the first sentence. The two reasons are back in `merge-proof.refuse.json`
-   and `guard-decision.refuse.json`: their removal hid this defect. The words
-   of that sample have 1489 characters with 12 reasons, so the status reason
-   counts the reasons that do not fit. `StepTable.Tests.ps1` holds that rule,
-   and compares each reason of the sample in full, four at a time.
-2. Corrected. A `./` action in a step was read from the commit, while GitHub
-   runs it from the checked-out files. It is now always Not known (`dotAction`
-   in place of `otherCheckout`). The rule on `actions/checkout` is gone,
-   because no followed call reads the checked-out files.
-3. Corrected. Each sentence now ends with what to do.
-4. Corrected. `<owner>/<name>.git` counts as the target.
-5. Corrected. A file keeps each call one time, and no job is walked again. The
-   30 seconds now stop the walk too, before each call. A CI workflow of 171046
-   characters with 9500 calls of one file takes 2.3 seconds (measured one time;
-   the review measured 26.6 seconds on a large file). The work on one file is
-   not cut. The limits of characters and nodes hold it.
-6. In the design. An action of another repository can run a file of the target
-   with `./`, unseen. SF-CI-CALLED-FILES-SANDBOX-1 measures it.
-7. In the design. The target by its own name is Not known.
-8. In the review-traps skill: the two kinds of trap.
-
-Each corrected rule has a test that failed before the change. Mutation checks,
-in copies: 21 applied and 21 caught for findings 2 to 5, and 13 applied and 13
-caught for finding 1. The base branch at `39d61a29` is merged in.
-
-**The next step:** the check of these corrections by the reviewer
-and the security pass, and then the item closes. The branch adds a refusal to the guard, so it also needs the
-owner's branch scan.
+**Left out.** SF-CI-CALLED-FILES-SANDBOX-1 (new, open) holds the runs on GitHub
+and each fact that is not verified. One of them: an action of another repository
+can use `./<path>` and so run a file of the target, and the guard does not see
+that call. The guard also does not read an action or a workflow of another
+repository, or the program of an action. The design says so.

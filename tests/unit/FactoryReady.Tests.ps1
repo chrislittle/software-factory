@@ -415,6 +415,22 @@ Describe 'Test-SfFactoryReady' {
         $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
     }
 
+    It 'says the CI result job is <Want> when an action that the CI uses <Case> (SF-CI-CALLED-FILES-1)' -ForEach @(
+        @{ Case = 'has continue-on-error'; Uses = '$/tools/a'; Want = 'Missing'; Detail = 'step 1 of tools/a/action.yml. CI result can then pass when a test fails' }
+        @{ Case = 'is not there'; Uses = '$/tools/gone'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses tools/gone, and the repository does not have it' }
+    ) {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $wf = $t.files['.github/workflows/ci.yml']
+        $wf = $wf -replace '(?m)^  factory-files:', "  extra:`n    runs-on: ubuntu-latest`n    steps:`n      - uses: $($Uses.Replace('$', '$$'))`n  factory-files:"
+        $t.files['.github/workflows/ci.yml'] = $wf -replace 'needs: \[', 'needs: [extra, '
+        $t.files['.github/workflows/ci.yml'] | Should -Match 'needs: \[extra, '
+        $t.files['tools/a/action.yml'] = "runs:`n  using: composite`n  steps:`n    - run: x`n      continue-on-error: true`n"
+        $t.paths = @($t.paths) + 'tools/a/action.yml'
+        $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
+        $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
+        $ready.Result | Should -BeExactly $Want
+    }
+
     It 'says Not known, never that no workflow has the job, when a file that it cannot read could hold it (<Case>)' -ForEach @(
         @{ Case = 'the other workflow runs on pull requests'; On = 'pull_request' }
         @{ Case = 'the other workflow does not'; On = 'push' }
