@@ -1098,6 +1098,14 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
     BeforeAll {
         $script:factsDone = 'The decider runs. The job waits for its answer.'
         function New-SfFacts { param([string[]]$Add = @(), [bool]$Owner = $false, [string]$Reason = 'The coordinator wrote the job facts. Scope: one job.') [ordered]@{ add = $Add; needsOwner = $Owner; reason = $Reason } }
+        # SF-DONE-MEANS-INTAKE-1: a status comment at To sort with one doneMeans field.
+        $script:doneWritten = [ordered]@{ answer = 'written'; sentences = @('The page shows the count of open job tickets.', 'A test proves the count.') }
+        function New-SfSortStatus {
+            param($DoneMeans)
+            $d = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+            $d.issue = 7; $d.item = 'SF-DEMO-1'; $d.state = 'to-sort'; $d.round = 1; $d.workType = $null; $d.reason = 'x'; $d.doneMeans = $DoneMeans
+            Write-SfBody $d
+        }
         function New-SfSortJob { param($Facts, [string[]]$Labels = @('factory:to-sort'), [hashtable]$Change = @{}) $c = @{ labels = $Labels; facts = $Facts }; foreach ($k in $Change.Keys) { $c[$k] = $Change[$k] }; New-SfJob $c }
     }
 
@@ -1238,9 +1246,109 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         @{ What = 'the state Stopped'; Labels = @('factory:stopped'); Change = @{} }
         @{ What = 'two state labels'; Labels = @('factory:to-sort', 'factory:stopped'); Change = @{} }
     ) {
+        # SF-DONE-MEANS-INTAKE-1: the sentences are stored, so only the case
+        # stops the move.
+        $Change = $Change.Clone()
+        $Change['statusComment'] = New-SfSortStatus $script:doneWritten
         $out = Get-SfStep (New-SfSortJob ([ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; ready = $true }) -Labels $Labels -Change $Change)
         $out.Step | Should -Not -BeExactly 'move-to-ready'
         @((Get-SfDo $out 'labels') | ForEach-Object { @($_.add) + @($_.remove) } | Where-Object { $_ -cin 'factory:ready', 'factory:to-sort' }).Count | Should -Be 0
+    }
+
+    # SF-DONE-MEANS-INTAKE-1 (design section 4, What "done" means, The step at intake).
+    Context 'what "done" means is stored before Ready (SF-DONE-MEANS-INTAKE-1)' {
+        It 'ready does not move the job while the status comment holds <What>' -ForEach @(
+            @{ What = 'no status comment'; Body = { $null } }
+            @{ What = 'the answer none'; Body = { New-SfSortStatus ([ordered]@{ answer = 'none'; sentences = @() }) } }
+            @{ What = 'the answer not sure'; Body = { New-SfSortStatus ([ordered]@{ answer = 'not-sure'; sentences = @() }) } }
+        ) {
+            $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; ready = $true }
+            $body = & $Body
+            $out = Get-SfStep (New-SfSortJob $facts -Labels @('factory:to-sort', 'scope:one-job', 'complexity:simple') -Change @{ statusComment = $body })
+            $out.Step | Should -BeExactly 'wait-for-owner'
+            $out.Reason | Should -BeExactly 'Not known: the coordinator did not read the job facts.'
+            # A feature has no builder, so it needs no sentences.
+            (Get-SfStep (New-SfSortJob $facts -Labels @('factory:to-sort', 'scope:feature') -Change @{ statusComment = $body })).Step | Should -BeExactly 'move-to-ready'
+        }
+
+        It 'only the sentences to store: one status write at To sort, and no label' {
+            $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; doneMeans = [ordered]@{ answer = 'written'; sentences = $script:doneWritten.sentences } }
+            $out = Get-SfStep (New-SfSortJob $facts -Labels @('factory:to-sort', 'scope:one-job', 'complexity:simple'))
+            $out.Step | Should -BeExactly 'store-done-means'
+            $out.Wait | Should -BeFalse
+            Get-SfDoOrder $out | Should -BeExactly 'write-status'
+            $out.Status.state | Should -BeExactly 'to-sort'
+            $out.Status.doneMeans.answer | Should -BeExactly 'written'
+            @($out.Status.doneMeans.sentences) | Should -BeExactly $script:doneWritten.sentences
+        }
+
+        # The merge with SF-READ-WAIT-TIME-1: the read wait comes first.
+        It 'the sentences are not stored while a read fails, and are stored after the read wait ends (mark there: <Mark>)' -ForEach @(@{ Mark = $false }, @{ Mark = $true }) {
+            $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; doneMeans = [ordered]@{ answer = 'written'; sentences = $script:doneWritten.sentences } }
+            $labels = @('factory:to-sort', 'scope:one-job', 'complexity:simple')
+            $doc = (Read-SfBody (New-SfSortStatus ([ordered]@{ answer = 'none'; sentences = @() }))).Status
+            if ($Mark) { $doc.failedReadRuns = 3; $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T11:30:00Z' }
+            $fails = Get-SfStep (New-SfSortJob $facts -Labels $labels -Change @{ statusComment = (Write-SfBody $doc); failedReads = @('the branch') })
+            $fails.Step | Should -BeExactly 'read-wait'
+            Get-SfDoOrder $fails | Should -BeExactly 'write-status'
+            $fails.Status.doneMeans.answer | Should -BeExactly 'none'
+            $body = Write-SfBody $fails.Status
+            if ($Mark) {
+                $end = Get-SfStep (New-SfSortJob $facts -Labels $labels -Change @{ statusComment = $body })
+                $end.Step | Should -BeExactly 'end-read-wait'
+                $end.Status.doneMeans.answer | Should -BeExactly 'none'
+                $body = Write-SfBody $end.Status
+            }
+            $out = Get-SfStep (New-SfSortJob $facts -Labels $labels -Change @{ statusComment = $body })
+            $out.Step | Should -BeExactly 'store-done-means'
+            @($out.Status.doneMeans.sentences) | Should -BeExactly $script:doneWritten.sentences
+            $out.Status.failedReadRuns | Should -Be 0
+            $out.Status.failedReadSince | Should -BeNullOrEmpty
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+            { Write-SfBody $out.Status } | Should -Not -Throw
+        }
+
+        It 'facts to add with the sentences: the labels, then one status with the sentences' {
+            $facts = [ordered]@{ add = @('scope:one-job', 'risk:risky'); needsOwner = $false; reason = 'The words.'; doneMeans = [ordered]@{ answer = 'written'; sentences = $script:doneWritten.sentences } }
+            $out = Get-SfStep (New-SfSortJob $facts)
+            Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+            @($out.Status.doneMeans.sentences) | Should -BeExactly $script:doneWritten.sentences
+            $out.Status.security.needed | Should -BeTrue
+        }
+
+        It 'a wait for the owner with the answer not sure: the flag, then one status with the answer and the whole reason' {
+            $facts = [ordered]@{ add = @('scope:one-job'); needsOwner = $true; reason = 'The whole reason.'; doneMeans = [ordered]@{ answer = 'not sure'; sentences = @('A test proves the count.') } }
+            $out = Get-SfStep (New-SfSortJob $facts)
+            Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+            $out.Status.doneMeans.answer | Should -BeExactly 'not-sure'
+            @($out.Status.doneMeans.sentences) | Should -BeExactly @('A test proves the count.')
+            $out.Status.reason | Should -BeExactly 'The whole reason.'
+            $out.Status.needsOwner | Should -BeTrue
+        }
+
+        It 'an answer is stored already (<Stored>): the first answer stays' -ForEach @(@{ Stored = 'written' }, @{ Stored = 'not-sure' }) {
+            $first = [ordered]@{ answer = $Stored; sentences = @('The first sentence.', 'The second sentence.') }
+            $facts = [ordered]@{ add = @('scope:one-job'); needsOwner = $true; reason = 'The words.'; doneMeans = [ordered]@{ answer = 'written'; sentences = $script:doneWritten.sentences } }
+            $out = Get-SfStep (New-SfSortJob $facts -Change @{ statusComment = (New-SfSortStatus $first) })
+            $out.Status.doneMeans.answer | Should -BeExactly $Stored
+            @($out.Status.doneMeans.sentences) | Should -BeExactly $first.sentences
+        }
+
+        It 'a facts document the step does not read (<What>) is Not known, and nothing is stored' -ForEach @(
+            @{ What = 'not sure with no wait for the owner'; Done = [ordered]@{ answer = 'not sure'; sentences = @() }; More = @{} }
+            @{ What = 'written with a bad sentence and no wait'; Done = [ordered]@{ answer = 'written'; sentences = @('One sentence.', 'Tell @contoso.') }; More = @{} }
+            @{ What = 'another word'; Done = [ordered]@{ answer = 'maybe'; sentences = @() }; More = @{ needsOwner = $true } }
+            @{ What = 'no object'; Done = 'written'; More = @{} }
+            @{ What = 'the sentences beside a question to the decider'; Done = [ordered]@{ answer = 'written'; sentences = @('One sentence.', 'Two sentences.') }; More = @{ ask = [ordered]@{ do = 'ask'; question = $null; branch = 'main' } } }
+            @{ What = 'the sentences beside ready'; Done = [ordered]@{ answer = 'written'; sentences = @('One sentence.', 'Two sentences.') }; More = @{ ready = $true } }
+        ) {
+            $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; doneMeans = $Done }
+            foreach ($k in $More.Keys) { $facts[$k] = $More[$k] }
+            $out = Get-SfStep (New-SfSortJob $facts -Labels @('factory:to-sort', 'scope:feature'))
+            $out.Step | Should -BeExactly 'wait-for-owner'
+            $out.Reason | Should -BeExactly 'Not known: the coordinator did not read the job facts.'
+            $out.Status.doneMeans.answer | Should -BeExactly 'none'
+        }
     }
 
     Context 'kill and resume (hard rule 3), with the real writer' {
@@ -1263,7 +1371,8 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
                 for ($run = 0; $run -lt 6; $run++) {
                     if (-not $world.labels.Contains('factory:to-sort')) { return $world }
                     $issue = @{ number = 7; title = 'SF-DEMO-1: a demo item'; body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'; labels = @($world.labels | ForEach-Object { @{ name = $_ } }) }
-                    $facts = InModuleScope SoftwareFactory -Parameters @{ i = $issue; f = $itemFile; s = $settings; a = $Answer } { param($i, $f, $s, $a) Get-SfJobFactsWrite -Issue $i -ItemFile $f -Settings $s -Answer $a }
+                    $stored = if ($world.statusComment) { (Read-SfBody $world.statusComment).Status.doneMeans } else { $null }
+                    $facts = InModuleScope SoftwareFactory -Parameters @{ i = $issue; f = $itemFile; s = $settings; a = $Answer; d = $stored } { param($i, $f, $s, $a, $d) Get-SfJobFactsWrite -Issue $i -ItemFile $f -Settings $s -Answer $a -StoredDoneMeans $d }
                     $out = Get-SfStep (New-SfJob @{ labels = @($world.labels); statusComment = $world.statusComment; facts = $facts })
                     if (-not @($out.Actions).Count) { $world['last'] = $out; return $world }
                     foreach ($a in @($out.Actions)) {
@@ -1278,7 +1387,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
                 }
                 throw "the job did not settle after the stop at action $KillAt"
             }
-            $answer = '{"schemaVersion":2,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"complex","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
+            $answer = '{"schemaVersion":3,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"complex","reason":"r"},"risk":{"answer":"normal","reason":"r"},"doneMeans":{"answer":"written","sentences":["The page shows the count of open job tickets.","A test proves the count."],"reason":"r"}}'
             $script:factsAnswer = $answer
             $script:intakeUnknown = 'Intake: Not known. The decider gave no answer. To build the job, the owner writes the scope and complexity labels that the job still needs. Then the owner changes its state label to Ready, and removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
             $script:factsClean = Invoke-SfFactsLife -Answer $answer
@@ -3397,6 +3506,25 @@ Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
+    # SF-RUNNING-WORKER-NO-END-1: this wait ends at the time limit of the
+    # worker. A reviewer pushes nothing, so past its limit the builder starts.
+    # A builder past its limit can still push, so the job waits for the owner.
+    It 'a <Kind> past its time limit does not keep that wait: the step is <Step>' -ForEach @(
+        @{ Kind = 'reviewer'; Step = 'back-to-builder'; Starts = 1 }
+        @{ Kind = 'security-reviewer'; Step = 'back-to-builder'; Starts = 1 }
+        @{ Kind = 'builder'; Step = 'wait-for-owner'; Starts = 0 }
+    ) {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'NO TEST')
+        $late = New-SfWorker -Kind $Kind -Round 2 -StartCommit $script:TH -State 'running'
+        $job = New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); workers = @((New-SfWorker -Round 2 -StartCommit $script:B), $late) }
+        (Get-SfStep $job).Step | Should -BeExactly 'wait'
+        # The reader's words for a worker past its limit (Add-SfWorkerTimeLimit).
+        $late['state'] = 'failed'; $late['pastLimit'] = $true; $late['limitMinutes'] = 1440
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly $Step
+        (Get-SfDo $out 'start-worker').Count | Should -Be $Starts
+    }
+
     It 'a risky job whose builder runs on a GitHub-hosted runner: the test record sends it back to no builder, and the job waits for the owner (SF-ROUTE-RISK-LABEL-1)' {
         # The guard's decision comes from the labels with no risk label, so
         # its one refusal is the test record. The job's own labels hold
@@ -4229,6 +4357,21 @@ Describe 'the step table: a worker past its time limit (SF-WORKER-TIME-LIMIT-1, 
         $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
         $job = New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @($w) }
         Assert-SfOwnerWait (Get-SfStep $job) $w['why']
+    }
+
+    # SF-RUNNING-WORKER-NO-END-1: at Building the worker start reads the time
+    # too, but the risk label comes before it. The wait comes first.
+    It 'Building: a builder whose time is Not known holds the job before the risk label is written' {
+        $w = New-SfWorker -StartCommit $script:A -State 'not-known'
+        $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }
+            workers = @((New-SfWorker), $w); branchRisk = [ordered]@{ result = 'risky' } }
+        $out = Get-SfStep $job
+        Assert-SfOwnerWait $out $w['why']
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        # The same job with that builder ended writes the risk label.
+        $w['state'] = 'finished'
+        (Get-SfStep $job).Step | Should -BeExactly 'write-risk'
     }
 
     It 'Review: the ways on that the reason names are true: a verdict, or a new commit, moves the job; the label alone does not (<Kind>)' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {

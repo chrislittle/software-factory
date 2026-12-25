@@ -176,9 +176,23 @@ test that failed first.
    stays after GitHub answers. Not fixed here: SF-OWNER-FLAG-NO-RUN-1 and
    design section 14.1 have the case.
 4. A failed read can lose the owner's acceptance of a risk. Not fixed here:
-   SF-READ-WAIT-OLD-REASON-1 has the case.
+   SF-RISK-ACCEPT-FAILED-READ-1, which came with the merge of main, has the
+   case, and SF-READ-WAIT-OLD-REASON-1 names it.
 
 Mutation checks of the round: 19 applied, 19 caught. Three survived at first.
 One showed a missing test, which is there now. Two conditions could never
 matter, so they are out of the code. The checks include: "goes on by itself"
 with labels that nobody read, and a label problem with no status write.
+
+**Merge with SF-DONE-MEANS-INTAKE-1, SF-PC-WORKER-FOLDERS-1 and
+SF-RUNNING-WORKER-NO-END-1** (2026-12-25).
+
+- Each status write that starts from the old comment keeps the read wait fields
+  of this item and the item rule of SF-DONE-MEANS-INTAKE-1. The sentences for
+  another item are dropped, and a title that was not read drops nothing. That
+  now includes the write for labels that do not fit, and the end of a read wait.
+- The step `store-done-means` does not run while a read fails or while the mark
+  is there. It runs after `end-read-wait`.
+- On the PC, a read wait and a worker folder that must stay each stop a start.
+- A worker past its limit shows in the first run whose reads all work. The
+  failed reads before it never make the job wait for the owner.

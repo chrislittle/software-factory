@@ -365,6 +365,42 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         ($doc.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($field | ConvertTo-Json -Compress)
     }
 
+    It 'the merged status document drops the sentences when the title <What> (SF-DONE-MEANS-INTAKE-1; answer <Answer>)' -ForEach @(
+        foreach ($a in 'written', 'not-sure') {
+            @{ Answer = $a; What = 'names another item'; Title = 'SB-DURATION-FRACTION-2: another item' }
+            @{ Answer = $a; What = 'has no item ID'; Title = 'Format-SbDuration refuses fractions' }
+        }
+    ) {
+        $field = [ordered]@{ answer = $Answer; sentences = @('The function refuses a fraction.', 'A test proves the refusal.') }
+        $world = New-SfMcAnswers -DoneMeans $field
+        $world[$script:jobKeys.jobIssue].title = $Title
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        $doc.doneMeans.answer | Should -BeExactly 'none'
+        @($doc.doneMeans.sentences).Count | Should -Be 0
+    }
+
+    It 'GitHub does not give the job ticket (<What>) and the pull request is merged: the finished status keeps the item and its sentences (answer <Answer>)' -ForEach @(
+        foreach ($a in 'written', 'not-sure') {
+            @{ Answer = $a; What = 'a failed read'; Drop = $true }
+            @{ Answer = $a; What = 'an answer with no title'; Drop = $false }
+        }
+    ) {
+        $field = [ordered]@{ answer = $Answer; sentences = @('The function refuses a fraction.', 'A test proves the refusal.') }
+        $world = New-SfMcAnswers -DoneMeans $field
+        $world[$script:keys.pull].state = 'closed'
+        $world[$script:keys.pull].merged = $true
+        if ($Drop) { $world.Remove($script:jobKeys.jobIssue) } else { $world[$script:jobKeys.jobIssue].Remove('title') }
+        Use-SfMcWorld -World $world
+        $null = Invoke-SfMc
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        $doc.item | Should -BeExactly 'SB-DURATION-FRACTION-1'
+        ($doc.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($field | ConvertTo-Json -Compress)
+    }
+
     It 'the guard gives the same decision with the sentences, without them, and with a not sure answer: they are never proof (SF-DONE-MEANS-1; <Case>)' -ForEach @(
         @{ Case = 'the guard allows'; Refuse = $false }
         @{ Case = 'the guard refuses'; Refuse = $true }
@@ -1636,7 +1672,8 @@ Describe 'the merge command and a read wait (design section 14.1; SF-READ-WAIT-T
             $c = @($Answers[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:statusId })[0]
             $c['body'] = & (Get-Module SoftwareFactory) {
                 param($b, $since)
-                $s = Copy-SfStatusAsVersion4 -Status (ConvertFrom-SfStatusComment -Body $b).Status
+                $old = (ConvertFrom-SfStatusComment -Body $b).Status
+                $s = Copy-SfStatusAsVersion4 -Status $old -Item $old.item
                 $s.failedReadRuns = 3; $s.failedReadSince = $since; $s.readWaitAt = '2026-12-24T12:00:00Z'
                 ConvertTo-SfStatusComment -Status $s
             } ([string]$c['body']) $Since

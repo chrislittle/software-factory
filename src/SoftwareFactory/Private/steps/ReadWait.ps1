@@ -141,11 +141,12 @@ function Copy-SfStatusWithReadWait {
     <#
         A copy of a status document with the count of failed reads, its time
         and the read wait mark of the step table's context. Every other field
-        stays (SF-READ-WAIT-TIME-1).
+        stays (SF-READ-WAIT-TIME-1). The answer for what "done" means follows
+        the item of the context (SF-DONE-MEANS-INTAKE-1).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context)
-    $doc = Copy-SfStatusAsVersion4 -Status $Status
+    $doc = Copy-SfStatusAsVersion4 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'])
     foreach ($field in 'failedReadRuns', 'failedReadSince', 'readWaitAt') { $doc[$field] = $Context[$field] }
     $doc
 }

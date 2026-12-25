@@ -241,7 +241,7 @@ Describe 'job status comment: version 3 comments and the two times (SF-READ-WAIT
         $doc.failedReadRuns = 3
         $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T12:00:05Z'
         $status = (Read-SfStatus (Write-SfStatus $doc)).Status
-        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion4 -Status $s }
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion4 -Status $s -Item $s.item }
         $copy.failedReadSince | Should -BeExactly '2026-12-24T09:30:00Z'
         $copy.readWaitAt | Should -BeExactly '2026-12-24T12:00:05Z'
         InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Test-SfReadWaitShown -Status $s } | Should -BeTrue

@@ -28,22 +28,9 @@ These reasons are still lost, because no later run can work them out:
 The owner then reads who removed the label, but not the task that the job
 waited for. Nothing starts and nothing merges, so the job is safe.
 
-**The owner accepts a risk and must do it two times** (review of 46f07441). A
-trace of the code shows this case; no run showed it.
-
-1. A job at To sort waits, because the decider is not sure of the risk. The
-   status comment holds that doubt.
-2. The owner accepts a normal risk: he removes the label "Waits for the owner".
-3. A read fails in the next run. The read wait writes its own reason over the
-   doubt, with `needsOwner` false.
-4. The reads work again. `Get-SfRiskAcceptedState` needs a status comment that
-   shows the wait with the doubt in its reason (`Get-SfShownOwnerWait`). It
-   finds none, so the answer is "not accepted".
-5. The job waits for the owner again with the same doubt. The owner must remove
-   the label a second time.
-
-The job is safe: a risk that the owner did not accept is never taken as
-accepted. But one failed read loses an act of the owner.
+A failed read after the owner accepted a risk has the same cause: the owner
+must remove the label a second time. SF-RISK-ACCEPT-FAILED-READ-1 holds that
+case.
 
 SF-STOP-OLD-REASON-1 is another case: a reason that stays too long.
 
@@ -54,10 +41,5 @@ SF-STOP-OLD-REASON-1 is another case: a reason that stays too long.
   past the limit. At the end the reason has the notice and the old reason.
 - An owner who removes the label himself ends the wait: the old reason does
   not come back.
-- A whole-run test of the accepted risk: the owner removes the label one time,
-  and the reads of the next run fail, with one failed read and with failed
-  reads past the limit. After good reads the job goes to Ready with no second
-  act of the owner.
-- The same test with a removal by another account: the risk is not accepted.
 - A kill-resume test between the two writes, and a mutation check of each
   rule.
