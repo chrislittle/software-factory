@@ -141,3 +141,7 @@ The owner's choice of the sentences stays in SF-DONE-MEANS-OWNER-1.
   only the name and the description of that skill, so they did not change.
 - **Found on the way:** SF-RISK-ACCEPT-ITEM-1, the same kind of trap in the
   acceptance of a risk.
+
+**Mutation checks of the fix round.** 28 applied, 28 caught: one for each place
+that reads or copies the answer, and one for each part of the new sentence
+rules.
