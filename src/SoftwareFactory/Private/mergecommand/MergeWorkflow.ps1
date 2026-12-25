@@ -140,8 +140,11 @@ function Get-SfMergeRunLink {
 function Get-SfOwnerLabelRemovedTime {
     <#
         The time an owner last removed one label from an issue, from the
-        issue's events (every page), for the merge workflow ask of the
-        coordinator (review round 1 of SF-MERGE-WORKFLOW-1).
+        issue's events (every page): the owner's answer to a stop. Its
+        readers are the merge workflow ask (review round 1 of
+        SF-MERGE-WORKFLOW-1), the count of the lock notes
+        (Get-SfLockNotKnownReport) and the decider's series
+        (Get-SfDeciderSeries).
 
         The rules of an owner's event are the ones of Get-SfControlLabelState:
         the actor's login is one of -Owners (with its case), and the event was
@@ -149,9 +152,13 @@ function Get-SfOwnerLabelRemovedTime {
         label name compares with no case.
 
         Returns Known and Time. Time is $null when no owner removed the
-        label. Known is $false when the events or the owners are not read,
-        or when an event that can be of this label is not in GitHub's shape
-        (no label name, no id, no time, no performed_via_github_app).
+        label. An owner's own removal counts, whatever came before it
+        (SF-CONTROL-LABEL-REMOVAL-1). Known is $false when:
+        - the events or the owners are not read;
+        - an event that can be of this label has no label name, no id or no
+          time;
+        - a removal has no performed_via_github_app, and no owner's own
+          removal comes after it: it can be the owner's newest answer.
     #>
     [CmdletBinding()]
     param(
@@ -164,10 +171,12 @@ function Get-SfOwnerLabelRemovedTime {
     $list = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $Name
     if ($null -eq $list) { return $unknown }
     $newest = $null
+    $known = $true
     foreach ($one in @($list | Where-Object { $_.Kind -ceq 'unlabeled' })) {
-        if ($one.By -ceq 'unknown') { return $unknown }
-        if ($one.By -ceq 'owner') { $newest = $one.Time }
+        if ($one.By -ceq 'unknown') { $known = $false }
+        if ($one.By -ceq 'owner') { $newest = $one.Time; $known = $true }
     }
+    if (-not $known) { return $unknown }
     [pscustomobject]@{ Known = $true; Time = $newest }
 }
 
