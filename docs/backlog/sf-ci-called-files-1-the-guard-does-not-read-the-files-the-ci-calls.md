@@ -211,5 +211,5 @@ about the other files) and two notes:
   0.6 seconds after (measured on one machine).
 - The point about `.gitattributes` in the agent guide is now a list of short
   points. The test still compares it with the code.
-- Mutation checks for this round: 31 applied, 31 caught. Two of
-  them survived the first run and got a test.
+- Mutation checks for this round: 33 applied, 33 caught. Two
+  mutations survived the first run, and each got a test.

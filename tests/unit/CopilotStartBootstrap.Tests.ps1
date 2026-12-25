@@ -549,6 +549,15 @@ Describe 'a factory file whose name differs only in capital letters (SF-CI-CALLE
         $plan.YourActions | Should -Contain "Module copy: Not known. $(Get-SfTestCaseSentence $path $other)"
     }
 
+    It 'one file of the module copy in capital letters is a changed copy, and nothing of the copy is written' {
+        $after = Invoke-SfApplyPlan (New-SfTestTarget) (Get-SfPlan -Choice 'copilot')
+        $files = $after.files.Clone(); $path = '.factory/module/src/SoftwareFactory/SoftwareFactory.psd1'
+        $files[(Get-SfTestOther $path)] = $files[$path]; $files.Remove($path)
+        $plan = Get-SfPlan -Choice 'copilot' -Target (New-SfTestTarget -Files $files)
+        @($plan.Files | Where-Object { $_.path -like '.factory/module/*' }) | Should -BeNullOrEmpty
+        @($plan.YourActions | Where-Object { $_ -clike '*.factory/module/*' }) -join "`n" | Should -MatchExactly 'changed|differ|not the copy'
+    }
+
     It 'the readiness line <Check> is Missing and names the file: <Path>' -ForEach @(
         @{ Check = 'Coordinator'; Path = '.github/workflows/factory-coordinator.yml'; More = ' The GitHub Actions coordinator needs it.' }
         @{ Check = 'Coordinator'; Path = '.factory/module/factory-commit.txt'; More = ' The GitHub Actions coordinator needs it.' }
