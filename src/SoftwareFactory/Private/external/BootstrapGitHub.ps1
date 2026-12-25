@@ -222,16 +222,20 @@ function Read-SfBootstrapCalledFile {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
-    $sfRepository = $Repository; $sfCommit = $Commit; $sfPaths = $Paths; $sfFiles = $Files
+    $source = [pscustomobject]@{ From = 'bootstrap'; Repository = $Repository; Commit = $Commit; Paths = $Paths; Files = $Files }
     foreach ($caller in @(Get-SfCiCaller -Target @{ paths = $Paths; files = $Files })) {
-        $null = Read-SfCalledFile -Path $caller.Path -Tree $caller.Tree -Repository $Repository -ReadFile {
-            param($kind, $calledPath)
-            $have = Get-SfTargetCalledText -Kind $kind -Path $calledPath -Paths $sfPaths -Files $sfFiles
-            if ($have.State -cne 'notRead' -or @($sfFiles.Keys) -ccontains $have.File) { return $have }
-            $sfFiles[$have.File] = Read-SfBootstrapFileText -Repository $sfRepository -Path $have.File -Commit $sfCommit -AllowNoText
-            Get-SfTargetCalledText -Kind $kind -Path $calledPath -Paths $sfPaths -Files $sfFiles
-        }
+        $null = Read-SfCalledFile -Path $caller.Path -Tree $caller.Tree -Repository $Repository -Source $source
     }
+}
+
+function Read-SfBootstrapCalledText {
+    <# One called file at the commit of the bootstrap (Get-SfCalledFileText): a text that $Source.Files does not have yet goes into it. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    $have = Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
+    if ($have.State -cne 'notRead' -or (Test-SfSameKey -Table $Source.Files -Key $have.File)) { return $have }
+    $Source.Files[$have.File] = Read-SfBootstrapFileText -Repository $Source.Repository -Path $have.File -Commit $Source.Commit -AllowNoText
+    Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
 }
 
 function Read-SfBootstrapTarget {

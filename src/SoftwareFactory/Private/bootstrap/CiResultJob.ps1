@@ -14,14 +14,6 @@
 # some characters: it says that pwsh with U+200B in it is pwsh. Pure, but for
 # the script template that it reads from the factory's own files.
 
-function Test-SfSameText {
-    <# True when the value is this text, character by character (ordinal). #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([Parameter()][AllowNull()][object]$Value, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-    ($Value -is [string]) -and $Value.Length -eq $Text.Length -and $Value.IndexOf($Text, [System.StringComparison]::Ordinal) -eq 0
-}
-
 function Get-SfYamlPlainText {
     <#
         The text of a plain or quoted value on which every YAML reader
@@ -98,17 +90,17 @@ function Read-SfWorkflowTree {
 function Read-SfWorkflowText {
     <#
         One workflow text as Read (Read-SfWorkflowJobs) and Tree
-        (Read-SfWorkflowTree). $Known, a dictionary that compares its keys
-        character by character, keeps each answer by its text: the merge proof
+        (Read-SfWorkflowTree). $Known, a list of Text and Both,
+        keeps each answer, and only exactly the same text gets it: the merge proof
         asks for one text more than one time, and one read of a large text
         takes seconds (SF-CI-READ-TIME-1).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter()][AllowNull()][System.Collections.Generic.Dictionary[string, object]]$Known)
-    if ($null -ne $Known -and $Known.ContainsKey($Text)) { return $Known[$Text] }
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter()][AllowNull()][System.Collections.Generic.List[object]]$Known)
+    if ($null -ne $Known) { foreach ($entry in $Known) { if (Test-SfSameText $entry.Text $Text) { return $entry.Both } } }
     $read = Read-SfWorkflowJobs -Text $Text
     $both = [pscustomobject]@{ Read = $read; Tree = (Read-SfWorkflowTree -Read $read) }
-    if ($null -ne $Known) { $Known[$Text] = $both }
+    if ($null -ne $Known) { $Known.Add([pscustomobject]@{ Text = $Text; Both = $both }) }
     $both
 }
 

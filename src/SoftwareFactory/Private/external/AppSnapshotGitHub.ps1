@@ -156,7 +156,8 @@ function Read-SfAppSnapshotReads {
         It reads:
         - the repository, for the name of its default branch;
         - .factory/settings.json and .factory/work-types.json from that branch;
-        - every issue (all pages), and the comments of each job ticket;
+        - every issue (all pages), and the comments of each job ticket (never
+          the control issue or the lock issue that the settings file names);
         - every pull request (all pages), and the CI result runs on the head
           commit of each one that says "Closes #<issue>" for a job ticket:
           the workflow runs of that commit, and the jobs of each run, all
@@ -177,7 +178,8 @@ function Read-SfAppSnapshotReads {
     $reads = @{ repository = $Repository; readAt = (Get-SfAppNowText) }
 
     # The settings file first: it names the coordinator account, which tells
-    # the status comment from other comments. Both are read from the default
+    # the status comment from other comments, and the control issue and the
+    # lock issue, which are no job tickets (SF-CONTROL-ISSUE-JOBS-1). Both are read from the default
     # branch, whose name the repository itself gives (default_branch).
     $repoAnswer = Invoke-SfAppSnapshotRead -Path "repos/${Repository}"
     $branch = if ($repoAnswer.Ok -and $repoAnswer.Data -is [System.Collections.IDictionary] -and $repoAnswer.Data['default_branch'] -is [string]) { $repoAnswer.Data['default_branch'] } else { $null }
@@ -185,11 +187,13 @@ function Read-SfAppSnapshotReads {
     $reads.settings = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/settings.json' -Branch $branch -BranchReason $branchReason -Reader $Reader
     $reads.registry = Read-SfAppFactoryFile -Repository $Repository -FilePath '.factory/work-types.json' -Branch $branch -BranchReason $branchReason -Reader $Reader
 
+    $skip = (ConvertTo-SfAppDocumentRead -Read $reads.settings -Kind settings).SkipIssues
+
     $readAt = Get-SfAppNowText
     $reads.issues = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/issues?state=all&per_page=100" -Paginate) -ReadAt $readAt
     $reads.comments = @{}
     if ($reads.issues.result -eq 'ok') {
-        foreach ($issue in @($reads.issues.items | Where-Object { Test-SfAppJobIssue -Issue $_ })) {
+        foreach ($issue in @(Select-SfAppJobIssue -Issues $reads.issues.items -SkipIssues $skip)) {
             $number = [int]$issue['number']
             $reads.comments[$number] = ConvertTo-SfAppListRead -Answer (Invoke-SfAppSnapshotRead -Path "repos/${Repository}/issues/${number}/comments?per_page=100" -Paginate) -ReadAt (Get-SfAppNowText)
         }
@@ -201,7 +205,7 @@ function Read-SfAppSnapshotReads {
     if ($reads.pulls.result -eq 'ok') {
         $jobNumbers = @($reads.comments.Keys)
         foreach ($pull in @($reads.pulls.items)) {
-            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']))
+            $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $skip -notcontains $_ })
             if ($reads.issues.result -eq 'ok') { $closes = @($closes | Where-Object { $jobNumbers -contains $_ }) }
             if (-not $closes.Count) { continue }
             $sha = [string]$pull['head']['sha']

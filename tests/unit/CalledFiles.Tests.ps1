@@ -384,7 +384,7 @@ Describe 'the called files: the fixed limits' {
             Set-SfGitHubDeadline -Until $early
             try {
                 Mock Read-SfCalledFile { $script:during = Get-SfGitHubDeadline }
-                $null = Read-SfMergeProofCalledFile -Repository 'contoso/x' -Ref 'main' -Path 'ci.yml' -Tree ([pscustomobject]@{}) -HeadWorkflowFiles @{}
+                $null = Read-SfMergeProofCalledFile -Repository 'contoso/x' -Ref 'main' -Path 'ci.yml' -Tree ([pscustomobject]@{}) -HeadWorkflowFiles @()
                 @($script:during -eq $early), @((Get-SfGitHubDeadline) -eq $early)
             }
             finally { Set-SfGitHubDeadline -Until $null }
@@ -492,7 +492,7 @@ Describe 'the called files: the proof field and the reasons' {
             foreach ($text in $texts) { $text | Should -Match '\.$'; $text | Should -Not -Match 'did not finish\.' }
             foreach ($bad in 'other', 'Cycle', "cycle$([char]0x200B)", '', $null, 1) { Get-SfCalledFileProblemText -Entry (& $entry $bad) | Should -BeNullOrEmpty }
             # Each code that the code writes is a code of the schema.
-            $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledFile') {
+            $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledText') {
                 [regex]::Matches((Get-Command $name).Definition, "(?:problem |State = (?:\`$\(if \(\S+ -match '[^']+'\) \{ )?)'(\w+)'") | ForEach-Object { $_.Groups[1].Value }
             }
             @($written | Where-Object { $_ -cnotin @($codes) + 'read', 'found' }) | Should -BeNullOrEmpty
@@ -574,7 +574,7 @@ Describe 'the called files: the owner learns it before the first merge' {
     }
 
     It 'the text of a name in another case is not the text of the file' {
-        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Paths @('a/action.yml') -Files @{ 'A/action.yml' = 'x' }).State } | Should -BeExactly 'notRead'
+        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Files = @{ 'A/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
     }
 
     It 'the read of a target whose CI calls no file of its own takes no read' {

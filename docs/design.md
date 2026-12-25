@@ -646,8 +646,9 @@ before any code:
 - Who says yes to a backlog item that feedback made. Scope is the owner's
   (section 1), and today the owner writes each item file. One case is
   decided (below).
-- How an issue that is feedback stays apart from a job ticket
-  (SF-CONTROL-ISSUE-JOBS-1 has the same question for the control issue).
+- How an issue that is feedback stays apart from a job ticket. The settings
+  file names the control issue, so its readers leave it out by its number
+  (section 4, The control issue).
 
 **A report of outside changes.** A target can keep one issue that a
 scheduled workflow writes. It lists changes outside the target: a newer
@@ -1119,9 +1120,23 @@ stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
 every issue event carries the field, null for the owner's own label writes.
 An event of the label with no such field is Not known. If the owner's app
 later needs to set these labels through a GitHub App, the owner decides
-again. The app and the
-coordinator do not leave the control issue out of the job tickets yet
-(SF-CONTROL-ISSUE-JOBS-1).
+again.
+
+The control issue and the lock issue are never job tickets, whatever labels
+they have. The coordinator and the app snapshot leave out the two numbers
+that the settings file names (SF-CONTROL-ISSUE-JOBS-1). When the settings
+file cannot be read, the coordinator does nothing. The app snapshot then
+leaves out no issue, because a real job must not disappear in silence.
+Problems says that the two issues are Not known, and that each can show as a
+job ticket.
+
+The settings file can name a real job by mistake. The coordinator and the app
+then leave that job out. A correct control issue has at most the two labels
+above, and a correct lock issue has no label. So an issue that is left out
+and has the label of a job state is in the snapshot as `leftOutIssues`.
+Problems and the export tool give its number, and name the field of the
+settings file to correct.
+
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
 it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an
@@ -1789,6 +1804,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   `CI result` through the Checks API with the workflow's own token. Whether
   the jobs list of a workflow run can show such a check run is not measured
   (SF-CI-CHECKRUN-PROBE-1).
+- Each text that ties a run to the commit, the workflow file or its result is
+  compared character by character, and case counts, so a file whose name only
+  looks like the CI workflow's is another file (SF-CI-RESULT-STEP-1).
 - The guard also reads the `CI result` job of the CI workflow as the head
   commit holds it. It refuses the merge when that job does not need every
   other job of the workflow, or when its `if` is not exactly `always()` or
@@ -1971,7 +1989,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     more reads. A called workflow that is also on main takes none, because
     the proof reads that file already. Another called workflow takes one
     read. An action takes two: its folder and its file.
-  - **`./` and the disk.** GitHub reads a `./` action from "the runner's
+  - **`./` and the checked-out files.** GitHub reads a `./` action from "the runner's
     checked-out workspace", and not from the commit. A step before it can put
     other files there. So the guard does not know the action when the same
     job has `actions/checkout` with the input `repository`, `ref` or `path`,
@@ -1987,7 +2005,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     repository, and a Docker image, stay outside the guard: the target trusts
     them by its own choice. The guard also does not see a `run` step, another
     action, a cache or an artifact that writes into the folder of a `./`
-    action before the action runs (SF-CI-DOT-ACTION-DISK-1). It does not read
+    action before the action runs (SF-CI-DOT-ACTION-CHANGED-1). It does not read
     the program of an action, and a program can hide a failure. A called
     workflow can have a job that did not run, and what `needs.<job_id>.result`
     then is, is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
@@ -2032,8 +2050,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   - **The words are exact.** `-ceq` in PowerShell does not see some
     characters, for example U+200B: it says that `false` with U+200B in it is
     `false`. So the reader compares each word that lets a job pass with
-    `-cmatch` and `\z`. The other exact comparisons of the proof and the
-    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+    `-cmatch` and `\z`. The fields of a run are compared exactly too (above).
+    The other comparisons of the proof and the guard, for example those of a
+    review record, do not do this yet (SF-ORDINAL-COMPARE-2).
   - The key counts at any depth in a job, so a step in a `parallel` group
     counts. It does not count where GitHub lets the workflow's writer choose
     the names (the page Workflow syntax, above): under `env`, `with`,

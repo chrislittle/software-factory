@@ -289,6 +289,7 @@ Describe 'the shares of the test jobs' {
         . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'WorkflowYaml.ps1')
         . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'BootstrapPlan.ps1')
         . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'bootstrap' 'CiResultJob.ps1')
+        . (Join-Path $script:repoRoot 'src' 'SoftwareFactory' 'Private' 'github' 'SameText.ps1')
         $read = Read-SfWorkflowJobs -Text ($script:lines -join "`n")
         $read.Readable | Should -BeTrue
         @($read.Jobs.Id) | Should -Be $script:jobIds

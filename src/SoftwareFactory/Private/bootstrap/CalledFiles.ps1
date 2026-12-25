@@ -12,9 +12,11 @@
 # read, and a set of files past a limit are each a problem, and a problem is
 # Not known: the guard refuses the merge (CLAUDE.md hard rule 13).
 #
-# Pure: the caller gives the reader of a file (-ReadFile). The merge proof
-# reads from GitHub at the head commit (Private/external/MergeProofGitHub.ps1),
-# the bootstrap and the readiness check from what they read of the target.
+# No call leaves the process here. Get-SfCalledFileText names the reader of a
+# file. The merge proof and the bootstrap read from GitHub, in
+# Private/external/. The plan and the readiness check read what the bootstrap
+# has. The forms here are those that the no-merge gate of the coordinator
+# accepts (tests/unit/_NoMergeCallGate.ps1): no script block from a parameter.
 
 function Get-SfCalledFileLimit {
     <#
@@ -34,11 +36,11 @@ function ConvertFrom-SfUsesValue {
         What one key uses calls (one of Calls of Read-SfYamlStepFact), as Kind:
         - workflow: a reusable workflow of this repository; Path is its file;
         - action: an action of this repository; Path is its folder, and empty
-          for the root. Dot is true for ./, which GitHub reads from the disk
-          of the runner, and false for $/, which it reads at the commit;
+          for the root. Dot is true for ./, which GitHub reads from the
+          checked-out files, and false for $/, which it reads at the commit;
         - outside: another repository, or a Docker image. The guard does not
           read it. Moves is true for actions/checkout with an input that
-          puts other files on the disk;
+          changes the checked-out files;
         - own: this repository by its name, so at a commit that nobody checked;
         - unclear: each other value. An expression, a block text, a .. and a
           path with another character than letters, digits, . _ and - are here.
@@ -56,8 +58,8 @@ function ConvertFrom-SfUsesValue {
     # The name of an owner has no dot, so ./x@v1 and $/x@v1 are never here.
     if ($text -cmatch '^(?<repo>[A-Za-z0-9][A-Za-z0-9_-]*/(?!\.{1,2}[/@])[A-Za-z0-9._-]+)(?:/[^@]*)?@[^@]+\z') {
         $named = $Matches['repo']
-        if ([string]::Equals($named, $Repository, [System.StringComparison]::OrdinalIgnoreCase)) { return (& $answer 'own') }
-        $moves = [string]::Equals($named, 'actions/checkout', [System.StringComparison]::OrdinalIgnoreCase) -and (Test-SfCheckoutMovesFiles -Step $Call.Map)
+        if (Test-SfSameText $named.ToLowerInvariant() $Repository.ToLowerInvariant()) { return (& $answer 'own') }
+        $moves = (Test-SfSameText $named.ToLowerInvariant() 'actions/checkout') -and (Test-SfCheckoutMovesFiles -Step $Call.Map)
         return (& $answer 'outside' $null $false $moves)
     }
 
@@ -80,8 +82,8 @@ function ConvertFrom-SfUsesValue {
 
 function Test-SfCheckoutMovesFiles {
     <#
-        True when a step with actions/checkout can put other files on the disk
-        than those of the commit of the run: it has the input repository, ref
+        True when a step with actions/checkout can check out other files than
+        those of the commit of the run: it has the input repository, ref
         or path, or its inputs are not clear. The names are compared without
         their case, because an input is given to an action as INPUT_<NAME> in
         capital letters (Metadata syntax, inputs, read 2026-12-24).
@@ -135,19 +137,46 @@ function Get-SfCalledFileFact {
     Read-SfYamlPartFact -Budget $Budget -Part $parts.ToArray()
 }
 
-function Get-SfCalledFileReach {
-    <# Every file that the files in $From call, directly or through others. $Files: each file by its key, with Calls (keys). #>
+function Find-SfCalledFileEntry {
+    <# The entry of $Files with exactly this key, or $null. A list, because a hashtable does not see the case of a path. #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$From, [Parameter(Mandatory)][System.Collections.Generic.Dictionary[string, object]]$Files)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Files, [Parameter(Mandatory)][string]$Key)
+    foreach ($entry in $Files) { if (Test-SfSameText $entry.Key $Key) { return $entry } }
+    $null
+}
+
+function Get-SfCalledFileReach {
+    <# The entry of every file that the keys in $From name, and that those files call, directly or through others. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$From, [Parameter(Mandatory)][object[]]$Files)
     $reached = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $open = [System.Collections.Generic.Queue[string]]::new()
-    foreach ($key in $From) { if ($reached.Add($key)) { $open.Enqueue($key) } }
+    $open = [System.Collections.Generic.Stack[object]]::new()
+    foreach ($key in $From) { $open.Push($key) }
     while ($open.Count) {
-        $key = $open.Dequeue()
-        if (-not $Files.ContainsKey($key)) { continue }
-        foreach ($next in $Files[$key].Calls) { if ($reached.Add($next)) { $open.Enqueue($next) } }
+        $key = $open.Pop()
+        if (-not $reached.Add($key)) { continue }
+        $entry = Find-SfCalledFileEntry -Files $Files -Key $key
+        if ($null -eq $entry) { continue }
+        $entry
+        foreach ($next in $entry.Calls) { $open.Push($next) }
     }
-    , $reached
+}
+
+function Get-SfCalledFileText {
+    <#
+        One called file, for Read-SfCalledFile: State and, for read, File (the
+        path of the file) and Text. Every other State is a code of
+        Get-SfCalledFileProblemText: notThere, twoFiles, notRead or tooSlow.
+        $Source says who reads it, as From:
+        - head: the merge proof, at the head commit;
+        - bootstrap: the bootstrap, at the commit that it reads;
+        - target: nobody. It takes what the bootstrap has (Paths and Files).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    if ($Source.From -ceq 'head') { return (Read-SfMergeProofCalledText -Source $Source -Kind $Kind -Path $Path) }
+    if ($Source.From -ceq 'bootstrap') { return (Read-SfBootstrapCalledText -Source $Source -Kind $Kind -Path $Path) }
+    Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
 }
 
 function Read-SfCalledFile {
@@ -156,10 +185,7 @@ function Read-SfCalledFile {
         Follows each call of a CI workflow to a file of its own repository.
     .DESCRIPTION
         -Path and -Tree: the CI workflow (Read-SfWorkflowTree).
-        -ReadFile: a script block that takes the kind (workflow or action) and
-        the path of ConvertFrom-SfUsesValue. It gives State and, for read,
-        File (the path of the file) and Text. Every other State is a code of
-        Get-SfCalledFileProblemText: notThere, twoFiles, notRead or tooSlow.
+        -Source: where the files come from (Get-SfCalledFileText).
 
         Gives path (the CI workflow), continueOnError (each place in a called
         file that has it: file, job, step) and notKnown (each thing that the
@@ -176,7 +202,7 @@ function Read-SfCalledFile {
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)]$Tree,
         [Parameter(Mandatory)][string]$Repository,
-        [Parameter(Mandatory)][scriptblock]$ReadFile
+        [Parameter(Mandatory)]$Source
     )
     $limits = Get-SfCalledFileLimit
     $soft = [System.Collections.Generic.List[object]]::new()
@@ -193,64 +219,63 @@ function Read-SfCalledFile {
     $facts = Get-SfWorkflowStepFact -Tree $Tree
     if (-not $facts.Known) { & $problem 'notClear' $Path $null $null; return (& $done) }
 
-    # Each file by its key: File, Level, Parts, Calls (keys), Dot and Moves.
-    $files = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
-    $newFile = { param($file, $level, $fileParts) [pscustomobject]@{ File = $file; Level = $level; Parts = $fileParts; Calls = [System.Collections.Generic.List[string]]::new(); Dot = $false; Moves = $false } }
-    $rootKey = "workflow $Path"
-    $files[$rootKey] = & $newFile $Path 0 $facts.Parts
-    $queue = [System.Collections.Generic.Queue[string]]::new()
-    $queue.Enqueue($rootKey)
-    # The steps of one job share one disk, and so do the actions it uses. So
-    # each job of each workflow is asked by itself.
+    # Each file one time, in the order of the reads: Key, File, Level, Parts,
+    # Calls (keys), Dot and Moves. The first one is the CI workflow.
+    $files = [System.Collections.Generic.List[object]]::new()
+    $newFile = { param($key, $file, $level, $fileParts) [pscustomobject]@{ Key = $key; File = $file; Level = $level; Parts = $fileParts; Calls = [System.Collections.Generic.List[string]]::new(); Dot = $false; Moves = $false } }
+    $files.Add((& $newFile "workflow $Path" $Path 0 $facts.Parts))
+    # The steps of one job share the checked-out files, and so do the actions
+    # that it uses. So each job of each workflow is asked by itself.
     $jobs = [System.Collections.Generic.List[object]]::new()
     $budget = [pscustomobject]@{ Left = $limits.Nodes }
     $characters = 0
 
-    while ($queue.Count) {
-        $key = $queue.Dequeue()
-        $here = $files[$key]
+    # The list grows while it is read: a file that is called goes at its end.
+    for ($at = 0; $at -lt $files.Count; $at++) {
+        $here = $files[$at]
         foreach ($part in $here.Parts) {
-            if ($part.ContinueOnError -and $key -cne $rootKey) { $soft.Add([ordered]@{ file = $here.File; job = $part.Job; step = $part.Step }) }
-            $disk = [pscustomobject]@{ File = $here.File; Part = $part; Actions = [System.Collections.Generic.List[string]]::new(); Dot = $false; Moves = $false }
+            if ($part.ContinueOnError -and $at -gt 0) { $soft.Add([ordered]@{ file = $here.File; job = $part.Job; step = $part.Step }) }
+            $used = [pscustomobject]@{ File = $here.File; Part = $part; Actions = [System.Collections.Generic.List[string]]::new(); Dot = $false; Moves = $false }
             foreach ($call in $part.Calls) {
                 $to = ConvertFrom-SfUsesValue -Call $call -Repository $Repository
-                if ($to.Kind -ceq 'outside') { if ($to.Moves) { $disk.Moves = $true; $here.Moves = $true }; continue }
+                if ($to.Kind -ceq 'outside') { if ($to.Moves) { $used.Moves = $true; $here.Moves = $true }; continue }
                 if ($to.Kind -ceq 'unclear') { & $problem 'usesNotClear' $here.File $part $null; continue }
                 if ($to.Kind -ceq 'own') { & $problem 'thisRepository' $here.File $part $null; continue }
                 $calledKey = "$($to.Kind) $($to.Path)"
                 $called = if ($to.Path) { $to.Path } else { '.' }
                 $here.Calls.Add($calledKey)
-                if ($to.Kind -ceq 'action') { $disk.Actions.Add($calledKey) }
-                if ($to.Dot) { $disk.Dot = $true; $here.Dot = $true }
-                if ($files.ContainsKey($calledKey)) { continue }
+                if ($to.Kind -ceq 'action') { $used.Actions.Add($calledKey) }
+                if ($to.Dot) { $used.Dot = $true; $here.Dot = $true }
+                if ($null -ne (Find-SfCalledFileEntry -Files $files.ToArray() -Key $calledKey)) { continue }
 
                 # The CI workflow is one of $files, and it is not a called one.
                 if ($files.Count -gt $limits.Files -or $here.Level -ge $limits.Levels) { & $problem 'limit' $here.File $part $called; return (& $done) }
-                $answer = & $ReadFile $to.Kind $to.Path
+                $answer = Get-SfCalledFileText -Source $Source -Kind $to.Kind -Path $to.Path
                 if ($answer.State -cne 'read') {
                     & $problem $answer.State $here.File $part $called
                     if ($answer.State -cin 'notRead', 'tooSlow') { return (& $done) }
-                    $files[$calledKey] = & $newFile $called ($here.Level + 1) @()
+                    $files.Add((& $newFile $calledKey $called ($here.Level + 1) @()))
                     continue
                 }
                 $characters += $answer.Text.Length
                 if ($characters -gt $limits.Characters) { & $problem 'limit' $here.File $part $called; return (& $done) }
                 $calledFacts = Get-SfCalledFileFact -Kind $to.Kind -Text $answer.Text -Budget $budget
                 if (-not $calledFacts.Known) { & $problem 'notClear' $answer.File $null $null }
-                $files[$calledKey] = & $newFile $answer.File ($here.Level + 1) $calledFacts.Parts
-                $queue.Enqueue($calledKey)
+                $files.Add((& $newFile $calledKey $answer.File ($here.Level + 1) $calledFacts.Parts))
             }
-            if ($null -ne $part.Job) { $jobs.Add($disk) }
+            if ($null -ne $part.Job) { $jobs.Add($used) }
         }
     }
 
-    foreach ($key in $files.Keys) {
-        if ((Get-SfCalledFileReach -From $files[$key].Calls.ToArray() -Files $files).Contains($key)) { & $problem 'cycle' $files[$key].File $null $null; break }
+    $all = $files.ToArray()
+    foreach ($one in $all) {
+        $reach = @(Get-SfCalledFileReach -From $one.Calls.ToArray() -Files $all)
+        if ($null -ne (Find-SfCalledFileEntry -Files $reach -Key $one.Key)) { & $problem 'cycle' $one.File $null $null; break }
     }
-    foreach ($disk in $jobs) {
-        $dot = $disk.Dot; $moves = $disk.Moves
-        foreach ($key in (Get-SfCalledFileReach -From $disk.Actions.ToArray() -Files $files)) { $dot = $dot -or $files[$key].Dot; $moves = $moves -or $files[$key].Moves }
-        if ($dot -and $moves) { & $problem 'otherCheckout' $disk.File $disk.Part $null }
+    foreach ($used in $jobs) {
+        $dot = $used.Dot; $moves = $used.Moves
+        foreach ($one in @(Get-SfCalledFileReach -From $used.Actions.ToArray() -Files $all)) { $dot = $dot -or $one.Dot; $moves = $moves -or $one.Moves }
+        if ($dot -and $moves) { & $problem 'otherCheckout' $used.File $used.Part $null }
     }
     & $done
 }
@@ -334,8 +359,8 @@ function Find-SfCalledFilePath {
         The file of one call, from a list of every path of the repository:
         State (found, notThere or twoFiles) and File. An action has action.yml
         or action.yaml. With both, which one GitHub takes is not known. A name
-        that differs only in case counts as a second one, because a disk can
-        hold only one of them; alone, it is not there.
+        that differs only in case counts as a second one, because a folder on
+        the runner can hold only one of them; alone, it is not there.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path, [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths)
@@ -349,27 +374,32 @@ function Find-SfCalledFilePath {
 
 function Get-SfTargetCalledText {
     <#
-        The answer of -ReadFile (Read-SfCalledFile) for one call, from what
-        the bootstrap read of a target: its paths and the texts of its files.
-        A file that is there with no text was not read, and File names it.
+        One called file (Get-SfCalledFileText) from what the bootstrap read of
+        a target: its Paths and the texts of its Files. A file that is there
+        with no text was not read, and File names it.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path, [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
-    $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths $Paths
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths ([string[]]@($Source.Paths))
     if ($where.State -cne 'found') { return $where }
     # A name in another case is another file, and a hashtable does not see that.
-    $text = if (@($Files.Keys) -ccontains $where.File) { $Files[$where.File] } else { $null }
+    $text = if (Test-SfSameKey -Table $Source.Files -Key $where.File) { $Source.Files[$where.File] } else { $null }
     if ($text -isnot [string]) { return [pscustomobject]@{ State = 'notRead'; File = $where.File } }
     [pscustomobject]@{ State = 'read'; File = $where.File; Text = $text }
+}
+
+function Test-SfSameKey {
+    <# True when the table has exactly this key: a hashtable does not see its case. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.IDictionary]$Table, [Parameter(Mandatory)][string]$Key)
+    foreach ($name in @($Table.Keys)) { if (Test-SfSameText $name $Key) { return $true } }
+    $false
 }
 
 function Read-SfTargetCalledFile {
     <# Read-SfCalledFile for one workflow of a target that the bootstrap read. It makes no read. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Tree)
-    $sfTarget = $Target
-    Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -ReadFile {
-        param($kind, $calledPath)
-        Get-SfTargetCalledText -Kind $kind -Path $calledPath -Paths ([string[]]@($sfTarget['paths'])) -Files $sfTarget['files']
-    }
+    Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -Source ([pscustomobject]@{ From = 'target'; Paths = @($Target['paths']); Files = $Target['files'] })
 }

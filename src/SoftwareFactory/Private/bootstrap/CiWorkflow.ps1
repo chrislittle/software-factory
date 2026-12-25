@@ -411,14 +411,13 @@ function Read-SfYamlStepFact {
                 if ($pair.Value.Style -cne 'plain' -or $pair.Value.Value -cnotmatch '^false\z') { $continueOnError = $true }
                 continue
             }
-            if ($at -cne 'services' -and $pair.Key -eq 'uses') { $calls.Add([pscustomobject]@{ Value = $pair.Value; Place = $at; Map = $here }) }
+            # Insert: the list of open nodes gives the last one first, and this
+            # keeps the order of the file.
+            if ($at -cne 'services' -and $pair.Key -eq 'uses') { $calls.Insert(0, [pscustomobject]@{ Value = $pair.Value; Place = $at; Map = $here }) }
             $valuePlace = Get-SfWorkflowPlace -Place $at -Key $pair.Key
             if ($valuePlace -cne 'free') { $open.Push([pscustomobject]@{ Node = $pair.Value; Place = $valuePlace }) }
         }
     }
-    # The list of open nodes gives the last one first: this gives the order of
-    # the file again, so the first call is the first one that is read and named.
-    $calls.Reverse()
     [pscustomobject]@{ ContinueOnError = $continueOnError; Calls = $calls.ToArray() }
 }
 

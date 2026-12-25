@@ -98,7 +98,8 @@ coordinator holds its lock (SF-CI-READ-TIME-1).
 
 **Not verified:** the facts in SF-CI-CALLED-FILES-SANDBOX-1, and that GitHub's
 folder listing stops at 1000 entries (the code takes this from
-`IntakeGitHub.ps1`). The disk limits of `./` are in SF-CI-DOT-ACTION-DISK-1.
+`IntakeGitHub.ps1`). The limits of `./` are in
+SF-CI-DOT-ACTION-CHANGED-1.
 
 **The next step:** run the three open mutations again, merge the base branch
 and `main`, run the full suite, and then close the item. A review and the

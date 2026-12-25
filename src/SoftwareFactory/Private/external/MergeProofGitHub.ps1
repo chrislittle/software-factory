@@ -118,42 +118,45 @@ function Read-SfMergeProofCalledFile {
         [Parameter(Mandatory)][string]$Ref,
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)]$Tree,
-        [Parameter(Mandatory)][System.Collections.IDictionary]$HeadWorkflowFiles
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$HeadWorkflowFiles
     )
-    $sfRepository = $Repository; $sfRef = $Ref; $sfHeadFiles = $HeadWorkflowFiles
-    $sfEnd = (Get-SfGitHubClock).AddSeconds((Get-SfCalledFileLimit).Seconds)
+    $end = (Get-SfGitHubClock).AddSeconds((Get-SfCalledFileLimit).Seconds)
     $before = Get-SfGitHubDeadline
-    if ($null -eq $before -or $before -gt $sfEnd) { Set-SfGitHubDeadline -Until $sfEnd }
+    if ($null -eq $before -or $before -gt $end) { Set-SfGitHubDeadline -Until $end }
     try {
-        Read-SfCalledFile -Path $Path -Tree $Tree -Repository $Repository -ReadFile {
-            param($kind, $calledPath)
-            if ((Get-SfGitHubClock) -ge $sfEnd) { return [pscustomobject]@{ State = 'tooSlow' } }
-            try {
-                $where = $calledPath
-                # -ccontains: the table does not see the case of a path.
-                if ($kind -ceq 'workflow' -and @($sfHeadFiles.Keys) -ccontains $calledPath) { $file = $sfHeadFiles[$calledPath] }
-                else {
-                    if ($kind -ceq 'action') {
-                        $listing = @(Invoke-SfGitHubRest -Method GET -Path "repos/$sfRepository/contents/$calledPath" -Query @{ ref = $sfRef })
-                        # GitHub gives at most 1000 entries of a folder: a
-                        # longer list is not whole (IntakeGitHub.ps1, with the source).
-                        if ($listing.Count -ge 1000) { throw 'The folder has too many files.' }
-                        foreach ($entry in $listing) { if ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string]) { throw 'GitHub gave an entry with no path.' } }
-                        $found = Find-SfCalledFilePath -Kind action -Path $calledPath -Paths ([string[]]@($listing | ForEach-Object { $_['path'] }))
-                        if ($found.State -cne 'found') { return $found }
-                        $where = $found.File
-                    }
-                    $file = Get-SfMergeProofFile -Repository $sfRepository -FilePath $where -Ref $sfRef
-                }
-                if (-not $file.found) { return [pscustomobject]@{ State = 'notThere' } }
-                [pscustomobject]@{ State = 'read'; File = $where; Text = $file.text }
-            }
-            catch {
-                [pscustomobject]@{ State = $(if ($_.Exception.Message -match 'HTTP 404 ') { 'notThere' } else { 'notRead' }) }
-            }
-        }
+        Read-SfCalledFile -Path $Path -Tree $Tree -Repository $Repository -Source ([pscustomobject]@{ From = 'head'; Repository = $Repository; Ref = $Ref; WorkflowFiles = $HeadWorkflowFiles; Until = $end })
     }
     finally { Set-SfGitHubDeadline -Until $before }
+}
+
+function Read-SfMergeProofCalledText {
+    <# One called file at the head commit (Get-SfCalledFileText). $Source is the one of Read-SfMergeProofCalledFile. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    if ((Get-SfGitHubClock) -ge $Source.Until) { return [pscustomobject]@{ State = 'tooSlow' } }
+    try {
+        $where = $Path
+        $have = @($Source.WorkflowFiles | Where-Object { $Kind -ceq 'workflow' -and (Test-SfSameText $_['path'] $Path) })
+        if ($have.Count -eq 1) { $file = $have[0]['file'] }
+        else {
+            if ($Kind -ceq 'action') {
+                $listing = @(Invoke-SfGitHubRest -Method GET -Path "repos/$($Source.Repository)/contents/$Path" -Query @{ ref = $Source.Ref })
+                # GitHub gives at most 1000 entries of a folder: a longer
+                # list is not whole (IntakeGitHub.ps1, with the source).
+                if ($listing.Count -ge 1000) { throw 'The folder has too many files.' }
+                foreach ($entry in $listing) { if ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string]) { throw 'GitHub gave an entry with no path.' } }
+                $found = Find-SfCalledFilePath -Kind action -Path $Path -Paths ([string[]]@($listing | ForEach-Object { $_['path'] }))
+                if ($found.State -cne 'found') { return $found }
+                $where = $found.File
+            }
+            $file = Get-SfMergeProofFile -Repository $Source.Repository -FilePath $where -Ref $Source.Ref
+        }
+        if (-not $file.found) { return [pscustomobject]@{ State = 'notThere' } }
+        [pscustomobject]@{ State = 'read'; File = $where; Text = $file.text }
+    }
+    catch {
+        [pscustomobject]@{ State = $(if ($_.Exception.Message -match 'HTTP 404 ') { 'notThere' } else { 'notRead' }) }
+    }
 }
 
 function Get-SfMergeProofRunJobs {
@@ -206,7 +209,8 @@ function Read-SfMergeProofAnswer {
         The settings file and the workflow files of main are read at the head
         commit of the default branch, never at the pull request's branch. The
         same workflow files are read again at the head commit, for the CI
-        result job the runs on the head ran.
+        result job the runs on the head ran: headWorkflowFiles is a list of
+        @{ path; file }, one for each file of main.
     #>
     [CmdletBinding()]
     param(
@@ -218,7 +222,7 @@ function Read-SfMergeProofAnswer {
         pull = $null; files = $null; mainBranch = $null; compare = $null
         headWorkflowRuns = $null; headRunJobs = $null; mainWorkflowRuns = $null; mainRunJobs = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
-        headCalledFiles = $null; workflowTexts = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        headCalledFiles = $null; workflowTexts = [System.Collections.Generic.List[object]]::new()
         jobIssue = $null; jobEvents = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
     $repoPath = "repos/$Repository"
@@ -296,9 +300,10 @@ function Read-SfMergeProofAnswer {
 
     if ($headSha -and $null -ne $answers.mainWorkflowFiles) {
         $answers.headWorkflowFiles = & $try {
-            $atHead = @{}
-            foreach ($file in $answers.mainWorkflowFiles) { $atHead[$file.path] = Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha }
-            $atHead
+            # A list, never a table keyed by the path: @{} ignores case, so the
+            # text of ci.yml took the place of CI.yml (SF-CI-RESULT-STEP-1).
+            $atHead = @(foreach ($file in $answers.mainWorkflowFiles) { @{ path = $file.path; file = (Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha) } })
+            , $atHead
         }
     }
     # The files that the CI workflow calls, at the same commit. With no clear
@@ -306,7 +311,8 @@ function Read-SfMergeProofAnswer {
     if ($null -ne $answers.headWorkflowFiles) {
         $answers.headCalledFiles = & $try {
             $ciPath = (Get-SfMergeProofCiWorkflow -WorkflowFiles $answers.mainWorkflowFiles -Known $answers.workflowTexts).Path
-            $ciFile = if ($ciPath) { $answers.headWorkflowFiles[$ciPath] } else { $null }
+            $atHead = @($answers.headWorkflowFiles | Where-Object { $ciPath -and (Test-SfSameText $_['path'] $ciPath) })
+            $ciFile = if ($atHead.Count -eq 1) { $atHead[0]['file'] } else { $null }
             if ($null -ne $ciFile -and $ciFile.found) {
                 $tree = (Read-SfWorkflowText -Text $ciFile.text -Known $answers.workflowTexts).Tree
                 if ($tree.Known) { Read-SfMergeProofCalledFile -Repository $Repository -Ref $headSha -Path $ciPath -Tree $tree -HeadWorkflowFiles $answers.headWorkflowFiles }

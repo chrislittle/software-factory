@@ -1,12 +1,12 @@
-# SF-CI-DOT-ACTION-DISK-1: a step can change a ./ action on the disk before it runs
+# SF-CI-DOT-ACTION-CHANGED-1: a step can change a ./ action before it runs
 
 **OPEN.** Filed 2026-12-25 by SF-CI-CALLED-FILES-1. Kind: code, after a decision of the owner.
 
-> **Open board** | Stage 1: pieces | 113 | **SF-CI-DOT-ACTION-DISK-1** | **The guard reads a ./ action from the commit, and a step can put another file in its folder before the action runs** |
+> **Open board** | Stage 1: pieces | 113 | **SF-CI-DOT-ACTION-CHANGED-1** | **The guard reads a ./ action from the commit, and a step can put another file in its folder before the action runs** |
 
 ## What it is
 
-GitHub reads an action with `./` from the disk of the runner, not from the
+GitHub reads an action with `./` from the checked-out files, not from the
 commit ("a path in the runner's checked-out workspace", Workflow syntax,
 `jobs.<job_id>.steps[*].uses`, read 2026-12-24 from the page source). The
 guard reads the file at the commit. SF-CI-CALLED-FILES-1 refuses the case that
@@ -15,7 +15,7 @@ same job. These ways stay open:
 
 - a `run` step that writes the `action.yml` of the folder;
 - another action, a cache or an artifact that writes there;
-- on a disk that does not see case, two folders of the repository whose names
+- on a runner whose file system does not see case, two folders of the repository whose names
   differ only in case.
 
 A branch that does this can also write `npm test || true`, which the guard
