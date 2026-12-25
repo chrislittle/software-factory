@@ -86,9 +86,14 @@ Describe 'the module loader' {
         # The test above runs under the runner's own Stop, so it passed with no
         # Stop in the loader (found by a mutation of SF-CI-BALANCE-1).
         $psd = New-SfPlantedModule @{ 'Private/steps/Bad.ps1' = "Write-Error 'part could not start'`nfunction Get-SfLate { 1 }"; 'Public/Get-SfOk.ps1' = 'function Get-SfOk { 1 }' }
-        $ErrorActionPreference = 'Continue'
-        Import-Module $psd -Force -PassThru 2>$null | Should -BeNullOrEmpty
-        Get-Module SoftwareFactory | Should -BeNullOrEmpty
+        $was = $global:ErrorActionPreference
+        try {
+            $global:ErrorActionPreference = 'Continue'
+            $ErrorActionPreference = 'Continue'
+            Import-Module $psd -Force -PassThru 2>$null | Should -BeNullOrEmpty
+            Get-Module SoftwareFactory | Should -BeNullOrEmpty
+        }
+        finally { $global:ErrorActionPreference = $was }
     }
 
     It 'loads a public function named <Name>' -ForEach @(@{ Name = 'Get-SfJobState' }, @{ Name = 'ConvertTo-SfJobStatus' }, @{ Name = 'ConvertFrom-SfJobStatus' }) {
