@@ -95,9 +95,10 @@ after the process ended.
   processors, the load, each file with its size and time, and the text of
   `exit.json` and `worker.log`. So a worker that still runs and a worker
   that ended with no code read differently.
-- All six waits for `exit.json` use it: two in
-  `PcSessionVariable.Tests.ps1` and four in `PcWorkerScript.Tests.ps1`. Each
-  now also checks the exit code.
+- All seven waits for `exit.json` use it: two in
+  `PcSessionVariable.Tests.ps1` and five in `PcWorkerScript.Tests.ps1`. Each
+  now also checks the exit code. The seventh came with
+  SF-PC-WORKER-FOLDER-MOVE-1 and moved to the helper on 2026-12-25.
 - No product code changed.
 
 Tests: `tests/unit/WorkerExitWait.Tests.ps1` (11 tests). With the old wait

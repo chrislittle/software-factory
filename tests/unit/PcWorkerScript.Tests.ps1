@@ -349,7 +349,16 @@ Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
         @{ Name = 'no process'; Begins = $false }, @{ Name = 'a process, and then an error'; Begins = $true }
     ) {
         $script:processBegins = $Begins
-        Mock -ModuleName SoftwareFactory Invoke-SfPcWithoutSessionVariable { if ($script:processBegins) { $null = & $Action }; throw 'planted' }
+        # The boundary throws, so it returns no process: the mock keeps the one
+        # that $Action started, for the wait below.
+        $script:begun = $null
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithoutSessionVariable {
+            if ($script:processBegins) {
+                $null = & $Action
+                $script:begun = & $Action.Module { [pscustomobject]@{ Id = [int]$began.Process.Id; StartTicks = [long]$began.Process.StartTime.ToUniversalTime().Ticks } }
+            }
+            throw 'planted'
+        }
         $folder = New-SfTestFolder -Clone
         {
             InModuleScope SoftwareFactory -Parameters @{ f = $folder; e = $script:pwsh } {
@@ -357,7 +366,7 @@ Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
             }
         } | Should -Throw 'planted'
         [System.IO.File]::Exists((Join-Path $folder 'run-worker.ps1')) | Should -Be $Begins
-        if ($Begins) { Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue }
+        if ($Begins) { Wait-SfTestWorkerExit -Folder $folder -Process $script:begun | Should -Be 0 }
     }
 }
 
