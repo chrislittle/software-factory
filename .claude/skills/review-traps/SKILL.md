@@ -99,6 +99,12 @@ reviewer reports it under NEW TRAP KINDS).
   grows on each pass. Spot: for each writer that adds words to a field, find
   every reader that gives the field back to it. Test the written document,
   not the returned value, over at least two passes.
+- A loop reads until the thing it needs is in its table. The table `@{}`
+  ignores case, and the check that ends the loop does not. A name that differs
+  only in case then takes the place of the other one: the loop has no end, or
+  one file has the text of the other. Spot: compare how the table and the
+  check compare names, plant two names that differ only in case, and ask for a
+  fixed limit of turns that ends in Not known.
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.

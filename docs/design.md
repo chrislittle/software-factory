@@ -2207,12 +2207,15 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       path does not start with the text before its first `*`. The compare does
       not see case. `action.yml` and `action.yaml` both count, because
       `export-ignore` on one of them selects the other. A later line that
-      takes the attribute away changes nothing in this answer.
+      takes the attribute away changes nothing in this answer. For many
+      such lines the factory only cannot prove that they do not change the
+      file, for example `*.[pP][nN][gG] filter=lfs`. The reason says this, and
+      it names two patterns that the factory can prove.
     - **An `[attr]` line** with such an attribute gives Not known for each
       action, because a macro can give a safe name a new meaning. Its `[`
       proves nothing, so the rule for patterns holds it.
-    - **Not known too:** a `.gitattributes` file that GitHub did not give,
-      that is not UTF-8, or that has a control character other than a tab, CR
+    - **Not known too:** a folder with the name `.gitattributes`, and a
+      `.gitattributes` file that GitHub did not give, that is not UTF-8, or that has a control character other than a tab, CR
       and LF. A byte order mark at its start is left out, and the line after
       it counts.
     - **Links.** The contents interface gives, for a symbolic link to a file
@@ -2223,6 +2226,14 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       as the action file, as a folder on the path or as `.gitattributes`; a
       tree with `truncated` that is not false; and an entry with no path, mode
       or id. What GitHub runs for such a link is not verified.
+    - **The bootstrap plan and the readiness check** use the same rule on what
+      the bootstrap read. A Git tree can hold two files whose names differ
+      only in capital letters, for example `ci.yml` and `CI.yml`. So the
+      tables of texts and of blob ids see case, and each file keeps its own
+      text. The factory reads its own files (the settings file, the registry
+      and its workflows) only by their exact names. When the target has one
+      with other capital letters, the plan and the readiness check say so.
+      The bootstrap then writes no second file beside it.
     - **A called reusable workflow** does not get this check. GitHub
       documents only that it is from the same commit as its caller. That a
       `.gitattributes` file or a link cannot change what GitHub runs there is

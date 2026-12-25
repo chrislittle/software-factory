@@ -384,7 +384,7 @@ function Get-SfCalledFileFinding {
         and the text around the problems 185. With 180 and 370 for the lists,
         both reasons, "The guard refused the merge." and two spaces have 966
         at most: room for a short reason more. The longest place has 112
-        characters and the longest problem 330, so the first one always fits
+        characters and the longest problem 344, so the first one always fits
         in full, with the count of the others.
     #>
     [CmdletBinding()]

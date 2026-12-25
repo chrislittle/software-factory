@@ -161,7 +161,7 @@
                   "file": { "$ref": "#/$defs/calledFile" },
                   "job": { "$ref": "#/$defs/calledJob" },
                   "step": { "$ref": "#/$defs/calledStep" },
-                  "called": { "description": "The workflow file, or the folder of the action (. for the root), that the place calls. For attributes and attributesNotRead: the .gitattributes file that can change that action, or that was not read. For link: the symbolic link or the submodule, which is the action file, a folder on its path or a .gitattributes file. Null when the entry is about the place itself.", "type": ["string", "null"], "minLength": 1 }
+                  "called": { "description": "The workflow file, or the folder of the action (. for the root), that the place calls. For attributes and attributesNotRead: the .gitattributes file with a line that the factory cannot prove leaves that action unchanged, or that was not read. For link: the symbolic link or the submodule, which is the action file, a folder on its path or a .gitattributes file. Null when the entry is about the place itself.", "type": ["string", "null"], "minLength": 1 }
                 }
               }
             }

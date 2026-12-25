@@ -165,3 +165,37 @@ measured with git 2.43.0 (design section 5).
 - Not checked: a `.gitattributes` file or a link that changes the CI workflow or
   a called reusable workflow, and the program files of an action.
   SF-CI-CALLED-FILES-SANDBOX-1 holds the measurement for the workflows.
+
+**The review of the correction.** An independent review of the correction found
+one defect and three more points. Each one is corrected.
+
+- **Must fix: a read with no end.** The bootstrap kept the texts of a target in
+  a PowerShell table that ignores case, and the check for a missing text does
+  see case. A target with `Tools/.gitattributes` and `tools/.gitattributes`, and
+  a CI that uses an action in each folder, made the read run with no end. The
+  same table gave one of `ci.yml` and `CI.yml` the text of the other, so the
+  plan could give a false all-clear. The tables of texts and of blob ids now see
+  case. The read of one called file also has a fixed limit of turns, and then
+  the answer is Not known.
+- The readers of these tables were checked. Four of them took a file whose name
+  differs only in capital letters as the factory's own file: the settings file,
+  the registry, the merge workflow and the coordinator workflow. The plan and
+  the readiness check now say so, and the bootstrap writes no second file beside
+  it. The compare of the module copy missed one more file whose name differs
+  only in case. The import of a backlog left out such a file with no word.
+- **The words for `attributes`.** The reason said that a line can change the
+  action. For many lines the factory only cannot prove the opposite. The reason
+  now says this, and its advice names two patterns that work. A test takes the
+  patterns from the reason, uses them, and the guard allows.
+- **A folder with the name `.gitattributes`** was Not known in the merge proof,
+  and the readiness check did not see it. It is Not known in both now.
+- **An old count.** A comment of the coordinator said 40 more reads. The most is
+  121.
+- The agent guide has the example `/.github export-ignore` with its way out.
+  The review-traps skill has one new kind.
+- Tests: `CalledFiles.Tests.ps1`, `Bootstrap.Tests.ps1`,
+  `ActionsBootstrap.Tests.ps1` and `FactoryReady.Tests.ps1`. The tests of the changed
+  rules were run before the code and failed, but for two that came after it:
+  the folder that takes no read, and the module copy with the same commit.
+  Mutations prove these two.
+- Mutation checks in copies of the worktree: @@N applied, @@N caught.

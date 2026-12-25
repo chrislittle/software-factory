@@ -25,7 +25,9 @@ function Get-SfMergeWorkflowPlan {
     $path = Get-SfMergeWorkflowPath
     $text = Get-SfMergeWorkflowText
     $result = { param($state, $sentence, $file) [pscustomobject]@{ State = $state; Sentence = $sentence; File = $file } }
-    if (@($Target['paths']) -contains $path) {
+    $there = Find-SfTargetPath -Paths $Target['paths'] -Path $path
+    if ($there.OtherCase) { return (& $result 'differs' $there.OtherCase $null) }
+    if ($there.Found) {
         if ([string]$Target['files'][$path] -ceq $text) { return (& $result 'same' $null $null) }
         return (& $result 'differs' "$path is not the factory's merge workflow. The bootstrap does not change it. Compare it with the template of the factory." $null)
     }

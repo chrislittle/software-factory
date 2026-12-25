@@ -68,7 +68,7 @@ function Get-SfFactoryReadiness {
 
     # The settings file and the registry first: the other checks read them.
     $settings = $null
-    $settingsLine = if ($paths -notcontains $settingsPath) { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail "The target has no $settingsPath." }
+    $settingsLine = if (-not ($settingsFile = Find-SfTargetPath -Paths $paths -Path $settingsPath).Found) { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail ($settingsFile.OtherCase ?? "The target has no $settingsPath.") }
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
@@ -92,7 +92,7 @@ function Get-SfFactoryReadiness {
         catch { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail $_.Exception.Message }
     }
     $registry = $null
-    $registryLine = if ($paths -notcontains $registryPath) { New-SfReadyLine -Check 'Work-type registry' -Result 'Missing' -Detail "The target has no $registryPath." }
+    $registryLine = if (-not ($registryFile = Find-SfTargetPath -Paths $paths -Path $registryPath).Found) { New-SfReadyLine -Check 'Work-type registry' -Result 'Missing' -Detail ($registryFile.OtherCase ?? "The target has no $registryPath.") }
     else {
         $read = ConvertFrom-SfWorkTypeRegistry -Json ([string]$Target['files'][$registryPath])
         if ($read.Result -eq 'ok') {

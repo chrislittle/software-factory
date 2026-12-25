@@ -19,7 +19,9 @@ the factory could not follow (`why`, `file`, `job`, `step`, `called`). `why`
 is one of a fixed list: `usesNotClear`, `thisRepository`, `dotAction`,
 `notThere`, `twoFiles`, `notRead`, `notClear`, `cycle`, `limit`, `tooSlow`,
 `attributes`, `attributesNotRead` and `link`. For the last three, `called` is
-the `.gitattributes` file or the link, and not the action.
+the `.gitattributes` file or the link, and not the action. `attributes`
+says that a line of the file can change the action, or that the factory
+cannot prove the opposite.
 Two empty lists say that nothing is wrong. The field is null when the files
 were not read, or when `ciResultJob.found` is not true. The reader is
 `Read-SfCalledFile`, and the writer is `New-SfMergeProof`.

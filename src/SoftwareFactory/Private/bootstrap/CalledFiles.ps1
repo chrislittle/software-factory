@@ -351,7 +351,7 @@ function Get-SfCalledFileProblemText {
     if ($why -cmatch '^tooSlow\z') { return "The factory stopped at $(Get-SfCalledFilePlace -Entry $Entry -Short:$Short), because the work on the called files took more than $((Get-SfCalledFileLimit).Seconds) seconds. Call fewer files, and then try again." }
     if (-not (Test-SfCalledFileName $called)) { return $null }
     if ($Short) { $called = Get-SfShortName -Name $called -Length 60 }
-    if ($why -cmatch '^attributes\z') { return "$place uses an action, and a line of $called can change the file of that action. Remove that line, or give it a pattern that does not match the action." }
+    if ($why -cmatch '^attributes\z') { return "$place uses an action, and the factory cannot prove that a line of $called does not change it. Remove that line, or use a pattern like *.png or /docs, that matches no part of the action's path." }
     if ($why -cmatch '^attributesNotRead\z') { return "$place uses an action, and the factory could not read $called. Make sure that it is UTF-8 text with no control character, and $((Get-SfCalledFileLimit).AttributeCharacters) characters or less, and then try again." }
     if ($why -cmatch '^link\z') { return "$place uses an action, and $called is a symbolic link or a submodule. Keep the file or the folder itself at that path." }
     if ($why -cmatch '^notThere\z') { return "$place uses $called, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path." }
@@ -404,7 +404,8 @@ function Get-SfTargetCalledText {
         One called file (Get-SfCalledFileText) from what the bootstrap read of
         a target: its Paths, its Links (each symbolic link and each submodule)
         and the texts of its Files. A file that is there with no text was not
-        read, and File names it.
+        read, and File names it. A folder with the name .gitattributes gives
+        attributesNotRead, as in the merge proof, and no File: it has no text.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
@@ -426,6 +427,10 @@ function Get-SfTargetCalledText {
     if ($action) {
         $linked = & $link (@($where.File) + @($attributes | ForEach-Object File))
         if ($null -ne $linked) { return $linked }
+    }
+    foreach ($one in $attributes) {
+        $inside = "$($one.File)/"
+        if (@(@($Source.Paths) + @($Source.Links) | Where-Object { ([string]$_).StartsWith($inside, [System.StringComparison]::Ordinal) }).Count) { return [pscustomobject]@{ State = 'attributesNotRead'; File = $null; Called = $one.File } }
     }
     $attributes = @($attributes | Where-Object { $file = $_.File; @($Source.Paths | Where-Object { Test-SfSameText $_ $file }).Count })
     # A name in another case is another file, and a hashtable does not see that.

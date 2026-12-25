@@ -839,7 +839,7 @@ function Get-SfBacklogImport {
         [long[]]$ExcludeIssues = @()
     )
     $paths = @($Target['paths'] | Where-Object { $_ -match '^docs/backlog/[^/]+\.md$' -and $_ -ine 'docs/backlog/README.md' } | Sort-Object)
-    $imported = @{}
+    $imported = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
     $others = [System.Collections.Generic.List[string]]::new()
     foreach ($path in $paths) {
         $text = [string]$Target['files'][$path]
@@ -896,6 +896,22 @@ function Get-SfAgentFilePlan {
         $text = "---`nname: factory-$role`ndescription: $($descriptions[$role])`n---`n`n" + (Get-SfBootstrapTemplateText -Name "agents/$role.md")
         [pscustomobject]@{ path = $path; text = $text }
     }
+}
+
+function Find-SfTargetPath {
+    <#
+        Whether a target has one file of the factory at exactly its path:
+        Found, and OtherCase, a sentence for the owner when it has only a file
+        whose name differs in capital letters. Git holds such a file as
+        another file, so the factory does not read it, and the bootstrap
+        writes no second file beside it (SF-CI-CALLED-FILES-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowNull()][AllowEmptyCollection()][object[]]$Paths, [Parameter(Mandatory)][string]$Path)
+    $like = @($Paths | Where-Object { [string]::Equals([string]$_, $Path, [System.StringComparison]::OrdinalIgnoreCase) })
+    if (-not $like.Count) { return [pscustomobject]@{ Found = $false; OtherCase = $null } }
+    if (@($like | Where-Object { Test-SfSameText $_ $Path }).Count) { return [pscustomobject]@{ Found = $true; OtherCase = $null } }
+    [pscustomobject]@{ Found = $false; OtherCase = "The target has no $Path. It has $($like[0]), and the factory reads only the exact name. Change the name of that file to $Path." }
 }
 
 function Get-SfCiCaller {
@@ -1132,7 +1148,12 @@ function New-SfBootstrapPlan {
 
     # The registry: the target's own when it has one, else a new one.
     $registryPath = '.factory/work-types.json'
-    if ($paths -contains $registryPath) {
+    $registryFile = Find-SfTargetPath -Paths $paths -Path $registryPath
+    if ($registryFile.OtherCase) {
+        $stopReasons.Add($registryFile.OtherCase)
+        return (& $stopped $null)
+    }
+    if ($registryFile.Found) {
         $read = ConvertFrom-SfWorkTypeRegistry -Json ([string]$Target['files'][$registryPath])
         if ($read.Result -ne 'ok') {
             $stopReasons.Add("The registry $registryPath of $repo cannot be read. $($read.Reason)")
@@ -1236,7 +1257,12 @@ function New-SfBootstrapPlan {
     # never changes it: the reader reads versions 2 to 10, and the update job of
     # design section 15 runs the moves (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
-    $newSettings = $paths -notcontains $settingsPath
+    $settingsFile = Find-SfTargetPath -Paths $paths -Path $settingsPath
+    if ($settingsFile.OtherCase) {
+        $stopReasons.Add($settingsFile.OtherCase)
+        return (& $stopped $roleCheck)
+    }
+    $newSettings = -not $settingsFile.Found
     $ownerLogin = [string]$Target['ghLogin']
     $proposed = $false
     $settingsChange = 'add'

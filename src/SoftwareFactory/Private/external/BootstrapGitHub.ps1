@@ -231,13 +231,20 @@ function Read-SfBootstrapCalledFile {
 }
 
 function Read-SfBootstrapCalledText {
-    <# One called file at the commit of the bootstrap (Get-SfCalledFileText): each text that $Source.Files does not have yet goes into it. #>
+    <#
+        One called file at the commit of the bootstrap (Get-SfCalledFileText):
+        each text that $Source.Files does not have yet goes into it. Files is
+        a table that sees case (Read-SfBootstrapTarget).
+    #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
     $have = Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
-    # File names the text that is missing. Each turn puts one into Files, so
-    # the same name does not come two times.
-    while ($have.State -cin 'notRead', 'attributesNotRead' -and $have.File -and -not (Test-SfSameKey -Table $Source.Files -Key $have.File)) {
+    # File names the text that is missing, and each turn puts one into Files:
+    # the file, and one .gitattributes file for each folder on its path. No
+    # other turn is made, also when the names and the table do not agree. The
+    # state then stays, and it is Not known.
+    $turns = 1 + @(Get-SfPathFolder $Path).Count
+    while ($turns-- -gt 0 -and $have.State -cin 'notRead', 'attributesNotRead' -and $have.File -and -not (Test-SfSameKey -Table $Source.Files -Key $have.File)) {
         $Source.Files[$have.File] = Read-SfBootstrapFileText -Repository $Source.Repository -Path $have.File -Commit $Source.Commit -AllowNoText
         $have = Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
     }
@@ -298,14 +305,17 @@ function Read-SfBootstrapTarget {
     # The blob id of each file of the module copy (SF-ACTIONS-BOOTSTRAP-1):
     # the plan compares the copy with a factory commit by blob id, so it
     # reads no file text of the copy but factory-commit.txt.
-    $blobs = @{}
+    # This table and the table of texts see case. A Git tree can hold ci.yml
+    # and CI.yml, and @{} gives one of them the text of the other
+    # (SF-CI-CALLED-FILES-1).
+    $blobs = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
     if ($hasCommits) {
         foreach ($entry in @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' -and ([string]$_['path']).StartsWith('.factory/module/', [System.StringComparison]::Ordinal) })) {
             $blobs[[string]$entry['path']] = [string]$entry['sha']
         }
     }
 
-    $files = @{}
+    $files = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
     $wanted = @($paths | Where-Object {
             $_ -match '^\.github/workflows/[^/]+\.ya?ml$' -or $_ -in '.factory/settings.json', '.factory/work-types.json', '.factory/module/factory-commit.txt' -or $_ -match '^docs/backlog/[^/]+\.md$' -or
             # The scripts of the work types, so a second run compares the

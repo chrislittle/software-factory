@@ -396,6 +396,19 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -Match 'schema version 1'
     }
 
+    It 'does not take a file whose name has other capital letters: <Other> (SF-CI-CALLED-FILES-1)' -ForEach @(
+        @{ Name = '.factory/settings.json'; Other = '.factory/Settings.json'; Check = 'Settings file' }
+        @{ Name = '.factory/work-types.json'; Other = '.factory/Work-Types.json'; Check = 'Work-type registry' }
+    ) {
+        $t = $script:readyTarget.Clone()
+        $t.files = [hashtable]::new([System.StringComparer]::Ordinal)
+        foreach ($k in $script:readyTarget.files.Keys) { $t.files[$(if ($k -ceq $Name) { $Other } else { $k })] = $script:readyTarget.files[$k] }
+        $t.paths = @($t.paths | ForEach-Object { if ($_ -ceq $Name) { $Other } else { $_ } })
+        $line = Get-SfLine (Invoke-SfReady $t) $Check
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail | Should -BeExactly "The target has no $Name. It has $Other, and the factory reads only the exact name. Change the name of that file to $Name."
+    }
+
     It 'says the CI result job is Missing when it does not need every job' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $wf = $t.files['.github/workflows/ci.yml']
@@ -418,7 +431,7 @@ Describe 'Test-SfFactoryReady' {
     It 'says the CI result job is <Want> when an action that the CI uses <Case> (SF-CI-CALLED-FILES-1)' -ForEach @(
         @{ Case = 'has continue-on-error'; Uses = '$/tools/a'; Want = 'Missing'; Detail = 'step 1 of tools/a/action.yml. CI result can then pass when a test fails' }
         @{ Case = 'is not there'; Uses = '$/tools/gone'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses tools/gone, and the repository does not have it' }
-        @{ Case = 'can change through a .gitattributes file'; Uses = '$/tools/b'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and a line of tools/b/.gitattributes can change the file of that action.' }
+        @{ Case = 'can change through a .gitattributes file'; Uses = '$/tools/b'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and the factory cannot prove that a line of tools/b/.gitattributes does not change it.' }
         @{ Case = 'is a symbolic link'; Uses = '$/tools/c'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and tools/c is a symbolic link or a submodule.' }
     ) {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()

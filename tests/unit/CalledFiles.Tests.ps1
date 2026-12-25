@@ -110,7 +110,7 @@ BeforeAll {
     function Get-SfTestAttribute {
         <# What the guard says when this .gitattributes file can change the action. #>
         param([Parameter(Mandatory)][string]$File)
-        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and a line of $File can change the file of that action. Remove that line, or give it a pattern that does not match the action.$script:see"
+        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and the factory cannot prove that a line of $File does not change it. Remove that line, or use a pattern like *.png or /docs, that matches no part of the action's path.$script:see"
     }
     function Get-SfTestNotRead {
         <# What the guard says when this .gitattributes file was not read. #>
@@ -742,6 +742,9 @@ Describe 'the called files: a .gitattributes file that can change an action' {
         @{ Case = 'a linked action'; Files = @{}; Links = @('ci/unit/action.yml'); Want = 'link .github/workflows/ci.yml tests  ci/unit/action.yml' }
         @{ Case = 'a linked .gitattributes'; Files = @{ 'ci/.gitattributes' = '* text' }; Links = @('ci/.gitattributes'); Want = 'link .github/workflows/ci.yml tests  ci/.gitattributes' }
         @{ Case = 'a link beside the path'; Files = @{ '.gitattributes' = '* text' }; Links = @('CI', 'ci/unit/run'); Want = $null }
+        @{ Case = 'a folder with the name .gitattributes'; Files = @{ 'ci/.gitattributes/x' = 'a' }; Links = @(); Want = 'attributesNotRead .github/workflows/ci.yml tests  ci/.gitattributes' }
+        @{ Case = 'such a folder that holds only a submodule'; Files = @{}; Links = @('.gitattributes/x'); Want = 'attributesNotRead .github/workflows/ci.yml tests  .gitattributes' }
+        @{ Case = 'such a folder in another case, or beside the path'; Files = @{ 'ci/.GitAttributes/x' = 'a'; 'docs/.gitattributes/x' = 'a'; 'ci/.gitattributes2/x' = 'a' }; Links = @(); Want = $null }
     ) {
         $all = @{ 'ci/unit/action.yml' = $script:hidden } + $Files
         Get-SfTestWalk $script:unitCi $all $Links | Should -BeExactly $Want
@@ -760,6 +763,165 @@ Describe 'the called files: a .gitattributes file that can change an action' {
             Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.gitattributes', '.github/workflows/ci.yml', 'ci/.gitattributes', 'ci/lint/action.yml', 'ci/unit/action.yml', 'docs/.gitattributes') -Links @() -Files @{ '.github/workflows/ci.yml' = $ci }
         }
         ($script:asked | Sort-Object) -join ' ' | Should -BeExactly '.gitattributes ci/.gitattributes ci/lint/action.yml ci/unit/action.yml'
+    }
+}
+
+Describe 'the called files: the advice for a .gitattributes line works' {
+    BeforeAll {
+        function Get-SfTestAdvice {
+            <# The guard on a root .gitattributes with this text, for an action in this folder. #>
+            param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [string]$Folder = 'ci/unit')
+            Get-SfTestAnswer (New-SfTestCi "      - uses: `$/$Folder") @{ "$Folder/action.yml" = (New-SfTestAction); '.gitattributes' = $Text }
+        }
+        # The patterns come from the words of the guard, so other words are tested too.
+        $script:reason = Get-SfTestAdvice "* ident`n"
+        $script:advised = @([regex]::Match($script:reason, 'use a pattern like (?<a>\S+) or (?<b>[^\s,]+), that').Groups['a', 'b'] | ForEach-Object Value)
+    }
+
+    It 'the guard then allows: <Line>' -ForEach @(
+        # The first four cannot change the action, and the factory cannot prove it.
+        @{ Line = '*.[pP][nN][gG] filter=lfs' }, @{ Line = '*.log* export-ignore' }, @{ Line = '"a b.png" filter=lfs' }, @{ Line = 'x?.png filter=lfs' }
+        @{ Line = 'action.yml export-subst' }, @{ Line = '* ident' }, @{ Line = '/ci export-ignore' }
+    ) {
+        $script:advised.Count | Should -Be 2
+        Get-SfTestAdvice "* text`n$Line`n" | Should -BeExactly $script:reason
+        Get-SfTestAdvice "* text`n" | Should -BeExactly 'allow' -Because 'the line was removed'
+        foreach ($pattern in $script:advised) { Get-SfTestAdvice "* text`n$pattern $(@($Line -split ' ')[-1])`n" | Should -BeExactly 'allow' -Because $pattern }
+    }
+
+    It 'a macro line can only be removed, and the lines that used it take its attributes' {
+        Get-SfTestAdvice "[attr]lfs filter=lfs -text`n*.png lfs`n" | Should -BeExactly $script:reason
+        Get-SfTestAdvice "*.png filter=lfs -text`n" | Should -BeExactly 'allow'
+    }
+
+    It 'the example of the guide for an action in .github: the line is Not known, and each way out is not' {
+        $guide = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/agent-guide.md'))
+        $said = [regex]::Match($guide, 'For example, `(?<bad>[^`]+)` is Not known when an action is in `(?<folder>[^`]+)`\. Write `(?<good>[^`]+)` and a line for each other folder there, or move the action to `(?<moved>[^`]+)`\.')
+        $said.Success | Should -BeTrue
+        $bad = $said.Groups['bad'].Value
+        $bad | Should -BeExactly '/.github export-ignore'
+        Get-SfTestAdvice "$bad`n" $said.Groups['folder'].Value | Should -BeExactly $script:reason
+        Get-SfTestAdvice "$($said.Groups['good'].Value)`n" $said.Groups['folder'].Value | Should -BeExactly 'allow'
+        Get-SfTestAdvice "$bad`n" $said.Groups['moved'].Value | Should -BeExactly 'allow'
+    }
+}
+
+Describe 'the called files: two names that differ only in case are two files' {
+    # A Git tree can hold both. A PowerShell table @{} holds one of them, so
+    # the text of one file stood for the other, and the read had no end
+    # (found by the independent review).
+    BeforeAll {
+        function New-SfTestCaseTable {
+            <# A table that sees case, from path, text, path, text. #>
+            param([Parameter(ValueFromRemainingArguments)][AllowNull()][object[]]$Pairs)
+            $table = [hashtable]::new([System.StringComparer]::Ordinal)
+            for ($i = 0; $i -lt $Pairs.Count; $i += 2) { $table[[string]$Pairs[$i]] = $Pairs[$i + 1] }
+            $table
+        }
+        function Read-SfTestTarget {
+            <# Read-SfBootstrapTarget on these files. The reader of a text throws after -Most reads, so a loop with no end fails and does not hang. #>
+            param([Parameter(Mandatory)][hashtable]$Files, [int]$Most = 12)
+            $script:asked = [System.Collections.Generic.List[string]]::new()
+            $script:texts = $Files
+            $script:most = $Most
+            Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText {
+                $script:asked.Add($Path)
+                if ($script:asked.Count -gt $script:most) { throw "too many reads: $($script:asked -join ' ')" }
+                $script:texts[$Path]
+            }
+            InModuleScope SoftwareFactory -Parameters @{ names = @($Files.Keys | Sort-Object -CaseSensitive) } {
+                param($names)
+                $script:testNames = $names
+                Mock Invoke-SfGitHubRest {
+                    if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
+                    if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                    if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
+                    if ($Path -like '*/git/trees/*') { return @{ truncated = $false; tree = @(foreach ($name in $script:testNames) { @{ path = $name; mode = '100644'; type = 'blob'; sha = (Get-SfGitBlobId -Text $name) } }) } }
+                    if ($Path -like '*/git/ref/heads/factory/bootstrap*') { throw 'GitHub answered HTTP 404 for GET.' }
+                    @()
+                }
+                Read-SfBootstrapTarget -Repository 'contoso/app'
+            }
+        }
+        function Get-SfTestTargetPlan {
+            param([Parameter(Mandatory)]$Target)
+            InModuleScope SoftwareFactory -Parameters @{ target = $Target } { param($target) Get-SfCiPlan -Target $target }
+        }
+        function Get-SfTestReadyLine {
+            param([Parameter(Mandatory)]$Target)
+            InModuleScope SoftwareFactory -Parameters @{ target = $Target } { param($target) @(Get-SfFactoryReadiness -Target $target) } | Where-Object Check -EQ 'CI result job'
+        }
+    }
+
+    It 'the read ends, and the bad .gitattributes file counts for its own action: <Bad>' -ForEach @(@{ Bad = 'tools/b'; Good = 'Tools/a' }, @{ Bad = 'Tools/a'; Good = 'tools/b' }) {
+        $files = New-SfTestCaseTable '.github/workflows/ci.yml' (New-SfTestCi '      - uses: $/Tools/a', '      - uses: $/tools/b') 'Tools/a/action.yml' (New-SfTestAction) 'tools/b/action.yml' (New-SfTestAction) 'Tools/.gitattributes' "* text`n" 'tools/.gitattributes' "* text`n"
+        $badFile = "$($Bad.Split('/')[0])/.gitattributes"
+        $files[$badFile] = "* export-subst`n"
+        $target = Read-SfTestTarget $files
+        @($target.files.Keys).Count | Should -Be 5
+        foreach ($name in $files.Keys) { $target.files[$name] | Should -BeExactly $files[$name] -Because $name }
+        $script:asked.Count | Should -Be 5 -Because 'each file is read one time'
+        $plan = Get-SfTestTargetPlan $target
+        $plan.State | Should -BeExactly 'present-not-known'
+        $plan.Sentence.Contains("cannot prove that a line of $badFile does not change it.") | Should -BeTrue -Because $plan.Sentence
+        # With two good files the same target is complete.
+        $files[$badFile] = "* text`n"
+        (Get-SfTestTargetPlan (Read-SfTestTarget $files)).State | Should -BeExactly 'present-complete'
+    }
+
+    It 'ci.yml and CI.yml keep their own texts, and the plan and the readiness check say what each one has' {
+        $good = New-SfTestCi
+        $other = "on: push`njobs:`n  a:`n    runs-on: x`n"
+        foreach ($names in @('.github/workflows/ci.yml', '.github/workflows/CI.yml'), @('.github/workflows/CI.yml', '.github/workflows/ci.yml')) {
+            $target = Read-SfTestTarget (New-SfTestCaseTable $names[0] $good $names[1] $other)
+            $target.files[$names[0]] | Should -BeExactly $good
+            $target.files[$names[1]] | Should -BeExactly $other
+            $plan = Get-SfTestTargetPlan $target
+            "$($plan.State) $($plan.Workflow)" | Should -BeExactly "present-complete $($names[0])"
+            (Get-SfTestReadyLine $target).Result | Should -BeExactly 'Passed'
+        }
+        # The job in both files is wrong, and each file is named.
+        $target = Read-SfTestTarget (New-SfTestCaseTable $names[0] $good $names[1] $good)
+        $plan = Get-SfTestTargetPlan $target
+        $plan.State | Should -BeExactly 'present-incomplete'
+        $plan.Sentence | Should -MatchExactly 'These workflows each have a job CI result: (?:\.github/workflows/ci\.yml, \.github/workflows/CI\.yml|\.github/workflows/CI\.yml, \.github/workflows/ci\.yml)\.'
+        (Get-SfTestReadyLine $target).Result | Should -BeExactly 'Missing'
+    }
+
+    It 'a folder with the name .gitattributes is Not known, and the bootstrap does not ask for its text' {
+        $target = Read-SfTestTarget (New-SfTestCaseTable '.github/workflows/ci.yml' (New-SfTestCi '      - uses: $/a') 'a/action.yml' (New-SfTestAction) 'a/.gitattributes/x' 'y')
+        $script:asked | Should -Be @('.github/workflows/ci.yml')
+        $plan = Get-SfTestTargetPlan $target
+        $plan.State | Should -BeExactly 'present-not-known'
+        $plan.Sentence.Contains('the factory could not read a/.gitattributes.') | Should -BeTrue -Because $plan.Sentence
+    }
+
+    It 'the files of the module copy keep their own blob ids' {
+        $target = Read-SfTestTarget (New-SfTestCaseTable '.factory/module/a.ps1' 'x' '.factory/module/A.ps1' 'y')
+        $target.blobs['.factory/module/a.ps1'] | Should -Not -BeNullOrEmpty
+        $target.blobs['.factory/module/A.ps1'] | Should -Not -BeNullOrEmpty
+        $target.blobs['.factory/module/a.ps1'] | Should -Not -BeExactly $target.blobs['.factory/module/A.ps1']
+    }
+
+    It 'the read of one called file has a limit of turns, and then it is Not known: <Case>' -ForEach @(
+        # A table that ignores case, as before, and an answer that names a new file each time.
+        @{ Case = 'a table that ignores case'; Names = $false; Want = 'attributesNotRead' }
+        @{ Case = 'an answer that never ends'; Names = $true; Want = 'notRead' }
+    ) {
+        $script:asked = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText {
+            $script:asked.Add($Path)
+            if ($script:asked.Count -gt 12) { throw 'the loop has no end' }
+            '* text'
+        }
+        if ($Names) { Mock -ModuleName SoftwareFactory Get-SfTargetCalledText { [pscustomobject]@{ State = 'notRead'; File = "f$($Source.Files.Count)" } } }
+        $state = InModuleScope SoftwareFactory {
+            $source = [pscustomobject]@{ From = 'bootstrap'; Repository = 'contoso/x'; Commit = 'abc'; Paths = @('TOOLS/.gitattributes', 'tools/.gitattributes', 'tools/b/action.yml'); Links = @(); Files = @{ 'TOOLS/.gitattributes' = '* text' } }
+            (Read-SfBootstrapCalledText -Source $source -Kind action -Path 'tools/b').State
+        }
+        $state | Should -BeExactly $Want
+        # The root, tools and tools/b, and the action file.
+        $script:asked.Count | Should -Be 4
     }
 }
 
@@ -839,7 +1001,7 @@ Describe 'the called files: the proof field and the reasons' {
             $texts = @($codes | ForEach-Object { Get-SfCalledFileProblemText -Entry (& $entry $_) })
             @($texts | Where-Object { $_ } | Sort-Object -Unique).Count | Should -Be 13
             # The last sentence tells the owner what to do.
-            foreach ($text in $texts) { $text | Should -Match '(?:^|\. )(?:Write|Correct|Remove|Add|Keep|Make sure|Call) [^.]*(?:\.yml|\./|[^.])*\.$'; $text | Should -Not -Match 'did not finish\.' }
+            foreach ($text in $texts) { $text | Should -Match '(?:^|\. )(?:Write|Correct|Remove|Add|Keep|Make sure|Call) [^.]*(?:\.yml|\.png|\./|[^.])*\.$'; $text | Should -Not -Match 'did not finish\.' }
             foreach ($bad in 'other', 'Cycle', "cycle$([char]0x200B)", '', $null, 1) { Get-SfCalledFileProblemText -Entry (& $entry $bad) | Should -BeNullOrEmpty }
             # Each code that the code writes is a code of the schema.
             $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledText', 'Read-SfMergeProofActionFile', 'Read-SfMergeProofFolder', 'Get-SfActionAttributeProblem') {

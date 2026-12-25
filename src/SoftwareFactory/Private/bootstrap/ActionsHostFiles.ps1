@@ -116,7 +116,9 @@ function Get-SfCoordinatorWorkflowPlan {
         $plain = ConvertTo-SfPlainTitle $name
         return (& $result 'stop' "The name of the CI workflow in $ciPath is '$plain'. The coordinator workflow takes only letters, digits, spaces, dots, dashes and underscores in it. Change the name: line of $ciPath." $null)
     }
-    if (@($Target['paths']) -contains $path) {
+    $there = Find-SfTargetPath -Paths $Target['paths'] -Path $path
+    if ($there.OtherCase) { return (& $result 'differs' $there.OtherCase $null) }
+    if ($there.Found) {
         $have = [string]$Target['files'][$path]
         if ($have -ceq $text) { return (& $result 'same' $null $null) }
         $problems = @(Get-SfCoordinatorCommentProblem -Text $have -Settings $Settings -Private $Target['private'])
@@ -230,7 +232,8 @@ function Get-SfModuleCopyPlan {
         return (& $result 'not-known' "Module copy: Not known. The bootstrap could not read the factory module. $why It does not change $root." @() $false $null)
     }
     $commit = [string]$Source['Commit']
-    $want = [ordered]@{}
+    # The tables of paths see case, as a Git tree does (SF-CI-CALLED-FILES-1).
+    $want = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
     # The boundary reads only a commit on the factory's main branch; the
     # plan says which branch (SF-ACTIONS-BOOTSTRAP-1 review).
     $onMain = if ($Source['MainRef']) { " That commit is on $($Source['MainRef'])." } else { '' }
@@ -250,11 +253,11 @@ function Get-SfModuleCopyPlan {
     # or the older one the boundary read.
     $named = $null
     if ($recorded -ceq $commit) {
-        $named = @{}
+        $named = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $want.Keys) { $named[$k] = [string]$want[$k]['blob'] }
     }
     elseif ($Source['Recorded'] -is [System.Collections.IDictionary] -and [string]$Source['Recorded']['commit'] -ceq $recorded -and $Source['Recorded']['blobs'] -is [System.Collections.IDictionary]) {
-        $named = @{}
+        $named = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $Source['Recorded']['blobs'].Keys) { $named[$root + [string]$k] = [string]$Source['Recorded']['blobs'][$k] }
     }
     if ($null -eq $named) {
