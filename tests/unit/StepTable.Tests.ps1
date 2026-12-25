@@ -2261,6 +2261,21 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             }
         }
 
+        # Review of SF-READ-WAIT-TIME-1: only a run whose reads all work takes
+        # the mark away. A clock that went back measures nothing.
+        It 'the mark is there, a read still fails, and <What>: the mark stays, and the wait still ends only when the reads work' -ForEach @(
+            @{ What = 'the clock is before the first failed read'; Since = '2026-12-24T13:00:00Z'; Mark = '2026-12-24T15:00:00Z'; WantSince = '2026-12-24T13:00:00Z'; WantMark = '2026-12-24T15:00:00Z'; Says = 'The reads of this job failed in each run since 2026-12-24 13:00 UTC.' }
+            @{ What = 'the clock is less than 2 hours after it'; Since = '2026-12-24T11:00:00Z'; Mark = '2026-12-24T13:00:00Z'; WantSince = '2026-12-24T11:00:00Z'; WantMark = '2026-12-24T13:00:00Z'; Says = 'The reads of this job failed in each run since 2026-12-24 11:00 UTC.' }
+            @{ What = 'the first time is no real date'; Since = '2026-13-45T09:30:00Z'; Mark = '2026-12-24T11:30:00Z'; WantSince = '2026-12-24T12:00:00Z'; WantMark = '2026-12-24T11:30:00Z'; Says = 'Not known: the time of the first failed read. The coordinator counts the time of the failed reads from 2026-12-24 12:00 UTC.' }
+            @{ What = 'the mark is no real date'; Since = '2026-12-24T09:30:00Z'; Mark = '2026-13-45T09:30:00Z'; WantSince = '2026-12-24T09:30:00Z'; WantMark = '2026-12-24T12:00:00Z'; Says = 'The reads of this job failed in each run since 2026-12-24 09:30 UTC.' }
+        ) {
+            $out = Get-SfStep (New-SfJob @{ failedReads = @('the branch'); statusComment = (New-SfCountedBody 3 -Since $Since -Mark $Mark) })
+            $out.Step | Should -Be 'read-wait'
+            $out.Status.readWaitAt | Should -BeExactly $WantMark
+            $out.Status.failedReadSince | Should -BeExactly $WantSince
+            $out.Reason | Should -BeExactly "Not known: the coordinator could not read the branch. $Says The factory starts no worker and merges nothing for this job. When GitHub answers and all reads work, the job goes on by itself."
+        }
+
         It 'another read fails while the mark is there: the reason changes, and the mark and the first time stay' {
             $out = Get-SfStep (New-SfJob @{ failedReads = @('the open job tickets'); statusComment = (New-SfCountedBody 3 -Mark '2026-12-24T11:30:00Z') })
             Get-SfDoOrder $out | Should -Be 'write-status'
@@ -2291,14 +2306,61 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             (Get-SfStep (New-SfJob @{ statusComment = (Write-SfBody $w) })).Step | Should -Be 'start-builder'
         }
 
-        It 'at <State>, the mark goes first too' -ForEach @(
-            @{ State = 'to-sort' }, @{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }, @{ State = 'stopped' }, @{ State = 'merged' }
+        # The reason stays in the status comment when no step comes after it, so
+        # it must be true at the state (review of SF-READ-WAIT-TIME-1).
+        It 'at <State> (<What>), the mark goes first too, and the reason is true there' -ForEach @(
+            @{ State = 'to-sort'; What = 'a step comes next'; Facts = [ordered]@{ add = @('scope:one-job'); needsOwner = $false; reason = 'The decider gave the job facts.' }; Want = 'All reads of this job work again. The job goes on.' }
+            @{ State = 'to-sort'; What = 'nothing to do'; Facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The decider runs. The job waits for its answer.' }; Want = 'The decider runs. The job waits for its answer.' }
+            @{ State = 'building'; What = 'a step comes next'; Want = 'All reads of this job work again. The job goes on.' }
+            @{ State = 'review'; What = 'a step comes next'; Want = 'All reads of this job work again. The job goes on.' }
+            @{ State = 'ci'; What = 'a step comes next'; Want = 'All reads of this job work again. The job goes on.' }
+            @{ State = 'stopped'; What = 'no step comes'; Want = 'The job is stopped.' }
+            @{ State = 'merged'; What = 'no step comes'; Want = 'The job is merged.' }
         ) {
             $doc = (Read-SfBody $script:marked).Status; $doc.state = $(if ($State -eq 'merged') { 'ci' } else { $State })
-            $out = Get-SfStep (New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); statusComment = (Write-SfBody $doc); branch = @{ head = ('a' * 40) } })
+            $change = @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); statusComment = (Write-SfBody $doc); branch = @{ head = ('a' * 40) } }
+            if ($Facts) { $change.facts = $Facts }
+            $out = Get-SfStep (New-SfJob $change)
             $out.Step | Should -Be 'end-read-wait'
             Get-SfDoOrder $out | Should -Be 'write-status'
             $out.Status.readWaitAt | Should -BeNullOrEmpty
+            $out.Status.reason | Should -BeExactly $Want
+            $out.Reason | Should -BeExactly $Want
+        }
+
+        It 'a merge that the status comment does not show yet: the end says that the job is merged, and the next step records the merge' {
+            $doc = (Read-SfBody $script:marked).Status; $doc.state = 'ci'
+            $job = New-SfCiJob @{ labels = @('factory:merged', 'worker:pc-claude', 'round:2'); statusComment = (Write-SfBody $doc) }
+            $job.pullRequest.state = 'merged'
+            $out = Get-SfStep $job
+            $out.Step | Should -Be 'end-read-wait'
+            $out.Status.reason | Should -BeExactly 'The job is merged.'
+            $job.statusComment = Write-SfBody $out.Status
+            (Get-SfStep $job).Step | Should -Be 'record-merge'
+        }
+
+        It 'a failed read at <State>, <When>: the reason names the read and the state, and never says that the job waits or goes on' -ForEach @(
+            @{ State = 'stopped'; When = 'under the limit'; Count = 0; Labels = $true; Says = 'The job is stopped.' }
+            @{ State = 'stopped'; When = 'past the limit'; Count = 3; Labels = $true; Says = 'The job is stopped.' }
+            @{ State = 'merged'; When = 'under the limit'; Count = 0; Labels = $true; Says = 'The job is merged.' }
+            @{ State = 'merged'; When = 'past the limit'; Count = 3; Labels = $true; Says = 'The job is merged.' }
+            @{ State = 'merged'; When = 'with no labels read'; Count = 3; Labels = $false; Says = 'The job is merged.' }
+        ) {
+            $body = if ($Labels) { $(if ($Count) { $script:marked } else { $null }) }
+            else {
+                $doc = (Read-SfBody $script:marked).Status; $doc.state = 'merged'
+                $doc.merge = [ordered]@{ commit = ('a' * 40); reviewLink = 'https://github.com/contoso/target/issues/7#issuecomment-1'; ciRunLink = 'https://github.com/contoso/target/actions/runs/1' }
+                Write-SfBody $doc
+            }
+            $out = Get-SfStep (New-SfJob @{ labels = @(if ($Labels) { "factory:$State"; 'worker:pc-claude'; 'round:1' }); failedReads = @('the job ticket'); statusComment = $body })
+            $out.Step | Should -Be 'read-wait'
+            # At Merged with no merge on record the writer refuses the status,
+            # so the run line alone has the reason.
+            $reasons = @($out.Reason) + @(if ($State -eq 'stopped' -or -not $Labels) { $out.Status.reason })
+            foreach ($reason in $reasons) {
+                $reason | Should -BeLike "Not known: the coordinator could not read the job ticket.* $Says*"
+                $reason | Should -Not -Match 'goes on|job waits'
+            }
         }
 
         It 'the next step starts a worker and its scripts are not read yet: the step asks for them and writes nothing; a failed read of them keeps the mark and its time' {

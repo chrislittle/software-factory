@@ -495,7 +495,7 @@ Describe 'which start record a cloud run starts (Get-SfCloudWorkerStartDecision)
     }
 
     It 'a job with a read wait gets no claim (SF-READ-WAIT-TIME-1): <Name>' -ForEach @(
-        @{ Name = 'the mark in the status comment'; Bodies = @('mark'); Reason = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.' }
+        @{ Name = 'the mark in the status comment'; Bodies = @('mark'); Reason = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.' }
         @{ Name = 'two status comments'; Bodies = @('count', 'count'); Reason = 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
         @{ Name = 'a status comment that the reader refuses'; Bodies = @('broken'); Reason = 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
     ) {
@@ -723,7 +723,7 @@ Describe 'one run of the cloud worker command (Invoke-SfCloudWorkerStart)' {
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         $status = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark)
         $run = Invoke-SfTestRun
-        $run.Report | Should -Be @('Start: no', 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself. The run starts no worker.')
+        $run.Report | Should -Be @('Start: no', 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait. The run starts no worker.')
         $script:h.steps | Should -Be 0
         # The coordinator ended the read wait: the same start record starts.
         $status.body = New-SfTestStatusBody

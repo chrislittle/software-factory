@@ -87,18 +87,22 @@ function Get-SfRunCount {
 }
 
 function Get-SfReadWaitSinceWords {
-    <# The time of a read wait, as the owner reads it. #>
+    <# The time of a read wait, as the owner reads it, or $null when it is not a time. #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][object]$Since)
-    (ConvertTo-SfUtcSecond $Since).ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture) + ' UTC'
+    param([Parameter()][AllowNull()][object]$Since)
+    # A time with the right shape can be no real date (month 13).
+    $time = ConvertTo-SfUtcSecond $Since
+    if ($null -eq $time) { return $null }
+    $time.ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture) + ' UTC'
 }
 
 function Get-SfReadWaitWords {
     <#
         The reason of a read wait. -Names: the reads that failed. The words
         change only when the job's state does, so a run that fails in the same
-        way writes nothing new.
+        way writes nothing new. -Over: the sentence of a merged or stopped
+        job, which waits for nothing.
 
         One read can fail also when GitHub answers: who changed the labels
         (design section 4). A Not known author, or labels that do not agree
@@ -108,19 +112,22 @@ function Get-SfReadWaitWords {
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string[]]$Names, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit)
+    param([Parameter(Mandatory)][string[]]$Names, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit, [Parameter()][AllowNull()][string]$Over)
     $since = Get-SfReadWaitSinceWords -Since $Counted.Since
     $what = "Not known: the coordinator could not read $($Names -join ' and ')."
+    $time = "The coordinator counts the time of the failed reads from $since."
+    if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first failed read. $time" }
     if ($Counted.OverLimit) {
-        $words = "$what The reads of this job failed in each run since $since. The factory starts no worker and merges nothing for this job. When GitHub answers and all reads work, the job goes on by itself."
+        if ($Counted.TimeKnown) { $time = "The reads of this job failed in each run since $since." }
+        if ($Over) { return "$what $time $Over" }
+        $words = "$what $time The factory starts no worker and merges nothing for this job. When GitHub answers and all reads work, the job goes on by itself."
         if ($Names -ccontains 'who changed the labels of the job ticket') {
             $words += ' If this read still fails when GitHub answers, do these steps on the GitHub page of the job ticket. Add the label "Waits for the owner". Remove each round label and each work type label. Add the correct ones. Then remove the label "Waits for the owner".'
         }
         return $words
     }
-    $time = "The coordinator counts the time of the failed reads from $since."
-    if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first failed read. $time" }
-    "$what $time Run $($Counted.Count) of $($Limit.Runs) in a row has a failed read. The job waits for the next run."
+    $next = if ($Over) { $Over } else { 'The job waits for the next run.' }
+    "$what $time Run $($Counted.Count) of $($Limit.Runs) in a row has a failed read. $next"
 }
 
 function Copy-SfStatusWithReadWait {
@@ -165,5 +172,7 @@ function Get-SfReadWaitStop {
     $read = if ($null -ne $found -and $found.Result -ceq 'one') { ConvertFrom-SfStatusComment -Body ([string]$found.Comment['body']) } else { $null }
     if ($null -eq $read -or $read.Result -cne 'ok') { return 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
     if (-not (Test-SfReadWaitShown -Status $read.Status)) { return $null }
-    "Not known: the reads of this job failed in each run since $(Get-SfReadWaitSinceWords -Since $read.Status['failedReadSince']). When all reads work again, the coordinator lets the job go on by itself."
+    $since = Get-SfReadWaitSinceWords -Since $read.Status['failedReadSince']
+    $what = if ($since) { "the reads of this job failed in each run since $since." } else { 'since when the reads of this job fail.' }
+    "Not known: $what When all reads work again, the coordinator ends this wait."
 }

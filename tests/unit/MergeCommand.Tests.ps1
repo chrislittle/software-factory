@@ -1632,16 +1632,16 @@ Describe 'the merge command and a read wait (design section 14.1; SF-READ-WAIT-T
     BeforeAll {
         function Set-SfMcReadWait {
             <# Puts the read wait mark in the coordinator's status comment, as the step table writes it. #>
-            param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
+            param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers, [string]$Since = '2026-12-24T09:30:00Z')
             $c = @($Answers[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:statusId })[0]
             $c['body'] = & (Get-Module SoftwareFactory) {
-                param($b)
+                param($b, $since)
                 $s = Copy-SfStatusAsVersion4 -Status (ConvertFrom-SfStatusComment -Body $b).Status
-                $s.failedReadRuns = 3; $s.failedReadSince = '2026-12-24T09:30:00Z'; $s.readWaitAt = '2026-12-24T12:00:00Z'
+                $s.failedReadRuns = 3; $s.failedReadSince = $since; $s.readWaitAt = '2026-12-24T12:00:00Z'
                 ConvertTo-SfStatusComment -Status $s
-            } ([string]$c['body'])
+            } ([string]$c['body']) $Since
         }
-        $script:readWaitLine = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.'
+        $script:readWaitLine = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.'
     }
 
     It 'the guard allows, and the job has a read wait: no merge call, no label and no status write' {
@@ -1654,6 +1654,16 @@ Describe 'the merge command and a read wait (design section 14.1; SF-READ-WAIT-T
         $run.Lines | Should -Be @($script:readWaitLine, 'Nothing changed.')
         $script:writes.Count | Should -Be 0
         (Get-SfMcStatusDoc).readWaitAt | Should -Not -BeNullOrEmpty -Because 'only the coordinator removes the mark'
+    }
+
+    It 'a mark whose first time is no real date: Not known, no merge call and no write' {
+        $world = New-SfMcAnswers
+        Set-SfMcReadWait $world -Since '2026-13-45T09:30:00Z'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $run.Lines | Should -Be @('Not known: since when the reads of this job fail. When all reads work again, the coordinator ends this wait.', 'Nothing changed.')
+        $script:writes.Count | Should -Be 0
     }
 
     It 'failed reads under the limit have no mark, and the merge goes on' {

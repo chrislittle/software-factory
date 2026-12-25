@@ -7734,8 +7734,12 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   lock read cannot use this count. It has its own count: lock notes on the
   lock issue (section 5, A lock read that fails; SF-LOCK-UNKNOWN-1).
 
-Why: a short GitHub outage must not ask the owner. A read that keeps
-failing must still reach the owner (CLAUDE.md hard rule 13). A step whose
+Why: a short GitHub outage must not ask the owner. A read that keeps failing
+stays Not known (CLAUDE.md hard rule 13), and the owner can see it: the app
+shows the job in Problems and in the job panel, not in Your actions. A cause
+that does not end by itself shows only there too, with the same sentence, for
+example a script path that is a folder (SF-WORKTYPE-SCRIPTS-NOT-FILE-1). The
+owner can reverse this (SF-READ-WAIT-TIME-1). A step whose
 write fails, in a run with no failed read, still stops the run, and the job
 waits for the owner (section 5). So does a step or a guard whose own read
 fails: that is not a read of the job (SF-READ-WAIT-STEP-READS-1).
@@ -7752,7 +7756,9 @@ three runs in a few minutes.
   not a time, or is after the time now (a clock that went back). Then the
   coordinator counts the time from now and keeps the count. The reason says
   that the time is Not known. Such a run never passes the limit; the runs
-  after it can.
+  after it can. A read wait mark that is already there stays, with the first
+  time that the status comment holds: only a run whose reads all work ends the
+  wait.
 - A status comment of version 1, 2 or 3 has no time, so its count follows
   that rule. If it shows a wait for the owner, the wait stays until the owner
   removes the label.
@@ -7776,6 +7782,10 @@ label.
   (a part that the coordinator cannot read, the label rules of section 4),
   and before each step that starts a worker, asks the decider or asks for a
   merge.
+- The reason of that write is true at each state. A merged or stopped job gets
+  the sentence of its state. A job with nothing to do now gets the reason why
+  it waits. A failed read at Merged or Stopped names the read and the state,
+  and never says that the job waits or goes on.
 - If the write of that step fails, the run writes nothing more for the job.
   The next run tries again. This is never a wait for the owner.
 - The scripts of the work type are read only before a worker start (section 5,
@@ -7806,7 +7816,8 @@ label.
   the reason of the read wait comes back.
 - Another account removes the owner's label during a read wait: with a failed
   read, nothing moves. When the reads work, the label rules come first, and
-  the coordinator sets the label again (section 4).
+  the coordinator sets the label again (section 4). The old reason of that wait
+  is lost, because the read wait wrote its own (SF-READ-WAIT-OLD-REASON-1).
 
 **Nothing merges and nothing starts on a job with the mark.** The
 coordinator's own steps cannot: a failed read comes before every step, and

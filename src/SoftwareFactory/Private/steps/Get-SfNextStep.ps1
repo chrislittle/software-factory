@@ -708,6 +708,10 @@ function Get-SfNextStep {
     $readErrors = @($Job['readErrors'] | Where-Object { $_ })
     if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
 
+    # A job at one of these states goes on to nothing, so no reason says that
+    # it waits or goes on.
+    $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
+
     # A failed read (design section 14.1; SF-READ-WAIT-1): the job waits for
     # the next run, and never for the owner. It comes before every step: with
     # a part of the job not read, no step is sure. Past the limit, which is a
@@ -726,11 +730,20 @@ function Get-SfNextStep {
         if ($Job['now'] -isnot [DateTimeOffset]) { return (& $nothingWritten 'It gave no time for the failed read, so it wrote nothing.') }
         $limit = Get-SfReadWaitLimit
         $counted = Get-SfRunCount -Count $oldCount -Since $ctx.failedReadSince -Now $Job['now'] -Runs $limit.Runs -Minutes $limit.Minutes
+        # The mark stays while a read fails, also when the clock went back or
+        # the first time is Not known: only good reads end the wait.
+        if (Test-SfReadWaitShown -Status $read.Status) {
+            $counted.OverLimit = $true
+            if ($ctx.failedReadSince) { $counted.Since = $ctx.failedReadSince; $counted.TimeKnown = $true }
+        }
+        # With no labels read, the status comment can still show the merge.
+        $shownState = if ($state) { [string]$state } elseif ($read.Result -eq 'ok') { [string]$read.Status['state'] } else { '' }
+        $over = $still[$shownState]
         $countCtx = $ctx.Clone()
         $countCtx.failedReadRuns = $counted.Count
         $countCtx.failedReadSince = $counted.Since
         $countCtx.readWaitAt = $(if (-not $counted.OverLimit) { $null } elseif ($ctx.readWaitAt) { $ctx.readWaitAt } else { ConvertTo-SfStatusTimeText $Job['now'] })
-        return (Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason (Get-SfReadWaitWords -Names $failedReads -Counted $counted -Limit $limit) -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
+        return (Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason (Get-SfReadWaitWords -Names $failedReads -Counted $counted -Limit $limit -Over $over) -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
     }
 
     if ($problem -and -not $state) { return (& $notKnown $problem) }
@@ -760,6 +773,11 @@ function Get-SfNextStep {
         $after['statusComment'] = ConvertTo-SfStatusComment -Status $ended
         $own = Get-SfNextStep -Job $after
         if ($own.Step -ceq 'ask-scripts') { return $own }
+        # With no step after this one, this reason stays in the status
+        # comment: it is then the state's own sentence, or the reason of the
+        # wait.
+        if ($still.ContainsKey([string]$state)) { $ended['reason'] = $still[$state] }
+        elseif ($own.Step -ceq 'wait' -and -not @($own.Actions).Count) { $ended['reason'] = $own.Reason }
         return [pscustomobject]@{
             Step = 'end-read-wait'; Wait = $false; NeedsOwner = $false; Reason = $ended['reason']
             Actions = @([ordered]@{ do = 'write-status'; status = $ended }); Status = $ended
@@ -769,7 +787,6 @@ function Get-SfNextStep {
     # The states the step table does not move. At To sort it writes the job
     # facts (SF-ROUTE-INPUTS-1) and moves the job to Ready on the decider's
     # intake answer (SF-INTAKE-READY-1).
-    $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
     # A state the step table does not move still starts the count of failed
     # reads again: a run whose reads all work writes 0 (design section 14.1;
     # review finding 2). The rest of the status comment stays as it was.

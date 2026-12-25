@@ -70,15 +70,15 @@ BeforeAll {
 
     function New-SfTestStatusBody {
         <# The coordinator's status comment (its own writer), with the read wait mark, or with a count under the limit. #>
-        param([switch]$Mark, [long]$Issue = 7)
-        InModuleScope SoftwareFactory -Parameters @{ m = [bool]$Mark; i = $Issue } {
-            param($m, $i)
+        param([switch]$Mark, [long]$Issue = 7, [string]$Since = '2026-12-24T09:30:00Z')
+        InModuleScope SoftwareFactory -Parameters @{ m = [bool]$Mark; i = $Issue; s = $Since } {
+            param($m, $i, $s)
             ConvertTo-SfStatusComment -Status ([ordered]@{
                     schemaVersion = 4; issue = $i; item = 'SB-EXAMPLE-1'; state = 'building'; round = 1; workType = $null; ciRunners = $null
                     review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                     security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                     ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                    needsOwner = $false; failedReadRuns = $(if ($m) { 3 } else { 2 }); failedReadSince = '2026-12-24T09:30:00Z'
+                    needsOwner = $false; failedReadRuns = $(if ($m) { 3 } else { 2 }); failedReadSince = $s
                     readWaitAt = $(if ($m) { '2026-12-24T12:00:00Z' } else { $null })
                     reason = 'Not known: the coordinator could not read its branch.'
                     doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
@@ -989,11 +989,13 @@ Describe 'what stops a start' {
     }
 
     It 'a read wait of the job stops a new worker, and the next run after it starts it (SF-READ-WAIT-TIME-1): <Name>' -ForEach @(
-        @{ Name = 'the mark in the status comment'; Count = 1; Mark = $true; Says = 'Issue 7, builder, round 1: Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.' }
+        @{ Name = 'the mark in the status comment'; Count = 1; Mark = $true; Says = 'Issue 7, builder, round 1: Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.' }
+        @{ Name = 'a first time that is no real date'; Count = 1; Mark = $true; Since = '2026-13-45T09:30:00Z'; Says = 'Issue 7, builder, round 1: Not known: since when the reads of this job fail. When all reads work again, the coordinator ends this wait.' }
         @{ Name = 'two status comments: the mark is Not known'; Count = 2; Mark = $false; Says = 'Issue 7, builder, round 1: Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
     ) {
         $null = Add-SfTestStartRecord -Hub $script:h
-        1..$Count | ForEach-Object { $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark:$Mark) }
+        $when = if ($Since) { @{ Since = $Since } } else { @{} }
+        1..$Count | ForEach-Object { $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark:$Mark @when) }
         $r = Invoke-SfTestRun
         $script:h.scriptRuns.Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0

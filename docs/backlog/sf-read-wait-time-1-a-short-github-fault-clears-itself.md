@@ -26,8 +26,9 @@ So a short GitHub fault becomes hand work for the owner.
 
 ## What it must prove
 
-- A unit test: five failed reads in two minutes do not put the job in a
-  wait for the owner; failed reads over the time limit do.
+- A unit test: five failed reads in two minutes do not give the job a read
+  wait mark; failed reads over the time limit do. (Changed 2026-12-25: the
+  first text said "a wait for the owner". The decision below replaced it.)
 - A unit test: a job that waits because of failed reads goes back to its
   step when the read works again.
 - A unit test: a job that waits for the owner for another reason stays in
@@ -64,10 +65,13 @@ So a short GitHub fault becomes hand work for the owner.
 **Limit.** The read of who changed the labels can fail while GitHub answers.
 Then the job does not go on by itself, and the owner has a task. The job is
 still in Problems only, not in Your actions. The reason and the user guide give
-the steps (decided 2026-12-25).
+the steps (decided 2026-12-25). The same is true for each cause that does not
+end by itself, for example a script path that is a folder
+(SF-WORKTYPE-SCRIPTS-NOT-FILE-1): the job shows in Problems and in the job
+panel only, and the reason says that it goes on by itself.
 
 **The owner can reverse:** the 2 hours, the 3 runs, the separate mark, and
-that the app does not show it in Your actions.
+that the app shows it only in Problems and in the job panel.
 
 **Why the shape changed.** The first build used `factory:needs-owner` for the
 read wait, and the coordinator removed the label when the reads worked. That
@@ -97,3 +101,25 @@ owner's label off.
   in its status comment.
 - SF-CLOUD-START-RETRY-1: a cloud worker start that a read wait refused gets
   no second try.
+- SF-READ-WAIT-OLD-REASON-1: a failed read writes over the reason of a wait
+  for the owner whose label another account removed.
+
+**Review of the separate mark** (commit de936d4d, FIX FIRST). Each code fix
+had a test that failed first.
+
+1. A merged or stopped job got "The job goes on." for good. The end of a read
+   wait now writes the sentence of the state, or the reason of the wait when
+   no step comes. A failed read at these two states says no more that the job
+   waits or goes on. The merge command and the worker starts say "the
+   coordinator ends this wait", which is true at every state.
+2. SF-WORKTYPE-SCRIPTS-NOT-FILE-1 still had the old rule. It has the new one.
+3. A first time with the right shape and no real date made the merge command
+   and the PC command throw. The answer is Not known, and nothing merges or
+   starts.
+4. A clock that went back took the mark away while a read still failed. The
+   mark now stays until all reads work.
+5. The design and the first proof of this item said that the wait reaches the
+   owner as before. They now say where the app shows it.
+6. The lost reason of an owner wait was there before: SF-READ-WAIT-OLD-REASON-1.
+
+@@MUT@@

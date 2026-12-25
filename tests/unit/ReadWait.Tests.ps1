@@ -66,9 +66,9 @@ Describe 'the read wait mark, for a part that merges or starts a worker (Get-SfR
     BeforeAll {
         $script:sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
         function New-SfStatusCommentOf {
-            param([AllowNull()][object]$Mark = '2026-12-24T12:00:00Z', [bool]$NeedsOwner = $false, [string]$App = 'claude', [int]$Runs = 3)
+            param([AllowNull()][object]$Mark = '2026-12-24T12:00:00Z', [bool]$NeedsOwner = $false, [string]$App = 'claude', [int]$Runs = 3, [string]$Since = '2026-12-24T09:30:00Z')
             $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
-            $doc.failedReadRuns = $Runs; $doc.failedReadSince = $(if ($Runs) { '2026-12-24T09:30:00Z' } else { $null }); $doc.readWaitAt = $Mark; $doc.needsOwner = $NeedsOwner
+            $doc.failedReadRuns = $Runs; $doc.failedReadSince = $(if ($Runs) { $Since } else { $null }); $doc.readWaitAt = $Mark; $doc.needsOwner = $NeedsOwner
             $body = InModuleScope SoftwareFactory -Parameters @{ d = $doc } { param($d) ConvertTo-SfStatusComment -Status $d }
             @{ id = 1; body = $body; user = @{ login = 'contoso-owner' }; performed_via_github_app = @{ slug = $App } }
         }
@@ -76,7 +76,15 @@ Describe 'the read wait mark, for a part that merges or starts a worker (Get-SfR
     }
 
     It 'the mark is there (the owner flag is <Flag>): the words say since when' -ForEach @(@{ Flag = $false }, @{ Flag = $true }) {
-        Get-SfStop @((New-SfStatusCommentOf -NeedsOwner $Flag)) | Should -BeExactly 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.'
+        Get-SfStop @((New-SfStatusCommentOf -NeedsOwner $Flag)) | Should -BeExactly 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.'
+    }
+
+    # The schema holds the shape of a time, not a real date.
+    It 'a mark whose <What> is no real date still stops: Not known, and no throw' -ForEach @(
+        @{ What = 'first time'; Change = @{ Since = '2026-13-45T09:30:00Z' }; Want = 'Not known: since when the reads of this job fail. When all reads work again, the coordinator ends this wait.' }
+        @{ What = 'own time'; Change = @{ Mark = '2026-13-45T12:00:00Z' }; Want = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.' }
+    ) {
+        Get-SfStop @((New-SfStatusCommentOf @Change)) | Should -BeExactly $Want
     }
 
     It 'no read wait: <What>' -ForEach @(
