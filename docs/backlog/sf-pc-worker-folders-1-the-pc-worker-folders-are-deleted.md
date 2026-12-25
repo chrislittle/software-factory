@@ -1,8 +1,46 @@
 # SF-PC-WORKER-FOLDERS-1: the folder of each PC worker stays on the PC after the job ends
 
-**DONE 2026-12-24.** PR: fix/sf-pc-worker-folders-1-ended-worker-folders-are-deleted. Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: code.
+**OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-PC-WORKER-FOLDERS-1** | 2026-12-24. **The PC command deletes the clone of an ended worker when its job ticket is closed, and the log 14 days later** |
+> **Open board** | Open work | 67 | **SF-PC-WORKER-FOLDERS-1** | **Each PC worker leaves a full clone of the target on the PC, and nothing deletes it** |
+
+## State on 2026-12-25: not finished
+
+The work stopped here for the day. Nobody reviewed the joined code (step 2).
+The last review read commit 2e2186f8, and it said FIX FIRST.
+
+Step 1, the fix of that finding (head dc421549):
+
+- Done and tested: the read of the entry itself before its read-only mark
+  changes; the link check inside the move aside; the same check before the
+  lock file and before a new worker folder; the advice in the report line; the
+  words of the design. Test files that ran on that code: PcWorkerFolderCleanup,
+  PcWorkerStart, Ledger, Boundary, FactoryWords and SourceHygiene. 18 mutations
+  applied, 18 caught.
+- Not run: the full suite on dc421549.
+
+Step 2, the merge with SF-PC-WORKER-FOLDER-MOVE-1 (merge commits 2f5bf516 and
+09321106):
+
+- Done and tested, each with tests and mutation checks: one flow for a start;
+  the claim file stays at each stop point; the order of the proofs; the
+  clean-up knows the claim files; one set of link words; the kill-resume tests.
+- Done, and no test reads them: the sentences in the design, in
+  SF-PC-WORKER-FOLDER-MOVE-1 and in SF-PC-WORKER-FOLDER-NO-PROCESS-1.
+- The mutation checks ran on the code of fc4aaeb9. Three ran again after new
+  tests. None ran after the merge 09321106, which brought in a newer main.
+- Full suite: it did not finish on the joined code. A run on
+  09321106 was stopped after about 14 minutes, before it gave a result. The
+  last full suite that passed was in the first fix round, before step 1.
+  ModulePackage and Ledger passed alone on 09321106. PcWorkerFolderCleanup,
+  PcWorkerStart and PcWorkerScript did not run after 09321106.
+- Not run: the tests after the change of this item file.
+- Not started: the review and the security pass of the joined code; a run on
+  Windows (SF-PC-WORKER-FOLDERS-WINDOWS-1); a sentence in the design about the
+  empty folder that an interrupted move can leave (Known limits below).
+
+Next step: the full suite runs once on the head. Then an independent review and a security pass read the joined
+code. When both are clean, this item closes.
 
 ## What it is
 
@@ -25,7 +63,7 @@ ended. Over many jobs, the clones fill the storage of the owner's PC.
   first. Say how long, and why.
 - A mutation check for each rule.
 
-## Done (2026-12-24)
+## Built so far (2026-12-24)
 
 What changed:
 
@@ -160,7 +198,7 @@ Mutation checks, over all the rules of this item and of the join: 128 applied,
 just before the move, the advice about a link in the clean-up, and a refused
 link whose kind PowerShell does not name.
 
-Full suite on Linux: not yet run.
+The full suite has not finished on the joined code.
 
 Known limits:
 

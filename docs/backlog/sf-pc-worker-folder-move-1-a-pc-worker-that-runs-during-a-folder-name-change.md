@@ -163,5 +163,5 @@ with no process says stopped; a link whose target is gone is not seen.
 That item changes two things that this one built. The clear of the folder is
 now a move aside (`New-SfPcWorkerFolder`), with the same order for the proofs,
 and `Clear-SfPcWorkerFolder` is gone. A stop in that move is now Known, not Not
-known. The claim file holds the names of the worker too. Its Done section has
-the tests and the mutation checks.
+known. The claim file holds the names of the worker too. That item is
+still open, and it lists the tests and the mutation checks.
