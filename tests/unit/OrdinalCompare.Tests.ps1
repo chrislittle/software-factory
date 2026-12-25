@@ -170,6 +170,18 @@ Describe 'a text that only looks the same does not open the guard' {
         $said[0] | Should -BeLike $(if ($Field -ceq 'status') { 'refused: CI result: 1 of 2 * did not finish.' } else { 'refused: CI result: 1 of 2 * did not pass.' })
     }
 
+    It 'says that a run did not finish when its status only looks like completed, whatever its conclusion is' {
+        foreach ($list in 'runs', 'workflowRuns') {
+            $proof = Invoke-SfTestProof (New-SfTestPassingAnswers)
+            $run = @($proof.ciResult[$list])[0]
+            $run.status = "completed$([char]0x200B)"
+            $run.conclusion = 'failure'
+            $said = @(Get-SfTestReasonText $proof)
+            $said.Count | Should -Be 1 -Because $list
+            $said[0] | Should -BeLike 'refused: CI result: 1 of 2 * did not finish.' -Because $list
+        }
+    }
+
     It 'does not read a job as CI result when its name has <Name> in it' -ForEach $script:hidden {
         $answers = New-SfTestPassingAnswers
         foreach ($key in 'headJobsPull', 'headJobsPush') {

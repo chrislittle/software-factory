@@ -68,17 +68,18 @@ SF-ORDINAL-COMPARE-1 is the same defect in the bootstrap's compares of a whole
 file. This item is the guard, the merge proof and the workflow reader.
 
 No attack is proven on what is still open. A commit id, a status, a conclusion
-and a login come from GitHub, and a commit id is checked for its shape first. The file names, the
-workflow text and the text of a comment can hold such a character.
+and a login come from GitHub, and a commit id is checked for its shape first.
+The file names, the workflow text and the text of a comment can hold such a
+character.
 
 Look at the settings reader and the step table for the same comparisons.
-Use `Test-SfSameText`, and write a test that finds the
-operators in `Private/guard/` and `Private/mergeproof/`.
+Use `Test-SfSameText`, and write a test that finds the operators in
+`Private/guard/` and `Private/mergeproof/`.
 
 ## What it must prove
 
-- A guard test for each field that is still open: the passing word with U+200B in it, and
-  with U+00AD in it, is refused or Not known.
+- A guard test for each field that is still open: the passing word with U+200B
+  in it, and with U+00AD in it, is refused or Not known.
 - A test fails when a new `-ceq`, `-cne`, `-cin`, `-cnotin`, `-ccontains` or
   `-cnotcontains` compares outside text in the guard or the merge proof.
 - A mutation check of each changed comparison (CLAUDE.md hard rule 12).
