@@ -68,6 +68,8 @@ move aside replaces `Copy-SfPcUnshownLog` and `Clear-SfPcWorkerFolder`. The
 clean-up deletes a log only after a mark of an earlier run. The parts below
 that name the copy, the clear or the line of a failed copy are the record of
 the rounds before the join.
+After the join `PcWorkerStart.Tests.ps1` has 284 tests, and all passed on
+Linux. The tests of the copy became tests of the move.
 
 **Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
 that ended": the item's case, a ticket in another state or closed, the pause,
