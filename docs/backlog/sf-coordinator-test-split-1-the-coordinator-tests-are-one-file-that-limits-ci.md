@@ -23,7 +23,10 @@ It runs in 3 parts of about 133 s. An even group has 224 s with 3 shares of 2
 groups.
 
 SF-CI-FAST-1 (2026-12-25) cuts the file finer, into 4 parts. Its largest block
-sets the lower limit of a CI job again: about 139 s of the expected CI times.
+sets the lower limit of a CI job again: about 155 s of the expected CI times,
+162 s in a container. The other groups of that job take 84 to 106 s. To divide
+"a job at To sort gets its job facts" into two Describe blocks is enough to
+take that limit away, and it needs no new file.
 
 What is less urgent now:
 

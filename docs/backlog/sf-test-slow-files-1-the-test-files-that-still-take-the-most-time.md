@@ -11,7 +11,7 @@ for the reason here. The seconds are of one file alone in a Linux container.
 
 | File | Seconds | Cause | Why it stays for now |
 |---|---|---|---|
-| `Coordinator.Tests.ps1` | 384 | Pester's mocks are about 28% of it of a profile, and the rest is spread over the coordinator run | Another open branch edits the file. SF-COORDINATOR-TEST-SPLIT-1 has the split |
+| `Coordinator.Tests.ps1` | 411 | Pester's mocks are about 28% of it of a profile, and the rest is spread over the coordinator run | Another open branch edits the file. SF-COORDINATOR-TEST-SPLIT-1 has the split |
 | `PesterParallel*.Tests.ps1`, `RunnerAnalyzer.Tests.ps1`, `RunnerOneFile.Tests.ps1` | 272 | About 90 runs of the runner in processes of their own, 3 to 4 s each. Most of that is the start of Pester | The process is what they prove |
 | `PcWorkerFolder.Tests.ps1` | 70 | One test runs all of `PcWorkerStart.Tests.ps1` again, with a long temporary folder path. It takes most of the time | It proves each path of that file. A smaller proof needs a list of the tests that make a path |
 | `JobLabelRules.Tests.ps1` | 68 | It tries every short sequence of label events. 58% is in `Get-SfTrustedLabelProblem` | The rule is a safety rule, and the full list is its proof |
