@@ -20,7 +20,8 @@
 
     In GitHub Actions each share writes these lines without a switch. Give
     the logs of all the shares of one system together: a line may start with
-    GitHub's time stamp. The tool warns, by name, when the logs have no time
+    GitHub's time stamp. Give the logs of Linux and of Windows together to
+    plan for both: each file and each block then keeps its larger time. The tool warns, by name, when the logs have no time
     for a test file or for a part of one.
 
     A file this output does not name keeps the time the timings file gives

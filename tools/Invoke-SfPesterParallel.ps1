@@ -145,7 +145,10 @@ function Get-SfDefaultTestGroups {
         each logical processor up to 4, and on a larger machine half of them,
         at least 4 and at most 6.
     .DESCRIPTION
-        MEASUREMENT
+        Measured on 2026-12-25 on a Linux container with 4 processors, the
+        full suite with nothing beside it: 2 groups took 664 s and 632 s, 3
+        groups 429 s, and 4 groups 364 s, with the same tests passed. 4 groups
+        used about 5 GB of memory.
         No larger machine is measured, so there the rule gives no more than 4,
         which is measured, or what a PC got before: half of the processors, at
         most 6. To change the count for CI and for every full run, change this
@@ -379,8 +382,8 @@ function Get-SfPartCount {
         the weight of all the files. The count is the least that brings each
         part to about that sixteenth, and never more than the count of blocks.
         Each part reads the whole file again and runs its set-up again, so
-        fewer parts cost less. A sixteenth is finer than the 12 groups that CI
-        has on each system (3 shares of 4 groups, SF-CI-FAST-1). The count of groups is not
+        fewer parts cost less. An even group of CI has a
+        sixteenth or more: 12 groups on Linux and 16 on Windows (SF-CI-FAST-1). The count of groups is not
         read here: the cut must be the same on every machine.
     #>
     param([Parameter(Mandatory)][long]$Weight, [Parameter(Mandatory)][long]$AllWeight, [Parameter(Mandatory)][int]$Blocks)
@@ -520,7 +523,8 @@ function Get-SfGatesWeight {
         group ran, and the tests took 549 s in 2 groups: so it cost 74 of
         1098 file seconds, or 6.7%. The same 70 files took 901 s when they
         were measured for tests/test-timings.json on 2026-12-24, and 6.7% of
-        that is 60 s. A wrong number makes the shares less even. It never
+        that is 60 s. Since SF-CI-FAST-1 the analyzer runs beside the groups.
+        It still takes 55 to 59 s of one processor, so the weight stays. A wrong number makes the shares less even. It never
         loses a file.
     #>
     param([Parameter(Mandatory)][bool]$ByTime)
