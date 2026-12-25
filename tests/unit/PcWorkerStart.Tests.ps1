@@ -1726,6 +1726,9 @@ Describe 'a clear that stops partway (SF-PC-WORKER-FOLDER-MOVE-1, review of 2026
             $script:left--
             if ($Entry -is [System.IO.DirectoryInfo]) { [System.IO.Directory]::Delete($Entry.FullName, $true) } else { $Entry.Delete() }
         }
+        # A file system gives the entries in its own order. This order has start-record.json
+        # first, so the test does not pass by the order of one file system.
+        Mock -ModuleName SoftwareFactory Get-SfPcWorkerFolderEntry { [System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos() | Sort-Object { $_.Name -cne 'start-record.json' }, Name }
         $read = InModuleScope SoftwareFactory -Parameters @{ f = $folder; o = $old; n = $new } {
             param($f, $o, $n)
             $stopped = $false
@@ -1738,6 +1741,7 @@ Describe 'a clear that stops partway (SF-PC-WORKER-FOLDER-MOVE-1, review of 2026
                 State    = Get-SfPcWorkerNoRecordState -Folder $f
             }
         }
+        Should -Invoke -ModuleName SoftwareFactory Get-SfPcWorkerFolderEntry -Times 1 -Exactly
         $read.Stopped | Should -Be ($After -lt 7)
         $read.NewOwner | Should -BeTrue
         # While the folder counts for the earlier worker, it says that a process began.
@@ -2145,7 +2149,10 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
-    It 'a worker that ran and has no worker-folder.json any more, with the end record of the command: its line names the denials, one time' {
+    It 'a worker that ran and has no worker-folder.json any more, with the end record of the command: its line names the denials, one time (<Name>)' -ForEach @(
+        @{ Name = 'start-record.json is there'; HasId = $true }
+        @{ Name = 'start-record.json is gone too'; HasId = $false }
+    ) {
         $script:h.realScripts = $true
         Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
         $record = Add-SfTestStartRecord -Hub $script:h
@@ -2154,9 +2161,11 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         [System.IO.File]::Delete((Join-Path $folder 'worker-folder.json'))
         $token = (@(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')[0] -split ' ')[-1]
         [System.IO.File]::WriteAllText((Join-Path $folder "claim-$token"), 'x')
-        [System.IO.File]::WriteAllText((Join-Path $folder 'start-record.json'), "{ ""job"": 7, ""startRecord"": $($record.id) }")
+        if ($HasId) { [System.IO.File]::WriteAllText((Join-Path $folder 'start-record.json'), "{ ""job"": 7, ""startRecord"": $($record.id) }") }
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be @("Issue 7, builder, round 1: the worker ended with no end record. The command wrote the end record with failed. The status script said: $script:deniedWords")
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+        # Only a folder that does not say whose it is gets the mark of its problem line.
+        [System.IO.File]::Exists("$folder.0.denials-not-known") | Should -Be (-not $HasId)
     }
 
     It 'the log of an earlier worker with no names, in the first line of the new worker: <Name>' -ForEach @(
@@ -2204,20 +2213,24 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
     }
 
     It 'a copy that fails does not stop the start, and the report says it: <Name>' -ForEach @(
-        @{ Name = 'this report names the denials'; Named = $true }, @{ Name = 'this report does not name them'; Named = $false }
+        @{ Name = 'this report names the denials'; Named = $true; Other = $false; End = 'This report has the line of its permission denials.' }
+        @{ Name = 'this report does not name them'; Named = $false; Other = $false; End = 'Its permission denials are Not known.' }
+        @{ Name = 'another run names them first, so the line leaves this report'; Named = $true; Other = $true; End = 'Another run of the command has the line of its permission denials.' }
+        @{ Name = 'this report does not name them, and another run does'; Named = $false; Other = $true; End = 'Another run of the command has the line of its permission denials.' }
     ) {
+        $script:otherMark = if ($Other) { "$(Get-SfTestDenialFolder).4001.denials-shown" }
         $folder = New-SfTestWorkerFolder -StartRecord 4001
         $null = Add-SfTestStartRecord -Hub $script:h
         Mock -ModuleName SoftwareFactory Copy-SfPcUnshownFile {
             [System.IO.File]::WriteAllText($To, 'part')
+            if ($script:otherMark) { [System.IO.File]::WriteAllText($script:otherMark, '') }
             if ($From.EndsWith('worker.log')) { throw [System.IO.IOException]::new('There is not enough space.') }
         }
         if (-not $Named) { Mock -ModuleName SoftwareFactory Add-SfPcDenialLines { } }
         $r = Invoke-SfTestRun
         $r.Started | Should -Be 1
-        $end = if ($Named) { 'This report has the line of its permission denials.' } else { 'Its permission denials are Not known.' }
-        @($r.Report) | Should -Contain "Issue 7, builder, round 1: The command could not copy the log of an earlier worker in the same folder. $end The start goes on."
-        ($r.Report -ccontains $script:deniedLine) | Should -Be $Named
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: The command could not copy the log of an earlier worker in the same folder. $End The start goes on."
+        ($r.Report -ccontains $script:deniedLine) | Should -Be ($Named -and -not $Other)
         @([System.IO.Directory]::GetDirectories([System.IO.Path]::GetDirectoryName($folder), '*-old-*')).Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
     }

@@ -176,6 +176,14 @@ function Write-SfPcWorkerClaimFile {
     $null
 }
 
+function Get-SfPcWorkerFolderEntry {
+    <# The entries of a worker folder, in the order that the file system gives. That order is no rule: the caller sorts. #>
+    [CmdletBinding()]
+    [OutputType([System.IO.FileSystemInfo])]
+    param([Parameter(Mandatory)][string]$Folder)
+    [System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos()
+}
+
 function Remove-SfPcWorkerFolderEntry {
     <# Deletes one entry of a worker folder. For a link in the folder it deletes the link, never what the link points to. #>
     [CmdletBinding()]
@@ -221,7 +229,7 @@ function Clear-SfPcWorkerFolder {
         $failed = Copy-SfPcUnshownLog -Root $Root -Folder $Folder -Entry $WorkTypeEntry
         if ($failed -and $null -ne $Lost) { $Lost.Add($failed) }
     }
-    $entries = @([System.IO.DirectoryInfo]::new($Folder).GetFileSystemInfos() | Where-Object { $_.Name -cne "claim-$Token" })
+    $entries = @(Get-SfPcWorkerFolderEntry -Folder $Folder | Where-Object { $_.Name -cne "claim-$Token" })
     $proofs = @($entries | Where-Object { $_.Name -clike 'claim-*' -or $_.Name -ceq 'worker-folder.json' })
     $wrapper = @($entries | Where-Object { $_.Name -ceq 'run-worker.ps1' })
     $rest = @($entries | Where-Object { $_ -notin $proofs -and $_ -notin $wrapper } | Sort-Object { $_.Name -ceq 'start-record.json' })

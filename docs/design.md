@@ -5708,10 +5708,13 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     line Not known, one time. A claim file proves nothing here: the folder of
     each started worker has one. The folder gets no line only when a mark or a
     whole copy is there for the start record id in its `start-record.json`.
-    The clear deletes that file last.
-  - A copy that fails does not stop the start. One line says so, and says that
-    the denials of the earlier worker are Not known when the same report does
-    not name them.
+    The clear deletes that file last. When that file is gone too, and the line
+    of a status script names the denials, that line counts for the folder. No
+    line Not known follows it.
+  - A copy that fails does not stop the start. One line says so. It also says
+    where the denials of the earlier worker are: in this report, in the report
+    of another run, or Not known. The command decides that after it writes the
+    marks, because another run can show them first.
   - An earlier worker that still runs at that start is a limit. The copy has
     its log as it was, so its denials are Not known, also when it runs on. A
     copy with no `worker.log` gives no line.

@@ -245,6 +245,7 @@ function Invoke-SfPcWorkerRun {
     $statusRead = @($plans | Where-Object { $_.Item.Action -ceq 'status' } | ForEach-Object {
             [pscustomobject]@{ Head = (& $lineOf $_.Job $_.Item.Worker); Folder = (Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $_.Job -Worker $_.Item.Worker); StartRecordId = [long]$_.Item.Worker['id'] }
         })
+    $lostLines = [System.Collections.Generic.List[object]]::new()
     $denialMarks = @(Add-SfPcDenialLines -Root $root -Repository $Repository -Registry $registry -Lines $lines -Workers $statusRead -Began $began)
 
     # ---- 4. the new start records ----
@@ -368,8 +369,9 @@ function Invoke-SfPcWorkerRun {
             $lostLogs = [System.Collections.Generic.List[string]]::new()
             $linkProblem = Clear-SfPcWorkerFolder -Folder $folder -Token $token -Root $root -WorkTypeEntry $entry -Lost $lostLogs
             foreach ($markPath in $lostLogs) {
-                $end = if (@($denialMarks | ForEach-Object { $_.MarkPath }) -ccontains $markPath) { 'This report has the line of its permission denials.' } else { 'Its permission denials are Not known.' }
-                $lines.Add("${head}: The command could not copy the log of an earlier worker in the same folder. $end The start goes on.")
+                # Complete-SfPcDenialLines adds the end of the line: only then is it known which report has the denials.
+                $lostLines.Add([pscustomobject]@{ Index = $lines.Count; MarkPath = $markPath; Head = $head })
+                $lines.Add("${head}: The command could not copy the log of an earlier worker in the same folder.")
             }
             if ($linkProblem) { $lines.Add("${head}: $(Get-SfPcFolderLinkWords -Problem $linkProblem -Folder $folder) The command cleared nothing and wrote no end record."); continue }
             Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
@@ -427,6 +429,6 @@ function Invoke-SfPcWorkerRun {
     }
     # The last act: a run that stops before it leaves no mark, so the next run
     # shows the denied commands again.
-    $lines = @(Complete-SfPcDenialLines -Lines $lines -Pending $denialMarks)
+    $lines = @(Complete-SfPcDenialLines -Lines $lines -Pending $denialMarks -Lost $lostLines)
     & $finish
 }

@@ -217,6 +217,11 @@ function Get-SfPcStatusDenials {
         the new worker. Then the words go out of the line: the line of the
         earlier worker gives them (Get-SfPcDenialFolders). When nothing proves
         that (Test-SfPcLogKept), the words stay in the line.
+
+        A folder with no worker-folder.json and no start-record.json does not
+        say whose it is, so the next run cannot find the mark of this worker.
+        FolderMark of the pending item is then the mark of the problem line of
+        that folder (Get-SfPcDenialFolders): this line is said in its place.
     #>
     [CmdletBinding()]
     param(
@@ -236,6 +241,7 @@ function Get-SfPcStatusDenials {
             if ($null -eq $read) {
                 if (Test-SfPcOwnFolder -Path $one.Folder) { $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $one.Folder }
                 $ofRecord = if ($names) { $names['startRecord'] } elseif (Test-SfPcOwnFolder -Path $one.Folder) { Get-SfPcLogRecordId -Folder $one.Folder }
+                $folderMark = if ($null -eq $ofRecord -and (Test-SfPcOwnFolder -Path $one.Folder)) { "$($one.Folder).0" }
                 if ($null -eq $ofRecord) { $ofRecord = $one.StartRecordId }
                 if (-not $isLate) { $isLate = (Get-SfCoordinatorClock) -ge $Until }
                 if ($isLate) {
@@ -251,7 +257,7 @@ function Get-SfPcStatusDenials {
             $markPath = Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $ofRecord
             $mark = Get-SfPcDenialMark -MarkPath $markPath
             if ($mark -ceq 'shown' -or ($mark -ceq 'not-known' -and -not $read.Known)) { $Lines[$i] = $without; continue }
-            [pscustomobject]@{ MarkPath = $markPath; Known = [bool]$read.Known; Index = $i; Without = $without; Folder = $one.Folder }
+            [pscustomobject]@{ MarkPath = $markPath; Known = [bool]$read.Known; Index = $i; Without = $without; Folder = $one.Folder; FolderMark = $folderMark }
         }
     }
 }
@@ -396,7 +402,7 @@ function Add-SfPcDenialLines {
                     if ($one.Tool -ceq 'not-known') { $read.Why = 'The work-type registry does not name the tool of this worker.' }
                 }
             }
-            $pending.Add([pscustomobject]@{ MarkPath = $one.MarkPath; Known = [bool]$read.Known; Index = $Lines.Count; Without = '' })
+            $pending.Add([pscustomobject]@{ MarkPath = $one.MarkPath; Known = [bool]$read.Known; Index = $Lines.Count; Without = ''; FolderMark = $null })
             $Lines.Add("$($one.Head): $(Get-SfPcWorkerDenialWords -Read $read)")
             $shown++
         }
@@ -411,14 +417,31 @@ function Complete-SfPcDenialLines {
         show. The command calls it when nothing is left but to give the
         report. When another run showed the same words first, they go out of
         this report.
+
+        -Lost: each line about a copy that failed (Index), and the MarkPath of
+        its earlier worker. Only now is it known which report has the denials
+        of that worker, so the line gets its words here.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$Lines,
-        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Pending
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Pending,
+        [Parameter()][AllowEmptyCollection()][object[]]$Lost = @()
     )
-    foreach ($one in $Pending) { if (-not (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known)) { $Lines[$one.Index] = $one.Without } }
+    $here = @(foreach ($one in $Pending) {
+            if (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known) {
+                $one.MarkPath
+                if ($one.FolderMark) { $null = Add-SfPcDenialMark -MarkPath $one.FolderMark -Known $false }
+            }
+            else { $Lines[$one.Index] = $one.Without }
+        })
+    foreach ($one in $Lost) {
+        $words = if ($here -ccontains $one.MarkPath) { 'This report has the line of its permission denials.' }
+        elseif ((Get-SfPcDenialMark -MarkPath $one.MarkPath) -cne 'none') { 'Another run of the command has the line of its permission denials.' }
+        else { 'Its permission denials are Not known.' }
+        $Lines[$one.Index] = "$($one.Head): The command could not copy the log of an earlier worker in the same folder. $words The start goes on."
+    }
     $Lines | Where-Object { $_ }
 }
 
