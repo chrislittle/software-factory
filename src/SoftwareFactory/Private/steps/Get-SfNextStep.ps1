@@ -762,9 +762,9 @@ function Get-SfNextStep {
     # still run, and two workers never run for one job.
     $timeUnknownStop = {
         param([object[]]$of)
-        $unread = @($of | Where-Object { $_['state'] -ceq 'not-known' })
-        if (-not $unread.Count) { return $null }
-        & $notKnown $(if ($unread[0]['why']) { [string]$unread[0]['why'] } else { 'Not known: the coordinator could not read the time limit of a worker of this job.' })
+        $noTime = @($of | Where-Object { $_['state'] -ceq 'not-known' })
+        if (-not $noTime.Count) { return $null }
+        & $notKnown $(if ($noTime[0]['why']) { [string]$noTime[0]['why'] } else { 'Not known: the coordinator could not read the time limit of a worker of this job.' })
     }
     $unreadStop = & $timeUnknownStop @($workers | Where-Object { $_['kind'] -ceq 'builder' -or $_['startCommit'] -ceq $branchHead })
     if ($null -ne $unreadStop) { return $unreadStop }
