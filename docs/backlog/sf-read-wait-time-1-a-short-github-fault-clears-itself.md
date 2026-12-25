@@ -122,4 +122,6 @@ had a test that failed first.
    owner as before. They now say where the app shows it.
 6. The lost reason of an owner wait was there before: SF-READ-WAIT-OLD-REASON-1.
 
-@@MUT@@
+Mutation checks of the round: 13 applied, 13 caught. They include: "goes on" at
+Merged and Stopped, a mark that a clock ends, and a bad time that throws in
+the merge command and in the PC command.
