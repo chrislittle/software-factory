@@ -247,12 +247,43 @@ Describe 'the module loader' {
         { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*plain "function Name"*'
     }
 
-    It 'lists the functions once for each part file, however many functions there are' {
+    It 'refuses a second file that replaces a part''s function with code in <Where>' -ForEach @(
+        # SF-CI-FAST-1: the loader does not list the functions for a file that
+        # holds plain functions and nothing else. Each of these runs code, and
+        # the file is a plain function definition beside it.
+        @{ Where = 'a statement'; Code = 'Set-Item -Path function:Get-SfX -Value { ''b'' }; function Get-SfZ { 1 }' }
+        @{ Where = 'the default of a parameter'; Code = 'param($a = (Set-Item -Path function:Get-SfX -Value { ''b'' })) function Get-SfZ { 1 }' }
+        @{ Where = 'a begin block'; Code = 'begin { Set-Item -Path function:Get-SfX -Value { ''b'' } } end { function Get-SfZ { 1 } }' }
+        @{ Where = 'a process block'; Code = 'process { Set-Item -Path function:Get-SfX -Value { ''b'' } } end { function Get-SfZ { 1 } }' }
+        @{ Where = 'a clean block'; Code = 'end { function Get-SfZ { 1 } } clean { Set-Item -Path function:Get-SfX -Value { ''b'' } }' }
+        @{ Where = 'a module that a using statement loads'; Code = "using module '<other>'`nfunction Get-SfZ { 1 }" }
+        @{ Where = 'a module that #Requires loads'; Code = "#Requires -Modules '<other>'`nfunction Get-SfZ { 1 }" }
+    ) {
+        $other = Join-Path $TestDrive 'SfOther.psm1'
+        [System.IO.File]::WriteAllText($other, 'function Get-SfX { ''b'' }')
+        $psd = New-SfPlantedModule @{ 'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'; 'Private/steps/B.ps1' = $Code.Replace('<other>', $other) }
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*steps*B.ps1 replaced or removed the function Get-SfX that *guard*A.ps1 defines*' }
+        finally { Remove-Module SfOther -Force -ErrorAction Ignore; Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
+    }
+
+    It 'refuses a second file whose plain function takes the name that code of the first set, <Case>' -ForEach @(
+        @{ Case = 'in the module'; Code = 'Set-Item -Path function:Get-SfX -Value { ''a'' }' }
+        @{ Case = 'in another case'; Code = 'Set-Item -Path function:GET-SFX -Value { ''a'' }' }
+        @{ Case = 'as a global function'; Code = 'Set-Item -Path function:global:Get-SfX -Value { ''a'' }' }
+    ) {
+        $psd = New-SfPlantedModule @{ 'Private/guard/A.ps1' = $Code; 'Private/steps/B.ps1' = 'function Get-SfX { ''b'' }' }
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*steps*B.ps1 replaced or removed the function Get-SfX that *guard*A.ps1 defines*' }
+        finally { Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
+    }
+
+    It 'lists the functions two times for a part file that runs code, and not at all for a file of plain functions' {
         # SF-CI-BALANCE-1: the loader asked for each loaded function by name
         # after each file, 47,517 times for 112 files, and an import took 4 to
-        # 5 s. A global function with a command's name runs first, so these
-        # count what the loader asks for. No clock: a slow machine cannot fail it.
-        $files = @{}
+        # 5 s. SF-CI-FAST-1: it then listed them after each file, and that was
+        # most of the time that was left. A global function with a command's name
+        # runs first, so these count what the loader asks for. No clock: a slow
+        # machine cannot fail it.
+        $files = @{ 'Private/steps/P3Code.ps1' = '$script:SfPlanted = 1' }
         foreach ($n in 1..4) { $files["Private/steps/P$n.ps1"] = (1..9 | ForEach-Object { "function Get-SfP${n}F$_ { $_ }" }) -join "`n" }
         $psd = New-SfPlantedModule $files
         $global:sfTestAsked = [System.Collections.Generic.List[string]]::new()
@@ -269,8 +300,8 @@ Describe 'the module loader' {
         }
         # The two listings of the part files show that the count sees the loader.
         @($asked | Where-Object { $_ -match '-Filter' }).Count | Should -Be 2
-        @($asked | Where-Object { $_ -match 'function:' }).Count | Should -Be 5 -Because 'one listing before the first of the 4 files, and one after each'
-        $asked.Count | Should -Be 7
+        @($asked | Where-Object { $_ -match 'function:' }).Count | Should -Be 2 -Because 'one of the 5 files runs code: one listing before it, and one after'
+        $asked.Count | Should -Be 4
     }
 
     It 'parses each part file once, walks each tree once, and runs no command for one function' {

@@ -25,17 +25,23 @@ $sfLoadFiles = @($sfLoadPrivate + $sfLoadPublic | Sort-Object FullName)
 # Each file is parsed once: the check of scoped names below reads the same
 # trees (SF-CI-BALANCE-1). They are in a list, each beside its file: a table
 # by path ignores case, and lost the tree of a.ps1 when A.ps1 was there too.
+#
+# Quiet says that a file holds plain function definitions and nothing else, so
+# loading it runs no code: it sets the functions that the parser names, and it
+# can do nothing to another function (SF-CI-FAST-1, used while loading below).
 $sfLoadTrees = [System.Collections.Generic.List[object]]::new()
+$sfLoadIsPublic = [System.Collections.Generic.HashSet[string]]::new([string[]]@($sfLoadPublic | ForEach-Object FullName), [System.StringComparer]::Ordinal)
 $sfLoadDefined = @(foreach ($sfLoadFile in $sfLoadFiles) {
         $sfLoadAst = [System.Management.Automation.Language.Parser]::ParseFile($sfLoadFile.FullName, [ref]$null, [ref]$null)
-        $sfLoadTrees.Add([pscustomobject]@{ File = $sfLoadFile.FullName; Ast = $sfLoadAst })
-        foreach ($sfLoadFn in @($sfLoadAst.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.FunctionDefinitionAst] })) {
-            [pscustomobject]@{
-                Name     = $sfLoadFn.Name
-                File     = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
-                IsPublic = ($sfLoadPublic.FullName -contains $sfLoadFile.FullName)
-            }
+        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
+        $sfLoadQuiet = $sfLoadAst.EndBlock.Unnamed -and -not ($sfLoadAst.ParamBlock -or $sfLoadAst.UsingStatements.Count -or $sfLoadAst.ScriptRequirements)
+        $sfLoadOwn = [System.Collections.Generic.List[string]]::new()
+        foreach ($sfLoadFn in $sfLoadAst.EndBlock.Statements) {
+            if ($sfLoadFn -isnot [System.Management.Automation.Language.FunctionDefinitionAst]) { $sfLoadQuiet = $false; continue }
+            $sfLoadOwn.Add($sfLoadFn.Name)
+            [pscustomobject]@{ Name = $sfLoadFn.Name; File = $sfLoadRel; IsPublic = $sfLoadIsPublic.Contains($sfLoadFile.FullName) }
         }
+        $sfLoadTrees.Add([pscustomobject]@{ File = $sfLoadFile.FullName; Rel = $sfLoadRel; Ast = $sfLoadAst; Quiet = $sfLoadQuiet; Names = $sfLoadOwn })
     })
 
 # One name in two places: the definition loaded last would replace the other
@@ -43,7 +49,7 @@ $sfLoadDefined = @(foreach ($sfLoadFile in $sfLoadFiles) {
 # SF-MODULE-1 review). Function names ignore case, so this check does too.
 # This first check reads the plain top-level functions before anything loads,
 # so it names both files; the check while loading (below) catches the rest.
-$sfLoadTwice = @($sfLoadDefined | Group-Object { $_.Name.ToLowerInvariant() } | Where-Object Count -gt 1)
+$sfLoadTwice = @($sfLoadDefined | Group-Object Name | Where-Object Count -gt 1)
 if ($sfLoadTwice.Count) {
     $sfLoadWhere = foreach ($sfLoadGroup in $sfLoadTwice) { '{0} ({1})' -f $sfLoadGroup.Group[0].Name, (($sfLoadGroup.Group.File) -join ', ') }
     throw ('SoftwareFactory: one function name is defined more than once. Rename one: ' + ($sfLoadWhere -join '; '))
@@ -52,9 +58,20 @@ if ($sfLoadTwice.Count) {
 # A part defines its functions with a plain "function Name". A scoped name
 # (function global:X) or an assignment to ${function:X} reaches past this
 # module or past the checks here (SF-MODULE-1 re-review), so it is refused.
+#
+# This asks each node of each tree, about 145,000 of them. As a script block the
+# question took 0.4 s of each import, so it is compiled (SF-CI-FAST-1): is this
+# node a function definition or an assignment?
+$sfLoadNode = [System.Linq.Expressions.Expression]::Parameter([System.Management.Automation.Language.Ast], 'node')
+$sfLoadIsWanted = [System.Linq.Expressions.Expression]::Lambda(
+    [System.Func[System.Management.Automation.Language.Ast, bool]],
+    [System.Linq.Expressions.Expression]::OrElse(
+        [System.Linq.Expressions.Expression]::TypeIs($sfLoadNode, [System.Management.Automation.Language.FunctionDefinitionAst]),
+        [System.Linq.Expressions.Expression]::TypeIs($sfLoadNode, [System.Management.Automation.Language.AssignmentStatementAst])),
+    [System.Linq.Expressions.ParameterExpression[]]@($sfLoadNode)).Compile()
 $sfLoadScoped = @(foreach ($sfLoadTree in $sfLoadTrees) {
-        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadTree.File)
-        foreach ($sfLoadPart in $sfLoadTree.Ast.FindAll({ $args[0] -is [System.Management.Automation.Language.FunctionDefinitionAst] -or $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] }, $true)) {
+        $sfLoadRel = $sfLoadTree.Rel
+        foreach ($sfLoadPart in $sfLoadTree.Ast.FindAll($sfLoadIsWanted, $true)) {
             if ($sfLoadPart -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
                 if ($sfLoadPart.Name -match '^(global|script|local|private):') { "$sfLoadRel defines $($sfLoadPart.Name)" }
                 continue
@@ -101,26 +118,43 @@ try {
     # block, Set-Item, Invoke-Expression, a helper dot-sourced from elsewhere,
     # Remove-Item), is refused (SF-MODULE-1 re-reviews).
     #
-    # The function drive is listed ONCE after each file. One question for each
-    # function after each file was 47,517 questions, and most of the 4 to 5 s
-    # that an import took (SF-CI-BALANCE-1). A listing gives the function that
-    # a call would run, as the question did, so a global function that shows
-    # through in place of a part's own is still a refusal. The keys are in lower
-    # case, because function names ignore case.
+    # Only a file that runs code can do that. A quiet file sets the functions
+    # that the parser names, so it needs one question for each: does another
+    # part own this name? The function drive is listed before and after a file
+    # that is not quiet. A listing after every file was a third of the time of an
+    # import (SF-CI-FAST-1), and one question for each function after each file
+    # was more (SF-CI-BALANCE-1). A listing gives the function that a call would
+    # run, so a global function that shows through in place of a part's own is a
+    # refusal. The keys are in lower case, because function names ignore case.
+    #
+    # An owned function has no script block until the first listing after its
+    # file. No code of a part ran between the two.
     $sfLoadOwned = @{}
-    $sfLoadNames = @{}
-    $sfLoadNow = @{}
-    foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadNow[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock; $sfLoadNames[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.Name }
-    foreach ($sfLoadFile in $sfLoadFiles) {
-        $sfLoadBefore = $sfLoadNow
-
-        . $sfLoadFile.FullName
-
-        $sfLoadRel = [System.IO.Path]::GetRelativePath($PSScriptRoot, $sfLoadFile.FullName)
-        $sfLoadNow = @{}
-        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadNow[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock; $sfLoadNames[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.Name }
+    foreach ($sfLoadTree in $sfLoadTrees) {
+        $sfLoadRel = $sfLoadTree.Rel
+        if ($sfLoadTree.Quiet) {
+            . $sfLoadTree.File
+            foreach ($sfLoadName in $sfLoadTree.Names) {
+                $sfLoadKey = $sfLoadName.ToLowerInvariant()
+                if ($sfLoadOwned.ContainsKey($sfLoadKey)) {
+                    throw ('SoftwareFactory: {0} replaced or removed the function {1} that {2} defines. Rename one.' -f $sfLoadRel, $sfLoadOwned[$sfLoadKey].Name, $sfLoadOwned[$sfLoadKey].File)
+                }
+                $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadName; ScriptBlock = $null; File = $sfLoadRel }
+            }
+            continue
+        }
+        $sfLoadBefore = @{}
+        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadBefore[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock }
         foreach ($sfLoadKey in $sfLoadOwned.Keys) {
-            if (-not [object]::ReferenceEquals($sfLoadNow[$sfLoadKey], $sfLoadOwned[$sfLoadKey].ScriptBlock)) {
+            if (-not $sfLoadOwned[$sfLoadKey].ScriptBlock) { $sfLoadOwned[$sfLoadKey].ScriptBlock = $sfLoadBefore[$sfLoadKey] }
+        }
+
+        . $sfLoadTree.File
+
+        $sfLoadNow = @{}
+        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadNow[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem }
+        foreach ($sfLoadKey in $sfLoadOwned.Keys) {
+            if (-not $sfLoadNow.ContainsKey($sfLoadKey) -or -not [object]::ReferenceEquals($sfLoadNow[$sfLoadKey].ScriptBlock, $sfLoadOwned[$sfLoadKey].ScriptBlock)) {
                 throw ('SoftwareFactory: {0} replaced or removed the function {1} that {2} defines. Rename one.' -f $sfLoadRel, $sfLoadOwned[$sfLoadKey].Name, $sfLoadOwned[$sfLoadKey].File)
             }
         }
@@ -129,8 +163,8 @@ try {
         # a part's function before the load (SF-CI-BALANCE-1). So two parts
         # that set one global function are refused in that case too.
         foreach ($sfLoadKey in $sfLoadNow.Keys) {
-            if (-not $sfLoadOwned.ContainsKey($sfLoadKey) -and -not [object]::ReferenceEquals($sfLoadBefore[$sfLoadKey], $sfLoadNow[$sfLoadKey])) {
-                $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadNames[$sfLoadKey]; ScriptBlock = $sfLoadNow[$sfLoadKey]; File = $sfLoadRel }
+            if (-not $sfLoadOwned.ContainsKey($sfLoadKey) -and -not [object]::ReferenceEquals($sfLoadBefore[$sfLoadKey], $sfLoadNow[$sfLoadKey].ScriptBlock)) {
+                $sfLoadOwned[$sfLoadKey] = [pscustomobject]@{ Name = $sfLoadNow[$sfLoadKey].Name; ScriptBlock = $sfLoadNow[$sfLoadKey].ScriptBlock; File = $sfLoadRel }
             }
         }
     }

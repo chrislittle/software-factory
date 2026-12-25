@@ -1,0 +1,35 @@
+# The one check of a JSON text against a schema (CLAUDE.md hard rule 1).
+#
+# SF-CI-FAST-1: Test-Json reads the schema again for each document, and that
+# was a fifth of the time of a coordinator run in the tests. A run checks the
+# same text again and again: the registry, and the status comment of each job
+# at each step. The answer comes from the two texts alone, so a text that this
+# schema accepted is not checked again. Only an accepted text is kept. A refused
+# one is measured each time, with its problems.
+$script:SfSchemaAccepted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+function Get-SfSchemaProblem {
+    <#
+        Checks one JSON text against one schema text. Returns the problems, one
+        string each; empty means the schema accepts it. Test-Json's answer
+        alone is not enough: it can answer True and still write an error
+        (measured in tests/unit/Schemas.Tests.ps1, SF-MODULE-1), so every error
+        it writes counts.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Json, [Parameter(Mandatory)][string]$SchemaText)
+    # The length first, so no other pair of texts gives the same key.
+    $key = "$($SchemaText.Length):$SchemaText$Json"
+    if ($script:SfSchemaAccepted.Contains($key)) { return }
+    $tjErrors = $null
+    $ok = Test-Json -Json $Json -Schema $SchemaText -ErrorAction SilentlyContinue -ErrorVariable tjErrors
+    $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
+    if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
+    if (-not $messages.Count) {
+        # A limit, so a process that runs for days does not keep every text.
+        if ($script:SfSchemaAccepted.Count -ge 200) { $script:SfSchemaAccepted.Clear() }
+        $null = $script:SfSchemaAccepted.Add($key)
+    }
+    $messages
+}

@@ -49,15 +49,17 @@ function Invoke-SfGitBytes {
         Runs git with -Arguments in the factory clone and gives back ExitCode
         and Bytes (standard output, unchanged). The arguments go to git one
         by one (ProcessStartInfo.ArgumentList), never through a shell. A git
-        that is not there throws.
+        that is not there throws. -InputText is ASCII text for its standard
+        input.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string[]]$Arguments)
+    param([Parameter(Mandatory)][string[]]$Arguments, [Parameter()][string]$InputText)
     $info = [System.Diagnostics.ProcessStartInfo]::new('git')
     $info.WorkingDirectory = Get-SfFactoryCloneRoot
     foreach ($a in $Arguments) { $info.ArgumentList.Add($a) }
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
+    $info.RedirectStandardInput = $PSBoundParameters.ContainsKey('InputText')
     $info.UseShellExecute = $false
     # Each of these names another repository for git, whatever the folder is.
     # A git hook sets them for the programs it starts.
@@ -66,7 +68,14 @@ function Invoke-SfGitBytes {
     try {
         $errTask = $proc.StandardError.ReadToEndAsync()
         $buffer = [System.IO.MemoryStream]::new()
-        $proc.StandardOutput.BaseStream.CopyTo($buffer)
+        # The read starts before the write: git answers while it still reads,
+        # and a full pipe on each side would stop both.
+        $outTask = $proc.StandardOutput.BaseStream.CopyToAsync($buffer)
+        if ($info.RedirectStandardInput) {
+            $proc.StandardInput.BaseStream.Write([System.Text.Encoding]::ASCII.GetBytes($InputText))
+            $proc.StandardInput.Close()
+        }
+        $outTask.Wait()
         # A fixed limit: one git call on one blob ends in well under a minute.
         if (-not $proc.WaitForExit(60000)) { $proc.Kill(); throw "git $($Arguments[0]) did not end in 60 seconds." }
         $null = $errTask.Result
@@ -116,6 +125,44 @@ function Get-SfFactoryBlobBytes {
     $bytes = [byte[]]$read.Bytes
     if ((Get-SfGitBlobIdOfBytes -Bytes $bytes) -cne $Blob) { throw "The bytes git gave for $Path are not its blob $Blob." }
     , $bytes
+}
+
+function Get-SfFactoryBlobSet {
+    <#
+        The bytes of many blobs from ONE git process, each checked against its
+        id: path -> bytes, for -Blobs (path -> blob id). One process for each
+        file took about 8 s for the package on Windows (SF-CI-FAST-1).
+
+        git cat-file --batch answers each id in its order, with one line
+        "<id> blob <size>", the bytes and a line feed. It throws on an answer
+        that is not exactly that, and when the answer goes on after the last id.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Blobs)
+    foreach ($path in $Blobs.Keys) { if ([string]$Blobs[$path] -cnotmatch '\A[0-9a-f]{40}\z') { throw "$path has no blob id." } }
+    $set = [hashtable]::new([System.StringComparer]::Ordinal)
+    if (-not $Blobs.Count) { return $set }
+    $read = Invoke-SfGitBytes -Arguments @('cat-file', '--batch') -InputText ((@($Blobs.Values) -join "`n") + "`n")
+    if ($read.ExitCode -ne 0) { throw "git could not read the files of the commit (code $($read.ExitCode))." }
+    $all = [byte[]]$read.Bytes
+    $at = 0
+    foreach ($path in $Blobs.Keys) {
+        $end = [Array]::IndexOf($all, [byte]10, $at)
+        $line = if ($end -ge 0) { [System.Text.Encoding]::ASCII.GetString($all, $at, $end - $at) } else { '' }
+        # At most 9 digits: a size that does not fit in the type is no answer.
+        if ($line -cnotmatch '\A(?<id>[0-9a-f]{40}) blob (?<size>[0-9]{1,9})\z' -or $Matches['id'] -cne $Blobs[$path]) { throw "git could not read $path." }
+        $size = [int]$Matches['size']
+        $at = $end + 1
+        if ($at + $size -ge $all.Length -or $all[$at + $size] -ne 10) { throw "git did not give all the bytes of $path." }
+        $bytes = [byte[]]::new($size)
+        [Array]::Copy($all, $at, $bytes, 0, $size)
+        if ((Get-SfGitBlobIdOfBytes -Bytes $bytes) -cne $Blobs[$path]) { throw "The bytes git gave for $path are not its blob $($Blobs[$path])." }
+        $set[$path] = $bytes
+        $at += $size + 1
+    }
+    if ($at -ne $all.Length) { throw 'git gave more bytes than the files of the commit.' }
+    $set
 }
 
 function Get-SfManifestId {

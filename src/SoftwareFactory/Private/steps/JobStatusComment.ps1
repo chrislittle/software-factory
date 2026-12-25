@@ -44,18 +44,12 @@ function Get-SfJobStatusSchemaText {
 function Test-SfJobStatusDocument {
     <#
         Checks one JSON text against the job-status schema. Returns the problems,
-        one string each; empty means the schema accepts it. Test-Json's answer
-        alone is not enough: it can answer True and still write an error
-        (measured in tests/unit/Schemas.Tests.ps1, SF-MODULE-1), so every error
-        it writes counts.
+        one string each; empty means the schema accepts it
+        (Get-SfSchemaProblem).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Json)
-    $tjErrors = $null
-    $ok = Test-Json -Json $Json -Schema (Get-SfJobStatusSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
-    $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
-    if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
-    $messages
+    Get-SfSchemaProblem -Json $Json -SchemaText (Get-SfJobStatusSchemaText)
 }
 
 function ConvertTo-SfStatusComment {
