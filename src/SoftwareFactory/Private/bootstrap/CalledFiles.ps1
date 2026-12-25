@@ -415,33 +415,37 @@ function Get-SfTargetPathIndex {
         are read one time for a source, and kept in it: a target can have
         many thousand paths, and each action asks for each folder on its path.
         Paths and Links: every path, exact. Below: every folder that has a
-        path or a link in it, exact. Alike: the paths by a name that ignores
-        case as -in does, for Find-SfCalledFilePath.
+        path or a link in it, exact. Alike and Twice: the names that one path
+        or more, and two paths or more, have when case is ignored as -in does,
+        for Find-SfCalledFilePath. All is the list itself.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source)
-    if ($Source.PSObject.Properties['Index']) { return $Source.Index }
+    if ($null -ne $Source.Index) { return $Source.Index }
     $index = [pscustomobject]@{
         Paths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         Links = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         Below = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-        Alike = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::InvariantCultureIgnoreCase)
+        Alike = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::InvariantCultureIgnoreCase)
+        Twice = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::InvariantCultureIgnoreCase)
+        All   = $Source.Paths
     }
     foreach ($one in $Source.Links) { $null = $index.Links.Add([string]$one) }
     foreach ($one in $Source.Paths) {
         $path = [string]$one
         $null = $index.Paths.Add($path)
-        if (-not $index.Alike.ContainsKey($path)) { $index.Alike[$path] = [System.Collections.Generic.List[string]]::new() }
-        $index.Alike[$path].Add($path)
+        if (-not $index.Alike.Add($path)) { $null = $index.Twice.Add($path) }
     }
     foreach ($set in $index.Paths, $index.Links) {
         foreach ($path in $set) {
-            # From the longest folder up: when one is there, those above it are too.
-            $at = $path.LastIndexOf('/')
-            while ($at -gt 0 -and $index.Below.Add($path.Substring(0, $at))) { $at = $path.LastIndexOf('/', $at - 1) }
+            $at = $path.IndexOf('/')
+            while ($at -gt 0) {
+                $null = $index.Below.Add($path.Substring(0, $at))
+                $at = $path.IndexOf('/', $at + 1)
+            }
         }
     }
-    Add-Member -InputObject $Source -NotePropertyName Index -NotePropertyValue $index
+    $Source.Index = $index
     $index
 }
 
@@ -469,7 +473,11 @@ function Get-SfTargetCalledText {
         if ($null -ne $linked) { return $linked }
     }
     $index = Get-SfTargetPathIndex $Source
-    $alike = @(foreach ($name in @(Get-SfCalledFileName -Kind $Kind -Path $Path)) { if ($index.Alike.ContainsKey($name)) { $index.Alike[$name] } })
+    # A name that one path has, and exactly so, needs no look at the list.
+    $alike = @(foreach ($name in @(Get-SfCalledFileName -Kind $Kind -Path $Path)) {
+            if (-not $index.Alike.Contains($name)) { continue }
+            if ($index.Paths.Contains($name) -and -not $index.Twice.Contains($name)) { $name } else { $index.All | Where-Object { $_ -in $name } }
+        })
     $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths ([string[]]$alike)
     if ($where.State -cne 'found') { return $where }
     $attributes = @(foreach ($folder in $folders) { [pscustomobject]@{ Folder = $folder; File = $(if ($folder) { "$folder/.gitattributes" } else { '.gitattributes' }); Text = $null } })
@@ -504,5 +512,5 @@ function Read-SfTargetCalledFile {
     <# Read-SfCalledFile for one workflow of a target that the bootstrap read. It makes no read. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Tree)
-    Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -Source ([pscustomobject]@{ From = 'target'; Until = $null; Paths = @($Target['paths']); Links = $Target['links']; Files = $Target['files'] })
+    Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -Source ([pscustomobject]@{ From = 'target'; Until = $null; Paths = @($Target['paths']); Links = $Target['links']; Files = $Target['files']; Index = $null })
 }

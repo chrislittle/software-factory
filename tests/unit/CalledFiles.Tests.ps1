@@ -760,7 +760,7 @@ Describe 'the called files: a .gitattributes file that can change an action' {
             $files['ci/.gitattributes'] = '* text'
             $paths = @($files.Keys) + @(foreach ($i in 1..3000) { "src/f$($i % 50)/$i.txt" }) + 'ci/a3/ACTION.yml' + 'ci/a4/action.yaml' + "ci/a5/action.y$([char]0x200B)ml" + 'ci/a6/.gitattributes/x' + 'CI/A21/action.yml' + 'ci/a11/.gitattributes/x/y' + 'ci/a12/.GITATTRIBUTES'
             $links = @('ci/a7', 'ci/a8/action.yml', 'ci/a9/.gitattributes', 'ci/a10/.gitattributes/x')
-            $new = { [pscustomobject]@{ From = 'target'; Until = $null; Paths = $paths; Links = $links; Files = $files } }
+            $new = { [pscustomobject]@{ From = 'target'; Until = $null; Index = $null; Paths = $paths; Links = $links; Files = $files } }
             $answer = { param($source, $path) $one = Get-SfTargetCalledText -Source $source -Kind action -Path $path; "$path $($one.State) $($one.Called)" }
             $source = & $new
             & $answer $source 'ci/a1' | Should -BeExactly 'ci/a1 read '
@@ -773,7 +773,7 @@ Describe 'the called files: a .gitattributes file that can change an action' {
     }
 
     It 'a target that does not say which paths are links is Not known' {
-        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Links = $null; Files = @{ 'a/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
+        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Index = $null; Paths = @('a/action.yml'); Links = $null; Files = @{ 'a/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
     }
 
     It 'the bootstrap reads each .gitattributes file on the path one time, and no other one' {
@@ -938,7 +938,7 @@ Describe 'the called files: two names that differ only in case are two files' {
         }
         if ($Names) { Mock -ModuleName SoftwareFactory Get-SfTargetCalledText { [pscustomobject]@{ State = 'notRead'; File = "f$($Source.Files.Count)" } } }
         $state = InModuleScope SoftwareFactory {
-            $source = [pscustomobject]@{ From = 'bootstrap'; Repository = 'contoso/x'; Commit = 'abc'; Paths = @('TOOLS/.gitattributes', 'tools/.gitattributes', 'tools/b/action.yml'); Links = @(); Files = @{ 'TOOLS/.gitattributes' = '* text' } }
+            $source = [pscustomobject]@{ From = 'bootstrap'; Repository = 'contoso/x'; Commit = 'abc'; Index = $null; Paths = @('TOOLS/.gitattributes', 'tools/.gitattributes', 'tools/b/action.yml'); Links = @(); Files = @{ 'TOOLS/.gitattributes' = '* text' } }
             (Read-SfBootstrapCalledText -Source $source -Kind action -Path 'tools/b').State
         }
         $state | Should -BeExactly $Want
@@ -1206,7 +1206,7 @@ Describe 'the called files: the owner learns it before the first merge' {
     }
 
     It 'the text of a name in another case is not the text of the file' {
-        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Links = @(); Files = @{ 'A/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
+        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Index = $null; Paths = @('a/action.yml'); Links = @(); Files = @{ 'A/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
     }
 
     It 'the read of a target whose CI calls no file of its own takes no read' {
