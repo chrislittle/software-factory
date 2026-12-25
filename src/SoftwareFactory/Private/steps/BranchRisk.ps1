@@ -16,7 +16,7 @@ function Test-SfBranchRiskNeed {
     <#
         Whether the coordinator reads the changed files of the branch: at
         Building and at Review, with a head commit, and with no risk: label
-        (with its case, as the step table reads it; SF-RISK-LABEL-CASE-1). A
+        (in any case, Test-SfRiskLabel; SF-RISK-LABEL-CASE-1). A
         job with a risk: label is risky already. One rule for the reader
         (Read-SfCoordinatorJob) and for ConvertTo-SfCoordinatorJob.
     #>
@@ -29,7 +29,7 @@ function Test-SfBranchRiskNeed {
     )
     if ($State -cnotin 'building', 'review') { return $false }
     if ($Head -isnot [string] -or -not $Head) { return $false }
-    -not [bool]@($Labels | Where-Object { $_ -clike 'risk:*' }).Count
+    -not (Test-SfRiskLabel -Labels $Labels)
 }
 
 function Get-SfBranchRiskOwnerStep {

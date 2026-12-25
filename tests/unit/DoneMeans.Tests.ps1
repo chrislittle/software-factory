@@ -65,6 +65,8 @@ BeforeAll {
             mergeCall = 'allowed'; paused = $false; failedReads = @()
             labelRules = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             branchRisk = [ordered]@{ result = 'normal'; reason = $null }
+            # SF-ROUTE-PIN-1: the type of the work type label can take the job.
+            workTypeAnswer = [ordered]@{ result = 'can'; reason = $null }
             # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator's scripts check
             # found each script of each kind, so a start goes on.
             workerScripts = [ordered]@{ builder = [ordered]@{ result = 'present'; reason = $null }; reviewer = [ordered]@{ result = 'present'; reason = $null }; 'security-reviewer' = [ordered]@{ result = 'present'; reason = $null } }
@@ -742,7 +744,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
     It 'the write of the count 0 at a state that does not move keeps the stored sentences' {
         $doc = New-SfJobStatus -DoneMeans $script:stored
         $doc.state = 'to-sort'; $doc.failedReadRuns = 2
-        $out = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); statusComment = (Write-SfStatus $doc); facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' } })
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); statusComment = (Write-SfStatus $doc); facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The decider runs. The job waits for its answer.' } })
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 0
         $w.schemaVersion | Should -Be 3

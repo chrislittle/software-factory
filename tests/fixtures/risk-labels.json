@@ -1,0 +1,23 @@
+{
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): which label of a job ticket is a risk label (design section 4, The job facts; SF-RISK-LABEL-CASE-1). A name that starts with risk: in any case is one. Test-SfRiskLabel is held to it in tests/unit/BranchRisk.Tests.ps1, its readers there and in JobFacts.Tests.ps1 and StepTable.Tests.ps1, and the app in tests/js/app-job-facts.test.js. The names with \\u hold a letter that only looks like, or folds to, a letter of risk.",
+  "cases": [
+    { "label": "risk:risky", "risky": true },
+    { "label": "Risk:risky", "risky": true },
+    { "label": "RISK:src", "risky": true },
+    { "label": "rIsK:.github", "risky": true },
+    { "label": "RISK:RISKY", "risky": true },
+    { "label": "risk:normal", "risky": true },
+    { "label": "Risk:", "risky": true },
+    { "label": "risky:src", "risky": false },
+    { "label": "Risky", "risky": false },
+    { "label": "RISK", "risky": false },
+    { "label": "risk-src", "risky": false },
+    { "label": "Risk :src", "risky": false },
+    { "label": "no-risk:src", "risky": false },
+    { "label": "area:RISK:src", "risky": false },
+    { "label": "r\u0131sk:src", "risky": false },
+    { "label": "R\u0130SK:src", "risky": false },
+    { "label": "ri\u017fk:src", "risky": false },
+    { "label": "ris\u212a:src", "risky": false }
+  ]
+}

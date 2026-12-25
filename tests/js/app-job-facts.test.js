@@ -302,4 +302,35 @@ test('a settings file of a version the page does not know: the default places of
   ok(app.sRouting({ entry: repo(s) }).includes('Not known'), 'the screen says Not known');
 });
 
+/* SF-RISK-LABEL-CASE-1: a risk label counts in any case. The module's
+ * Test-SfRiskLabel and the page are held to one fixture. The board is
+ * read, so a rule that nothing calls fails too. */
+const RISK_LABELS = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/risk-labels.json'), 'utf8'));
+
+test('a job is risky for each label that the shared fixture calls risky, and for no other', () => {
+  let n = 0;
+  for (const c of RISK_LABELS.cases) {
+    const e = repo(SETTINGS);
+    e.jobs[0].labels = ['factory:building', c.label, 'round:1'];
+    const v = app.boardOf(e).jobs.find(x => x.issue === e.jobs[0].issue);
+    eq(v.risky, c.risky, JSON.stringify(c.label));
+    n++;
+  }
+  eq(n, 18, 'every case ran');
+});
+
+test('the page has one compare of a risk label: isRiskLabel', () => {
+  // A string or a pattern that holds risk: with no space after it. A pattern
+  // where risk and the colon are apart is not found.
+  const NAME = /['"`^*]risk:(?! )/gi;
+  eq('l.startsWith(\'risk:\')'.match(NAME).length, 1, 'the matcher finds a planted compare');
+  const page = fs.readFileSync(path.join(REPO, PAGE), 'utf8');
+  eq((page.match(NAME) || []).length, 1, 'one place in the page');
+  ok(/['"`^]risk:/i.test(app.isRiskLabel.toString()), 'and it is isRiskLabel');
+  const dir = path.join(REPO, 'src/app/external');
+  const files = fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.js'));
+  ok(files.length > 0, 'there are files to read');
+  for (const f of files) { eq((fs.readFileSync(path.join(dir, f), 'utf8').match(NAME) || []).length, 0, f); }
+});
+
 run('app job facts');
