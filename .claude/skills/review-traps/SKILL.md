@@ -233,6 +233,13 @@ reviewer reports it under NEW TRAP KINDS).
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
   list again from the head, and compare the skip counts of the head's CI run.
+- A merge of `main` with no text conflict that is still red: the branch changed
+  the rule of a shared function, and `main` brings a new caller with a test of
+  the old rule. Spot: after each merge of `main`, list every caller of each
+  function that the branch changed, and run the test files of those callers.
+- A test rewritten to a new rule, whose old assertion was the only one on a
+  second line of code. Spot: break each line that the old test held, and check
+  that a test still fails.
 - A limit, or a "once", counted from comments that others can delete or edit:
   removing the record resets the limit. Spot: delete one record, run again,
   and count the starts.
