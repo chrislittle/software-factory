@@ -2680,15 +2680,20 @@ Describe 'Invoke-SfCoordinatorRun: each wait on a worker ends at its time limit 
         $script:weHead = 'b' * 40
         $script:weOld = 'a' * 40
         $script:weGuardWords = 'The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.'
+        $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. ' +
+            'After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
         # One row for each path that ends with the owner: the kind of its
         # silent worker, the wait inside the limit, and the reason past it.
         $script:wePaths = @{
             'Building'                  = @{ State = 'building'; Kind = 'builder'; KindWord = 'builder'; Fact = $false; Wait = 'The builder runs for round 1 of 3.'
-                Late = 'The builder wrote no end record in its time limit of 1440 minutes. It can still run, so the coordinator starts no other worker.' }
+                Late = 'The builder wrote no end record in its time limit of 1440 minutes. ' +
+                    'The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. ' +
+                    'If the job ticket has no end record for it, post one. Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. ' +
+                    'If the branch has no new commit, the job then waits for you again.' }
             'Review, reviewer'          = @{ State = 'review'; Kind = 'reviewer'; KindWord = 'reviewer'; Fact = $true; Wait = 'The reviewer runs on the head commit.'
-                Late = 'The reviewer wrote no verdict on the head commit in its time limit of 1440 minutes.' }
+                Late = 'The reviewer wrote no verdict on the head commit in its time limit of 1440 minutes. ' + $verdictHelp }
             'Review, security reviewer' = @{ State = 'review'; Kind = 'security-reviewer'; KindWord = 'security reviewer'; Fact = $true; Wait = 'The security reviewer runs on the head commit.'
-                Late = 'The security reviewer wrote no verdict on the head commit in its time limit of 1440 minutes.' }
+                Late = 'The security reviewer wrote no verdict on the head commit in its time limit of 1440 minutes. ' + $verdictHelp }
             'CI, security reviewer'     = @{ State = 'ci'; Kind = 'security-reviewer'; KindWord = 'security reviewer'; Fact = $true; Wait = $script:weGuardWords; Late = $script:weGuardWords }
         }
 
@@ -2817,12 +2822,40 @@ Describe 'Invoke-SfCoordinatorRun: each wait on a worker ends at its time limit 
         $new[0] | Should -BeLike "start worker $Next commit $script:weHead type *"
     }
 
+    # A failed read comes before every step (design section 14.1), so it can
+    # hide a worker past its limit. It must not hide it for longer than the
+    # reads fail, and it must not start a second worker.
+    It '<Path>: <Runs> hourly runs with a failed read hide a worker past its limit only while the read fails' -ForEach @(
+        foreach ($w in 'Building', 'Review, reviewer', 'Review, security reviewer', 'CI, security reviewer') { foreach ($n in 2, 3) { @{ Path = $w; Runs = $n } } }
+    ) {
+        # Today the third run in a row makes the job wait for the owner.
+        # SF-READ-WAIT-TIME-1 ends that: with it, this line is $false.
+        $ownerAfterThree = $true
+        $g = New-SfPathModel -Path $Path -Minutes 1441
+        $starts = @(Get-SfStarts $g).Count
+        $g.failOn = { param($m, $p) $p -like '*/git/matching-refs/*' }
+        foreach ($i in 1..$Runs) {
+            $g.clock = $g.clock.AddMinutes(61)
+            $null = Invoke-SfRun
+            $doc = Get-SfStatusDoc $g
+            $doc.failedReadRuns | Should -Be $i
+            $doc.reason | Should -BeLike 'Not known: the coordinator could not read the branch*'
+            ($g.issues['7'].labels -ccontains 'factory:needs-owner') | Should -Be ($ownerAfterThree -and $i -ge 3)
+        }
+        $g.failOn = $null
+        if ($g.issues['7'].labels -ccontains 'factory:needs-owner') { Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled }
+        $g.clock = $g.clock.AddMinutes(61)
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $g).failedReadRuns | Should -Be 0
+        Assert-SfPathWait $g $Path $script:wePaths[$Path].Late $true $starts
+    }
+
     # The writes of the owner wait: with the comment lock the claim, the owner
     # flag, the status and the release; with no lock the flag and the status.
     It 'kill and resume, <Path>, -Lock <Lock>: a run stopped before write <K> ends in the clean end state, with no worker started' -ForEach @(
         foreach ($w in 'Building', 'Review, reviewer', 'Review, security reviewer', 'CI, security reviewer') {
-            foreach ($k in 1..4) { @{ Path = $w; Lock = 'comments'; K = $k; Writes = 4; StatusWrite = 3 } }
-            foreach ($k in 1..2) { @{ Path = $w; Lock = 'none'; K = $k; Writes = 2; StatusWrite = 2 } }
+            foreach ($k in 1..4) { @{ Path = $w; Lock = 'comments'; K = $k; Writes = 4 } }
+            foreach ($k in 1..2) { @{ Path = $w; Lock = 'none'; K = $k; Writes = 2 } }
         }
     ) {
         $clean = New-SfPathModel -Path $Path -Minutes 1441
@@ -2837,11 +2870,7 @@ Describe 'Invoke-SfCoordinatorRun: each wait on a worker ends at its time limit 
         foreach ($i in 1..3) { $g.clock = $g.clock.AddMinutes(31); $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock }
         Get-SfLabelsSorted $g | Should -BeExactly (Get-SfLabelsSorted $clean)
         @($g.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }).Count | Should -Be 1
-        # Known gap (SF-OWNER-WAIT-REASON-1): at CI, a stop after the owner
-        # flag and before the status loses the guard's reason. Remove this
-        # exception with that item.
-        $late = if ($Path -like 'CI,*' -and $K -eq $StatusWrite) { 'The job waits for the owner.' } else { $script:wePaths[$Path].Late }
-        Assert-SfPathWait $g $Path $late $true $starts
+        Assert-SfPathWait $g $Path $script:wePaths[$Path].Late $true $starts
         if ($Lock -eq 'comments') { @(Get-SfLockLines $g)[-1] | Should -BeLike $(if ($K -eq 4) { 'claim job 7 token *' } else { 'release job 7' }) }
         else { $g.issues['1'].comments.Count | Should -Be 0 }
     }
