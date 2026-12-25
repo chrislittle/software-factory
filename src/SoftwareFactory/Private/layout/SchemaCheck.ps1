@@ -28,7 +28,7 @@ function Get-SfSchemaProblem {
     if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
     if (-not $messages.Count) {
         # A limit, so a process that runs for days does not keep every text.
-        if ($script:SfSchemaAccepted.Count -ge 200) { $script:SfSchemaAccepted.Clear() }
+        if ($script:SfSchemaAccepted.Count -ge 200) { $script:SfSchemaAccepted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal) }
         $null = $script:SfSchemaAccepted.Add($key)
     }
     $messages

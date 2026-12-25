@@ -275,9 +275,9 @@ Describe 'the analyzer beside a folder of tests (SF-CI-FAST-1)' {
             $dir
         }
         function Get-SfWaitText {
-            <# A line of script that says it is there, and waits for the other side for at most 60 s. #>
+            <# A line of script that says it is there, and waits for the other side for at most 40 s. #>
             param([string]$Mine, [string]$Other)
-            "[System.IO.File]::WriteAllText('$Mine', 'x'); `$until = [DateTime]::UtcNow.AddSeconds(60); while (-not [System.IO.File]::Exists('$Other')) { if ([DateTime]::UtcNow -gt `$until) { throw 'the other side never came' }; Start-Sleep -Milliseconds 100 }"
+            "[System.IO.File]::WriteAllText('$Mine', 'x'); `$until = [DateTime]::UtcNow.AddSeconds(40); while (-not [System.IO.File]::Exists('$Other')) { if ([DateTime]::UtcNow -gt `$until) { throw 'the other side never came' }; Start-Sleep -Milliseconds 100 }"
         }
         $script:notPassed = 'The analyzer did not pass, so this run fails'
     }
@@ -329,22 +329,38 @@ Describe 'the analyzer beside a folder of tests (SF-CI-FAST-1)' {
         $run.Text | Should -Not -Match $script:notPassed
     }
 
-    It '<What>: the analyzer process ends' -ForEach @(
-        @{ What = 'an analyzer that does not end in its time limit'; More = @('-AnalyzerSeconds', '8'); Want = 'PSScriptAnalyzer did not end in 8 s and was stopped'; Code = 1 }
-        @{ What = 'a run that stops on a wrong share'; More = @('-Shard', '3', '-ShardCount', '2'); Want = 'There is no share 3 of 2'; Code = 1 }
-    ) {
+    It 'stops an analyzer that does not end in its time limit, and fails the run' {
         $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
-        $run = Invoke-SfRunner -Repo (New-SfBesideRepo) -Body "        [System.IO.File]::WriteAllText('$marker', [string]`$PID); Start-Sleep -Seconds 120" -TestPath 'tests/unit' -More $More
-        $run.ExitCode | Should -Be $Code -Because $run.Text
-        $run.Text | Should -Match $Want
-        # A run that stops at once can end the analyzer before it writes its id.
+        $run = Invoke-SfRunner -Repo (New-SfBesideRepo) -Body "        [System.IO.File]::WriteAllText('$marker', [string]`$PID); Start-Sleep -Seconds 45" -TestPath 'tests/unit' -More @('-AnalyzerSeconds', '8')
+        $run.ExitCode | Should -Be 1 -Because $run.Text
+        $run.Text | Should -Match 'PSScriptAnalyzer did not end in 8 s and was stopped'
+        # On a slow machine the time ends before the analyzer writes its id.
         if ([System.IO.File]::Exists($marker)) { Get-Process -Id ([int][System.IO.File]::ReadAllText($marker)) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty }
+    }
+
+    It 'stops the analyzer when the run stops on an error, in a session that lives on' {
+        # A person calls the runner in an open session. The analyzer watches
+        # that session, so only the runner itself can stop it.
+        $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
+        $caller = @'
+try { & (Join-Path $PSScriptRoot 'tools' 'Invoke-SfTests.ps1') -NoJs -AnalyzerVersion '<version>' -Shard 3 -ShardCount 2 } catch { "stopped: $_" }
+$until = [DateTime]::UtcNow.AddSeconds(5)
+while (-not [System.IO.File]::Exists('<marker>') -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
+Start-Sleep -Milliseconds 500
+$alive = [System.IO.File]::Exists('<marker>') -and (Get-Process -Id ([int][System.IO.File]::ReadAllText('<marker>')) -ErrorAction SilentlyContinue)
+"alive: $([bool]$alive)"
+exit 0
+'@
+        $caller = $caller.Replace('<version>', $script:standInVersion).Replace('<marker>', $marker)
+        $run = Invoke-SfRunner -Repo (New-SfBesideRepo) -Body "        [System.IO.File]::WriteAllText('$marker.new', [string]`$PID); [System.IO.File]::Move('$marker.new', '$marker'); Start-Sleep -Seconds 60" -Before $caller
+        $run.Text | Should -Match 'stopped: There is no share 3 of 2'
+        $run.Text | Should -Match 'alive: False'
     }
 
     It 'the analyzer process ends when the runner is killed (AGENTS.md section 8)' {
         $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
         $repo = New-SfBesideRepo
-        $null = Invoke-SfRunner -Repo $repo -Body "        [System.IO.File]::WriteAllText('$marker.new', [string]`$PID); [System.IO.File]::Move('$marker.new', '$marker'); Start-Sleep -Seconds 120" -TestPath 'tests/unit/none.Tests.ps1' -More @('-TestsOnly')
+        $null = Invoke-SfRunner -Repo $repo -Body "        [System.IO.File]::WriteAllText('$marker.new', [string]`$PID); [System.IO.File]::Move('$marker.new', '$marker'); Start-Sleep -Seconds 45" -TestPath 'tests/unit/none.Tests.ps1' -More @('-TestsOnly')
         $was = $env:PSModulePath
         $env:PSModulePath = (Join-Path $repo 'stand-in') + [System.IO.Path]::PathSeparator + $was
         try {
