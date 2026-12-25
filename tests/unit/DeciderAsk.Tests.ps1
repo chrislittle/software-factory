@@ -25,14 +25,11 @@ BeforeAll {
     }
     function Get-SfState {
         <# Both rules as Read-SfDeciderAsk runs them: who ended the wait, then what to do. #>
-        param([object[]]$Questions = @(), [object]$Events = @(), [AllowNull()][object]$WaitAgo = $null, [string[]]$Owners = @('contoso-owner'), [object[]]$Runs = @(), [bool]$Found = $true, [long]$Job = 7, [switch]$OwnLabel, [AllowNull()][object]$NoWaitAgo = 0)
-        # -NoWaitAgo: when the status comment last showed no wait of the owner.
-        $noWait = if ($null -eq $NoWaitAgo) { $null } else { $script:now.AddMinutes(-$NoWaitAgo) }
+        param([object[]]$Questions = @(), [object]$Events = @(), [AllowNull()][object]$WaitAgo = $null, [string[]]$Owners = @('contoso-owner'), [object[]]$Runs = @(), [bool]$Found = $true, [long]$Job = 7)
         $wait = if ($null -eq $WaitAgo) { $null } else { $script:now.AddMinutes(-$WaitAgo) }
-        InModuleScope SoftwareFactory -Parameters @{ q = $Questions; e = $Events; o = $Owners; w = $wait; n = $script:now; wf = [pscustomobject]@{ Found = $Found; Runs = $Runs }; j = $Job; own = [bool]$OwnLabel; nw = $noWait } {
-            param($q, $e, $o, $w, $n, $wf, $j, $own, $nw)
-            $sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'factory-app' })
-            $series = Get-SfDeciderSeries -LabelEvents $e -Owners $o -OwnerWaitAt $w -Sources $sources -ReadWaitLabel:$own -NoWaitAt $nw
+        InModuleScope SoftwareFactory -Parameters @{ q = $Questions; e = $Events; o = $Owners; w = $wait; n = $script:now; wf = [pscustomobject]@{ Found = $Found; Runs = $Runs }; j = $Job } {
+            param($q, $e, $o, $w, $n, $wf, $j)
+            $series = Get-SfDeciderSeries -LabelEvents $e -Owners $o -OwnerWaitAt $w
             if ($series.State -cne 'open') { return [pscustomobject]@{ Do = $series.State; Question = $null; Cause = $series.Cause } }
             Get-SfDeciderAskPlan -Questions $q -After $series.After -Workflow $wf -Job $j -Now $n
         }
@@ -95,64 +92,6 @@ Describe 'which question to the decider counts (Get-SfDeciderSeries, Get-SfDecid
 
     It 'the status shows a wait that an owner ended after it: ask' {
         (Get-SfState -Events @((New-SfLabelEvent 1 10 'labeled'), (New-SfLabelEvent 2 5)) -WaitAgo 9).Do | Should -BeExactly 'ask'
-    }
-
-    # SF-READ-WAIT-TIME-1: only the end of a read wait removes the label for
-    # the coordinator, so its own pair of events is no wait of the owner.
-    It 'the coordinator set the label and removed it (<Pairs> times): ask' -ForEach @(@{ Pairs = 1 }, @{ Pairs = 2 }) {
-        $e = @(foreach ($n in 1..$Pairs) {
-                New-SfLabelEvent (10 * $n) (60 - 10 * $n) 'labeled' -App 'factory-app'
-                New-SfLabelEvent (10 * $n + 1) (55 - 10 * $n) -App 'factory-app'
-            })
-        (Get-SfState -Events $e).Do | Should -BeExactly 'ask'
-    }
-
-    It 'a pair of the coordinator after <Before>: <Do>' -ForEach @(
-        @{ Before = 'an owner''s removal'; Login = 'contoso-owner'; Do = 'ask' }
-        @{ Before = 'a stranger''s removal'; Login = 'contoso-stranger'; Do = 'none' }
-    ) {
-        $e = @((New-SfLabelEvent 1 60 'labeled' -App 'factory-app'), (New-SfLabelEvent 2 50 -Login $Login),
-            (New-SfLabelEvent 3 40 'labeled' -App 'factory-app'), (New-SfLabelEvent 4 30 -App 'factory-app'))
-        (Get-SfState -Events $e).Do | Should -BeExactly $Do
-    }
-
-    It 'the owner''s removal before a pair of the coordinator still starts the series: a question from before it does not count' {
-        $e = @((New-SfLabelEvent 1 60 'labeled' -App 'factory-app'), (New-SfLabelEvent 2 50),
-            (New-SfLabelEvent 3 40 'labeled' -App 'factory-app'), (New-SfLabelEvent 4 30 -App 'factory-app'))
-        (Get-SfState -Events $e -Questions @((New-SfQ 11 55))).Do | Should -BeExactly 'ask'
-        (Get-SfState -Events $e -Questions @((New-SfQ 11 45))).Do | Should -BeExactly 'none' -Because 'the question of the series is past its 30 minutes'
-    }
-
-    It 'the label was set by <Setter> and removed by <Remover>: no question counts' -ForEach @(
-        @{ Setter = 'an owner'; SetApp = $null; Remover = 'the coordinator'; RemoveApp = 'factory-app' }
-        @{ Setter = 'the coordinator'; SetApp = 'factory-app'; Remover = 'another GitHub App'; RemoveApp = 'claude' }
-    ) {
-        $e = @((New-SfLabelEvent 1 20 'labeled' -App $SetApp), (New-SfLabelEvent 2 10 -App $RemoveApp))
-        (Get-SfState -Events $e).Do | Should -BeExactly 'none'
-    }
-
-    It 'a pair of the coordinator, and the status shows another wait for the owner: no question counts' {
-        $e = @((New-SfLabelEvent 1 20 'labeled' -App 'factory-app'), (New-SfLabelEvent 2 10 -App 'factory-app'))
-        (Get-SfState -Events $e -WaitAgo 5).Do | Should -BeExactly 'none'
-    }
-
-    # Review round 3: a stop that throws sets only the label, and a worker with
-    # the coordinator's login and GitHub App can remove it. A read wait leaves
-    # its mark, or a status that was written after the removal.
-    It 'a pair of the coordinator, removed 10 minutes ago, and <Status>: <Do>' -ForEach @(
-        @{ Status = 'no status comment that can be read'; Ago = $null; Do = 'none' }
-        @{ Status = 'the status is older than the removal'; Ago = 11; Do = 'none' }
-        @{ Status = 'the status was written in the second of the removal'; Ago = 10; Do = 'ask' }
-        @{ Status = 'the status is newer than the removal'; Ago = 9; Do = 'ask' }
-    ) {
-        $e = @((New-SfLabelEvent 1 20 'labeled' -App 'factory-app'), (New-SfLabelEvent 2 10 -App 'factory-app'))
-        (Get-SfState -Events $e -NoWaitAgo $Ago).Do | Should -BeExactly $Do
-    }
-
-    It 'the label of a read wait is on the job ticket: ask when it is the read wait''s own, else Not known' {
-        $e = @(New-SfLabelEvent 1 20 'labeled' -App 'factory-app')
-        (Get-SfState -Events $e -OwnLabel).Do | Should -BeExactly 'ask'
-        (Get-SfState -Events $e).Do | Should -BeExactly 'not-known'
     }
 
     It '<Why>: Not known, never an ask' -ForEach @(

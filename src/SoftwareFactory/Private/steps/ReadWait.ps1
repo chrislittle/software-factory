@@ -1,22 +1,19 @@
 # The read wait (design section 14.1; SF-READ-WAIT-1, SF-READ-WAIT-TIME-1):
-# how long the reads of a job fail, and whose wait for the owner the
-# coordinator may end. Pure: no call leaves the process (CLAUDE.md hard rule
+# how long the reads of a job fail, its mark in the status comment, and the
+# words of it. Pure: no call leaves the process (CLAUDE.md hard rule
 # 2). The caller gives the time now, so a test moves the clock.
 
 function Get-SfReadWaitLimit {
     <#
-        The limits of a read wait (design section 14.1). A job waits for the
-        owner only after both:
+        The limits of a read wait (design section 14.1). The status comment
+        gets the read wait mark only after both:
         - Minutes: the time since the first failed read;
         - Runs: the runs in a row with a failed read. Two short faults that
           are far apart, with no run between them, are 2 runs.
-        LabelMinutes: the longest time between the write of the status
-        comment and the factory:needs-owner label of the same run. It is
-        longer than the three retries of one label write.
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ Runs = 3; Minutes = 120; LabelMinutes = 5 }
+    [pscustomobject]@{ Runs = 3; Minutes = 120 }
 }
 
 function ConvertTo-SfUtcSecond {
@@ -89,110 +86,84 @@ function Get-SfRunCount {
     }
 }
 
+function Get-SfReadWaitSinceWords {
+    <# The time of a read wait, as the owner reads it. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$Since)
+    (ConvertTo-SfUtcSecond $Since).ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture) + ' UTC'
+}
+
 function Get-SfReadWaitWords {
     <#
-        The reason of a read wait. -Names: the reads that failed, as words.
-        The words change only when the job's state does, so a run that fails
-        in the same way writes nothing new.
+        The reason of a read wait. -Names: the reads that failed. The words
+        change only when the job's state does, so a run that fails in the same
+        way writes nothing new.
+
+        One read can fail also when GitHub answers: who changed the labels
+        (design section 4). A Not known author, or labels that do not agree
+        with their events, stay so. Then only the owner's own label events
+        help, so the reason gives those steps. The owner label goes on first:
+        no run steps the job between two of them.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$Names, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit)
-    $hours = $Limit.Minutes / 60
-    $since = (ConvertTo-SfUtcSecond $Counted.Since).ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
-    $what = "Not known: the coordinator could not read $Names."
+    param([Parameter(Mandatory)][string[]]$Names, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit)
+    $since = Get-SfReadWaitSinceWords -Since $Counted.Since
+    $what = "Not known: the coordinator could not read $($Names -join ' and ')."
     if ($Counted.OverLimit) {
-        return "$what The reads of this job failed for $hours hours or more, since $since UTC. When all reads work again, the coordinator ends this wait."
+        $words = "$what The reads of this job failed in each run since $since. The factory starts no worker and merges nothing for this job. When GitHub answers and all reads work, the job goes on by itself."
+        if ($Names -ccontains 'who changed the labels of the job ticket') {
+            $words += ' If this read still fails when GitHub answers, do these steps on the GitHub page of the job ticket. Add the label "Waits for the owner". Remove each round label and each work type label. Add the correct ones. Then remove the label "Waits for the owner".'
+        }
+        return $words
     }
-    $time = "The coordinator counts the time of the failed reads from $since UTC."
+    $time = "The coordinator counts the time of the failed reads from $since."
     if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first failed read. $time" }
-    "$what $time This is run $($Counted.Count) of $($Limit.Runs) in a row with a failed read. The job waits for the next run. If the reads fail for $hours hours, the job waits for the owner."
+    "$what $time This is run $($Counted.Count) of $($Limit.Runs) in a row with a failed read. The job waits for the next run."
+}
+
+function Copy-SfStatusWithReadWait {
+    <#
+        A copy of a status document with the count of failed reads, its time
+        and the read wait mark of the step table's context. Every other field
+        stays (SF-READ-WAIT-TIME-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context)
+    $doc = Copy-SfStatusAsVersion4 -Status $Status
+    foreach ($field in 'failedReadRuns', 'failedReadSince', 'readWaitAt') { $doc[$field] = $Context[$field] }
+    $doc
 }
 
 function Test-SfReadWaitShown {
-    <#
-        True when a status document says that failed reads alone made the job
-        wait for the owner (readWaitAt). It is not enough to end the wait:
-        Get-SfReadWaitLabelSetter says who set the label.
-    #>
+    <# True when a status document that the reader accepted has the read wait mark. #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][System.Collections.IDictionary]$Status)
-    $null -ne $Status -and $Status.Contains('readWaitAt') -and $null -ne $Status['readWaitAt'] -and $Status['needsOwner'] -eq $true
+    $null -ne $Status -and $Status.Contains('readWaitAt') -and $null -ne $Status['readWaitAt']
 }
 
-function Get-SfReadWaitLabelSetter {
+function Get-SfReadWaitStop {
     <#
     .SYNOPSIS
-        Who set factory:needs-owner on a job whose status comment shows a
-        read wait: own, other or not-known (design section 14.1).
+        Why a part outside the coordinator's steps merges nothing and starts
+        no worker for a job: its read wait (design section 14.1;
+        SF-READ-WAIT-TIME-1). $null when the job has none.
     .DESCRIPTION
-        A read wait writes the status comment first and the label right after
-        it. While the job waits, the coordinator does not write the comment.
-        So the label is the read wait's own only when GitHub shows exactly
-        one event of the label at or after the last change of the status
-        comment (-WrittenAt, its updated_at), and that event:
-        - set the label;
-        - came from a coordinator source of the settings file;
-        - came within LabelMinutes of the comment.
-        Anything else is other: the owner set the label, somebody removed it
-        and set it again, somebody edited the comment, or the coordinator set
-        the label in another step. Both times are GitHub's.
-
-        An event's source is its actor and its GitHub App
-        (Test-SfTrustedCommentAuthor, with the actor as the user). An owner's
-        own label change has no GitHub App (measured, design section 4). So
-        an event with no GitHub App is other, also when the settings file
-        has a coordinator source with no GitHub App: that source can have the
-        owner's login, and nothing on the event tells the two apart. One
-        login is different: github-actions[bot] counts with no GitHub App
-        too. Whether GitHub names the App on a label event of GITHUB_TOKEN is
-        not verified, and no owner has that login.
-
-        not-known: a list, a time or an event that is not in GitHub's shape.
+        -Comments: every comment of the job ticket. -Sources: the sources of
+        the settings file. A mark that cannot be read is Not known, never "no
+        wait" (CLAUDE.md hard rule 13): no list of comments, two status
+        comments from the coordinator, or one that the reader refuses. A job
+        ticket with no status comment has no mark.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param(
-        [Parameter()][AllowNull()][object]$Events,
-        [Parameter()][AllowNull()][object[]]$Sources,
-        [Parameter()][AllowNull()][object]$WrittenAt
-    )
-    $written = ConvertTo-SfUtcSecond $WrittenAt
-    if ($Events -isnot [System.Collections.IList] -or $null -eq $written) { return 'not-known' }
-    $after = [System.Collections.Generic.List[object]]::new()
-    foreach ($issueEvent in $Events) {
-        if ($issueEvent -isnot [System.Collections.IDictionary] -or $issueEvent['event'] -isnot [string]) { return 'not-known' }
-        if ($issueEvent['event'] -cnotin 'labeled', 'unlabeled') { continue }
-        $labelName = if ($issueEvent['label'] -is [System.Collections.IDictionary]) { $issueEvent['label']['name'] } else { $null }
-        if ($labelName -isnot [string]) { return 'not-known' }
-        if ($labelName -ine 'factory:needs-owner') { continue }
-        $time = ConvertTo-SfUtcSecond $issueEvent['created_at']
-        if ($null -eq $time -or -not $issueEvent.Contains('performed_via_github_app')) { return 'not-known' }
-        if ($time -ge $written) { $after.Add([pscustomobject]@{ Event = $issueEvent; Time = $time }) }
-    }
-    if ($after.Count -ne 1) { return 'other' }
-    $one = $after[0].Event
-    if ($one['event'] -cne 'labeled') { return 'other' }
-    if (($after[0].Time - $written).TotalMinutes -gt (Get-SfReadWaitLimit).LabelMinutes) { return 'other' }
-    if (Test-SfCoordinatorLabelEvent -LabelEvent $one -Sources $Sources) { return 'own' }
-    'other'
-}
-
-function Test-SfCoordinatorLabelEvent {
-    <#
-        True when a coordinator source made this label event. The rule, and
-        why an event with no GitHub App is not the coordinator's, is in
-        Get-SfReadWaitLabelSetter.
-    #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$LabelEvent, [Parameter()][AllowNull()][object[]]$Sources)
-    $as = @{ user = $LabelEvent['actor']; performed_via_github_app = $LabelEvent['performed_via_github_app'] }
-    if ($null -eq $as.performed_via_github_app) {
-        $login = if ($LabelEvent['actor'] -is [System.Collections.IDictionary]) { $LabelEvent['actor']['login'] } else { $null }
-        if ($login -cne (Get-SfActionsHostLogin)) { return $false }
-        $as.performed_via_github_app = @{ slug = (Get-SfActionsHostApp) }
-    }
-    [bool](Test-SfTrustedCommentAuthor -Comment $as -Sources $Sources -Kind coordinator)
+    param([Parameter()][AllowNull()][object]$Comments, [Parameter()][AllowNull()][object[]]$Sources)
+    $found = if ($null -eq $Comments) { $null } else { Find-SfCoordinatorStatusComment -Comments @($Comments) -Sources $Sources }
+    if ($null -ne $found -and $found.Result -ceq 'none') { return $null }
+    $read = if ($null -ne $found -and $found.Result -ceq 'one') { ConvertFrom-SfStatusComment -Body ([string]$found.Comment['body']) } else { $null }
+    if ($null -eq $read -or $read.Result -cne 'ok') { return 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
+    if (-not (Test-SfReadWaitShown -Status $read.Status)) { return $null }
+    "Not known: the reads of this job failed in each run since $(Get-SfReadWaitSinceWords -Since $read.Status['failedReadSince']). When all reads work again, the coordinator lets the job go on by itself."
 }

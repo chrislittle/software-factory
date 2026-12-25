@@ -7,10 +7,10 @@
 # SF-STEP-INPUT-1; hard rule 13). The step table needs the branch, the pull
 # request, the CI result runs, the review verdicts and the state of each
 # worker. A read that GitHub did not answer is a failedReads entry: the job
-# waits for the next run, and for the owner past the limit of
-# Get-SfReadWaitLimit (design section 14.1; SF-READ-WAIT-TIME-1). A document
-# the reader cannot read (two open pull requests, an edited record) is a
-# readErrors entry, and the job waits for the owner at once.
+# waits for the next run, never for the owner (design section 14.1;
+# SF-READ-WAIT-1, SF-READ-WAIT-TIME-1). A document the reader cannot read
+# (two open pull requests, an edited record) is a readErrors entry, and the
+# job waits for the owner at once.
 # A part the step table does not read for the job's state is not read
 # (Get-SfJobReadNeed), and that is safe only because the step table's answer
 # cannot depend on it:
@@ -700,7 +700,7 @@ function Find-SfCoordinatorStatusComment {
         status marker AND comes from a coordinator source of the settings
         file. A comment by anybody else that holds the marker is not it.
         Returns Result: none, one (with Comment) or not-known (two or more:
-        the coordinator writes one and rewrites it), and All: each of them.
+        the coordinator writes one and rewrites it).
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$Sources)
@@ -708,9 +708,9 @@ function Find-SfCoordinatorStatusComment {
     $mine = @(@($Comments) | Where-Object {
             $_ -is [System.Collections.IDictionary] -and ([string]$_['body']).Contains($marker) -and (Test-SfTrustedCommentAuthor -Comment $_ -Sources $Sources -Kind coordinator)
         })
-    if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Comment = $null; Count = 0; All = @() } }
-    if ($mine.Count -gt 1) { return [pscustomobject]@{ Result = 'not-known'; Comment = $null; Count = $mine.Count; All = $mine } }
-    [pscustomobject]@{ Result = 'one'; Comment = $mine[0]; Count = 1; All = $mine }
+    if (-not $mine.Count) { return [pscustomobject]@{ Result = 'none'; Comment = $null; Count = 0 } }
+    if ($mine.Count -gt 1) { return [pscustomobject]@{ Result = 'not-known'; Comment = $null; Count = $mine.Count } }
+    [pscustomobject]@{ Result = 'one'; Comment = $mine[0]; Count = 1 }
 }
 
 function Test-SfStatusShowsMerge {
@@ -874,10 +874,6 @@ function Select-SfJobsToStep {
         read (the run repairs them or makes the job wait for the owner). A
         job that waits for the owner, or is at Merged or Stopped, is left
         alone.
-        -Waiting gives the other list: every open job ticket that waits for
-        the owner, at any state. The run reads the status comment of each,
-        and steps only a job that failed reads alone made wait
-        (SF-READ-WAIT-TIME-1).
         At To sort the step table writes the job facts (design section 4,
         The intake step). The run with no issue steps such a job, so a job
         ticket that no event reaches still gets them (SF-INTAKE-HOURLY-1): a
@@ -886,14 +882,13 @@ function Select-SfJobsToStep {
     #>
     [CmdletBinding()]
     [OutputType([long[]])]
-    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter(Mandatory)][long[]]$SkipIssues, [switch]$Waiting)
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Issues, [Parameter(Mandatory)][long[]]$SkipIssues)
     $picked = foreach ($issue in @($Issues)) {
         if (-not (Test-SfAppJobIssue -Issue $issue)) { continue }
         $number = $issue['number']
         if (($number -isnot [int] -and $number -isnot [long]) -or $SkipIssues -contains [long]$number) { continue }
         $state = Get-SfJobLabelState -Labels ([string[]](Get-SfAppLabelName -Issue $issue))
-        if ($state.NeedsOwner) { if ($Waiting) { [long]$number }; continue }
-        if ($Waiting) { continue }
+        if ($state.NeedsOwner) { continue }
         if ($state.Problem -or $state.State -in 'to-sort', 'ready', 'building', 'review', 'ci') { [long]$number }
     }
     # Written out one by one: the caller collects them with @().
