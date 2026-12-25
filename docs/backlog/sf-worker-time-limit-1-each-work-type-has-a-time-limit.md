@@ -158,3 +158,12 @@ PC cannot find. The two rules are joined:
 PC limit with moved folders, a start that stopped at each of its 3 steps and
 is read again past the limit, and a process that can have begun with no
 `worker.json`.
+
+**Mutation checks of the join: 10 applied, 10 caught.** J1 a late worker gets
+the words of a stopped job; J2 no folder check past the limit; J3 no folder
+past the limit reads as not running; J4 a folder is made before the check; J5
+the line does not say that nothing was stopped; J6 a late worker that is Not
+known gives up its place; J7 `not-running` says that the command stopped the
+worker; J8 a stop answer `not-known` writes the end record; J9 a start record
+past its limit starts a worker; J10 the coordinator reads the late worker as
+running.
