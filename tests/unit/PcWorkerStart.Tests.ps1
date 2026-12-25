@@ -559,7 +559,7 @@ Describe 'a start on the PC (Invoke-SfPcWorkerRun)' {
         $r = Invoke-SfTestRun
         $script:h.scriptRuns.Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
-        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: the command could not clone the default branch. $Words It wrote no end record. The next run reads the worker as not running."
+        @($r.Report) | Should -Contain "Issue 7, builder, round 1: Not known: the command could not clone the default branch. $Words It wrote no end record. The next run reads that the worker does not run."
     }
 
     It 'a worker folder path over the limit posts no claim, clones nothing and runs no script' {
@@ -801,7 +801,7 @@ Describe 'a PC worker that ended, or a stopped job' {
         $null = $claim
     }
 
-    It 'a stopped job whose builder ran and ended with no end record: the line says that the worker was not running' {
+    It 'a stopped job whose builder ran and ended with no end record: the line says that no worker process runs' {
         $script:h.realScripts = $true
         $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
         $null = Add-SfTestStartRecord -Hub $script:h
@@ -814,7 +814,7 @@ Describe 'a PC worker that ended, or a stopped job' {
         Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { 'not-running' }
         $r = Invoke-SfTestRun
         $r.Stopped | Should -Be 1
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The worker was not running. The command wrote the end record with failed.'
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The command found no worker process that runs. It wrote the end record with failed.'
         Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
     }
 
@@ -1315,7 +1315,7 @@ Describe 'a worker whose folder the command cannot find is Not known (SF-PC-WORK
         # The status and the stop script answer with the module's own code.
         $script:h.realScripts = $true
         $script:byHand = 'If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
-        $script:noFolder = 'no folder on this PC shows that it is the folder of this worker. Possible causes: the folder was moved or deleted, the command cannot read it, another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
+        $script:noFolder = 'no folder on this PC shows that it is the folder of this worker. Possible causes: something moved or deleted the folder, or the command cannot read it. Or another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
         function Add-SfTestLostWorker {
             <# A claimed worker with no folder of its own on this PC, for each cause. #>
             param([string]$Cause, [string]$WorkType = $script:pcBuilder, [int]$Minutes = 30)
@@ -1494,7 +1494,7 @@ Describe 'a run that stopped between the claim and the start still recovers (SF-
         $script:h.issues['7'].labels = @('factory:building', 'factory:stopped', "worker:$script:pcBuilder", 'round:1')
         $r = Invoke-SfTestRun
         $r.Stopped | Should -Be 1
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The worker was not running. The command wrote the end record with failed.'
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the job is stopped. The command found no worker process that runs. It wrote the end record with failed.'
         Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ' | Should -Be @('end worker builder round 1 commit none result failed')
     }
 
@@ -1753,14 +1753,35 @@ Describe 'the lines of a run' {
         Use-SfTestHub $script:h
         $null = Add-SfTestStartRecord -Hub $script:h
         $r = Invoke-SfTestRun
-        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 running, 0 ended, 0 stopped.'
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 1 started, 0 run or are Not known, 0 ended, 0 stopped.'
+    }
+
+    It 'the first line says that <Count> can be Not known, for the status answer <Answer>' -ForEach @(
+        # The count holds each worker whose state the run could not read, so
+        # the line never says only that they run (review of SF-APP-WORDS-1).
+        @{ Count = 'one worker'; Issues = @(7); Answer = 'not-known'; Words = '1 runs or is Not known' }
+        @{ Count = 'one worker'; Issues = @(7); Answer = 'running'; Words = '1 runs or is Not known' }
+        @{ Count = 'two workers'; Issues = @(7, 8); Answer = 'not-known'; Words = '2 run or are Not known' }
+    ) {
+        $script:h = New-SfTestHub
+        foreach ($n in $Issues) { Add-SfTestIssue -Hub $script:h -Number $n }
+        Use-SfTestHub $script:h
+        foreach ($n in $Issues) {
+            $null = Add-SfTestStartRecord -Hub $script:h -Issue $n
+            $null = Add-SfTestComment -Hub $script:h -Issue $n -Body (New-SfTestClaimBody) -App $null -At $script:start.AddMinutes(-30)
+        }
+        $given = $Answer
+        $script:h.statusAnswer = { param($in) $given }.GetNewClosure()
+        $r = Invoke-SfTestRun
+        $r.Running | Should -Be $Issues.Count
+        $r.Report[0] | Should -BeExactly "PC run for contoso/target: 0 started, $Words, 0 ended, 0 stopped."
     }
 
     It 'a run with no PC worker says so' {
         $script:h = New-SfTestHub
         Use-SfTestHub $script:h
         $r = Invoke-SfTestRun
-        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 running, 0 ended, 0 stopped.'
+        $r.Report[0] | Should -BeExactly 'PC run for contoso/target: 0 started, 0 run or are Not known, 0 ended, 0 stopped.'
         $r.Report[1] | Should -BeExactly 'No job ticket has a start record for a PC work type.'
     }
 }
