@@ -43,6 +43,7 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'securityPass'; textEnd = $null; clears = 'never'; why = 'At CI the step table starts no security reviewer.' }
         [ordered]@{ check = 'layer2Scan'; textEnd = $null; clears = 'never'; why = 'The owner runs the layer-2 scan.' }
         [ordered]@{ check = 'mainMergedIn'; textEnd = $null; clears = 'always'; why = 'The next run reads that main is not merged in, and the step table''s own row for it answers.' }
+        [ordered]@{ check = 'waitsForOwner'; textEnd = ' An account that is not an owner removed the label from the job ticket.'; clears = 'never'; why = 'Only an owner can clear the wait (SF-OWNER-LABEL-RULE-1).' }
         [ordered]@{ check = 'waitsForOwner'; textEnd = $null; clears = 'always'; why = 'The job already waits for the owner, and the step table moves nothing while the label is set.' }
         [ordered]@{ check = 'factoryPaused'; textEnd = $null; clears = 'always'; why = 'The owner set the pause, and the guard allows again when the pause ends.' }
         [ordered]@{ check = 'mainGreen'; textEnd = ' did not finish.'; clears = 'always'; why = 'The run on main ends, and the next run asks the guard again.' }
