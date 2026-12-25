@@ -646,8 +646,9 @@ before any code:
 - Who says yes to a backlog item that feedback made. Scope is the owner's
   (section 1), and today the owner writes each item file. One case is
   decided (below).
-- How an issue that is feedback stays apart from a job ticket
-  (SF-CONTROL-ISSUE-JOBS-1 has the same question for the control issue).
+- How an issue that is feedback stays apart from a job ticket. The settings
+  file names the control issue, so its readers leave it out by its number
+  (section 4, The control issue).
 
 **A report of outside changes.** A target can keep one issue that a
 scheduled workflow writes. It lists changes outside the target: a newer
@@ -1119,9 +1120,23 @@ stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
 every issue event carries the field, null for the owner's own label writes.
 An event of the label with no such field is Not known. If the owner's app
 later needs to set these labels through a GitHub App, the owner decides
-again. The app and the
-coordinator do not leave the control issue out of the job tickets yet
-(SF-CONTROL-ISSUE-JOBS-1).
+again.
+
+The control issue and the lock issue are never job tickets, whatever labels
+they have. The coordinator and the app snapshot leave out the two numbers
+that the settings file names (SF-CONTROL-ISSUE-JOBS-1). When the settings
+file cannot be read, the coordinator does nothing. The app snapshot then
+leaves out no issue, because a real job must not disappear in silence.
+Problems says that the two issues are Not known, and that each can show as a
+job ticket.
+
+The settings file can name a real job by mistake. The coordinator and the app
+then leave that job out. A correct control issue has at most the two labels
+above, and a correct lock issue has no label. So an issue that is left out
+and has the label of a job state is in the snapshot as `leftOutIssues`.
+Problems and the export tool give its number, and name the field of the
+settings file to correct.
+
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
 it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an

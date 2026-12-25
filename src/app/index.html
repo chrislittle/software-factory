@@ -1025,6 +1025,17 @@ function problemsOf(board, entry) {
       out.push({ text: name + ': Not known. ' + (plainReason(entry[key].reason) || 'The reader refused it.'), link: null });
     }
   }
+  // The snapshot leaves out the control issue and the lock issue that the
+  // settings file names. With no such file read, it leaves out none, so a
+  // real job never disappears in silence (SF-CONTROL-ISSUE-JOBS-1).
+  if (board.jobs.length && !(entry.settings && entry.settings.result === 'ok')) {
+    out.push({ text: 'Control issue and lock issue: Not known. The app has no settings file that it can read, so each of the two can show as a job ticket.', link: null });
+  }
+  // An issue left out with the label of a job state can be a real job that the
+  // settings file names by mistake. The snapshot holds the words.
+  for (const x of Array.isArray(entry.leftOutIssues) ? entry.leftOutIssues : []) {
+    out.push({ text: x.reason, link: x.link, linkText: 'Open the issue on GitHub' });
+  }
   for (const j of board.jobs) {
     // A closed issue is history, not a problem of the work now.
     if (j.open === false) { continue; }
@@ -1854,7 +1865,7 @@ function dockBody(lists, tab, demo) {
   const gh = (link, words) => { const a = linkHTML(link, words, demo); return a ? '<p>' + a + '</p>' : ''; };
   if (tab === 'problems') {
     return lists.problems.length
-      ? lists.problems.map(p => '<div class="arow bad"><div class="kind">' + ic('bad') + 'Problem</div><p>' + esc(p.text) + '</p>' + open(p.issue) + gh(p.link, 'Open the job ticket on GitHub') + '</div>').join('')
+      ? lists.problems.map(p => '<div class="arow bad"><div class="kind">' + ic('bad') + 'Problem</div><p>' + esc(p.text) + '</p>' + open(p.issue) + gh(p.link, p.linkText || 'Open the job ticket on GitHub') + '</div>').join('')
       : '<div class="arow"><p class="ttl">The app found no problem in what it read.</p></div>';
   }
   if (!known) { return '<div class="arow"><p><span class="state-nk">Not known.</span> The app could not read the jobs. The Problems tab says why.</p></div>'; }
