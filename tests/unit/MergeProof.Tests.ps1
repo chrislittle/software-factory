@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 6
+        $script:baseline.schemaVersion | Should -Be 7
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -94,7 +94,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $null = Invoke-SfTestProof (New-SfTestAnswers)
         $script:calls.Count | Should -BeGreaterThan 10
         @($script:calls | Where-Object Method -NE 'GET').Count | Should -Be 0
-        foreach ($listKey in 'files', 'headJobsPull', 'headJobsPush', 'headRuns', 'mainJobs', 'mainRuns', 'comments', 'labels', 'controlLabels', 'controlEvents') {
+        foreach ($listKey in 'files', 'headJobsPull', 'headJobsPush', 'headRuns', 'mainJobs', 'mainRuns', 'comments', 'labels', 'jobEvents', 'controlLabels', 'controlEvents') {
             $call = @($script:calls | Where-Object Key -EQ $script:keys[$listKey])
             $call.Count | Should -Be 1 -Because "$listKey is read once"
             $call[0].Paginate | Should -BeTrue -Because "$listKey is a list with pages"
@@ -115,14 +115,15 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     # SF-COORDINATOR-GUARD-1 review: the coordinator asks the guard for each
     # job at CI with a passed CI result and a SHIP, in each run, so the cost
     # of one question is counted here. With one workflow file the writer makes
-    # 19 calls; each workflow file more adds 2 (one at main's head, one at the
+    # 20 calls; each workflow file more adds 2 (one at main's head, one at the
     # pull request's head). SF-CI-RESULT-READ-1: the CI result is one read of
     # jobs for each workflow run of the head and of main (here 2 and 1), where
     # it was one read of check runs for each commit, so 18 became 19.
+    # SF-OWNER-LABEL-RULE-1 added the issue events of the job ticket: 20.
     # SF-GUARD-READ-COST-1 holds what this costs a run.
-    It 'one merge proof is 19 GitHub calls with one workflow file and three workflow runs: the cost of one guard question' {
+    It 'one merge proof is 20 GitHub calls with one workflow file and three workflow runs: the cost of one guard question' {
         $null = Invoke-SfTestProof (New-SfTestPassingAnswers)
-        $script:calls.Count | Should -Be 19
+        $script:calls.Count | Should -Be 20
         @($script:calls | Where-Object { $_.Key -like '*/jobs?*' }).Count | Should -Be 3
         @($script:calls | Where-Object { $_.Key -like '*check-runs*' }).Count | Should -Be 0 -Because 'GitHub refuses check runs to a fine-grained token'
         @($script:calls | Where-Object { $_.Key -like '*/contents/.github/workflows/*' }).Count | Should -Be 2
@@ -141,9 +142,9 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, pullRequest, review, securityPass, settings, testRecord, version' }
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'jobs of the pull request run on the head'; Key = 'headJobsPull'; Want = 'ciResult' }
         @{ What = 'jobs of the push run on the head'; Key = 'headJobsPush'; Want = 'ciResult' }
@@ -151,9 +152,10 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         @{ What = 'jobs of the run on main'; Key = 'mainJobs'; Want = 'mainCiResult' }
         @{ What = 'workflow runs on main'; Key = 'mainRuns'; Want = 'mainCiResult' }
         @{ What = 'job ticket comments'; Key = 'comments'; Want = 'gaming, layer2Scan, review, securityPass, testRecord' }
-        @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels' }
-        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels, ownerWait' }
+        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, ownerWait, review, securityPass, settings, testRecord, version' }
         @{ What = 'job ticket'; Key = 'jobIssue'; Want = 'version' }
+        @{ What = 'job ticket events'; Key = 'jobEvents'; Want = 'ownerWait' }
         @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'item file on main'; Key = 'itemFile'; Want = 'version' }
@@ -890,6 +892,48 @@ Describe 'the merge proof: the records on the job ticket' {
     }
 }
 
+# SF-OWNER-LABEL-RULE-1 (design section 4, The labels of a job ticket that
+# gate a step): only an owner's own event clears the owner wait.
+Describe 'the merge proof: the owner wait of the job ticket (SF-OWNER-LABEL-RULE-1)' {
+
+    It 'the label is off, and <What>: ownerWait <Want>, and the guard says "<Key>"' -ForEach @(
+        @{ What = 'nobody set it'; Events = @(); Want = 'false'; Key = '' }
+        @{ What = 'an owner removed it'; Events = @(@{ Kind = 'unlabeled' }); Want = 'false'; Key = '' }
+        @{ What = 'a worker removed it'; Events = @(@{ Kind = 'unlabeled'; Login = 'contoso-worker' }); Want = 'true'; Key = 'waitsForOwner:refused' }
+        @{ What = 'a GitHub App removed it with the owner''s login'; Events = @(@{ Kind = 'unlabeled'; App = 'claude' }); Want = 'true'; Key = 'waitsForOwner:refused' }
+        @{ What = 'no event removed it'; Events = $null; Want = 'null'; Key = 'waitsForOwner:notKnown' }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        $list = @()
+        if ($null -eq $Events -or @($Events).Count) { $list = @(New-SfTestEvent -Kind labeled -Label 'factory:needs-owner' -Id 6000000001 -App 'claude') }
+        foreach ($e in @($Events | Where-Object { $null -ne $_ })) { $list += New-SfTestEvent -Label 'factory:needs-owner' -Id 6000000002 -At '2026-11-29T03:00:00Z' @e }
+        $answers[$script:keys.jobEvents] = @(, @($list))
+        $proof = Invoke-SfTestProof $answers
+        ConvertTo-Json -InputObject $proof.ownerWait -Compress | Should -BeExactly $Want
+        (Get-SfTestReasonKey (Invoke-SfTestGuardOn $proof)) -join ', ' | Should -BeExactly $Key
+    }
+
+    It 'an owner that main''s settings do not name does not clear the wait' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.jobEvents] = @(, @(
+                New-SfTestEvent -Kind labeled -Label 'factory:needs-owner' -Id 6000000001
+                New-SfTestEvent -Kind unlabeled -Label 'factory:needs-owner' -Id 6000000002 -At '2026-11-29T03:00:00Z'))
+        (Invoke-SfTestProof $answers).ownerWait | Should -BeFalse
+        $settings = Get-SfTestSettings $answers
+        $settings.owners = @('contoso-second-owner')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        (Invoke-SfTestProof $answers).ownerWait | Should -BeTrue
+    }
+
+    It 'reads every page of the events of the job ticket' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.jobEvents] = @(
+            @(New-SfTestEvent -Kind labeled -Label 'factory:needs-owner' -Id 6000000001),
+            @(New-SfTestEvent -Kind unlabeled -Label 'factory:needs-owner' -Id 6000000002 -Login 'contoso-worker' -At '2026-11-29T03:00:00Z'))
+        (Invoke-SfTestProof $answers).ownerWait | Should -BeTrue
+    }
+}
+
 # SF-GAMING-REVIEW-1 (design section 5, The gaming answer; How the
 # coordinator builds the merge proof): the gaming answer is one line of the
 # review record, read by the one reader of record comments.
@@ -1187,6 +1231,15 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         $proof = Invoke-SfTestProof $answers
         $proof.factoryPaused | Should -BeNullOrEmpty
         $proof.mergingStoppedForRelease | Should -BeExactly $false
+    }
+
+    It 'gives null, not off, when the label is gone and an event of it has no performed_via_github_app field (SF-OWNER-LABEL-RULE-1)' {
+        $answers = New-SfTestAnswers
+        $set = New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001
+        $gone = New-SfTestEvent -Kind unlabeled -Label 'factory:paused' -Id 50000000002
+        $set.Remove('performed_via_github_app')
+        Set-SfTestControl -Answers $answers -Labels @() -Events @($set, $gone)
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty
     }
 
     It 'compares the owner login with its case' {
