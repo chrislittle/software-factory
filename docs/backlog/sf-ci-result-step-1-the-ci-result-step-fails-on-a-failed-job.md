@@ -181,7 +181,10 @@ commit put back to `-ceq` was not tried: the commit is checked for its shape
 first, so no input can show the difference.
 
 NOT done at the stop: the full suite and the node tests did not run on this
-commit. The other test files did not run either.
+commit. `Guard` (375) and `GuardAttacks` (113) passed on commit `d87dbeac`. CI
+on that commit found one failed test: `CiResult.Tests.ps1` loads the files of
+the reader one by one, and it did not load `SameText.ps1`, where the compare
+now is. It loads it now, and the file passes (45). No product code changed.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
