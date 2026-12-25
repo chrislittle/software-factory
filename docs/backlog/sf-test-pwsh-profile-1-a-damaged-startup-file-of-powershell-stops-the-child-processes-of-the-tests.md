@@ -41,3 +41,11 @@ the run that failed.
   startup file in the user's cache folder, and a run of the groups passes.
 - On Windows, the item says which setting moves the file, with a source or a
   measurement, or it says that this is not known.
+
+## Measured again on 2026-12-24 (SF-PC-SESSION-VARIABLE-FLAKE-1)
+
+- With every assembly name in the file cut at `PublicKeyT`, 20 of 20 worker
+  starts stopped at the start of `pwsh`. With one name cut, or with the file
+  cut in half, 0 of 20 stopped.
+- No damage came by itself in 1440 starts of `pwsh`, 12 at once with one
+  shared cache folder, on Linux.

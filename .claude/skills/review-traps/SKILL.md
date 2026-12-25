@@ -172,6 +172,8 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A report is said to name the cause of a failure, but two known causes give
+  the same report. Spot: make each cause on purpose, and compare the texts.
 - A "too new to say" branch that shares the words of the success branch, so
   Not known becomes "done" in the status. Spot: for each wait, ask what
   confirmed the sentence it writes.
@@ -224,6 +226,9 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- A wait loop reads the value, makes a slow second check, then tests its limit
+  and fails with no new read. The value came in between, so the failure is
+  false. Spot: make the value arrive during the second check.
 - **A list that a merge made incomplete.** A list in a Done section ("the tests
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
