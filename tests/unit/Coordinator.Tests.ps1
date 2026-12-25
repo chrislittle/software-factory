@@ -2669,6 +2669,213 @@ Describe 'Invoke-SfCoordinatorRun: a worker past its time limit (SF-WORKER-TIME-
     }
 }
 
+Describe 'Invoke-SfCoordinatorRun: each wait on a worker ends at its time limit (SF-RUNNING-WORKER-NO-END-1)' {
+    # Design section 5, A worker past its time limit. Each path runs whole:
+    # the real reader, the real step table and, at CI, the real guard. A
+    # worker with no end record keeps its job in a plain wait inside its limit
+    # (1440 minutes), and never after it.
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:weHead = 'b' * 40
+        $script:weOld = 'a' * 40
+        $script:weGuardWords = 'The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.'
+        $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. ' +
+            'After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
+        # One row for each path that ends with the owner: the kind of its
+        # silent worker, the wait inside the limit, and the reason past it.
+        $script:wePaths = @{
+            'Building'                  = @{ State = 'building'; Kind = 'builder'; KindWord = 'builder'; Fact = $false; Wait = 'The builder runs for round 1 of 3.'
+                Late = 'The builder wrote no end record in its time limit of 1440 minutes. ' +
+                    'The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. ' +
+                    'If the job ticket has no end record for it, post one. Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. ' +
+                    'If the branch has no new commit, the job then waits for you again.' }
+            'Review, reviewer'          = @{ State = 'review'; Kind = 'reviewer'; KindWord = 'reviewer'; Fact = $true; Wait = 'The reviewer runs on the head commit.'
+                Late = 'The reviewer wrote no verdict on the head commit in its time limit of 1440 minutes. ' + $verdictHelp }
+            'Review, security reviewer' = @{ State = 'review'; Kind = 'security-reviewer'; KindWord = 'security reviewer'; Fact = $true; Wait = 'The security reviewer runs on the head commit.'
+                Late = 'The security reviewer wrote no verdict on the head commit in its time limit of 1440 minutes. ' + $verdictHelp }
+            'CI, security reviewer'     = @{ State = 'ci'; Kind = 'security-reviewer'; KindWord = 'security reviewer'; Fact = $true; Wait = $script:weGuardWords; Late = $script:weGuardWords }
+        }
+
+        function Add-SfWaitStart { param($Gh, [string]$Kind, [string]$Commit, [int]$Round = 1)
+            $type = @{ 'builder' = $script:pcBuilder; 'reviewer' = 'claude-reviewer'; 'security-reviewer' = 'claude-security-reviewer' }[$Kind]
+            Add-SfFakeComment -Gh $Gh -Issue 7 -Body "start worker $Kind round $Round commit $Commit type $type"
+        }
+        function Add-SfWaitVerdict { param($Gh, [string]$Word, [string]$Kind = 'reviewer')
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "Verdict: $Word`n`nFindings: see above.`n<!-- software-factory:record kind=$Kind commit=$script:weHead -->"
+        }
+        function New-SfWaitModel {
+            <# Job 7 at a state, with the lock choice: the host check has its own tests (SF-ACTIONS-HOST-1). #>
+            param([string]$State, [int]$Round = 1, [string[]]$More = @())
+            Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head $script:weHead -Pull $PullRequest -Change { param($x) $x.securityPass = @{ found = $false } } }
+            $g = New-SfFakeGitHub
+            $g.issues['7'].labels.Clear()
+            foreach ($l in @("factory:$State", "round:$Round", "worker:$script:pcBuilder") + $More) { $g.issues['7'].labels.Add($l) }
+            Use-SfFakeGitHub $g
+            $g
+        }
+        function New-SfPathModel {
+            <#
+                Job 7 on one path of wePaths. Every record the path needs is
+                there; only the end of the one silent worker is missing.
+                -Minutes: the clock, after the start record of that worker.
+            #>
+            param([string]$Path, [int]$Minutes)
+            $row = $script:wePaths[$Path]
+            $g = New-SfWaitModel -State $row.State -More $(if ($row.Kind -eq 'security-reviewer') { @('risk:risky') } else { @() })
+            if ($row.Kind -ne 'builder') { $g.refs['refs/heads/factory/job-7'] = $script:weHead }
+            if ($row.Kind -eq 'security-reviewer') {
+                $null = Add-SfWaitStart $g 'reviewer' $script:weHead
+                Add-SfWaitVerdict $g 'SHIP'
+            }
+            if ($row.State -eq 'ci') { $null = Add-SfFakePull -Gh $g; Add-SfFakeCiResult -Gh $g }
+            $script:weSilent = Add-SfWaitStart $g $row.Kind $(if ($row.Kind -eq 'builder') { 'none' } else { $script:weHead })
+            $g.clock = $g.clock.AddMinutes($Minutes)
+            $g
+        }
+        function Get-SfPathWords { param([string]$Path, [string]$Words) $Words + $(if ($script:wePaths[$Path].Fact) { $script:familyFact } else { '' }) }
+        function Assert-SfPathWait {
+            <# The one state of a wait: the state label stays, no worker starts, nothing merges, and the owner flag, the status and the reason agree. #>
+            param($Gh, [string]$Path, [string]$Reason, [bool]$Owner, [int]$Starts)
+            $Gh.issues['7'].labels | Should -Contain "factory:$($script:wePaths[$Path].State)"
+            ($Gh.issues['7'].labels -ccontains 'factory:needs-owner') | Should -Be $Owner
+            $doc = Get-SfStatusDoc $Gh
+            $doc.needsOwner | Should -Be $Owner
+            $doc.reason | Should -BeExactly (Get-SfPathWords $Path $Reason)
+            @(Get-SfStarts $Gh).Count | Should -Be $Starts
+            @($Gh.calls | Where-Object { $_ -like 'PUT *' }).Count | Should -Be 0
+        }
+    }
+
+    It '<Path>, -Lock <Lock>: a plain wait at the limit, and one minute later the hourly run makes the job wait for the owner' -ForEach @(
+        foreach ($l in 'comments', 'none') { foreach ($w in 'Building', 'Review, reviewer', 'Review, security reviewer', 'CI, security reviewer') { @{ Path = $w; Lock = $l } } }
+    ) {
+        $g = New-SfPathModel -Path $Path -Minutes 1440
+        $starts = @(Get-SfStarts $g).Count
+        # The wait after a claim moves no clock here, so each read is at the
+        # limit exactly. The second run shows that the wait is stable.
+        Mock -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds { }
+        foreach ($i in 1..2) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock }
+        Assert-SfPathWait $g $Path $script:wePaths[$Path].Wait $false $starts
+        # No event comes from a worker that is silent: the run with no issue reads the job.
+        $g.clock = $g.clock.AddMinutes(1)
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 'none' -Lock $Lock
+        Assert-SfPathWait $g $Path $script:wePaths[$Path].Late $true $starts
+    }
+
+    It '<Path>, -Lock <Lock>: a start record with no time is Not known, and the job waits for the owner' -ForEach @(
+        foreach ($l in 'comments', 'none') { foreach ($w in 'Building', 'Review, reviewer', 'Review, security reviewer', 'CI, security reviewer') { @{ Path = $w; Lock = $l } } }
+    ) {
+        $g = New-SfPathModel -Path $Path -Minutes 5
+        $starts = @(Get-SfStarts $g).Count
+        $script:weSilent['created_at'] = $null
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock
+        Assert-SfPathWait $g $Path "Not known: the start record of the $($script:wePaths[$Path].KindWord) has no time that the factory can read." $true $starts
+    }
+
+    It 'CI: a security pass that comes after the limit still counts, when the owner removed the label' {
+        $g = New-SfPathModel -Path 'CI, security reviewer' -Minutes 1441
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        Add-SfWaitVerdict $g 'CLEAN' 'securityReviewer'
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head $script:weHead -Pull $PullRequest }
+        Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+        $g.clock = $g.clock.AddMinutes(31)
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $g).reason | Should -BeLike 'The guard allowed the merge at commit *'
+    }
+
+    # The other wait on a worker: "A worker runs for this job." holds the next
+    # start while a reviewer has no end. A reviewer pushes nothing, so past its
+    # limit the step goes on, and the job needs no owner for it.
+    It 'the wait "A worker runs for this job." at <At> ends at the limit of the <Kind>: the next worker starts once' -ForEach @(
+        @{ At = 'Building'; Kind = 'reviewer'; State = 'building'; Round = 2; Then = 'review'; ThenRound = 2; Next = 'reviewer round 2' }
+        @{ At = 'Review, FIX FIRST'; Kind = 'reviewer'; State = 'review'; Round = 1; Then = 'building'; ThenRound = 2; Next = 'builder round 2' }
+        @{ At = 'CI, CI result failed'; Kind = 'security-reviewer'; State = 'ci'; Round = 1; Then = 'building'; ThenRound = 1; Next = 'builder round 1' }
+    ) {
+        $g = New-SfWaitModel -State $State -Round $Round
+        $g.refs['refs/heads/factory/job-7'] = $script:weHead
+        $null = Add-SfWaitStart $g $Kind $script:weOld
+        switch ($State) {
+            'building' {
+                $null = Add-SfWaitStart $g 'builder' $script:weOld 2
+                $null = Add-SfFakeComment -Gh $g -Issue 7 -Body "end worker builder round 2 commit $script:weOld result finished" -App $null
+            }
+            'review' { $null = Add-SfWaitStart $g 'reviewer' $script:weHead; Add-SfWaitVerdict $g 'FIX FIRST' }
+            'ci' { Add-SfWaitVerdict $g 'SHIP'; $null = Add-SfFakePull -Gh $g; Add-SfFakeCiResult -Gh $g -Conclusion 'failure' }
+        }
+        $before = @(Get-SfStarts $g).Count
+        $began = $g.clock
+        $g.clock = $began.AddMinutes(1400)
+        $null = Invoke-SfRun
+        $g.issues['7'].labels | Should -Contain "factory:$State"
+        (Get-SfStatusDoc $g).reason | Should -BeLike 'A worker runs for this job.*'
+        @(Get-SfStarts $g).Count | Should -Be $before
+        $g.clock = $began.AddMinutes(1441)
+        $null = Invoke-SfRun
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $g | Should -BeExactly "factory:$Then,round:$ThenRound,worker:$script:pcBuilder"
+        $new = @(Get-SfStarts $g | Select-Object -Skip $before | ForEach-Object { $_.body.Split("`n")[0] })
+        $new.Count | Should -Be 1
+        $new[0] | Should -BeLike "start worker $Next commit $script:weHead type *"
+    }
+
+    # A failed read comes before every step (design section 14.1), so it can
+    # hide a worker past its limit. It must not hide it for longer than the
+    # reads fail, and it must not start a second worker.
+    It '<Path>: <Runs> hourly runs with a failed read hide a worker past its limit only while the read fails' -ForEach @(
+        foreach ($w in 'Building', 'Review, reviewer', 'Review, security reviewer', 'CI, security reviewer') { foreach ($n in 2, 3) { @{ Path = $w; Runs = $n } } }
+    ) {
+        # Today the third run in a row makes the job wait for the owner.
+        # SF-READ-WAIT-TIME-1 ends that: with it, this line is $false.
+        $ownerAfterThree = $true
+        $g = New-SfPathModel -Path $Path -Minutes 1441
+        $starts = @(Get-SfStarts $g).Count
+        $g.failOn = { param($m, $p) $p -like '*/git/matching-refs/*' }
+        foreach ($i in 1..$Runs) {
+            $g.clock = $g.clock.AddMinutes(61)
+            $null = Invoke-SfRun
+            $doc = Get-SfStatusDoc $g
+            $doc.failedReadRuns | Should -Be $i
+            $doc.reason | Should -BeLike 'Not known: the coordinator could not read the branch*'
+            ($g.issues['7'].labels -ccontains 'factory:needs-owner') | Should -Be ($ownerAfterThree -and $i -ge 3)
+        }
+        $g.failOn = $null
+        if ($g.issues['7'].labels -ccontains 'factory:needs-owner') { Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled }
+        $g.clock = $g.clock.AddMinutes(61)
+        $null = Invoke-SfRun
+        (Get-SfStatusDoc $g).failedReadRuns | Should -Be 0
+        Assert-SfPathWait $g $Path $script:wePaths[$Path].Late $true $starts
+    }
+
+    # The writes of the owner wait: with the comment lock the claim, the owner
+    # flag, the status and the release; with no lock the flag and the status.
+    It 'kill and resume, <Path>, -Lock <Lock>: a run stopped before write <K> ends in the clean end state, with no worker started' -ForEach @(
+        foreach ($w in 'Building', 'Review, reviewer', 'Review, security reviewer', 'CI, security reviewer') {
+            foreach ($k in 1..4) { @{ Path = $w; Lock = 'comments'; K = $k; Writes = 4 } }
+            foreach ($k in 1..2) { @{ Path = $w; Lock = 'none'; K = $k; Writes = 2 } }
+        }
+    ) {
+        $clean = New-SfPathModel -Path $Path -Minutes 1441
+        $starts = @(Get-SfStarts $clean).Count
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock
+        $clean.writes | Should -Be $Writes -Because 'these are the stop points'
+        $g = New-SfPathModel -Path $Path -Minutes 1441
+        $g.killAt = $K
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock
+        $g.dead | Should -BeTrue -Because "the first run stops before write $K"
+        $g.dead = $false; $g.killAt = 0
+        foreach ($i in 1..3) { $g.clock = $g.clock.AddMinutes(31); $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock }
+        Get-SfLabelsSorted $g | Should -BeExactly (Get-SfLabelsSorted $clean)
+        @($g.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }).Count | Should -Be 1
+        Assert-SfPathWait $g $Path $script:wePaths[$Path].Late $true $starts
+        if ($Lock -eq 'comments') { @(Get-SfLockLines $g)[-1] | Should -BeLike $(if ($K -eq 4) { 'claim job 7 token *' } else { 'release job 7' }) }
+        else { $g.issues['1'].comments.Count | Should -Be 0 }
+    }
+}
+
 Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTIONS-HOST-1)' {
     # Design section 14.5: the workflow's concurrency group lets one run go at
     # a time, so the run takes no comment lock. The wrong lock for the host
