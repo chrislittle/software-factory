@@ -214,3 +214,6 @@ follow:
 new sentence: "the owner writes its missing scope and complexity labels and
 changes its state label to Ready." It is two sentences now, and the two tests
 that quote it follow.
+The first new words asked for each label "that the job does not have". The review
+refused them: the labels exclude each other, so an owner could write two scope
+labels. The words are now the labels "that the job still needs".

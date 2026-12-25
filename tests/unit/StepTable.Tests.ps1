@@ -1278,7 +1278,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
             }
             $answer = '{"schemaVersion":2,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"complex","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
             $script:factsAnswer = $answer
-            $script:intakeUnknown = 'Intake: Not known. The decider gave no answer. To build the job, the owner writes each scope or complexity label that the job does not have. The owner changes its state label to Ready. Then the owner removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
+            $script:intakeUnknown = 'Intake: Not known. The decider gave no answer. To build the job, the owner writes the scope and complexity labels that the job still needs. Then the owner changes its state label to Ready, and removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
             $script:factsClean = Invoke-SfFactsLife -Answer $answer
             $script:factsOwnerClean = Invoke-SfFactsLife -Answer $null
         }
