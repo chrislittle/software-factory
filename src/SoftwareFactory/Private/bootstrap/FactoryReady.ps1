@@ -133,7 +133,11 @@ function Get-SfFactoryReadiness {
         'present-not-known' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         'not-known' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         'stop' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
-        default { New-SfReadyLine -Check 'CI result job' -Result 'Missing' -Detail 'No workflow has a job named CI result.' }
+        default {
+            # A file that the factory cannot read could hold the job.
+            if ($ci.Unclear) { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Unclear }
+            else { New-SfReadyLine -Check 'CI result job' -Result 'Missing' -Detail 'No workflow has a job named CI result.' }
+        }
     }
 
     # Branch protection of the default branch.

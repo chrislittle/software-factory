@@ -185,7 +185,7 @@ function Get-SfJobFactsAnswer {
         $made = $c['created_at']
         $changed = $c['updated_at']
         if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) {
-            return (& $out 'not-known' 'An answer of the decider was changed after the decider wrote it.')
+            return (& $out 'not-known' 'An answer of the decider changed after the decider wrote it.')
         }
         $id = $c['id']
         if (($id -isnot [int] -and $id -isnot [long]) -or $starts -ne 1 -or $ends -ne 1) { return (& $out 'not-known' $badForm) }

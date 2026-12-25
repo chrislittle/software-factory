@@ -58,7 +58,7 @@ function Invoke-SfTestRecordRun {
     }
 
     try { $settings = Read-SfTargetSettings -Json ([System.IO.File]::ReadAllText((Join-Path $mainFull '.factory/settings.json'))) }
-    catch { return (& $finish 'Not known: the settings file on main cannot be read.') }
+    catch { return (& $finish 'Not known: the test record run cannot read the settings file on main.') }
     try { $changed = @(Get-SfTestRecordChangedFiles -Repository $headFull -BaseCommit $BaseCommit -HeadCommit $HeadCommit) }
     catch { return (& $finish 'Not known: git could not list the files that the head commit changes.') }
     $plan = Get-SfTestRunPlan -Settings $settings -ChangedFiles $changed
@@ -72,7 +72,7 @@ function Invoke-SfTestRecordRun {
             $null = [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($to))
             [System.IO.File]::Copy($from, $to, $true)
         }
-        catch { return (& $finish 'Not known: a test file of the head commit could not be copied into the checkout of the merge base.') }
+        catch { return (& $finish 'Not known: the test record run could not copy a test file of the head commit into the checkout of the merge base.') }
     }
 
     $program = $plan.Command[0]

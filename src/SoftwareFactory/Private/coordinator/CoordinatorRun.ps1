@@ -231,7 +231,7 @@ function Get-SfLockNotKnownWords {
     param([Parameter(Mandatory)][long]$LockIssue, [Parameter(Mandatory)][int]$Count, [Parameter(Mandatory)][bool]$AnswerKnown)
     $how = 'If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note.'
     if ($AnswerKnown) { return "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release and after the last answer of the owner. $how" }
-    "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release. $how Not known: the coordinator could not read the issue events of the job ticket, so it could not see the last answer of the owner."
+    "Lock: Not known. The lock issue #$LockIssue has $Count lock notes for this job after its last release. $how Not known: the coordinator could not read the issue events of the job ticket. It could not see the last answer of the owner."
 }
 
 function Read-SfCoordinatorPause {

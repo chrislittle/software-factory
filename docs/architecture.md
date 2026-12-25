@@ -170,6 +170,7 @@ No model output can open it.
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
   - the `CI result` job needs every other job;
   - no job of the CI workflow has `continue-on-error`, on the job or on a step;
+  - the `CI result` job is the factory's own: the same script, and no other key in the job or around it that can change its result;
   - the review says SHIP;
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;
   - the security pass and the layer-2 scan record are there, when the settings file needs them;
@@ -179,7 +180,7 @@ No model output can open it.
   - the factory is not paused, and the release stop is off;
   - the item is in the version in work, or has no version.
 - **Unknown.** A part of the proof that a read could not fill is null. The guard refuses it as Not known, never as a pass.
-- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). [`CiContinueOnError.Tests.ps1`](../tests/unit/CiContinueOnError.Tests.ps1) holds the forms that can hide `continue-on-error` in a workflow. `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
+- **Tests.** [`Guard.Tests.ps1`](../tests/unit/Guard.Tests.ps1) and [`MergeProof.Tests.ps1`](../tests/unit/MergeProof.Tests.ps1). [`CiContinueOnError.Tests.ps1`](../tests/unit/CiContinueOnError.Tests.ps1) holds the forms that can hide `continue-on-error` in a workflow. [`CiResultJob.Tests.ps1`](../tests/unit/CiResultJob.Tests.ps1) holds the forms of a `CI result` job that can pass when a job it needs fails. `tests/fixtures/merge-proof/` holds GitHub answers recorded in the sandbox. Each refusal of the guard got a mutation check when it was built (CLAUDE.md hard rule 12).
 - **Attack list.** [`GuardAttacks.Tests.ps1`](../tests/unit/GuardAttacks.Tests.ps1) runs the real guard on each case of [`tests/fixtures/guard-attacks/attacks.json`](../tests/fixtures/guard-attacks/attacks.json): bad merge proofs, one at least for each check of the guard decision schema. Most cases change fields of a passing proof, some are the whole text of a proof, and one makes a check of the guard throw (SF-GUARD-ATTACK-TESTS-RAW-1). Each case must be refused with its check. The test fails when a check of the schema has no case (SF-GUARD-ATTACK-TESTS-1).
 
 ### 3.3 The coordinator and its lock
@@ -400,6 +401,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 | [`CiResult`](../tests/unit/CiResult.Tests.ps1) | a `CI result` job that passes on any result but success, or on shares that do not agree, or a time limit of the `tests` or the `windows` job that is not 30 minutes |
 | [`ProductNames`](../tests/unit/ProductNames.Tests.ps1) | an old product name in the documents |
 | [`FactoryWords`](../tests/unit/FactoryWords.Tests.ps1) | a word of a target's product in any file |
+| [`ModuleWords`](../tests/unit/ModuleWords.Tests.ps1) | a passive, an -ing word or a sentence that is too long in the module's text |
 | [`ReadmeQuickStart`](../tests/unit/ReadmeQuickStart.Tests.ps1) | a command, a link or a picture in README.md, the user guide or this document that is not real; in the agent guide, `docs/agent-guide.md`, a command that is not real or that the prompts do not allow |
 | [`DocumentState`](../tests/unit/DocumentState.Tests.ps1) | a link in README.md, the user guide, the agent guide or a list of open work in this document that calls a closed item not finished; an exported cmdlet, a schema or a permission of the coordinator workflow that this document does not name |
 | [`AgentGuide`](../tests/unit/AgentGuide.Tests.ps1) | in the agent guide, a missing or changed rule that a prompt depends on; a list of risky paths that does not name the guide, the prompts and the rule files of this repository |
@@ -506,7 +508,6 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 - A reviewer GitHub App, so that a builder cannot write as the reviewer: [SF-REVIEWER-APP-1](backlog/sf-reviewer-app-1-the-reviewer-posts-as-its-own-github-app.md), [SF-SECURITY-REVIEWER-APP-1](backlog/sf-security-reviewer-app-1-the-reviewer-can-write-a-security-pass.md).
 - A coordinator identity that no other process of the owner can use: [SF-COORDINATOR-IDENTITY-1](backlog/sf-coordinator-identity-1-the-coordinator-is-the-factory-github-app.md), [SF-COORDINATOR-SOURCE-1](backlog/sf-coordinator-source-1-other-routines-match-the-coordinator.md).
 - On the GitHub Actions host, any workflow can write as `github-actions[bot]`: [SF-ACTIONS-HOST-IDENTITY-1](backlog/sf-actions-host-identity-1-any-workflow-can-write-as-the-coordinator.md).
-- A branch can change the script of its own `CI result` job: [SF-CI-RESULT-STEP-1](backlog/sf-ci-result-step-1-the-ci-result-step-fails-on-a-failed-job.md).
 - The guard does not read a reusable workflow or an action that the CI uses: [SF-CI-CALLED-FILES-1](backlog/sf-ci-called-files-1-the-guard-does-not-read-the-files-the-ci-calls.md).
 - On the GitHub Actions host, the coordinator cannot open the pull request with its `pull-requests: read` token: [SF-ACTIONS-HOST-PR-1](backlog/sf-actions-host-pr-1-the-actions-coordinator-cannot-open-the-pull-request.md).
 - The factory's own GitHub App, which an unattended merge needs: [SF-ACTIONS-HOST-MERGE-1](backlog/sf-actions-host-merge-1-the-actions-host-makes-the-merge-call.md).
