@@ -526,4 +526,58 @@ test('the button closes its own part', () => {
   eq(closed, [], 'a click elsewhere closes nothing');
 });
 
+// ---- a read wait (SF-READ-WAIT-TIME-1, design sections 11 and 14.1) --------
+
+const READ_WAIT = 'Not known: the coordinator could not read its branch. The reads of this job failed in each run since 2026-12-24 09:30 UTC. When GitHub answers and all reads work, the job goes on by itself.';
+
+// The sample's job 47 with the read wait mark, as the step table writes it.
+function readWaitEntry(change) {
+  const entry = repo();
+  const job = jobOf(entry, 47);
+  job.labels = ['factory:building', 'worker:pc-claude', 'round:1'];
+  job.open = true;
+  job.status = { result: 'ok', reason: null, commentLink: null, updatedAt: '2026-12-24T12:00:00Z',
+    document: Object.assign({}, JOB_STATUS, { issue: 47, state: 'building', needsOwner: false, failedReadRuns: 3,
+      failedReadSince: '2026-12-24T09:30:00Z', readWaitAt: '2026-12-24T12:00:00Z', reason: READ_WAIT }) };
+  if (change) { change(job); }
+  return entry;
+}
+const ALL_JOBS = { workType: 'all', show: 'problems', q: '' };
+
+test('a job with the read wait mark is in Problems, in the filter and in the job panel, and not in Your actions', () => {
+  const entry = readWaitEntry();
+  const board = app.boardOf(entry);
+  const v = board.jobs.find(j => j.issue === 47);
+  const rows = app.problemsOf(board, entry).filter(p => p.issue === 47);
+  eq(rows, [{ text: 'Job #47: ' + READ_WAIT, link: v.link, issue: 47 }], 'one row in Problems, with the reason');
+  eq(app.matchJob(v, ALL_JOBS), true, 'the filter Problems');
+  eq(app.actionsOf(board).some(a => a.issue === 47), false, 'not in Your actions: the owner does nothing');
+  eq(v.needsOwner, false, 'no mark Waits for the owner');
+  const html = app.jobDrawerBody(v, entry, 'overview');
+  ok(html.includes('<b>The reads of this job fail</b><p>' + READ_WAIT + '</p>'), 'the job panel says it at the top');
+  eq(html.includes('Your action'), false, 'the job panel has no Your action');
+});
+
+test('no read wait shows without its mark, for a wait for the owner, or for a job that is over', () => {
+  const cases = {
+    'failed reads under the limit': j => { j.status.document.readWaitAt = null; j.status.document.failedReadRuns = 2; },
+    'a version 3 document': j => { delete j.status.document.readWaitAt; delete j.status.document.failedReadSince; j.status.document.schemaVersion = 3; },
+    'the owner label': j => { j.labels.push('factory:needs-owner'); },
+    'a status that says the job waits for the owner': j => { j.status.document.needsOwner = true; },
+    'a closed issue': j => { j.open = false; },
+    'a merged job': j => { j.labels = ['factory:merged']; j.status.document.state = 'merged'; },
+    'a stopped job': j => { j.labels = ['factory:stopped']; j.status.document.state = 'stopped'; }
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const entry = readWaitEntry(change);
+    const board = app.boardOf(entry);
+    const v = board.jobs.find(j => j.issue === 47);
+    eq(app.problemsOf(board, entry).filter(p => p.issue === 47), [], name + ': no row in Problems');
+    eq(app.matchJob(v, ALL_JOBS), false, name + ': the filter');
+    eq(app.jobDrawerBody(v, entry, 'overview').includes('<b>The reads of this job fail</b>'), false, name + ': the job panel');
+  }
+  const both = readWaitEntry(cases['the owner label']);
+  eq(app.actionsOf(app.boardOf(both)).some(a => a.issue === 47), true, 'a wait for the owner is in Your actions');
+});
+
 run('app');

@@ -68,6 +68,24 @@ BeforeAll {
         }
     }
 
+    function New-SfTestStatusBody {
+        <# The coordinator's status comment (its own writer), with the read wait mark, or with a count under the limit. #>
+        param([switch]$Mark, [long]$Issue = 7)
+        InModuleScope SoftwareFactory -Parameters @{ m = [bool]$Mark; i = $Issue } {
+            param($m, $i)
+            ConvertTo-SfStatusComment -Status ([ordered]@{
+                    schemaVersion = 4; issue = $i; item = 'SB-EXAMPLE-1'; state = 'building'; round = 1; workType = $null; ciRunners = $null
+                    review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
+                    security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
+                    ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
+                    needsOwner = $false; failedReadRuns = $(if ($m) { 3 } else { 2 }); failedReadSince = '2026-12-24T09:30:00Z'
+                    readWaitAt = $(if ($m) { '2026-12-24T12:00:00Z' } else { $null })
+                    reason = 'Not known: the coordinator could not read its branch.'
+                    doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                })
+        }
+    }
+
     # ---- a model of one target repository, for the boundary mocks ----
     function New-SfTestHub {
         <#
@@ -968,6 +986,36 @@ Describe 'what stops a start' {
         $script:h.scriptRuns.Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
         $r.Started | Should -Be 0
+    }
+
+    It 'a read wait of the job stops a new worker, and the next run after it starts it (SF-READ-WAIT-TIME-1): <Name>' -ForEach @(
+        @{ Name = 'the mark in the status comment'; Count = 1; Mark = $true; Says = 'Issue 7, builder, round 1: Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.' }
+        @{ Name = 'two status comments: the mark is Not known'; Count = 2; Mark = $false; Says = 'Issue 7, builder, round 1: Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        1..$Count | ForEach-Object { $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark:$Mark) }
+        $r = Invoke-SfTestRun
+        $script:h.scriptRuns.Count | Should -Be 0
+        (Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ').Count | Should -Be 0
+        $r.Started | Should -Be 0
+        $r.Report | Should -Contain $Says
+        # One status comment with no mark: failed reads under the limit stop nothing.
+        $status = @($script:h.comments['7'] | Where-Object { ([string]$_.body).Contains('software-factory:job-status') })
+        if ($Count -eq 2) { $null = $script:h.comments['7'].Remove($status[1]) }
+        $status[0].body = New-SfTestStatusBody
+        (Invoke-SfTestRun).Started | Should -Be 1
+    }
+
+    It 'a read wait does not stop the status script of a worker that runs, or the stop of a stopped job: <Name>' -ForEach @(
+        @{ Name = 'status'; Labels = @('factory:building', 'worker:claude-code-pc-builder', 'round:1') }
+        @{ Name = 'stop'; Labels = @('factory:stopped') }
+    ) {
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestPcClaim -Hub $script:h -At $script:start.AddMinutes(-30)
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark)
+        $script:h.issues['7'].labels = $Labels
+        $null = Invoke-SfTestRun
+        (Get-SfTestRuns -Hub $script:h -Script $Name).Count | Should -Be 1
     }
 
     It 'the pause does not stop the status script of a worker that runs' {

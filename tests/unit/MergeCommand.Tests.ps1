@@ -329,24 +329,6 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $doc.security.needed | Should -BeFalse
     }
 
-    It 'a status comment with a read wait mark: the merge command writes no mark and the count 0 (SF-READ-WAIT-TIME-1)' {
-        $world = New-SfMcAnswers
-        $c = @($world[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { ([string]$_['body']).Contains('<!-- software-factory:job-status -->') })[0]
-        $c['body'] = & (Get-Module SoftwareFactory) {
-            param($b)
-            $s = (ConvertFrom-SfStatusComment -Body $b).Status
-            $s = Copy-SfStatusAsVersion4 -Status $s
-            $s.needsOwner = $true; $s.failedReadRuns = 3; $s.failedReadSince = '2026-12-24T09:30:00Z'; $s.readWaitAt = '2026-12-24T12:00:00Z'
-            ConvertTo-SfStatusComment -Status $s
-        } ([string]$c['body'])
-        Use-SfMcWorld -World $world
-        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
-        $doc = Get-SfMcStatusDoc
-        $doc.readWaitAt | Should -BeNullOrEmpty
-        $doc.failedReadSince | Should -BeNullOrEmpty
-        $doc.failedReadRuns | Should -Be 0
-    }
-
     # Changed on purpose by SF-DONE-MEANS-1: the merge command writes version
     # 3 over a comment of version 1 or 2, with the doneMeans answer none. Since
     # SF-READ-WAIT-TIME-1 it writes version 4, over version 3 too.
@@ -1642,5 +1624,97 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
         $run.Outcome | Should -BeIn @('refused', 'not-known')
         $script:dispatches.Count | Should -Be 0
         $script:writes.Count | Should -Be 0
+    }
+}
+
+Describe 'the merge command and a read wait (design section 14.1; SF-READ-WAIT-TIME-1)' {
+
+    BeforeAll {
+        function Set-SfMcReadWait {
+            <# Puts the read wait mark in the coordinator's status comment, as the step table writes it. #>
+            param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
+            $c = @($Answers[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:statusId })[0]
+            $c['body'] = & (Get-Module SoftwareFactory) {
+                param($b)
+                $s = Copy-SfStatusAsVersion4 -Status (ConvertFrom-SfStatusComment -Body $b).Status
+                $s.failedReadRuns = 3; $s.failedReadSince = '2026-12-24T09:30:00Z'; $s.readWaitAt = '2026-12-24T12:00:00Z'
+                ConvertTo-SfStatusComment -Status $s
+            } ([string]$c['body'])
+        }
+        $script:readWaitLine = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.'
+    }
+
+    It 'the guard allows, and the job has a read wait: no merge call, no label and no status write' {
+        $world = New-SfMcAnswers
+        Set-SfMcReadWait $world
+        (Get-SfMcGuard $world).decision | Should -BeExactly 'allow' -Because 'the guard does not know the mark, so only the plan stops the merge'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'not-known'
+        $run.Lines | Should -Be @($script:readWaitLine, 'Nothing changed.')
+        $script:writes.Count | Should -Be 0
+        (Get-SfMcStatusDoc).readWaitAt | Should -Not -BeNullOrEmpty -Because 'only the coordinator removes the mark'
+    }
+
+    It 'failed reads under the limit have no mark, and the merge goes on' {
+        $world = New-SfMcAnswers
+        Set-SfMcReadWait $world
+        $c = @($world[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:statusId })[0]
+        $c['body'] = & (Get-Module SoftwareFactory) { param($b) $s = (ConvertFrom-SfStatusComment -Body $b).Status; $s.failedReadRuns = 2; $s.readWaitAt = $null; ConvertTo-SfStatusComment -Status $s } ([string]$c['body'])
+        Use-SfMcWorld -World $world
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $doc = Get-SfMcStatusDoc
+        $doc.failedReadRuns | Should -Be 0
+        $doc.failedReadSince | Should -BeNullOrEmpty
+    }
+
+    It 'a pull request that is merged already is still recorded: the mark stops no record' {
+        $world = New-SfMcAnswers
+        Set-SfMcReadWait $world
+        $world[$script:keys.pull].merged = $true
+        $world[$script:keys.pull].state = 'closed'
+        Use-SfMcWorld -World $world
+        $null = Invoke-SfMc
+        @($script:writes | Where-Object What -EQ 'merge').Count | Should -Be 0
+        $doc = Get-SfMcStatusDoc
+        $doc.state | Should -BeExactly 'merged'
+        $doc.readWaitAt | Should -BeNullOrEmpty
+        $doc.failedReadSince | Should -BeNullOrEmpty
+        $doc.failedReadRuns | Should -Be 0
+    }
+
+    It 'with mergeCall merge-workflow: <Name>' -ForEach @(
+        @{ Name = 'the owner''s run sends no dispatch'; Mode = 'owner' }
+        @{ Name = 'the merge job makes no merge call'; Mode = 'merge-job' }
+    ) {
+        $plan = InModuleScope SoftwareFactory -Parameters @{ m = $Mode; head = $script:head; status = $(
+                $w = New-SfMcAnswers; Set-SfMcReadWait $w
+                @($w[$script:jobKeys.comments] | ForEach-Object { $_ } | Where-Object { $_.id -eq $script:statusId })[0].body)
+            answers = $(
+                $a = New-SfMcAnswers
+                $s = Get-SfTestSettings $a
+                $s.schemaVersion = 9; $s.mergeCall = 'merge-workflow'; $s.factoryMergesByItself = $true
+                foreach ($x in $s.trustedSources) { if ($x.kind -eq 'reviewer') { $x.login = 'contoso-review[bot]'; $x.performedViaGitHubApp = 'contoso-review' } }
+                foreach ($c in $a[$script:jobKeys.comments][0]) { if ($c.id -eq 9000000001) { $c.user.login = 'contoso-review[bot]'; $c.performed_via_github_app.slug = 'contoso-review' } }
+                Set-SfTestSettings -Answers $a -Settings $s
+                (Get-SfMcGuard $a).decision | Should -BeExactly 'allow'
+                $a)
+        } {
+            param($m, $head, $status, $answers)
+            $null = $answers
+            $a = Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 7
+            $proof = New-SfMergeProof -Answers $a
+            $json = ConvertTo-Json -InputObject $proof -Depth 64 -Compress
+            $decision = ConvertFrom-Json -InputObject (Test-SfMergeAllowed -ProofJson $json) -AsHashtable
+            $decision['decision'] | Should -BeExactly 'allow'
+            $read = ConvertFrom-Json -InputObject $json -AsHashtable -NoEnumerate
+            $plan = @{ Repository = 'contoso/factory-sandbox'; Answers = $a; Proof = $read; Decision = $decision; Job = 7; PullRequest = 16; Mode = $m; AskedCommit = $head }
+            (Get-SfMergeCommandPlan @plan).Outcome | Should -BeIn 'dispatch', 'merge' -Because 'with no mark the plan goes on'
+            foreach ($c in $a['comments']) { if (([string]$c['body']).Contains('<!-- software-factory:job-status -->')) { $c['body'] = $status } }
+            Get-SfMergeCommandPlan @plan
+        }
+        $plan.Outcome | Should -BeExactly 'not-known'
+        $plan.Lines | Should -Contain $script:readWaitLine
+        $plan.Dispatch | Should -BeNullOrEmpty
     }
 }

@@ -206,6 +206,24 @@ BeforeAll {
     }
     function Get-SfTestFirstLines { param($Hub, [string]$Prefix) @($Hub.comments | ForEach-Object { ([string]$_.body).Split("`n")[0] } | Where-Object { $_.StartsWith($Prefix) }) }
 
+    function New-SfTestStatusBody {
+        <# The coordinator's status comment (its own writer), with the read wait mark, or with a count under the limit. #>
+        param([switch]$Mark, [long]$Issue = 7)
+        InModuleScope SoftwareFactory -Parameters @{ m = [bool]$Mark; i = $Issue } {
+            param($m, $i)
+            ConvertTo-SfStatusComment -Status ([ordered]@{
+                    schemaVersion = 4; issue = $i; item = 'SB-EXAMPLE-1'; state = 'building'; round = 1; workType = $null; ciRunners = $null
+                    review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
+                    security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
+                    ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
+                    needsOwner = $false; failedReadRuns = $(if ($m) { 3 } else { 2 }); failedReadSince = '2026-12-24T09:30:00Z'
+                    readWaitAt = $(if ($m) { '2026-12-24T12:00:00Z' } else { $null })
+                    reason = 'Not known: the coordinator could not read its branch.'
+                    doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                })
+        }
+    }
+
     # ---- the pure decision ----
     function Get-SfTestDecision {
         <# Get-SfCloudWorkerStartDecision on the model, with the settings sample's sources and owners. #>
@@ -476,6 +494,31 @@ Describe 'which start record a cloud run starts (Get-SfCloudWorkerStartDecision)
         $d.Reason | Should -BeExactly 'Not known: GitHub did not list the claim of this run on the job ticket.'
     }
 
+    It 'a job with a read wait gets no claim (SF-READ-WAIT-TIME-1): <Name>' -ForEach @(
+        @{ Name = 'the mark in the status comment'; Bodies = @('mark'); Reason = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself.' }
+        @{ Name = 'two status comments'; Bodies = @('count', 'count'); Reason = 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
+        @{ Name = 'a status comment that the reader refuses'; Bodies = @('broken'); Reason = 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.' }
+    ) {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        foreach ($b in $Bodies) {
+            $text = New-SfTestStatusBody -Mark:($b -ceq 'mark')
+            if ($b -ceq 'broken') { $text = $text.Replace('"schemaVersion": 4', '"schemaVersion": 9') }
+            $null = Add-SfTestComment -Hub $script:h -Body $text
+        }
+        $d = Get-SfTestDecision -Hub $script:h
+        $d.Result | Should -BeExactly 'not-known'
+        $d.Reason | Should -BeExactly $Reason
+    }
+
+    It 'no read wait stops the claim: <Name>' -ForEach @(
+        @{ Name = 'failed reads under the limit'; Mark = $false; Login = 'contoso-owner' }
+        @{ Name = 'a mark that a stranger wrote'; Mark = $true; Login = 'stranger' }
+    ) {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark:$Mark) -Login $Login
+        (Get-SfTestDecision -Hub $script:h).Result | Should -BeExactly 'claim'
+    }
+
     It 'a registry that did not come through its reader is Not known' {
         $d = InModuleScope SoftwareFactory {
             Get-SfCloudWorkerStartDecision -Issue @{ number = 7 } -Comments @() -WorkType 'claude-cloud-builder' -Registry @{ workTypes = @() } -CoordinatorSources @() -TrustedSources @() -Owners @('contoso-owner')
@@ -673,6 +716,17 @@ Describe 'one run of the cloud worker command (Invoke-SfCloudWorkerStart)' {
         $script:h.steps | Should -Be 0
         # The pause is off again: the same start record starts.
         $script:h.pause = 'off'
+        (Invoke-SfTestRun).Start | Should -BeTrue
+    }
+
+    It 'starts nothing while the job has a read wait: no claim and no script (SF-READ-WAIT-TIME-1)' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $status = Add-SfTestComment -Hub $script:h -Body (New-SfTestStatusBody -Mark)
+        $run = Invoke-SfTestRun
+        $run.Report | Should -Be @('Start: no', 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator lets the job go on by itself. The run starts no worker.')
+        $script:h.steps | Should -Be 0
+        # The coordinator ended the read wait: the same start record starts.
+        $status.body = New-SfTestStatusBody
         (Invoke-SfTestRun).Start | Should -BeTrue
     }
 

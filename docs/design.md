@@ -7543,8 +7543,6 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   and starts nothing. It does not add `factory:needs-owner`. The next run
   reads the count as it is. So a long outage never moves a job, and the count
   goes on when GitHub answers again.
-- If the count is written and the needs-owner label after it fails, the run
-  writes nothing more, and its line says that the label failed.
 - If the comments of the job ticket could not be read, the run cannot read
   the count. A new status comment would be a second one, so the run writes
   nothing for the job. SF-COORDINATOR-HEARTBEAT-1 tells the owner that the
