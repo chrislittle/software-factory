@@ -21,12 +21,15 @@
 # It does not accept, on purpose: a quoted value over more than one line, a
 # key with an escape in it, a key written with "?", a tag (!), a tab outside a
 # block text, a control character or a line break that only some YAML readers
-# know, an indent number after | or >, an anchor name used two times, and a
-# second document.
+# know, an indent number after | or >, an anchor name used two times, one key
+# two times in one mapping (YAML 1.2.2 section 3.2.1.1 asks for unique keys, and
+# which one GitHub takes is not known), and a second document.
 #
 # A node is one object with Kind: map (Pairs: each a Key text and a Value
-# node, in order, a repeated key kept), list (Items), alias (Name, Target), or
-# scalar (Value and Style: plain, quoted, block or empty). Pure.
+# node, in order; no key is there two times, but two can differ in case), list (Items), alias (Name, Target), or
+# scalar (Value, Text and Style: plain, quoted, block (|), folded (>) or empty).
+# Value keeps each escape of a text in double quotes as the file has it, so a
+# check for one exact value never takes an escape. Text is what YAML gives. Pure.
 
 function Read-SfWorkflowYaml {
     <#
@@ -72,8 +75,40 @@ function New-SfYamlError {
 
 function New-SfYamlScalar {
     <# A scalar node. #>
-    param([AllowEmptyString()][string]$Value, [string]$Style)
-    [pscustomobject]@{ Kind = 'scalar'; Value = $Value; Style = $Style }
+    param([AllowEmptyString()][string]$Value, [string]$Style, [AllowEmptyString()][string]$Text = $Value)
+    [pscustomobject]@{ Kind = 'scalar'; Value = $Value; Text = $Text; Style = $Style }
+}
+
+function ConvertFrom-SfYamlEscape {
+    <#
+        The text that a value in double quotes stands for: each escape of YAML
+        1.2.2, section 5.7. $Raw holds no other escape (Read-SfYamlQuoted).
+    #>
+    param([AllowEmptyString()][string]$Raw)
+    $short = 'abtnvfreN_LP0'
+    $codes = 7, 8, 9, 10, 11, 12, 13, 27, 0x85, 0xA0, 0x2028, 0x2029, 0
+    $parts = [System.Collections.Generic.List[string]]::new()
+    $from = 0
+    while (($slash = $Raw.IndexOf('\', $from, [System.StringComparison]::Ordinal)) -ge 0) {
+        $parts.Add($Raw.Substring($from, $slash - $from))
+        $mark = [string]$Raw[$slash + 1]
+        $length = if ($mark -ceq 'x') { 2 } elseif ($mark -ceq 'u') { 4 } elseif ($mark -ceq 'U') { 8 } else { 0 }
+        $from = $slash + 2 + $length
+        if ($length) {
+            $code = [int]"0x$($Raw.Substring($slash + 2, $length))"
+            if ($code -gt 0xFFFF) {
+                # .NET holds such a character as two: a surrogate pair.
+                $parts.Add([string][char](0xD800 + (($code - 0x10000) -shr 10)) + [char](0xDC00 + (($code - 0x10000) -band 0x3FF)))
+            }
+            else { $parts.Add([string][char]$code) }
+            continue
+        }
+        $at = $short.IndexOf($mark, [System.StringComparison]::Ordinal)
+        # A space, a quote, a slash and a backslash stand for themselves.
+        $parts.Add($(if ($at -ge 0) { [string][char]$codes[$at] } else { $mark }))
+    }
+    $parts.Add($Raw.Substring($from))
+    $parts -join ''
 }
 
 function Test-SfYamlBlank {
@@ -103,8 +138,9 @@ function Move-SfYamlToContent {
 function Read-SfYamlQuoted {
     <#
         The quoted text that starts at $At of a line: Value, End (the place
-        after its last quote) and Escaped (it has a backslash, so Value is
-        not the text that YAML gives). It must end on the same line.
+        after its last quote), Escaped (it has a backslash, so Value is not
+        the text that YAML gives) and Text (that text). It must end on the
+        same line.
     #>
     param([string]$Line, [int]$At, [int]$Row)
     $pattern = if ($Line[$At] -eq '"') { '^"((?:[^"\\]|\\.)*)"' } else { "^'((?:[^']|'')*)'" }
@@ -118,6 +154,7 @@ function Read-SfYamlQuoted {
     if ($double -and $raw -cnotmatch $known) { throw (New-SfYamlError $Row 'has an escape in a quoted text that YAML does not have') }
     [pscustomobject]@{
         Value   = $(if ($double) { $raw } else { $raw.Replace("''", "'") })
+        Text    = $(if ($double) { ConvertFrom-SfYamlEscape $raw } else { $raw.Replace("''", "'") })
         End     = $At + $m.Length
         Escaped = ($double -and $raw.Contains('\'))
     }
@@ -148,6 +185,7 @@ function Read-SfYamlMap {
     <# The block mapping whose keys are at column $Column. #>
     param($State, [int]$Column, [int]$Depth)
     $pairs = [System.Collections.Generic.List[object]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     while (Move-SfYamlToContent $State) {
         $line = $State.Lines[$State.Row]
         $indent = Get-SfYamlIndent $line
@@ -155,6 +193,7 @@ function Read-SfYamlMap {
         if ($indent -gt $Column) { throw (New-SfYamlError $State.Row 'has an indent that does not agree with the lines above it') }
         $key = Split-SfYamlKey $line.Substring($Column) $State.Row
         if (-not $key) { throw (New-SfYamlError $State.Row 'is not a key that the factory can read') }
+        if (-not $seen.Add($key.Key)) { throw (New-SfYamlError $State.Row 'has a key that is there two times') }
         $pairs.Add([pscustomobject]@{ Key = $key.Key; Value = (Read-SfYamlValue $State $key.Tail $Column $true $Depth) })
     }
     [pscustomobject]@{ Kind = 'map'; Pairs = $pairs.ToArray() }
@@ -223,13 +262,13 @@ function Read-SfYamlValue {
 
     if ($first -eq [char]'|' -or $first -eq [char]'>') {
         if ($text -cnotmatch '^[|>][+-]?( +#.*)?$') { throw (New-SfYamlError $row 'starts a block text in a form that the factory does not read') }
-        return (Read-SfYamlBlockText $State $Parent)
+        return (Read-SfYamlBlockText $State $Parent $(if ($first -eq [char]'|') { 'block' } else { 'folded' }))
     }
     if ($first -eq [char]'"' -or $first -eq [char]"'") {
         $quoted = Read-SfYamlQuoted $text 0 $row
         if (-not (Test-SfYamlBlank $text.Substring($quoted.End))) { throw (New-SfYamlError $row 'has text after a quoted value') }
         $State.Row++
-        return (New-SfYamlScalar $quoted.Value 'quoted')
+        return (New-SfYamlScalar $quoted.Value 'quoted' $quoted.Text)
     }
     if ($first -eq [char]'[' -or $first -eq [char]'{') {
         $cursor = [pscustomobject]@{ State = $State; Column = $State.Lines[$row].Length - $text.Length }
@@ -272,27 +311,31 @@ function Get-SfYamlAlias {
 function Read-SfYamlPlain {
     <#
         A plain value, with the deeper lines that continue it. A comment ends
-        it. A ": " in it is an error in YAML, so it is not read here.
+        it. A ": " in it is an error in YAML, so it is not read here. The end
+        of a line is a space, and each empty line after it is a line break
+        (YAML 1.2.2, section 6.5, Line Folding).
     #>
     param($State, [string]$Text, [int]$Parent)
     if ($Text -cmatch '^[,\[\]{}#&*!|>''"%@`]' -or $Text -cmatch '^[-?:]( |$)') { throw (New-SfYamlError $State.Row 'has a value that the factory cannot read') }
     $parts = [System.Collections.Generic.List[string]]::new()
+    $join = ''
     $piece = $Text
     while ($true) {
         $comment = $piece.IndexOf(' #', [System.StringComparison]::Ordinal)
         if ($comment -ge 0) { $piece = $piece.Substring(0, $comment) }
         if ($piece -cmatch ':( |$)') { throw (New-SfYamlError $State.Row 'has a colon in a value with no quotes') }
-        $parts.Add($piece.Trim(' '))
+        $parts.Add($join + $piece.Trim(' '))
         $State.Row++
         if ($comment -ge 0) { break }
         $next = $State.Row
         while ($next -lt $State.Lines.Count -and $State.Lines[$next] -cmatch '^ *$') { $next++ }
         if ($next -ge $State.Lines.Count -or (Get-SfYamlIndent $State.Lines[$next]) -le $Parent -or $State.Lines[$next] -cmatch '^ *#') { break }
         if ($State.Lines[$next].Contains("`t")) { throw (New-SfYamlError $next 'has a tab') }
+        $join = if ($next -eq $State.Row) { ' ' } else { "`n" * ($next - $State.Row) }
         $State.Row = $next
         $piece = $State.Lines[$next].Trim(' ')
     }
-    New-SfYamlScalar ($parts -join ' ') 'plain'
+    New-SfYamlScalar ($parts -join '') 'plain'
 }
 
 function Read-SfYamlBlockText {
@@ -301,9 +344,10 @@ function Read-SfYamlBlockText {
         content, or deeper. That indent is deeper than $Parent, the column of
         the key or the dash, so a line at the key's own column is never text.
         Value is the lines with that indent removed, one line break between
-        them (also for >), and no empty line at the end.
+        them (also for >), and no empty line at the end. $Style is block for |
+        and folded for >: GitHub reads another text than Value for a folded one.
     #>
-    param($State, [int]$Parent)
+    param($State, [int]$Parent, [string]$Style)
     $State.Row++
     $indent = -1
     $blank = 0
@@ -328,7 +372,7 @@ function Read-SfYamlBlockText {
         $body.Add($line.Substring($indent))
         $State.Row++
     }
-    New-SfYamlScalar (($body -join "`n").TrimEnd("`n")) 'block'
+    New-SfYamlScalar (($body -join "`n").TrimEnd("`n")) $Style
 }
 
 function Move-SfYamlFlow {
@@ -372,12 +416,14 @@ function Read-SfYamlFlow {
     if ($char -eq [char]'{') {
         $Cursor.Column++
         $pairs = [System.Collections.Generic.List[object]]::new()
+        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         while (($start = Move-SfYamlFlow $Cursor) -ne [char]'}') {
             $keyLine = $state.Lines[$state.Row]
             if ($start -eq [char]'"' -and (Read-SfYamlQuoted $keyLine $Cursor.Column $state.Row).Escaped) { throw (New-SfYamlError $state.Row 'has a key with an escape in it') }
             $key = Read-SfYamlFlow $Cursor ($Depth + 1)
             # "{a:1}" is one text to one reader and a key to another.
             if ($key.Kind -cne 'scalar' -or ($key.Style -ceq 'plain' -and $key.Value.Contains(':'))) { throw (New-SfYamlError $state.Row 'has a key in brackets that the factory cannot read') }
+            if (-not $seen.Add($key.Value)) { throw (New-SfYamlError $state.Row 'has a key that is there two times') }
             $value = New-SfYamlScalar '' 'empty'
             $end = Move-SfYamlFlow $Cursor
             if ($end -eq [char]':') {
@@ -395,7 +441,7 @@ function Read-SfYamlFlow {
     if ($char -eq [char]'"' -or $char -eq [char]"'") {
         $quoted = Read-SfYamlQuoted $line $Cursor.Column $state.Row
         $Cursor.Column = $quoted.End
-        return (New-SfYamlScalar $quoted.Value 'quoted')
+        return (New-SfYamlScalar $quoted.Value 'quoted' $quoted.Text)
     }
     if ($char -eq [char]'*') {
         $m = [regex]::Match($line.Substring($Cursor.Column), '^\*([A-Za-z0-9_-]+)(?=[ ,\]}]|$)')

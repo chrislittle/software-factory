@@ -12,7 +12,7 @@
     {
       "check": "ciResult",
       "outcome": "refused",
-      "text": "CI result: the CI result job on the head commit does not need these jobs: lint."
+      "text": "CI result: the CI result job on the head commit does not need these jobs: lint. Add every other job of the workflow to the needs of the CI result job."
     },
     {
       "check": "review",
