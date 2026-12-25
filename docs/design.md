@@ -1695,8 +1695,12 @@ the label, and a status comment that does not show the wait:
   and then the status comment: the notice of the removal, and the reason
   after it, one time each. While the label is off, no other step runs. If the
   head commit moved, that run writes nothing, and the next run sets the label
-  again. If the run stops between the two writes, the next run writes the
+  again. While the guard's head commit differs in every run, the label stays
+  off, and the job still moves nowhere (SF-GUARD-STALE-LOOP-1). If the run stops between the two writes, the next run writes the
   reason with no notice (SF-STOP-REASON-KILL-1).
+- At To sort, after such a removal, the coordinator reads the decider's answer
+  as for a job with the label on. So it asks the decider nothing, and the
+  reason is never about the removed label itself.
 - With the label on, a Not known author of the round or of the work type does
   not stop the search: no label moves on the answer. A failed read of the
   label events is a failed read, as in the table below.

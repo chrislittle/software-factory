@@ -162,3 +162,29 @@ search; the decision passed on whole. The one that survived removed a condition
 that changed nothing (a status comment that shows the wait gives its own
 reason). The code no longer has that condition, and the first two mutations
 were applied again and caught.
+
+### Review round 3 (the re-check at commit 008e9d4b: FIX FIRST, 1 to fix)
+
+- **MUST FIX, fixed.** At To sort, the reason after a removal by another
+  account was false: "The job waited for the owner, and no owner ended that
+  wait." `Read-SfDeciderAsk` saw the label off, so its answer was about the
+  removed label. `Read-SfCoordinatorJob` now gives it the labels with the wait
+  on, when the label rules say that another account removed it. The
+  reason is then the true one, for example that the decider did not answer in
+  30 minutes. `DeciderAsk.ps1` and the step table did not change. The
+  coordinator asks the decider nothing in this case, as before.
+- The other fields of the job read were checked. Only two reads use the label:
+  the question to the decider, and the check that the owner accepted a risk
+  (`Get-SfRiskAcceptedState`). The second one says "not accepted" with the
+  label on and after such a removal, so it did not change.
+- **Note, filed.** SF-APP-OWNER-WAIT-EVENTS-1 names the status record of the job
+  panel.
+- **Note, in the design.** While the guard's head commit differs in every run,
+  the label stays off (SF-GUARD-STALE-LOOP-1).
+- Tests: a stop after the label and before the status, with and without the
+  removal, and a label that the owner set by hand before the question and while
+  the decider runs. Each runs with the lock and with no lock. The six with a
+  removal failed before the change.
+- Mutation checks: 3 applied, 3 caught: the label never added for the read; the
+  label also added when the owner wait is Not known; the label added for each
+  job.

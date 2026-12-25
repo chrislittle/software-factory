@@ -7070,6 +7070,62 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             @(Get-SfFakeQuestions $gh).Count | Should -Be 2
         }
 
+        # SF-OWNER-WAIT-REASON-1: the facts of a job whose label another
+        # account removed are read as with the label on. Else the reason is
+        # about the removed label itself, and it stays for good.
+        It 'the wait for the decider ends in a stop after the label, and <Then>: the reason is the decider''s silence (no lock: <NoLock>)' -ForEach @(
+            foreach ($lock in $false, $true) {
+                @{ NoLock = $lock; Then = 'the label stays'; Removed = $false }
+                @{ NoLock = $lock; Then = 'a stranger removes the label'; Removed = $true }
+            }
+        ) {
+            $gh = New-SfDeciderGitHub -ActionsHost:$NoLock
+            Use-SfFakeGitHub $gh
+            $run = { param($min) $gh.clock = $gh.clock.AddMinutes($min); if ($NoLock) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock none } else { $null = Invoke-SfRun } }
+            & $run 0
+            $gh.killAt = $gh.writes + $(if ($NoLock) { 2 } else { 3 })
+            & $run 31
+            $gh.dead | Should -BeTrue -Because 'the stop must apply'
+            $gh.dead = $false; $gh.killAt = 0
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse -Because 'the stop is before the status write'
+            if ($Removed) { Remove-SfOwnerWait $gh -Login 'contoso-stranger' }
+            & $run 31
+            $why = 'Scope: Not known. The decider did not answer in 30 minutes.'
+            if ($Removed) { $why = "$(InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }) The reason was: $why" }
+            (Get-SfStatusDoc $gh).reason.StartsWith($why, [System.StringComparison]::Ordinal) | Should -BeTrue -Because (Get-SfStatusDoc $gh).reason
+            (Get-SfStatusDoc $gh).reason | Should -Not -BeLike '*no owner ended that wait*'
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+            $writes = $gh.writes
+            & $run 31
+            $gh.writes | Should -Be $writes
+            $gh.deciderDispatches.Count | Should -Be 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+        }
+
+        It 'the owner sets the label by hand <When>, and a stranger removes it: nothing is asked, and the reason is not about the removed label (no lock: <NoLock>)' -ForEach @(
+            foreach ($lock in $false, $true) {
+                @{ NoLock = $lock; When = 'before the first question'; Asked = 0; Why = ' The reason was: Scope: Not known. The decider gave no answer.' }
+                @{ NoLock = $lock; When = 'while the decider runs'; Asked = 1; Why = '' }
+            }
+        ) {
+            $gh = New-SfDeciderGitHub -ActionsHost:$NoLock
+            Use-SfFakeGitHub $gh
+            $run = { param($min) $gh.clock = $gh.clock.AddMinutes($min); if ($NoLock) { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock none } else { $null = Invoke-SfRun } }
+            if ($Asked) { & $run 0 }
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner'
+            Remove-SfOwnerWait $gh -Login 'contoso-stranger'
+            & $run 5
+            $want = "$(InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords })$Why"
+            $reason = (Get-SfStatusDoc $gh).reason
+            if ($Why) { $reason.StartsWith($want, [System.StringComparison]::Ordinal) | Should -BeTrue -Because $reason } else { $reason | Should -BeExactly $want }
+            $reason | Should -Not -BeLike '*no owner ended that wait*'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
+            $gh.deciderDispatches.Count | Should -Be $Asked
+            @(Get-SfFakeQuestions $gh).Count | Should -Be $Asked
+        }
+
         It 'the answer comes: the job facts are written, and nothing is asked again' {
             $gh = New-SfDeciderGitHub
             Use-SfFakeGitHub $gh
