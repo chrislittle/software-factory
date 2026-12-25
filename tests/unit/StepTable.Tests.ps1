@@ -809,7 +809,7 @@ Describe 'the step table: Review' {
         $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State $State)) }
         $out = Get-SfStep $job
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -Be 'The reviewer stopped and wrote no verdict on the head commit.'
+        $out.Reason | Should -Be 'The reviewer stopped and wrote no verdict on the head commit. The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
     }
 
     It 'two reviewer verdicts on the head that do not agree: Not known' {
@@ -1430,15 +1430,27 @@ Describe 'the step table: unknown is its own answer' {
         @($out.Actions).Count | Should -Be 0
     }
 
-    It 'the owner set the label by hand: the status shows the wait once, then nothing' {
+    # SF-OWNER-WAIT-REASON-1, review round 1: while the builder runs, a later
+    # run can still find the reason of a wait that a stopped run did not
+    # write. So the status says the true sentence, and needsOwner stays false
+    # until the answer no longer changes by itself.
+    It 'the owner set the label by hand while a worker runs: one status write, then nothing until the job changes' {
         $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfWorker -State 'running')) }
         $out = Get-SfStep $job
         Get-SfDoOrder $out | Should -Be 'write-status'
-        $out.Status.needsOwner | Should -BeTrue
+        $out.NeedsOwner | Should -BeTrue
+        $out.Status.needsOwner | Should -BeFalse
         $out.Status.state | Should -Be 'building'
         $out.Reason | Should -Be 'The job waits for the owner.'
+        $out.Status.reason | Should -Be 'The job waits for the owner.'
         $job.statusComment = Write-SfBody $out.Status
         @((Get-SfStep $job).Actions).Count | Should -Be 0
+        # The builder stopped with an error: the reason is known now.
+        $job.workers = @((New-SfWorker -State 'failed'))
+        $out = Get-SfStep $job
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Reason | Should -Be 'The builder stopped with an error.'
+        Get-SfDoOrder $out | Should -Be 'write-status'
     }
 
     # A status that shows the wait keeps the reason the owner was asked for,
@@ -2531,6 +2543,308 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
         Test-Json -Json ($out.Status | ConvertTo-Json -Depth 10) -Schema $statusSchema -ErrorAction SilentlyContinue | Should -BeTrue
     }
 
+    # SF-OWNER-WAIT-REASON-1 (design section 5, Waits for the owner): a run
+    # that stopped after the flag and before the status write at the guard
+    # step. The step table asks for the guard again, and the status gets the
+    # guard's reason. Nothing else may move while the flag is set. The
+    # decisions come from the real guard, with the flag in the proof.
+    Context 'the flag is set, and the status does not show the wait (SF-OWNER-WAIT-REASON-1)' {
+        BeforeAll {
+            $script:flagged = @('factory:ci', 'worker:pc-claude', 'round:2', 'factory:needs-owner')
+            $script:byHandWords = 'The job waits for the owner.'
+            function Assert-SfOnlyStatus {
+                param($Out, [string]$Reason)
+                $Out.Step | Should -BeExactly 'wait'
+                $Out.NeedsOwner | Should -BeTrue
+                $Out.Reason | Should -BeExactly $Reason
+                Get-SfDoOrder $Out | Should -BeExactly 'write-status' -Because 'the flag stays, and nothing else moves'
+                $Out.Status.needsOwner | Should -BeTrue
+                $Out.Status.state | Should -BeExactly 'ci'
+                $Out.Status.round | Should -Be 2
+                $Out.Status.merge | Should -BeNullOrEmpty
+                $Out.Status.reason | Should -BeExactly $Reason
+            }
+        }
+
+        It 'with no decision: asks for the guard on the head commit, and gives no other action' {
+            $out = Get-SfStep (New-SfStallJob @{ labels = $script:flagged })
+            $out.Step | Should -BeExactly 'ask-guard'
+            Get-SfDoOrder $out | Should -BeExactly 'ask-guard'
+            $out.Actions[0].commit | Should -BeExactly $script:H
+            $out.Status | Should -BeNullOrEmpty -Because 'no status is written before the answer'
+        }
+
+        It 'a status that shows the wait: the guard is not asked again' {
+            $job = New-SfStallJob @{ labels = $script:flagged; guardDecision = (New-SfRealGuard -Change $script:noPass -Labels $script:flagged) }
+            $job.statusComment = Write-SfBody (Get-SfStep $job).Status
+            $job.guardDecision = $null
+            $out = Get-SfStep $job
+            $out.Step | Should -BeExactly 'wait'
+            @($out.Actions).Count | Should -Be 0
+            $out.Reason | Should -BeExactly "The guard refused the merge. $script:stallText"
+        }
+
+        It 'a refusal that needs the owner: the guard''s reason, without the refusal for the flag itself' {
+            $guard = New-SfRealGuard -Change $script:noPass -Labels $script:flagged
+            @($guard.reasons | ForEach-Object { $_.text }) | Should -Contain $script:byHandWords -Because 'the real guard refuses a job with the flag'
+            @($guard.reasons).Count | Should -Be 2
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) "The guard refused the merge. $script:stallText"
+            @($guard.reasons).Count | Should -Be 2 -Because 'the decision itself is not changed'
+        }
+
+        It 'the owner set the flag by hand, and the guard''s answer is no owner wait (<What>): the reason does not name the guard' -ForEach @(
+            @{ What = 'only the flag'; Change = $null }
+            @{ What = 'the flag and the pause'; Change = { param($pr) $pr.factoryPaused = $true } }
+            @{ What = 'the flag and a release stop'; Change = { param($pr) $pr.mergingStoppedForRelease = $true } }
+            @{ What = 'the flag and no test record: no run is asked for'; Change = { param($pr) $pr.testRecord = @{ found = $false } } }
+        ) {
+            $guard = New-SfRealGuard -Change $Change -Labels $script:flagged
+            $guard.decision | Should -BeExactly 'refuse'
+            $job = New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard }
+            $job.testRecord = @{ found = $false }
+            Assert-SfOnlyStatus (Get-SfStep $job) $script:byHandWords
+        }
+
+        It 'an allow while the flag is set (mergeCall <Call>): no merge, no dispatch, and the flag stays' -ForEach @(
+            @{ Call = 'allowed' }, @{ Call = 'merge-workflow' }, @{ Call = 'owner-command' }, @{ Call = 'not-allowed' }
+        ) {
+            # The flag was off when the proof was read, and on at the job read.
+            $guard = New-SfRealGuard
+            $guard.decision | Should -BeExactly 'allow'
+            $job = New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard; mergeCall = $Call }
+            $job.repository = 'contoso/target'
+            Assert-SfOnlyStatus (Get-SfStep $job) $script:byHandWords
+        }
+
+        It 'a decision for another commit is never used: the step table asks again' {
+            foreach ($change in $null, $script:noPass) {
+                $guard = New-SfRealGuard -Change $change -Labels $script:flagged
+                $guard.headCommit = 'e' * 40
+                $out = Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })
+                Get-SfDoOrder $out | Should -BeExactly 'ask-guard'
+            }
+        }
+
+        It 'a guard that could not read the labels: that Not known reason stays' {
+            $guard = New-SfRealGuard -Change { param($pr) $pr.labels = $null }
+            $text = @($guard.reasons | Where-Object { $_.check -ceq 'waitsForOwner' -and $_.outcome -ceq 'notKnown' })[0].text
+            $text | Should -Not -BeNullOrEmpty
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) "The guard refused the merge. $text"
+        }
+
+        It 'a guard that could not read the head commit: the same reason as without the flag' {
+            $noHead = { param($pr) $pr.headCommit = $null }
+            $clean = Get-SfStep (New-SfStallJob @{ guardDecision = (New-SfRealGuard -Change $noHead) })
+            $clean.Step | Should -BeExactly 'wait-for-owner'
+            $guard = New-SfRealGuard -Change $noHead -Labels $script:flagged
+            $guard.headCommit | Should -BeNullOrEmpty
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) $clean.Reason
+        }
+
+        It 'a wait that a later run can change does not end the search for the reason: <What>' -ForEach @(
+            @{ What = 'CI runs again on the head'; Change = @{ ciRuns = 'running' } }
+            @{ What = 'no CI result yet on the head'; Change = @{ ciRuns = 'none' } }
+            @{ What = 'no builder has room at Ready'; Change = @{ labels = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner'); builderRoom = $false; workers = @() } }
+            @{ What = 'the pause stops a start at Ready'; Change = @{ labels = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner'); paused = $true; workers = @() } }
+            @{ What = 'the reviewer runs at Review'; Change = @{ labels = @('factory:review', 'worker:pc-claude', 'round:2', 'factory:needs-owner'); verdicts = @(); workers = 'reviewer' } }
+        ) {
+            $c = @{ labels = $script:flagged }
+            foreach ($k in $Change.Keys) { $c[$k] = $Change[$k] }
+            if ($c.ciRuns -is [string]) { $c.ciRuns = @(if ($c.ciRuns -eq 'running') { @{ name = 'CI result'; event = 'push'; commit = $script:H; status = 'in_progress'; conclusion = $null; link = 'https://github.com/contoso/target/actions/runs/41' } }) }
+            if ($c.workers -is [string]) { $c.workers = @((New-SfWorker -Kind 'reviewer' -Round 2 -StartCommit $script:H -State 'running')) }
+            if ($c.labels -ccontains 'factory:review') { $c.branchRisk = @{ result = 'normal'; reason = 'x' } }
+            $job = New-SfStallJob $c
+            $out = Get-SfStep $job
+            $out.Step | Should -BeExactly 'wait'
+            $out.NeedsOwner | Should -BeTrue
+            $out.Reason | Should -BeExactly $script:byHandWords
+            Get-SfDoOrder $out | Should -BeExactly 'write-status'
+            $out.Status.reason | Should -BeExactly $script:byHandWords
+            $out.Status.needsOwner | Should -BeFalse -Because 'needsOwner true ends the search for the reason'
+            $job.statusComment = Write-SfBody $out.Status
+            @((Get-SfStep $job).Actions).Count | Should -Be 0 -Because 'nothing changed, so nothing is written again'
+        }
+
+        It 'a guard refusal that a run, a worker or the next read ends does not end the search: <What>' -ForEach @(
+            @{ What = 'CI result on main did not finish'; Change = { param($pr) $pr.mainCiResult.runs[0].status = 'in_progress'; $pr.mainCiResult.runs[0].conclusion = $null } }
+            @{ What = 'the same, and the pause'; Change = { param($pr) $pr.factoryPaused = $true; $pr.mainCiResult.runs[0].status = 'in_progress'; $pr.mainCiResult.runs[0].conclusion = $null } }
+            @{ What = 'main moved'; Change = { param($pr) $pr.mergeBaseCommit = ('9' * 40); $pr.testRecord.baseCommit = ('9' * 40) } }
+        ) {
+            $job = New-SfStallJob @{ labels = $script:flagged; guardDecision = (New-SfRealGuard -Change $Change -Labels $script:flagged) }
+            $out = Get-SfStep $job
+            $out.Reason | Should -BeExactly $script:byHandWords
+            $out.Status.needsOwner | Should -BeFalse
+            Get-SfDoOrder $out | Should -BeExactly 'write-status'
+            $job.statusComment = Write-SfBody $out.Status
+            @((Get-SfStep $job).Actions).Count | Should -Be 0
+            $job.guardDecision = $null
+            (Get-SfStep $job).Step | Should -BeExactly 'ask-guard'
+        }
+
+        It 'an item for a later version ends the search: it can wait for days, and the guard is not asked in each run' {
+            $guard = New-SfRealGuard -Change { param($pr) $pr.version.itemVersion = '1.2.0' } -Labels $script:flagged
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) $script:byHandWords
+        }
+
+        It 'a state that the step table does not move (<State>) ends the search' -ForEach @(@{ State = 'to-sort' }, @{ State = 'stopped' }) {
+            $job = New-SfStallJob @{ labels = @("factory:$State", 'worker:pc-claude', 'factory:needs-owner') }
+            $job.facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' }
+            $out = Get-SfStep $job
+            $out.Reason | Should -BeExactly $script:byHandWords
+            $out.Status.needsOwner | Should -BeTrue
+        }
+
+        It 'a step that nothing does while the flag is on (<Step>) ends the search' -ForEach @(
+            @{ Step = 'open-pull-request'; State = 'review'; Pull = 'open' }
+            @{ Step = 'record-merge'; State = 'ci'; Pull = 'merged' }
+        ) {
+            $job = New-SfStallJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:2') }
+            $job.pullRequest.state = $Pull
+            $job.branchRisk = @{ result = 'normal'; reason = 'x' }
+            (Get-SfStep $job).Step | Should -BeExactly $Step -Because 'without the flag this is the step'
+            $job.labels = @($job.labels) + 'factory:needs-owner'
+            $out = Get-SfStep $job
+            $out.Reason | Should -BeExactly $script:byHandWords
+            Get-SfDoOrder $out | Should -BeExactly 'write-status'
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Status.state | Should -BeExactly $State
+            $out.Status.merge | Should -BeNullOrEmpty
+        }
+
+        It 'at Merged nothing is written: the status needs its merge record' {
+            $out = Get-SfStep (New-SfStallJob @{ labels = @('factory:merged', 'worker:pc-claude', 'round:2', 'factory:needs-owner') })
+            $out.Step | Should -BeExactly 'wait'
+            @($out.Actions).Count | Should -Be 0
+        }
+
+        It 'a failed read: the count is written as without the flag, run 3 gives its reason, and one good read asks the guard again' {
+            $job = New-SfStallJob @{ labels = $script:flagged; failedReads = @('the branch') }
+            foreach ($n in 1, 2) {
+                $out = Get-SfStep $job
+                $out.Step | Should -BeExactly 'read-wait'
+                $out.Wait | Should -BeTrue
+                $out.NeedsOwner | Should -BeTrue
+                Get-SfDoOrder $out | Should -BeExactly 'write-status'
+                $out.Status.failedReadRuns | Should -Be $n
+                $out.Status.needsOwner | Should -BeFalse
+                $out.Reason | Should -BeLike "*could not read the branch. This is run $n of 3*"
+                $job.statusComment = Write-SfBody $out.Status
+            }
+            $good = New-SfStallJob @{ labels = $script:flagged; statusComment = $job.statusComment }
+            Get-SfDoOrder (Get-SfStep $good) | Should -BeExactly 'ask-guard'
+            $good.guardDecision = New-SfRealGuard -Change $script:noPass -Labels $script:flagged
+            $kept = Get-SfStep $good
+            Assert-SfOnlyStatus $kept "The guard refused the merge. $script:stallText"
+            $kept.Status.failedReadRuns | Should -Be 0
+            $out = Get-SfStep $job
+            $out.Step | Should -BeExactly 'read-wait'
+            Get-SfDoOrder $out | Should -BeExactly 'write-status' -Because 'the flag is on already'
+            $out.Status.failedReadRuns | Should -Be 3
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Reason | Should -BeExactly 'Not known: the coordinator could not read the branch in 3 runs in a row.'
+            $job.statusComment = Write-SfBody $out.Status
+            @((Get-SfStep $job).Actions).Count | Should -Be 0
+        }
+
+        It 'another refusal of the check waitsForOwner stays: only the refusal for the flag itself is left out' {
+            $guard = New-SfRealGuard -Change $script:noPass -Labels $script:flagged
+            foreach ($r in $guard.reasons) { if ($r.check -ceq 'waitsForOwner') { $r.text = 'Another text.' } }
+            (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })).Reason | Should -BeLike '*Another text.*'
+        }
+
+        # The merge with SF-OWNER-LABEL-RULE-1. The label is off, and another
+        # account removed it: the guard says so in its second text.
+        Context 'another account removed the label, and the status does not show the wait' {
+            BeforeAll {
+                $script:notice = InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }
+                $script:removedRules = [ordered]@{ ownerWait = $true; round = $null; workType = $null }
+                $script:removedPass = { param($pr) $pr.securityPass = @{ found = $false }; $pr.ownerWait = $true }
+                function Assert-SfSetAgain {
+                    param($Out, [string]$Reason)
+                    $Out.Step | Should -BeExactly 'wait-for-owner'
+                    Get-SfDoOrder $Out | Should -BeExactly 'labels,write-status' -Because 'the label goes on again, and nothing else moves'
+                    @($Out.Actions[0].add) | Should -Be @('factory:needs-owner')
+                    @($Out.Actions[0].remove).Count | Should -Be 0
+                    $Out.Status.needsOwner | Should -BeTrue
+                    $Out.Status.merge | Should -BeNullOrEmpty
+                    $Out.Status.reason | Should -BeExactly $Reason
+                }
+            }
+
+            It 'the guard is asked first, and the notice and the guard''s reason are there one time each' {
+                $job = New-SfStallJob @{ labelRules = $script:removedRules }
+                $ask = Get-SfStep $job
+                $ask.Step | Should -BeExactly 'ask-guard'
+                Get-SfDoOrder $ask | Should -BeExactly 'ask-guard'
+                $ask.Actions[0].commit | Should -BeExactly $script:H
+                $job.guardDecision = New-SfRealGuard -Change $script:removedPass
+                @($job.guardDecision.reasons).Count | Should -Be 2 -Because 'the real guard also refuses for the removed label'
+                $out = Get-SfStep $job
+                Assert-SfSetAgain $out "$script:notice The reason was: The guard refused the merge. $script:stallText"
+                # A second removal, now with the wait in the status comment.
+                $job.statusComment = Write-SfBody $out.Status
+                $job.guardDecision = $null
+                $again = Get-SfStep $job
+                Get-SfDoOrder $again | Should -BeExactly 'labels' -Because 'the text of the status comment is the same, and the guard is not asked'
+            }
+
+            It 'no other reason (<What>): the notice alone, and no merge' -ForEach @(
+                @{ What = 'the guard refuses only for the removed label'; Change = { param($pr) $pr.ownerWait = $true } }
+                @{ What = 'the guard allows'; Change = $null }
+            ) {
+                $job = New-SfStallJob @{ labelRules = $script:removedRules; guardDecision = (New-SfRealGuard -Change $Change); mergeCall = 'merge-workflow' }
+                Assert-SfSetAgain (Get-SfStep $job) $script:notice
+            }
+
+            It 'the reason needs the scripts: they are asked for first, then the reason stays after the notice' {
+                $job = New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude'); labelRules = $script:removedRules }
+                $job.Remove('workerScripts')
+                Get-SfDoOrder (Get-SfStep $job) | Should -BeExactly 'ask-scripts'
+                $job.workerScripts = @{ builder = @{ result = 'missing'; reason = 'A script is missing.' } }
+                $plain = New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude'); workerScripts = $job.workerScripts }
+                $why = (Get-SfStep $plain).Reason
+                (Get-SfStep $plain).Step | Should -BeExactly 'wait-for-owner'
+                Assert-SfSetAgain (Get-SfStep $job) "$script:notice The reason was: $why"
+            }
+
+            It 'an owner wait that is Not known (<Value>) is no removal by another account: the guard is not asked' -ForEach @(@{ Value = $null }, @{ Value = 'true' }) {
+                $out = Get-SfStep (New-SfStallJob @{ labelRules = [ordered]@{ ownerWait = $Value; round = $null; workType = $null } })
+                $out.Step | Should -BeExactly 'wait-for-owner'
+                $out.Reason | Should -BeLike 'Not known:*who changed the labels*'
+            }
+
+            It 'the label was on at the job read and off at the proof: the guard''s words for the removal are left out' {
+                $job = New-SfStallJob @{ labels = $script:flagged; guardDecision = (New-SfRealGuard -Change $script:removedPass) }
+                Assert-SfOnlyStatus (Get-SfStep $job) "The guard refused the merge. $script:stallText"
+                $job.guardDecision = New-SfRealGuard -Change { param($pr) $pr.ownerWait = $true }
+                Assert-SfOnlyStatus (Get-SfStep $job) $script:byHandWords
+            }
+        }
+
+        It 'a decision in another shape, or with another decision word, is Not known, also when its only refusal is the flag' {
+            $guard = New-SfRealGuard -Labels $script:flagged
+            @($guard.reasons).Count | Should -Be 1
+            $guard.schemaVersion = 2
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) 'Not known: the guard decision does not match the guard-decision schema.'
+            $guard = New-SfRealGuard -Labels $script:flagged
+            $guard.decision = 'maybe'
+            Assert-SfOnlyStatus (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })) 'Not known: the guard decision is not allow or refuse.'
+        }
+
+        It 'a failed test record would start a builder: no builder, no ask for the scripts, and the flag stays' {
+            # An ask for the scripts after the guard's decision would not end:
+            # the scripts step drops the decision (SF-GUARD-SCRIPTS-LOOP-1).
+            $record = @{ found = $true; verdict = 'FAILS ON HEAD'; commit = $script:H; link = 'https://github.com/contoso/target/issues/7#issuecomment-901' }
+            $guard = New-SfRealGuard -Change { param($pr) $pr.testRecord.verdict = 'FAILS ON HEAD' } -Labels $script:flagged
+            $job = New-SfStallJob @{ guardDecision = $guard }
+            $job.testRecord = $record
+            $job.Remove('workerScripts')
+            (Get-SfStep $job).Step | Should -BeExactly 'ask-scripts' -Because 'without the flag this job starts a builder'
+            $job.labels = $script:flagged
+            Assert-SfOnlyStatus (Get-SfStep $job) $script:byHandWords
+        }
+    }
+
     Context 'kill and resume at the flag write (hard rule 3)' {
         BeforeAll {
             function Invoke-SfStallLife {
@@ -2593,14 +2907,9 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             $clean = (Read-SfBody $script:stallClean.statusComment).Status
             $st.needsOwner | Should -BeTrue
             $st.state | Should -BeExactly 'ci'
-            if ($K -eq 2) {
-                # Known gap (SF-OWNER-WAIT-REASON-1): a stop after the flag and
-                # before the status write. The next run sees the flag, does
-                # not ask the guard, and writes "The job waits for the owner."
-                # Every other field is the clean one.
-                $st.reason | Should -BeExactly 'The job waits for the owner.'
-                $clean.reason = 'The job waits for the owner.'
-            }
+            # SF-OWNER-WAIT-REASON-1: a stop after the flag and before the
+            # status write (K 2) keeps the guard's reason too.
+            $st.reason | Should -BeExactly "The guard refused the merge. $script:stallText"
             ($st | ConvertTo-Json -Depth 5 -Compress) | Should -BeExactly ($clean | ConvertTo-Json -Depth 5 -Compress)
             $w.last.Step | Should -BeExactly 'wait'
         }
@@ -3453,6 +3762,161 @@ Describe 'a builder pushes a head whose tests fail (SF-CLOUD-TEST-TOOLS-1)' {
     }
 }
 
+Describe 'the step table: a worker past its time limit (SF-WORKER-TIME-LIMIT-1, design section 14.3)' {
+    BeforeAll {
+        # The reader gives a worker past its limit as failed with pastLimit,
+        # and one whose time is Not known as not-known with why.
+        function New-SfLateWorker {
+            param([string]$Kind = 'builder', [int]$Round = 1, $StartCommit = $null)
+            $w = New-SfWorker -Kind $Kind -Round $Round -StartCommit $StartCommit -State 'failed'
+            $w['pastLimit'] = $true
+            $w['limitMinutes'] = 1440
+            $w
+        }
+        $script:lateBuilderWords = 'The builder wrote no end record in its time limit of 1440 minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. If the branch has no new commit, the job then waits for you again.'
+        function Assert-SfOwnerWait {
+            param($Out, [string]$Reason)
+            $Out.Step | Should -BeExactly 'wait-for-owner'
+            $Out.NeedsOwner | Should -BeTrue
+            (Get-SfDo $Out 'start-worker').Count | Should -Be 0
+            $Out.Reason | Should -BeExactly $Reason
+            $Out.Status.reason | Should -BeExactly $Reason
+            $l = (Get-SfDo $Out 'labels')
+            @($l | ForEach-Object { $_.add }) | Should -Be @('factory:needs-owner')
+            @($l | ForEach-Object { $_.remove }).Count | Should -Be 0
+        }
+    }
+
+    It 'Building, <Name>: the job waits for the owner, and no worker starts' -ForEach @(
+        @{ Name = 'no push'; Head = $null; Ci = $null }
+        @{ Name = 'a late push'; Head = ('b' * 40); Ci = $null }
+        @{ Name = 'a late push whose CI result failed'; Head = ('b' * 40); Ci = 'failure' }
+        @{ Name = 'a late push whose CI result passed'; Head = ('b' * 40); Ci = 'success' }
+    ) {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $Head }; workers = @((New-SfLateWorker))
+            ciRuns = @(if ($Ci) { New-SfRun -Commit $Head -Conclusion $Ci }) }
+        Assert-SfOwnerWait (Get-SfStep $job) $script:lateBuilderWords
+    }
+
+    It 'a builder of an earlier round past its limit still blocks: the finished builder of this round starts no reviewer' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:2'); branch = @{ head = $script:B }
+            workers = @((New-SfLateWorker -Round 1), (New-SfWorker -Round 2 -StartCommit $script:A)) }
+        Assert-SfOwnerWait (Get-SfStep $job) $script:lateBuilderWords
+    }
+
+    It 'a builder past its limit blocks each worker start in every other state: <Name>' -ForEach @(
+        @{ Name = 'Ready'; Change = @{} }
+        @{ Name = 'Review, a new head'; Change = @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = ('b' * 40) } } }
+        @{ Name = 'Review, FIX FIRST'; Fix = $true; Change = @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = ('b' * 40) } } }
+        @{ Name = 'CI failed'; Ci = $true; Change = @{ labels = @('factory:ci', 'worker:pc-claude', 'round:1'); branch = @{ head = ('b' * 40) }; pullRequest = @{ number = 11; state = 'open'; head = ('b' * 40); mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } } }
+        @{ Name = 'Ready while the factory is paused'; Change = @{ paused = $true } }
+    ) {
+        $c = $Change.Clone()
+        if ($Fix) { $c['verdicts'] = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)) }
+        if ($Ci) { $c['ciRuns'] = @((New-SfRun -Commit $script:B -Conclusion 'failure')) }
+        # The same job with a builder that has its end record starts a worker,
+        # so the limit alone makes the difference.
+        $c['workers'] = @((New-SfWorker -State 'failed'))
+        if (-not $c.ContainsKey('paused')) { (Get-SfDo (Get-SfStep (New-SfJob $c)) 'start-worker').Count | Should -Be 1 }
+        $c['workers'] = @((New-SfLateWorker))
+        Assert-SfOwnerWait (Get-SfStep (New-SfJob $c)) $script:lateBuilderWords
+    }
+
+    It 'a late end record gives the step table its usual answer: finished with a push starts the reviewer, failed waits for the owner' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker)) }
+        (Get-SfStep $job).Step | Should -BeExactly 'start-reviewers'
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $null }; workers = @((New-SfWorker -State 'failed')) }
+        (Get-SfStep $job).Reason | Should -BeExactly 'The builder stopped with an error.'
+    }
+
+    It 'Review: a <Kind> past its limit on the head commit makes the job wait for the owner' -ForEach @(@{ Kind = 'reviewer'; Word = 'reviewer' }, @{ Kind = 'security-reviewer'; Word = 'security reviewer' }) {
+        $other = @('reviewer', 'security-reviewer') | Where-Object { $_ -ne $Kind }
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }
+            workers = @((New-SfLateWorker -Kind $Kind -StartCommit $script:B), (New-SfWorker -Kind $other -StartCommit $script:B)); verdicts = @((New-SfVerdict -Kind $other -Verdict $(if ($other -eq 'reviewer') { 'ship' } else { 'pass' }) -Commit $script:B)) }
+        Assert-SfOwnerWait (Get-SfStep $job) "The $Word wrote no verdict on the head commit in its time limit of 1440 minutes. The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label ""Waits for the owner"" (factory:needs-owner) from the job ticket."
+    }
+
+    It 'Review: a late verdict counts as any verdict, and the job goes on' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)); verdicts = @((New-SfVerdict -Commit $script:B)) }
+        (Get-SfStep $job).Step | Should -BeExactly 'open-pull-request'
+    }
+
+    It 'Review: a reviewer past its limit on an older commit does not hold a new head: it pushes nothing, so a new reviewer starts' {
+        $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @((New-SfLateWorker -Kind 'reviewer' -StartCommit $script:A)) }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'start-reviewers'
+        (Get-SfDo $out 'start-worker')[0].startCommit | Should -BeExactly $script:B
+    }
+
+    It 'a worker whose time is Not known makes the job wait for the owner with the reason: <State>' -ForEach @(@{ State = 'ready' }, @{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }) {
+        $w = New-SfWorker -State 'not-known'
+        $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
+        $job = New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @($w) }
+        Assert-SfOwnerWait (Get-SfStep $job) $w['why']
+    }
+
+    It 'Review: the ways on that the reason names are true: a verdict, or a new commit, moves the job; the label alone does not (<Kind>)' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {
+        $other = @('reviewer', 'security-reviewer') | Where-Object { $_ -ne $Kind }
+        $words = @{ 'reviewer' = 'ship'; 'security-reviewer' = 'pass' }
+        $make = {
+            param($Head, $Late)
+            New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $Head }
+                workers = @($Late, (New-SfWorker -Kind $other -StartCommit $script:A)); verdicts = @((New-SfVerdict -Kind $other -Verdict $words[$other] -Commit $script:A)) }
+        }
+        # The label is not on the job here, and the job waits again.
+        (Get-SfStep (& $make $script:A (New-SfLateWorker -Kind $Kind -StartCommit $script:A))).Step | Should -BeExactly 'wait-for-owner'
+        (Get-SfStep (& $make $script:B (New-SfLateWorker -Kind $Kind -StartCommit $script:A))).Step | Should -BeExactly 'start-reviewers'
+        $job = & $make $script:A (New-SfWorker -Kind $Kind -StartCommit $script:A)
+        $job['verdicts'] = @($job['verdicts']) + @((New-SfVerdict -Kind $Kind -Verdict $words[$Kind] -Commit $script:A))
+        (Get-SfStep $job).Step | Should -BeExactly 'open-pull-request'
+    }
+
+    Context 'a reviewer of an older commit whose time is Not known' {
+        BeforeAll {
+            $script:oldWhy = 'Not known: the start record of the reviewer has no time that the factory can read.'
+            function New-SfUnreadReviewer { param($Commit) $w = New-SfWorker -Kind 'reviewer' -StartCommit $Commit -State 'not-known'; $w['why'] = $script:oldWhy; $w }
+        }
+
+        It 'does not hold the job beside a SHIP on the head commit' {
+            $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }
+                workers = @((New-SfUnreadReviewer $script:A), (New-SfWorker -Kind 'reviewer' -StartCommit $script:B)); verdicts = @((New-SfVerdict -Commit $script:B)) }
+            (Get-SfStep $job).Step | Should -BeExactly 'open-pull-request'
+        }
+
+        It 'holds each worker start, because it can still run: <Name>' -ForEach @(
+            @{ Name = 'the reviewer of the new head'; Fix = $false }
+            @{ Name = 'the builder of the next round'; Fix = $true }
+        ) {
+            $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @(New-SfUnreadReviewer $script:A) }
+            if ($Fix) { $job['verdicts'] = @((New-SfVerdict -Verdict 'fix' -Commit $script:B)) }
+            Assert-SfOwnerWait (Get-SfStep $job) $script:oldWhy
+        }
+
+        It 'on the head commit it makes the job wait for the owner, also beside a security reviewer that runs' {
+            $job = New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:guard'); branch = @{ head = $script:B }
+                workers = @((New-SfUnreadReviewer $script:B), (New-SfWorker -Kind 'security-reviewer' -StartCommit $script:B -State 'running')) }
+            Assert-SfOwnerWait (Get-SfStep $job) $script:oldWhy
+        }
+    }
+
+    It 'a job that is <State> stays as it is, whatever its workers say' -ForEach @(@{ State = 'stopped' }, @{ State = 'merged' }) {
+        $w = New-SfWorker -State 'not-known'
+        $w['why'] = 'Not known: x.'
+        $out = Get-SfStep (New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); workers = @($w, (New-SfLateWorker)) })
+        $out.NeedsOwner | Should -BeFalse
+        @($out.Actions).Count | Should -Be 0
+    }
+
+    It 'kill and resume: a run that stopped after the needs-owner label writes the same reason, once' {
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'factory:needs-owner'); workers = @((New-SfLateWorker)) }
+        $out = Get-SfStep $job
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+        $out.Status.reason | Should -BeExactly $script:lateBuilderWords
+        $job['statusComment'] = Write-SfBody $out.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+}
+
 Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRIPTS-GATE-1)' {
     # Design section 5, The scripts check before a worker start: every start
     # of a builder, a reviewer or a security reviewer reads the answer of the
@@ -3598,6 +4062,7 @@ Describe 'the step table: no worker starts without its scripts (SF-WORKTYPE-SCRI
         $job.workerScripts = New-SfScriptsAnswers
         $kept = Get-SfStep $job
         $kept.Reason | Should -BeExactly 'The job waits for the owner.'
+        $kept.Status.needsOwner | Should -BeTrue -Because 'the start does not change while the label is on (SF-OWNER-WAIT-REASON-1)'
         (Get-SfDo $kept 'start-worker').Count | Should -Be 0
     }
 

@@ -23,6 +23,17 @@ SF-WORKER-TIME-LIMIT-1 decides the general rule (design section 14.3): a
 worker past the time limit of its work type reads as failed. This item makes
 sure that each of these paths uses it, so the wait ends.
 
+## Note from SF-WORKER-TIME-LIMIT-1 (2026-12-24)
+
+The general rule is built (design section 5, A worker past its time limit).
+One shared helper holds it: `Get-SfWorkerTimeLimitState` and
+`Add-SfWorkerTimeLimit` (`src/SoftwareFactory/Private/workers/WorkerTimeLimit.ps1`).
+The job reader (`ConvertTo-SfCoordinatorJob`) puts it on every worker, so the
+step table gets a worker past its limit as `failed` with `pastLimit`, and one
+whose time is Not known as `not-known`. Left for this item: the proof of each
+path below through a whole coordinator run, mainly the security reviewer at
+CI with the guard's refusal, which no test of that branch runs.
+
 ## What it must prove
 
 - When SF-WORKER-TIME-LIMIT-1 is built: a test for each path above, with a

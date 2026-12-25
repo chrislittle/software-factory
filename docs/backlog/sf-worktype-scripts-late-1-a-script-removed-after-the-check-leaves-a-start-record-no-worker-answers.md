@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-16 by SF-WORKTYPE-SCRIPTS-GATE-1. Kind: code.
 
-> **Open board** | Open work | 75 | **SF-WORKTYPE-SCRIPTS-LATE-1** | **A start script removed after the coordinator's check leaves the job at "The builder runs" until a time limit exists** |
+> **Open board** | Open work | 75 | **SF-WORKTYPE-SCRIPTS-LATE-1** | **A start script removed after the coordinator's check leaves the job at "The builder runs" until its time limit** |
 
 ## What it is
 
@@ -17,7 +17,7 @@ If a commit removes or renames the script between the two reads, that part
 cannot read it. It writes no end record: the PC command writes a line for
 its own run, and the event start answers "Not known". The start record then
 stays with no end record, and the job shows "The builder runs" until a
-worker time limit ends the wait. That limit is not built
+worker time limit ends the wait. That limit is one day by default
 (SF-WORKER-TIME-LIMIT-1).
 
 The window is short: one coordinator step to one worker start. A change to

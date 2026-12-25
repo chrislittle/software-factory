@@ -425,6 +425,8 @@ function Read-SfCoordinatorJob {
         pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
     try { $read['comments'] = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { $read['comments'] = $null }
+    # After the comments, so that no start record in them is newer than it.
+    $read['now'] = Get-SfCoordinatorClock
     $labels = if ($read['issue'] -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $read['issue']) } else { @() }
     $state = (Get-SfJobLabelState -Labels $labels).State
     $branch = Get-SfJobBranchName -Issue $Job
@@ -538,7 +540,13 @@ function Read-SfCoordinatorJob {
                 $read['riskAccepted'] = $accepted.Accepted
                 $read['riskAcceptedError'] = $accepted.Failed
                 $read['titleChangedAt'] = $accepted.TitleChangedAt
-                $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Comments @($read['comments'])
+                # Another account removed the owner wait: the job still waits, so
+                # this read sees the label as on. Else its answer is about the
+                # removed label, and the step table gives that to the owner as
+                # the reason (SF-OWNER-WAIT-REASON-1).
+                $waitLabels = @($labels)
+                if ((Get-SfOwnerWaitState -Labels $waitLabels -Events $read['labelEvents'] -Owners $owners) -eq $true) { $waitLabels += 'factory:needs-owner' }
+                $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $waitLabels -Answer $read['factsAnswer'] -Comments @($read['comments'])
                 $read['factsAnswer'] = $asking.Answer
                 $read['deciderAskError'] = $asking.Failed
                 $read['paused'] = $asking.Paused
