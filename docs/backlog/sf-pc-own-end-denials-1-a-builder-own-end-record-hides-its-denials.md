@@ -28,14 +28,12 @@ passed, 0 failed). On the code before the round, 20 of the 252 tests failed.
 **Not started**
 
 - The mutation checks of this round.
-- `PcWorkerScript`, `PcWorkerFolder`, Boundary, SourceHygiene and FactoryWords
-  on this code.
 - A record of this round in the Done section below. That section describes the
   code before this round.
 
 **Next step.** Merge main. Add a test for the order of the clear. Run a mutation
-check for each rule above and the test files named above. Then ask for the
-re-check, and close this item again.
+check for each rule above. Then ask for the re-check, and close this item
+again. The pull request says on which commit the full suite passed.
 
 ## What is wrong
 

@@ -462,7 +462,7 @@ function Copy-SfPcUnshownLog {
         whole, they have one mark, so one line shows. The caller checked the
         path for a link.
 
-        A report must not stop a start. So a copy that fails (a full disk)
+        A report must not stop a start. So a copy that fails (no free space)
         throws nothing: the part of it goes, and the function returns the path
         of the mark of the earlier worker. Else it returns $null.
     #>
