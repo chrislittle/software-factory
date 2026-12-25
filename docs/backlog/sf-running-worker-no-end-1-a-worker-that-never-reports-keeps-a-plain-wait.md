@@ -73,7 +73,7 @@ failed read comes first. No refusal of the guard changed, and no class in
 | A read of the job failed | a good read, or the third run in a row: then the owner. SF-READ-WAIT-TIME-1 changes this |
 | The count of failed reads cannot be read, so nothing is written | a good read; else no limit: SF-READ-WAIT-UNCOUNTED-1 |
 | Another run holds the lock | its release, or the next run after the stale limit. A lock issue that no run can read: SF-LOCK-UNREADABLE-1 |
-| At Ready, the work type label names a type that is only off or not built. Or there is no label, and each type that can take the job is off or not built | the owner sets a type on, or writes or replaces the label. Or a factory version builds the type. This wait has no owner flag, by the design (section 7) |
+| At Ready, the work type label names a type that is only off or not built. Or there is no label, and each type that can take the job is only off or not built | the owner sets a type on, or writes or replaces the label. Or a factory version builds the type. This wait has no owner flag, by the design (section 7) |
 | No builder of the work type has room (Ready) | another job leaves Building. A late builder keeps its place until the owner acts |
 | The factory is paused; a stop until the Release press; an item for a later version | the owner |
 | The guard allowed, and the owner makes the merge call | the owner |
