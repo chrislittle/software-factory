@@ -2,7 +2,7 @@
 
 **DONE 2026-12-24.** PR: fix/sf-owner-wait-reason-1-the-guard-reason-stays. Filed 2026-11-29 by SF-STEP-INPUT-1. Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-OWNER-WAIT-REASON-1** | 2026-12-24. **After a stop at the guard step, a later run for the job asks the guard again and writes its refusal to the status comment** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-OWNER-WAIT-REASON-1** | 2026-12-24. **After a stop at the guard step, a later run for the job asks the guard again and writes its refusal to the status comment, also when another account removed the label** |
 
 ## What it is
 

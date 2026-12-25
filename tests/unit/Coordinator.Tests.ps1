@@ -1962,6 +1962,8 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         function Use-SfCiJobRead {
             param([string]$MergeCall = 'owner-command')
             $script:ciMergeCall = $MergeCall
+            # $true in a test: another account removed the owner flag.
+            $script:ciWaitRemoved = $false
             Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob {
                 $s = @($script:gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })
                 $body = if ($s.Count -eq 1) { [string]$s[0].body } else { $null }
@@ -1969,6 +1971,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
                 $labels = @($script:gh.issues['7'].labels)
                 $j = New-SfCiJob -MergeCall $script:ciMergeCall -StatusBody $body
                 $j.labels = @(@($j.labels) + @($labels | Where-Object { $_ -ceq 'factory:needs-owner' }))
+                if ($script:ciWaitRemoved -and $labels -cnotcontains 'factory:needs-owner') { $j.labelRules.ownerWait = $true }
                 [pscustomobject]@{ Job = $j; Repair = @(); StatusCommentId = $id; CommentsRead = $true; StatusKnown = $true; PostedMissing = $false; Title = 'SF-DEMO-1: a demo item' }
             }
         }
@@ -2228,6 +2231,38 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
             $null = Invoke-SfRun
             $script:flagAsks | Should -Be 2
         }
+    }
+
+    It 'another account removed the flag, and the guard <What>: no merge and no other step, and later runs do not ask again' -ForEach @(
+        @{ What = 'reads a head that moved'; Moved = $true }
+        @{ What = 'cannot be asked'; Moved = $false }
+    ) {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Use-SfCiJobRead -MergeCall 'merge-workflow'
+        $script:ciWaitRemoved = $true
+        $script:removedAsks = 0
+        $script:removedMoved = $Moved
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson {
+            $script:removedAsks++
+            if (-not $script:removedMoved) { throw 'the writer failed' }
+            New-SfProofJson -Head ('e' * 40)
+        }
+        Mock -ModuleName SoftwareFactory Request-SfMergeWorkflowRun { throw 'the coordinator asked the merge workflow' }
+        $null = Invoke-SfRun
+        if ($Moved) {
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            Get-SfStatusBody $gh | Should -BeNullOrEmpty -Because 'an old answer writes nothing'
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { $script:removedAsks++; New-SfProofJson -Change { param($p) $p.ownerWait = $true; $p.securityPass = @{ found = $false } } }
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly "$(InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }) The reason was: The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record."
+        }
+        else { (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator could not ask the guard. The step stopped.' }
+        $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+        $asks = $script:removedAsks
+        $null = Invoke-SfRun
+        $script:removedAsks | Should -Be $asks
     }
 
     It 'no merge proof at all (the writer gives no document): the guard refuses as Not known, and the job waits for the owner' {
@@ -5601,6 +5636,93 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $doc.reason | Should -BeLike 'Not known: the coordinator could not read * in 3 runs in a row.*'
             $w.issues['7'].labels | Should -Contain 'factory:needs-owner'
             $script:flowTrace.Count | Should -Be 4 -Because 'three runs count, and the fourth writes nothing'
+        }
+
+        # The merge with SF-OWNER-LABEL-RULE-1: another account removes the
+        # label after the stop, so the status comment never showed the wait.
+        It 'a stop before the status write at the guard step, then a worker removes the label <Times> time(s): one notice and the guard''s reason (no lock: <NoLock>)' -ForEach @(
+            foreach ($lock in $false, $true) { foreach ($n in 1, 2) { @{ NoLock = $lock; Times = $n } } }
+        ) {
+            $script:removals = $Times
+            $w = Invoke-SfFlowLife -KillAt $(if ($NoLock) { 14 } else { 19 }) -NoLock:$NoLock -BeforeResume {
+                param($g, $n)
+                if ($n -le $script:removals) { Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker' }
+            }
+            $clean = if ($NoLock) { $script:flowCleanNoLock } else { $script:flowClean }
+            $notice = InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }
+            $doc = Get-SfStatusDoc $w
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeExactly "$notice The reason was: $((Get-SfStatusDoc $clean).reason)"
+            $want = Get-SfFlowEnd $clean
+            $got = Get-SfFlowEnd $w
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts
+            $got.Pulls | Should -Be 1
+            if (-not $NoLock) { $got.Lock | Should -BeExactly 'release job 7' }
+        }
+
+        It 'the same removal, and the run that sets the label again stops before its write <Stop>: the guard''s reason stays (no lock: <NoLock>)' -ForEach @(
+            # With the lock: the claim is stale, so 3 lock notes come first. Then
+            # the label, the status and the release.
+            foreach ($k in 1..6) { @{ NoLock = $false; Stop = $k } }
+            foreach ($k in 1..2) { @{ NoLock = $true; Stop = $k } }
+        ) {
+            $script:stopIn = $Stop
+            $script:secondStop = $false
+            $w = Invoke-SfFlowLife -KillAt $(if ($NoLock) { 14 } else { 19 }) -NoLock:$NoLock -BeforeResume {
+                param($g, $n)
+                if ($script:secondStop) { return }
+                $script:secondStop = $true
+                Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker'
+                $g.killAt = $g.writes + $script:stopIn
+            }
+            $w.writes | Should -BeGreaterOrEqual $w.killAt -Because 'the second stop must apply'
+            $clean = if ($NoLock) { $script:flowCleanNoLock } else { $script:flowClean }
+            $notice = InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }
+            $reason = [string](Get-SfStatusDoc $clean).reason
+            # A stop after the label (the write before the status) loses the
+            # notice, as each such stop does (SF-STOP-REASON-KILL-1).
+            $noNotice = ($Stop -eq $(if ($NoLock) { 2 } else { 5 }))
+            (Get-SfStatusDoc $w).reason | Should -BeExactly $(if ($noNotice) { $reason } else { "$notice The reason was: $reason" })
+            $want = Get-SfFlowEnd $clean
+            $got = Get-SfFlowEnd $w
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts
+            $got.Pulls | Should -Be 1
+        }
+
+        It 'a stop before the status write at the guard step, then <What>: the guard''s reason stays (no lock: <NoLock>)' -ForEach @(
+            foreach ($lock in $false, $true) {
+                @{ What = 'one failed read of the label events, with the label on'; NoLock = $lock; Notice = $false; Trace = 'False|1|Not known: the coordinator could not read the label events of the job ticket.*'
+                    Before = { param($g, $n) $g.failOn = if ($n -eq 1) { { param($m, $u) $u -like '*/issues/7/events' } } else { $null } } }
+                @{ What = 'one failed read of the label events, with the label removed by a worker'; NoLock = $lock; Notice = $true; Trace = 'False|1|Not known: the coordinator could not read the label events of the job ticket.*'
+                    Before = {
+                        param($g, $n)
+                        if ($n -eq 1) { Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker' }
+                        $g.failOn = if ($n -eq 1) { { param($m, $u) $u -like '*/issues/7/events' } } else { $null }
+                    } }
+                @{ What = 'the worker''s removal is listed one run late'; NoLock = $lock; Notice = $true; Trace = 'False|1|Not known: the coordinator could not read who changed the labels of the job ticket.*'
+                    Before = {
+                        param($g, $n)
+                        if ($n -eq 1) { $g.rawEvents.Add(7); [void]$g.issues['7'].labels.Remove('factory:needs-owner') }
+                        if ($n -eq 2) { Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker' }
+                    } }
+                @{ What = 'the author of the round label is Not known, with the label on'; NoLock = $lock; Notice = $false; Trace = 'True|0|The guard refused the merge.*'
+                    Before = { param($g, $n) if ($n -eq 1) { foreach ($e in $g.issues['7'].events) { if ($e.label.name -ceq 'round:1') { $e.Remove('performed_via_github_app') } } } } }
+            }
+        ) {
+            $w = Invoke-SfFlowLife -KillAt $(if ($NoLock) { 14 } else { 19 }) -NoLock:$NoLock -BeforeResume $Before
+            $script:flowTrace[0] | Should -BeLike $Trace -Because 'the run after the stop saw the other state'
+            $clean = if ($NoLock) { $script:flowCleanNoLock } else { $script:flowClean }
+            $reason = [string](Get-SfStatusDoc $clean).reason
+            if ($Notice) { $reason = "$(InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }) The reason was: $reason" }
+            (Get-SfStatusDoc $w).needsOwner | Should -BeTrue
+            (Get-SfStatusDoc $w).reason | Should -BeExactly $reason
+            $want = Get-SfFlowEnd $clean
+            $got = Get-SfFlowEnd $w
+            $got.Labels | Should -BeExactly $want.Labels
+            $got.Starts | Should -BeExactly $want.Starts
+            $got.Pulls | Should -Be 1
         }
 
         It 'a life whose POST of the pull request GitHub took, with the answer lost (write <K>), ends in the clean end state with one pull request and one POST' -ForEach @(@{ K = 16; NoLock = $false }, @{ K = 11; NoLock = $true }) {

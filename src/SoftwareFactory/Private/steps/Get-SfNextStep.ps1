@@ -650,7 +650,8 @@ function Get-SfNextStep {
     #   read-wait             the count of failed reads, as without the label:
     #                         needsOwner false in runs 1 and 2, true in run 3.
     #   ask-guard             nothing: the coordinator asks the guard. After a
-    #                         refusal for this label only: the general
+    #                         refusal only for this label or for its removal
+    #                         (Test-SfGuardRefusalIsOwnerFlag): the general
     #                         sentence, needsOwner true.
     #   ask-scripts           nothing: the coordinator reads the scripts. After
     #                         the guard's answer: the general sentence,
@@ -672,8 +673,9 @@ function Get-SfNextStep {
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
-        # The guard refuses a job with this label. That refusal is not why the
-        # job waits, so it is left out here. With no other refusal, the guard
+        # The guard refuses a job with this label, and one whose label another
+        # account removed. That refusal is not why the job waits, so it is
+        # left out here. With no other refusal, the guard
         # gives no reason for the wait.
         $guardSaid = $Job['guardDecision']
         $onlyFlagRefused = $false
@@ -776,6 +778,17 @@ function Get-SfNextStep {
     # table moves. The label goes on first, then the status (hard rule 3).
     if ($state -cin (Get-SfLabelRuleStates)) {
         $shownReason = if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { [string]$read.Status['reason'] } else { $null }
+        # Another account removed the label before a status comment showed the
+        # wait: the reason is found as for a job with the label (above), so
+        # the guard or the scripts are asked first (SF-OWNER-WAIT-REASON-1).
+        if (-not $shownReason -and $Job['labelRules'] -is [System.Collections.IDictionary] -and $Job['labelRules']['ownerWait'] -is [bool] -and $Job['labelRules']['ownerWait']) {
+            $flagged = [ordered]@{}
+            foreach ($k in $Job.Keys) { $flagged[$k] = $Job[$k] }
+            $flagged['labels'] = $labels + $ownerLabel
+            $found = Get-SfNextStep -Job $flagged
+            if ($found.Step -cin 'ask-guard', 'ask-scripts') { return $found }
+            if ($found.Reason -cne 'The job waits for the owner.') { $shownReason = $found.Reason }
+        }
         $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
         if ($labelStop) {
             return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))

@@ -548,6 +548,9 @@ Describe 'the step table: the labels that gate a step' {
                 branchRisk = [ordered]@{ result = 'normal'; reason = $null }; builderPlace = 'pc'
                 workerScripts = [ordered]@{ builder = [ordered]@{ result = 'present'; reason = $null } }
                 labelRules = $Rules
+                # The coordinator gives the job facts at To sort (SF-OWNER-WAIT-REASON-1:
+                # the reason behind a removed wait is found, and no facts is one).
+                facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket.' }
             }
             foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
             $job

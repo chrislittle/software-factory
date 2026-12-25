@@ -2567,6 +2567,75 @@ Describe 'the step table: a guard refusal that needs the owner (SF-SECURITY-PASS
             (Get-SfStep (New-SfStallJob @{ labels = $script:flagged; guardDecision = $guard })).Reason | Should -BeLike '*Another text.*'
         }
 
+        # The merge with SF-OWNER-LABEL-RULE-1. The label is off, and another
+        # account removed it: the guard says so in its second text.
+        Context 'another account removed the label, and the status does not show the wait' {
+            BeforeAll {
+                $script:notice = InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }
+                $script:removedRules = [ordered]@{ ownerWait = $true; round = $null; workType = $null }
+                $script:removedPass = { param($pr) $pr.securityPass = @{ found = $false }; $pr.ownerWait = $true }
+                function Assert-SfSetAgain {
+                    param($Out, [string]$Reason)
+                    $Out.Step | Should -BeExactly 'wait-for-owner'
+                    Get-SfDoOrder $Out | Should -BeExactly 'labels,write-status' -Because 'the label goes on again, and nothing else moves'
+                    @($Out.Actions[0].add) | Should -Be @('factory:needs-owner')
+                    @($Out.Actions[0].remove).Count | Should -Be 0
+                    $Out.Status.needsOwner | Should -BeTrue
+                    $Out.Status.merge | Should -BeNullOrEmpty
+                    $Out.Status.reason | Should -BeExactly $Reason
+                }
+            }
+
+            It 'the guard is asked first, and the notice and the guard''s reason are there one time each' {
+                $job = New-SfStallJob @{ labelRules = $script:removedRules }
+                $ask = Get-SfStep $job
+                $ask.Step | Should -BeExactly 'ask-guard'
+                Get-SfDoOrder $ask | Should -BeExactly 'ask-guard'
+                $ask.Actions[0].commit | Should -BeExactly $script:H
+                $job.guardDecision = New-SfRealGuard -Change $script:removedPass
+                @($job.guardDecision.reasons).Count | Should -Be 2 -Because 'the real guard also refuses for the removed label'
+                $out = Get-SfStep $job
+                Assert-SfSetAgain $out "$script:notice The reason was: The guard refused the merge. $script:stallText"
+                # A second removal, now with the wait in the status comment.
+                $job.statusComment = Write-SfBody $out.Status
+                $job.guardDecision = $null
+                $again = Get-SfStep $job
+                Get-SfDoOrder $again | Should -BeExactly 'labels' -Because 'the text of the status comment is the same, and the guard is not asked'
+            }
+
+            It 'no other reason (<What>): the notice alone, and no merge' -ForEach @(
+                @{ What = 'the guard refuses only for the removed label'; Change = { param($pr) $pr.ownerWait = $true } }
+                @{ What = 'the guard allows'; Change = $null }
+            ) {
+                $job = New-SfStallJob @{ labelRules = $script:removedRules; guardDecision = (New-SfRealGuard -Change $Change); mergeCall = 'merge-workflow' }
+                Assert-SfSetAgain (Get-SfStep $job) $script:notice
+            }
+
+            It 'the reason needs the scripts: they are asked for first, then the reason stays after the notice' {
+                $job = New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude'); labelRules = $script:removedRules }
+                $job.Remove('workerScripts')
+                Get-SfDoOrder (Get-SfStep $job) | Should -BeExactly 'ask-scripts'
+                $job.workerScripts = @{ builder = @{ result = 'missing'; reason = 'A script is missing.' } }
+                $plain = New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude'); workerScripts = $job.workerScripts }
+                $why = (Get-SfStep $plain).Reason
+                (Get-SfStep $plain).Step | Should -BeExactly 'wait-for-owner'
+                Assert-SfSetAgain (Get-SfStep $job) "$script:notice The reason was: $why"
+            }
+
+            It 'an owner wait that is Not known (<Value>) is no removal by another account: the guard is not asked' -ForEach @(@{ Value = $null }, @{ Value = 'true' }) {
+                $out = Get-SfStep (New-SfStallJob @{ labelRules = [ordered]@{ ownerWait = $Value; round = $null; workType = $null } })
+                $out.Step | Should -BeExactly 'wait-for-owner'
+                $out.Reason | Should -BeLike 'Not known:*who changed the labels*'
+            }
+
+            It 'the label was on at the job read and off at the proof: the guard''s words for the removal are left out' {
+                $job = New-SfStallJob @{ labels = $script:flagged; guardDecision = (New-SfRealGuard -Change $script:removedPass) }
+                Assert-SfOnlyStatus (Get-SfStep $job) "The guard refused the merge. $script:stallText"
+                $job.guardDecision = New-SfRealGuard -Change { param($pr) $pr.ownerWait = $true }
+                Assert-SfOnlyStatus (Get-SfStep $job) $script:byHandWords
+            }
+        }
+
         It 'a decision in another shape, or with another decision word, is Not known, also when its only refusal is the flag' {
             $guard = New-SfRealGuard -Labels $script:flagged
             @($guard.reasons).Count | Should -Be 1

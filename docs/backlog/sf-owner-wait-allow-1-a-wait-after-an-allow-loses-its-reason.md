@@ -30,6 +30,12 @@ the reason of a refusal. These waits at the same place still lose it:
    commit, and passes later; the guard refuses only for the pause, a release
    stop or a later version, and another refusal comes back after it. The words
    are true for that run.
+4. **Another account removes the label, and CI runs again.** The run after the
+   stop finds the label removed by an account that is not an owner, and the
+   answer without the label is a wait that a later run can change. The run
+   writes the notice of the removal with `needsOwner` true, and no reason. The
+   same is true when that run could not ask the guard: the status comment then
+   says only that.
 
 The job state, the labels and the workers are right. Only the reason is lost.
 
@@ -41,7 +47,7 @@ The job state, the labels and the workers are right. Only the reason is lost.
   when no answer of the guard in that run said it.
 - A kill-resume test with a `FAILS ON HEAD` test record and a missing script
   of the builder: the same stop ends with the reason of the scripts check.
-- For each case of part 3: a test that ends with the first reason, or a
+- For each case of parts 3 and 4: a test that ends with the first reason, or a
   decision in `docs/design.md` that the later answer is good enough.
 - No merge call, no dispatch and no worker start in any test.
 - A mutation that drops each fix makes its test fail.

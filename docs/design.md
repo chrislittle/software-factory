@@ -1178,7 +1178,9 @@ Merged and Stopped are not checked: the step table moves nothing there.
 
 - **The owner wait.** If an account that is not an owner removes the label,
   the job still waits. The coordinator sets the label again and says so in
-  the status comment, before the reason that the comment had. The notice, the
+  the status comment, before the reason that the comment had. If the comment
+  did not show the wait, the step table finds the reason first (section 5, A
+  wait whose reason needs the guard). The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
   runs. The guard refuses the merge in the same case (merge proof version 7,
@@ -1604,9 +1606,21 @@ the label, and a status comment that does not show the wait:
 - The step writes the status comment only. If the guard allows now, or the
   answer would start a worker or a workflow run, nothing of that happens. The
   label stays until the owner removes it.
-- The guard refuses each job with this label ("The job waits for the owner.").
-  The step table leaves that one refusal out: it is not why the job waits.
-  The guard is not changed.
+- The guard refuses each job with this label ("The job waits for the owner."),
+  and each job whose label another account removed (section 4). The step table
+  leaves these two refusals out: they are not why the job waits. The guard is
+  not changed.
+- If another account removed the label before a status comment showed the
+  wait, the step table finds the reason in the same way, in the run that sets
+  the label again. That run asks the guard first. Then it writes the label,
+  and then the status comment: the notice of the removal, and the reason
+  after it, one time each. While the label is off, no other step runs. If the
+  head commit moved, that run writes nothing, and the next run sets the label
+  again. If the run stops between the two writes, the next run writes the
+  reason with no notice (SF-STOP-REASON-KILL-1).
+- With the label on, a Not known author of the round or of the work type does
+  not stop the search: no label moves on the answer. A failed read of the
+  label events is a failed read, as in the table below.
 - If the guard gives no other reason that needs the owner, the status comment
   says "The job waits for the owner." and does not name the guard. This is
   the case when the owner set the label.
@@ -1637,7 +1651,9 @@ the label, and a status comment that does not show the wait:
 - Some waits still lose their reason at this stop (SF-OWNER-WAIT-ALLOW-1): a
   wait after an allow, a missing script of a builder that a test record sends
   the job back to, and a wait whose first new answer is another settled one
-  (for example, the guard could not read a check in that one run).
+  (for example, the guard could not read a check in that one run). After a
+  removal by another account, the notice alone is also such an answer: CI
+  can run again at that time.
 
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
