@@ -221,7 +221,14 @@ Describe 'which job needs the decider (Test-SfJobFactsNeedDecider)' {
         @{ Labels = @('factory:to-sort'); Want = $true }
         @{ Labels = @('complexity:simple'); Want = $true }
         @{ Labels = @('scope:one-job'); Want = $true }
-        @{ Labels = @('scope:one-job', 'complexity:complex'); Want = $false }
+        # SF-INTAKE-READY-1: the intake answer is still missing on these.
+        @{ Labels = @('scope:one-job', 'complexity:complex'); Want = $true }
+        @{ Labels = @('scope:one-job', 'complexity:complex', 'risk:risky'); Want = $true }
+        @{ Labels = @('scope:feature'); Want = $true }
+        @{ Labels = @('scope:feature', 'complexity:other'); Want = $true }
+        @{ Labels = @('Scope:one-job'); Want = $false }
+        @{ Labels = @('scope:one-job', 'complexity:Simple'); Want = $false }
+        @{ Labels = @('scope:one-job', 'complexity:simple', 'complexity:complex'); Want = $false }
         @{ Labels = @('scope:too-big'); Want = $false }
         @{ Labels = @('scope:one-job', 'scope:too-big'); Want = $false }
         @{ Labels = @('scope:other'); Want = $false }

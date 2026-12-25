@@ -848,6 +848,11 @@ Describe 'the label repair after a run stopped inside a label change' {
     It 'repairs <What>' -ForEach @(
         @{ What = 'Ready to Building with no status comment yet'; Labels = @('factory:ready', 'factory:building', 'round:1'); Status = $null; Want = @('factory:ready') }
         @{ What = 'Building to Review'; Labels = @('factory:building', 'factory:review', 'round:1'); State = 'building'; Round = 1; Want = @('factory:building') }
+        # SF-INTAKE-READY-1. The last one: the owner set Ready by hand, so the
+        # status comment still shows To sort when the builder starts.
+        @{ What = 'To sort to Ready'; Labels = @('factory:to-sort', 'factory:ready', 'scope:one-job'); State = 'to-sort'; Round = 1; Want = @('factory:to-sort') }
+        @{ What = 'To sort to Ready with no status comment yet'; Labels = @('factory:ready', 'factory:to-sort'); Status = $null; Want = @('factory:to-sort') }
+        @{ What = 'Ready to Building with a status comment that still shows To sort'; Labels = @('factory:ready', 'factory:building', 'round:1'); State = 'to-sort'; Round = 1; Want = @('factory:ready') }
         @{ What = 'Review back to Building with the next round'; Labels = @('factory:review', 'factory:building', 'round:1', 'round:2'); State = 'review'; Round = 1; Want = @('factory:review', 'round:1') }
         @{ What = 'CI back to Building'; Labels = @('factory:ci', 'factory:building', 'round:2'); State = 'ci'; Round = 2; Want = @('factory:ci') }
         @{ What = 'Review to CI'; Labels = @('factory:review', 'factory:ci', 'round:1'); State = 'review'; Round = 1; Want = @('factory:review') }
@@ -879,6 +884,8 @@ Describe 'the label repair after a run stopped inside a label change' {
         @{ What = 'two state labels the step table never writes together'; Labels = @('factory:ready', 'factory:stopped'); State = 'ready' }
         @{ What = 'a move to Merged (the merge is never taken from a label)'; Labels = @('factory:ci', 'factory:merged', 'round:1'); State = 'ci' }
         @{ What = 'a status that shows neither label'; Labels = @('factory:building', 'factory:review', 'round:1'); State = 'ci' }
+        @{ What = 'a job sent back from Ready to To sort by hand'; Labels = @('factory:ready', 'factory:to-sort'); State = 'ready' }
+        @{ What = 'To sort with a state that is not Ready'; Labels = @('factory:to-sort', 'factory:building'); State = 'to-sort' }
         @{ What = 'three state labels'; Labels = @('factory:ready', 'factory:building', 'factory:review'); State = 'ready' }
         # SF-LABEL-REPAIR-PARTIAL-1: two round labels that no stopped step explains.
         @{ What = 'two rounds at the state of the status comment'; Labels = @('factory:review', 'round:1', 'round:2'); State = 'review' }
@@ -4548,6 +4555,39 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
         }
 
+        It 'GitHub gives the written risk label back as <Name>: <What> (SF-RISK-LABEL-CASE-1)' -ForEach @(
+            @{ Name = 'Risk:Risky'; What = 'the run goes on, with one risk label write'; Listed = $true }
+            @{ Name = 'risk-risky'; What = 'another name is not the label, and the run stops'; Listed = $false }
+        ) {
+            # A repository can already have the label in capitals. Whether
+            # GitHub then gives that name back is not verified; the run must
+            # not wait for its own spelling when it does.
+            $gh = New-SfFakeGitHub
+            Set-SfJobState $gh 'building'
+            Add-SfBuilderDone $gh
+            $gh.changedFiles = @('AGENTS.md')
+            $script:givenBack = $Name
+            foreach ($n in 1..12) {
+                $gh.afterWrite[$n] = {
+                    $labels = $script:gh.issues['7'].labels
+                    if ($labels.Remove('risk:risky')) { $labels.Add($script:givenBack) }
+                }
+            }
+            $gh.labelAdded = [System.Collections.Generic.List[string]]::new()
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun
+            @($gh.labelAdded | Where-Object { $_.StartsWith('risk:risky|') }).Count | Should -Be 1
+            if ($Listed) {
+                $r.Summary | Should -Not -BeLike '*did not list*'
+                Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
+                (Get-SfStatusDoc $gh).security.needed | Should -BeTrue
+            }
+            else {
+                $r.Summary | Should -BeLike '*Not known: GitHub did not list the risk label that this run set.*'
+                Get-SfStartKinds $gh | Should -Be @('builder')
+            }
+        }
+
         It 'a job made risky by its branch, whose builder runs on a GitHub-hosted runner: FIX FIRST starts no builder, and the job waits for the owner' {
             # Design section 7: a builder at a place outside the risky places
             # never gets a risky job. Routing chose the runner builder while
@@ -5652,6 +5692,137 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @($gh.calls | Where-Object { $_ -like "GET *contents/$script:routeItem" }).Count | Should -Be 0
     }
 
+    # SF-ROUTE-PIN-1: a label that names a type that cannot take the job.
+    It 'the owner''s label names <What>: the job waits with the true reason, for the owner: <Owner>, and no builder starts' -ForEach @(
+        @{ What = 'a type that is off'; Type = 'claude-code-pc-builder'; Off = $true; Owner = $false; Needs = 'none'; Want = 'The work type label of the job ticket names the Claude Code builder on the PC. That work type is off. To start the job, set it on. Or replace the label with the label of another builder.' }
+        @{ What = 'a type that is not accepted'; Type = 'copilot-cli-pc-builder'; Off = $false; Owner = $true; Needs = 'none'; Want = 'The work type label of the job ticket names the GitHub Copilot CLI builder on the PC. That work type is on but not proven. To start the job, the owner accepts it, or its probe passes. Or replace the label with the label of another builder. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+        @{ What = 'a type that is not in the registry'; Type = 'no-such-type'; Off = $false; Owner = $true; Needs = 'none'; Want = 'The work type label of the job ticket names a work type that is not in the registry. Replace the label with the label of a builder in the registry. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+        @{ What = 'a type that cannot take the job'; Type = 'copilot-coding-agent'; Off = $false; Owner = $true; Needs = 'pc-tools'; Want = 'The job needs a tool that only the PC has. The work type label of the job ticket names the GitHub Copilot coding agent. That work type cannot take such a job. Replace the label with the label of a builder that can. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+    ) {
+        $make = {
+            $g = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem -Needs $Needs) -Extra @("worker:$Type")
+            if ($Off) {
+                $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+                foreach ($e in $doc.workTypes) { if ($e.key -ceq $Type) { $e.on = $false } }
+                $g.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+            }
+            $g
+        }
+        $check = {
+            param($Gh)
+            (Get-SfStatusDoc $Gh).reason | Should -BeExactly $Want
+            (Get-SfStatusDoc $Gh).needsOwner | Should -Be $Owner
+            @($Gh.issues['7'].labels) -ccontains 'factory:needs-owner' | Should -Be $Owner
+            $Gh.issues['7'].labels | Should -Contain 'factory:ready'
+            @(Get-SfWorkerLabels $Gh) | Should -Be @("worker:$Type")
+            @(Get-SfStarts $Gh).Count | Should -Be 0
+        }
+        $gh = & $make
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        & $check $gh
+        # Kill and resume (hard rule 3): the run stops before each write.
+        $gh.writes | Should -BeGreaterThan 1
+        foreach ($kill in 1..$gh.writes) {
+            $w = & $make
+            Use-SfFakeGitHub $w
+            $w.killAt = $kill
+            $null = Invoke-SfRun
+            $w.dead = $false
+            $w.killAt = 0
+            $w.clock = $w.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            & $check $w
+        }
+    }
+
+    # The way out of each cause: the owner does what the reason says, and the
+    # builder starts. A job with factory:needs-owner does not go on before the
+    # owner removes that label, so its reason must say so.
+    It 'the way out of "<What>": the owner does what the reason says, and one builder starts' -ForEach @(
+        @{ What = 'only off'; Type = 'claude-code-pc-builder'; Set = @{ on = $false }; Say = '*set it on.*'; Undo = @{ on = $true }; Owner = $false }
+        @{ What = 'only off, a builder that reads the item file'; Type = 'copilot-coding-agent'; Set = @{ on = $false }; Say = '*set it on.*'; Undo = @{ on = $true }; Owner = $false }
+        @{ What = 'only off, and the owner replaces the label'; Type = 'copilot-coding-agent'; Set = @{ on = $false }; Say = '*Or replace the label*'; Replace = $true; Owner = $false }
+        @{ What = 'not built, and then it is built'; Type = 'claude-code-pc-builder'; Set = @{ proof = 'not-built' }; Say = '*is not built.*'; Undo = @{ proof = 'proven' }; Owner = $false }
+        @{ What = 'not built, and the owner replaces the label'; Type = 'copilot-coding-agent'; Set = @{ proof = 'not-built' }; Say = '*is not built. Replace the label*'; Replace = $true; Owner = $false }
+        @{ What = 'not accepted'; Type = 'copilot-coding-agent'; Set = @{ proof = 'to-prove'; ownerAcceptsUnproven = $false }; Say = '*the owner accepts it*'; Undo = @{ ownerAcceptsUnproven = $true }; Owner = $true }
+        @{ What = 'off and not accepted'; Type = 'copilot-coding-agent'; Set = @{ on = $false; proof = 'to-prove'; ownerAcceptsUnproven = $false }; Say = '*set it on, and the owner accepts it*'; Undo = @{ on = $true; ownerAcceptsUnproven = $true }; Owner = $true }
+        @{ What = 'not in the registry'; Type = 'no-such-type'; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'not a builder'; Type = 'claude-reviewer'; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'a need that the type cannot do'; Type = 'copilot-coding-agent'; Item = @{ Needs = 'pc-tools' }; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'a risky job on a runner'; Type = 'copilot-coding-agent'; Item = @{ Paths = '.github/workflows/ci.yml' }; Say = '*Replace the work type label*'; Replace = $true; Owner = $true }
+        @{ What = 'no item file on the default branch'; Type = 'copilot-coding-agent'; NoItem = $true; Say = 'Not known: *Put that file on the default branch.*'; Repair = $true; Owner = $true }
+        @{ What = 'a job ticket that names no item file'; Type = 'copilot-coding-agent'; Body = 'No path.'; Say = 'Not known: *Write the path of one item file*'; Repair = $true; Owner = $true }
+        @{ What = 'an item file with no Paths line and no Needs line'; Type = 'copilot-coding-agent'; Bare = $true; Say = 'Not known: *Put one Paths line*Put one Needs line*'; Repair = $true; Owner = $true }
+    ) {
+        $setType = {
+            param($Gh, [hashtable]$Fields)
+            $doc = $Gh.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+            $entry = @($doc.workTypes | Where-Object { $_.key -ceq $Type })[0]
+            foreach ($field in $Fields.Keys) { $entry[$field] = $Fields[$field] }
+            if ($entry.proof -ceq 'not-built') { $entry.Remove('measuredBy') }
+            $Gh.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+        }
+        $itemArgs = if ($Item) { $Item } else { @{} }
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem @itemArgs) -Extra @("worker:$Type")
+        if ($Set) { & $setType $gh $Set }
+        if ($NoItem) { $gh.files.Remove($script:routeItem) }
+        if ($Body) { $gh.issues['7'].body = $Body }
+        if ($Bare) { $gh.files[$script:routeItem] = '# SF-DEMO-1: a demo item' }
+        Use-SfFakeGitHub $gh
+        # Four runs: the wait is the same, and no builder starts.
+        foreach ($n in 1..4) {
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $gh).reason | Should -BeLike $Say
+            (Get-SfStatusDoc $gh).reason -clike '*Then remove the label factory:needs-owner from the job ticket.*' | Should -Be $Owner
+            @($gh.issues['7'].labels) -ccontains 'factory:needs-owner' | Should -Be $Owner
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.clock = $gh.clock.AddMinutes(31)
+        }
+
+        $want = $Type
+        if ($Undo) { & $setType $gh $Undo }
+        if ($Replace) {
+            $want = $script:pcBuilder
+            $null = $gh.issues['7'].labels.Remove("worker:$Type")
+            $gh.issues['7'].labels.Add("worker:$want")
+        }
+        if ($Repair) {
+            $gh.issues['7'].body = "The item file is $script:routeItem."
+            $gh.files[$script:routeItem] = New-SfRouteItem
+        }
+        if ($Owner) {
+            $null = Invoke-SfRun
+            @(Get-SfStarts $gh).Count | Should -Be 0 -Because 'the label factory:needs-owner is still on the job ticket'
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = $gh.issues['7'].labels.Remove('factory:needs-owner')
+        }
+        $null = Invoke-SfRun
+        $starts = @(Get-SfStarts $gh)
+        $starts.Count | Should -Be 1
+        $starts[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $want"
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'the owner''s label names the agent on a runner, and it can take the job: the item file is read, and that builder starts' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:agentType"
+        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:routeItem" }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'a read of the item file that GitHub does not answer, with a work type label: a failed read, not an owner wait and not a start' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like "*contents/$script:routeItem" }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the item file*'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     # SF-REGISTRY-REMOVE-1: job 9 runs on a work type that the owner took out
     # of the registry.
     It 'a job runs on a type that is not in the registry: a <Complexity> job <Word>' -ForEach @(
@@ -5742,6 +5913,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         $words | Should -BeExactly $Want
     }
 
+    It 'a work type label that comes back in another case is not listed: only the risk label ignores the case (SF-RISK-LABEL-CASE-1)' {
+        # The step table reads worker: with its case, so a run that went on
+        # would route the job again and set the label again.
+        $gh = New-SfRouteGitHub
+        foreach ($n in 1..12) {
+            $gh.afterWrite[$n] = {
+                $labels = $script:gh.issues['7'].labels
+                if ($labels.Remove("worker:$script:pcBuilder")) { $labels.Add("Worker:$script:pcBuilder") }
+            }
+        }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $r.Summary | Should -BeLike '*Not known: GitHub did not list the work type label that this run set.*'
+        @($gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }).Count | Should -Be 1
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     It 'a read after the label write that does not list the label: the run stops, sets no second type and starts nothing' {
         $gh = New-SfRouteGitHub
         $gh.labelLagReads = 1
@@ -5812,7 +6000,11 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
 
     BeforeAll {
         $script:sortItem = 'docs/backlog/sf-demo-1-a-demo-item.md'
-        $script:sortAnswer = '{"schemaVersion":1,"issue":7,"item":"SF-DEMO-1","scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"simple","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
+        $script:sortAnswer = '{"schemaVersion":2,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"simple","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
+        # Changed on purpose by SF-INTAKE-READY-1: an eligible answer moves the
+        # job on. So the end state of a job with such an answer is Building
+        # with one builder start, not a wait at To sort.
+        $script:sortEnd = 'complexity:simple,factory:building,round:1,scope:one-job,start:copilot-cloud-agent,worker:copilot-coding-agent'
         # The decider source of the settings sample: a GitHub App that no
         # other role uses.
         $script:deciderLogin = 'contoso-decider[bot]'
@@ -5864,15 +6056,16 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
 
     Context 'the decider answers' {
 
-        It 'one run writes the scope and complexity labels in one call, then the status; the job stays at To sort, and no worker starts' {
+        It 'one run writes the scope and complexity labels in one call, moves the job to Ready, routes it, and starts one builder' {
             $gh = New-SfSortGitHub -Answer
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
-            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
-            @(Get-SfLabelPosts $gh).Count | Should -Be 1
-            @(Get-SfStarts $gh).Count | Should -Be 0
-            (Get-SfStatusDoc $gh).state | Should -BeExactly 'to-sort'
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator wrote the job facts. Scope: one job. Complexity: Simple.'
+            Get-SfLabelsSorted $gh | Should -BeExactly $script:sortEnd
+            @(Get-SfStarts $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).state | Should -BeExactly 'building'
+            # The label calls in their order: the facts, Ready in, To sort out.
+            $moves = @($gh.calls | Where-Object { $_ -match 'issues/7/labels' -and $_ -notlike 'GET *' })
+            $moves[0..2] | Should -Be @('POST repos/contoso/target/issues/7/labels', 'POST repos/contoso/target/issues/7/labels', 'DELETE repos/contoso/target/issues/7/labels/factory%3Ato-sort')
             # The item file was read from the default branch, by its path.
             @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:sortItem" }).Count | Should -BeGreaterThan 0
         }
@@ -5881,20 +6074,9 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh = New-SfSortGitHub -Answer -Paths '.github/workflows/ci.yml'
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
-            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,risk:risky,scope:one-job'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:building,risk:risky,round:1,scope:one-job,worker:claude-code-pc-builder'
             # Review of SF-ROUTE-INPUTS-1: the status says so too.
             (Get-SfStatusDoc $gh).security.needed | Should -BeTrue
-        }
-
-        It 'a second run writes nothing: every fact is on the job ticket' {
-            $gh = New-SfSortGitHub -Answer
-            Use-SfFakeGitHub $gh
-            $null = Invoke-SfRun
-            $writes = $gh.writes
-            $gh.clock = $gh.clock.AddMinutes(31)
-            $r = Invoke-SfRun
-            $gh.writes | Should -Be $writes
-            $r.Summary | Should -BeLike '*The job facts are on the job ticket.*'
         }
 
         It 'a read of the item file that GitHub does not answer is a failed read: no fact label, and the job waits for the next run' {
@@ -5921,31 +6103,19 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $script:sortClean = Invoke-SfSortLife
             }
 
-            It 'the first run makes 4 writes: claim, labels, status, release' {
+            It 'the first run makes 15 writes, from the claim to the release' {
                 $g = New-SfSortGitHub -Answer
                 Use-SfFakeGitHub $g
                 $null = Invoke-SfRun
-                $g.writes | Should -Be 4
+                $g.writes | Should -Be 15
             }
 
-            It 'a run stopped before write <K> ends in the clean end state: each fact label once' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+            It 'a run stopped before write <K> ends in the clean end state: each fact label once, one state label, one builder start' -ForEach @(1..15 | ForEach-Object { @{ K = $_ } }) {
                 $w = Invoke-SfSortLife -KillAt $K
-                Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:sortClean)
-                Get-SfLabelsSorted $w | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
-                $lines = @(Get-SfLockLines $w)
-                if ($K -le 2) {
-                    $lines[-1] | Should -BeExactly 'release job 7'
-                    Get-SfStatusBody $w | Should -BeExactly (Get-SfStatusBody $script:sortClean)
-                }
-                else {
-                    # The stopped run wrote the labels. Every later run reads
-                    # each fact on the job ticket, has nothing to write, and
-                    # posts no claim: the stopped run's claim stays until a
-                    # later claim takes it over as stale (design section 5).
-                    $lines.Count | Should -Be 1
-                    $lines[0] | Should -BeLike 'claim job 7*'
-                    if ($K -eq 3) { Get-SfStatusBody $w | Should -BeNullOrEmpty }
-                }
+                Get-SfLabelsSorted $w | Should -BeExactly $script:sortEnd
+                Get-SfLabelsSorted $script:sortClean | Should -BeExactly $script:sortEnd
+                @(Get-SfStarts $w).Count | Should -Be 1
+                (Get-SfStatusDoc $w).needsOwner | Should -BeFalse
             }
         }
 
@@ -5959,23 +6129,15 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $script:sortEventClean = Invoke-SfSortLife
             }
 
-            It 'the run with no issue writes the job facts; a second one writes nothing and posts no claim' {
+            It 'the run with no issue does the same as the event: one builder starts' {
                 $gh = New-SfSortGitHub -Answer
                 Use-SfFakeGitHub $gh
                 $r = Invoke-SfRun -Issue 'none'
-                Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
-                (Get-SfStatusDoc $gh).state | Should -BeExactly 'to-sort'
-                (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The coordinator wrote the job facts. Scope: one job. Complexity: Simple.'
-                @(Get-SfStarts $gh).Count | Should -Be 0
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:sortEnd
+                @(Get-SfStarts $gh).Count | Should -Be 1
                 @(Get-SfLockLines $gh) | Should -HaveCount 2
                 (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
                 $r.Jobs.Count | Should -Be 1
-                $writes = $gh.writes
-                $gh.clock = $gh.clock.AddHours(1)
-                $r2 = Invoke-SfRun -Issue 'none'
-                $gh.writes | Should -Be $writes
-                @(Get-SfLockLines $gh) | Should -HaveCount 2 -Because 'a job that only waits gets no lock comment'
-                $r2.Summary | Should -BeLike '*The job facts are on the job ticket.*'
             }
 
             It 'a job at To sort that waits for the owner: the run with no issue reads it not and writes nothing' {
@@ -5998,22 +6160,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Get-SfStatusBody $hourly | Should -BeExactly (Get-SfStatusBody $script:sortEventClean)
             }
 
-            It 'a run with no issue stopped before write <K> ends in the clean end state: each fact label once (hard rule 3)' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+            It 'a run with no issue stopped before write <K> ends in the clean end state: each fact label once (hard rule 3)' -ForEach @(1..15 | ForEach-Object { @{ K = $_ } }) {
                 $w = Invoke-SfSortLife -KillAt $K -Issue 'none'
-                Get-SfLabelsSorted $w | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
-                @(Get-SfLabelPosts $w).Count | Should -BeLessOrEqual 2
-                @($w.issues['7'].labels | Where-Object { $_ -eq 'factory:needs-owner' }).Count | Should -Be 0
-                $lines = @(Get-SfLockLines $w)
-                if ($K -le 2) {
-                    $lines[-1] | Should -BeExactly 'release job 7'
-                    Get-SfStatusBody $w | Should -BeExactly (Get-SfStatusBody $script:sortEventClean)
-                }
-                else {
-                    # As for a run for the job: the stopped run wrote the
-                    # labels, and every later run has nothing to write.
-                    $lines.Count | Should -Be 1
-                    $lines[0] | Should -BeLike 'claim job 7*'
-                }
+                Get-SfLabelsSorted $w | Should -BeExactly $script:sortEnd
+                @(Get-SfStarts $w).Count | Should -Be 1
             }
         }
     }
@@ -6027,22 +6177,36 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
         $doc = Get-SfStatusDoc $gh
         $doc.needsOwner | Should -BeTrue
         $doc.security.needed | Should -BeTrue
-        $doc.reason | Should -BeExactly 'Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. The coordinator wrote the other job facts.'
+        $doc.reason | Should -BeLike 'Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. The coordinator wrote the other job facts. Intake: Not known. The decider gave no answer. To build the job, *'
     }
 
-    It 'the owner wrote the labels and removed the flag: the next run writes the status without the wait, and reads no decider' {
+    # Changed on purpose by SF-INTAKE-READY-1: with the decider off, nothing
+    # says eligible, so the labels alone do not end the wait. The reason says
+    # what the owner can do, and the owner's own state label does it.
+    It 'the decider is off, and the owner wrote the labels and removed the flag: the job waits again with a true reason; the owner sets Ready, and the job goes on' {
         $gh = New-SfSortGitHub
         Use-SfFakeGitHub $gh
         $null = Invoke-SfRun
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
-        foreach ($l in 'scope:one-job', 'complexity:complex') { $gh.issues['7'].labels.Add($l) }
+        foreach ($l in 'scope:one-job', 'complexity:simple') { $gh.issues['7'].labels.Add($l) }
         [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
         $gh.clock = $gh.clock.AddMinutes(31)
         $null = Invoke-SfRun
         $doc = Get-SfStatusDoc $gh
-        $doc.needsOwner | Should -BeFalse
-        $doc.reason | Should -BeExactly 'The job facts are on the job ticket. The job waits for the intake answer of the decider.'
-        Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:complex,factory:to-sort,scope:one-job'
+        $doc.needsOwner | Should -BeTrue
+        $doc.reason | Should -BeLike 'Risk: Not known. The decider gave no answer. Intake: Not known. The decider gave no answer. To build the job, the owner *changes its state label to Ready.*'
+        Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
+        # The owner does what the reason says, in either order: the state
+        # first with the flag still there moves nothing.
+        $gh.issues['7'].labels.Add('factory:ready')
+        [void]$gh.issues['7'].labels.Remove('factory:to-sort')
+        $gh.clock = $gh.clock.AddMinutes(1)
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        [void]$gh.issues['7'].labels.Remove('factory:needs-owner')
+        $gh.clock = $gh.clock.AddMinutes(1)
+        $null = Invoke-SfRun
+        Get-SfLabelsSorted $gh | Should -BeExactly $script:sortEnd
     }
 
     # SF-DECIDER-1 (design section 6, How the coordinator reads the
@@ -6145,8 +6309,446 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 if ($before -eq ((Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g))) { break }
             }
             Assert-SfFakeGitHubStopped -Gh $g
-            Get-SfLabelsSorted $g | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+            Get-SfLabelsSorted $g | Should -BeExactly $script:sortEnd
             @($g.issues['7'].labels | Where-Object { $_ -eq 'factory:needs-owner' }).Count | Should -Be 0
+        }
+    }
+
+    # SF-INTAKE-READY-1 (design section 4, The intake answer): what moves a job
+    # to Ready, and what does not. The factory is paused, so the job stays at
+    # Ready and no builder start hides the move.
+    Context 'the intake answer (SF-INTAKE-READY-1)' {
+        BeforeAll {
+            . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
+            $script:atReady = 'complexity:simple,factory:ready,scope:one-job,worker:copilot-coding-agent'
+            $script:hostArgs = @{ comment = @{}; none = @{ Lock = 'none' } }
+            function Get-SfAnswerWith {
+                <# The good answer with other values. #>
+                param([hashtable]$Change = @{})
+                $d = $script:sortAnswer | ConvertFrom-Json -AsHashtable
+                foreach ($k in $Change.Keys) { if ($d[$k] -is [System.Collections.IDictionary]) { $d[$k].answer = $Change[$k] } else { $d[$k] = $Change[$k] } }
+                $d | ConvertTo-Json -Depth 5 -Compress
+            }
+            function New-SfIntakeGitHub {
+                <# The model at To sort with the decider workflow on, the factory paused, and one answer of the decider (-Json, or $null for none). #>
+                param([AllowNull()][object]$Json = $script:sortAnswer, [ValidateSet('comment', 'none')][string]$Lock = 'comment', [string[]]$Labels = @(), [switch]$NotPaused)
+                $g = New-SfSortGitHub
+                Set-SfFakeDecider -Gh $g -RegistryText $script:registryText -ActionsHost:($Lock -eq 'none')
+                if (-not $NotPaused) { Add-SfFakeLabelEvent -Gh $g }
+                foreach ($l in $Labels) { $g.issues['7'].labels.Add($l) }
+                if ($null -ne $Json) { $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (New-SfSortAnswerBody $Json) -Login $script:deciderLogin -App $script:deciderApp }
+                $g
+            }
+            function Invoke-SfIntakeRun {
+                param($Gh, [double]$Minutes = 1, [string]$Lock = 'comment')
+                $Gh.clock = $Gh.clock.AddMinutes($Minutes)
+                $more = $script:hostArgs[$Lock]
+                Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' @more
+            }
+            function Get-SfStateLabels { param($Gh) @($Gh.issues['7'].labels | Where-Object { $_ -clike 'factory:*' -and $_ -cne 'factory:needs-owner' }) }
+            function Set-SfOwnerWait {
+                <# The event of the needs-owner label that the coordinator wrote, or its removal by -Login. #>
+                param($Gh, [ValidateSet('labeled', 'unlabeled')][string]$Kind, [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null)
+                Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind $Kind -Login $Login -App $App
+            }
+        }
+
+        It 'eligible, <Lock> lock: To sort, then Ready, with each fact; nothing is asked, and the status says why' -ForEach @(@{ Lock = 'comment' }, @{ Lock = 'none' }) {
+            $gh = New-SfIntakeGitHub -Lock $Lock
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh -Lock $Lock
+            Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+            (Get-SfStatusDoc $gh).state | Should -BeExactly 'ready'
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            $gh.deciderDispatches.Count | Should -Be 0
+            $writes = $gh.writes
+            $null = Invoke-SfIntakeRun $gh -Lock $Lock
+            $gh.writes | Should -Be $writes
+        }
+
+        It '<What>: the job never gets to Ready, and it waits for the owner with the reason and what the owner can do' -ForEach @(
+            @{ What = 'not for the factory'; Change = @{ intake = 'not-for-the-factory' }; Why = 'Intake: the decider says that the job is not for the factory.*'; Facts = $true }
+            @{ What = 'not sure'; Change = @{ intake = 'not-sure' }; Why = 'Intake: Not known. The decider is not sure.*'; Facts = $true }
+            @{ What = 'an answer for another item'; Change = @{ item = 'SF-DEMO-2' }; Why = '*Intake: Not known. The answer of the decider is for another job ticket or item.*' }
+            @{ What = 'an answer for another job ticket'; Change = @{ issue = 8 }; Why = '*Intake: Not known. The answer of the decider is for another job ticket or item.*' }
+        ) {
+            $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith $Change)
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh
+            Get-SfLabelsSorted $gh | Should -BeExactly $(if ($Facts) { 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job' } else { 'factory:needs-owner,factory:to-sort' })
+            $doc = Get-SfStatusDoc $gh
+            $doc.needsOwner | Should -BeTrue
+            $doc.state | Should -BeExactly 'to-sort'
+            $doc.reason | Should -BeLike $Why
+            $doc.reason | Should -BeLike '*To build the job, the owner *'
+            # The owner removes only the flag: the same true reason again, no
+            # question, and no second decider run.
+            Set-SfOwnerWait $gh labeled -App 'claude'
+            Set-SfOwnerWait $gh unlabeled
+            $null = Invoke-SfIntakeRun $gh 5
+            Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike $Why
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            $gh.deciderDispatches.Count | Should -Be 0
+        }
+
+        It 'every fact is on a label, and <What>: no eligible answer counts, so the job does not get to Ready' -ForEach @(
+            @{ What = 'the answer is from the owner through the GitHub App claude, as a builder posts'; Login = 'contoso-owner'; App = 'claude'; Asks = $true }
+            @{ What = 'the answer is from a stranger'; Login = 'contoso-stranger'; App = $null; Asks = $true }
+            @{ What = 'the answer is from the decider login with no GitHub App'; Login = 'contoso-decider[bot]'; App = $null; Asks = $true }
+            @{ What = 'the answer was edited'; Login = $null; Edit = $true; Why = '*An answer of the decider was changed after the decider wrote it.*' }
+            @{ What = 'two answers disagree on the intake'; Login = $null; OtherAnswer = @{ intake = 'not-for-the-factory' }; Why = '*The decider gave two answers that do not agree.*' }
+        ) {
+            $gh = New-SfIntakeGitHub -Json $null -Labels 'scope:one-job', 'complexity:simple', 'risk:risky' -NotPaused
+            $c = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $(if ($Login) { $Login } else { $script:deciderLogin }) -App $(if ($Login) { $App } else { $script:deciderApp })
+            if ($Edit) { $c.updated_at = $gh.clock.AddMinutes(1).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ') }
+            if ($OtherAnswer) { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith $OtherAnswer)) -Login $script:deciderLogin -App $script:deciderApp }
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh 2
+            Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            # An answer that counts for nothing is no answer: the coordinator
+            # asks the decider. An answer that is Not known goes to the owner.
+            @(Get-SfFakeQuestions $gh).Count | Should -Be $(if ($Asks) { 1 } else { 0 })
+            if (-not $Asks) {
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike $Why
+            }
+        }
+
+        It 'an eligible answer, and the read of <Name> fails: nothing moves, and the job waits for the next run' -ForEach @(
+            @{ Name = 'the comments'; Match = '*/issues/7/comments*' }
+            @{ Name = 'the item file'; Match = '*/contents/docs/backlog/*' }
+            @{ Name = 'the job ticket'; Match = '*/issues/7' }
+        ) {
+            $gh = New-SfIntakeGitHub -Labels 'scope:one-job', 'complexity:simple'
+            $match = $Match
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like $match }.GetNewClosure()
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh
+            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+        }
+
+        It 'an answer that comes after the job went to the owner moves nothing before an owner ends the wait; then the job goes to Ready with no new question' {
+            $gh = New-SfIntakeGitHub -Json $null -NotPaused
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh
+            $null = Invoke-SfIntakeRun $gh 31
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            Add-SfFakeLabelEvent -Gh $gh
+            Set-SfOwnerWait $gh labeled -App 'claude'
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
+            $null = Invoke-SfIntakeRun $gh
+            Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+            Set-SfOwnerWait $gh unlabeled
+            $null = Invoke-SfIntakeRun $gh
+            Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+        }
+
+        It 'the item file changes after the answer: the answer still counts, and nothing is asked' {
+            $gh = New-SfIntakeGitHub
+            $gh.files[$script:sortItem] += "`nOne more line.`n"
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh 60
+            Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+        }
+
+        # The decider is not sure of the risk only (SF-INTAKE-OWNER-REASON-1).
+        # The next runs read every fact on the job ticket.
+        Context 'the decider is not sure of the risk' {
+            It '<Who> ends the wait that names the doubt: <Then>' -ForEach @(
+                @{ Who = 'the owner'; Login = 'contoso-owner'; App = $null; Ready = $true; Then = 'the job goes to Ready with a normal risk' }
+                @{ Who = 'the owner through the GitHub App claude'; Login = 'contoso-owner'; App = 'claude'; Ready = $false; Then = 'the job waits again, and the reason says why and keeps the doubt' }
+                @{ Who = 'another account'; Login = 'contoso-stranger'; App = $null; Ready = $false; Then = 'the job waits again, and the reason says why and keeps the doubt' }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*To accept a normal risk, the owner removes*'
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                # A run while the job waits gives the same reason.
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled -Login $Login -App $App
+                $null = Invoke-SfIntakeRun $gh
+                if ($Ready) { Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady }
+                else {
+                    Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                    $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                    # The owner-only rule of the wait label (SF-OWNER-LABEL-RULE-1).
+                    (Get-SfStatusDoc $gh).reason | Should -BeLike 'An account that is not an owner removed the label*The reason was: Risk: Not known. The decider is not sure.*'
+                    # The owner's own removal then accepts the doubt that the
+                    # reason still shows.
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh unlabeled
+                    $null = Invoke-SfIntakeRun $gh
+                    Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+                }
+            }
+
+            # Review of SF-INTAKE-READY-1: the owner's end of a wait accepts the
+            # doubt of the answer that was there, never of a later answer. The
+            # status still shows the old wait, because the run that asked again
+            # never wrote it.
+            It 'a new answer has the same doubt, the first answer said <First>, and <Stop>: the old end of the wait accepts nothing, and the next one does' -ForEach @(
+                foreach ($f in 'eligible', 'not-sure') { foreach ($s in 'the run stopped before its status', 'GitHub did not confirm the start of the decider') { @{ First = $f; Stop = $s } } }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure'; intake = $First }) -NotPaused
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                # The way of design section 4 to get a new answer.
+                $old = @($gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })
+                $old.Count | Should -Be 1
+                $null = $gh.issues['7'].comments.Remove($old[0])
+                Set-SfOwnerWait $gh unlabeled
+                $shown = Get-SfStatusBody $gh
+                if ($Stop -like 'the run*') { $gh.writes = 0; $gh.killAt = 4 }
+                else { $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/dispatches' } }
+                $null = Invoke-SfIntakeRun $gh
+                $gh.dead = $false; $gh.killAt = 0; $gh.failOn = $null
+                @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+                Get-SfStatusBody $gh | Should -BeExactly $shown -Because 'the old wait is still shown'
+                $gh.clock = $gh.clock.AddMinutes(5)
+                $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = 'not-sure' })) -Login $script:deciderLogin -App $script:deciderApp
+                $null = Invoke-SfIntakeRun $gh 31
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                @(Get-SfStarts $gh).Count | Should -Be 0
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*To accept a normal risk*'
+                # The owner now ends the wait of this answer.
+                Add-SfFakeLabelEvent -Gh $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
+            It 'with every fact on a label before the answer, the job waits for the owner: the doubt is never dropped in silence' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -Labels 'scope:one-job', 'complexity:simple'
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
+            }
+
+            It 'the owner ended another wait (failed reads) before the coordinator could say the doubt: the job waits with the doubt' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/contents/docs/backlog/*' }
+                Use-SfFakeGitHub $gh
+                1..3 | ForEach-Object { $null = Invoke-SfIntakeRun $gh }
+                (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $gh.failOn = $null
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+            }
+
+            It 'the read of the issue events fails after the owner ended the wait: a failed read, and nothing moves' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the label events of the job ticket. *' -Because 'one failed read is named one time'
+            }
+
+            It 'an issue event that cannot be read after the owner ended the wait: a failed read, and nothing moves' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $gh.issues['7'].events[-1].created_at = 'not a time'
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read who changed the labels of the job ticket. *' -Because 'one cause is one failed read'
+            }
+
+            # The label rules read the newest event only; the risk check reads
+            # each removal (Get-SfOwnerLabelRemovedTime).
+            It 'an old removal by an account that is not known, before the owner''s: the risk check says that its read failed, and nothing moves' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $gh.issues['7'].events[-1].Remove('performed_via_github_app')
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known.*'
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the issue events of the job ticket. *'
+            }
+
+            It 'the wait label is on the job ticket: the issue events are not read, and the reason stays' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $gh.clock = $gh.clock.AddMinutes(1)
+                # The owner puts the label back: the job waits.
+                Set-SfOwnerWait $gh labeled
+                $gh.calls.Clear()
+                $null = Invoke-SfIntakeRun $gh
+                @($gh.calls | Where-Object { $_ -like 'GET */issues/7/events*' }).Count | Should -Be 0
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+            }
+
+            It 'the time of the wait that the status comment shows cannot be read: nobody can say that the owner ended it, so the job waits' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })[0].updated_at = 'not a time'
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            }
+
+            It '<What>: the owner ends the wait, and the job goes to Ready' -ForEach @(
+                @{ What = 'the owner wrote the risk label'; Risk = 'not-sure'; Label = 'risk:risky' }
+                @{ What = 'the owner wrote the risk label with capitals'; Risk = 'not-sure'; Label = 'Risk:risky' }
+                @{ What = 'a new answer says normal'; Risk = 'normal'; Label = $null }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                if ($Label) { $gh.issues['7'].labels.Add($Label) }
+                $answer = @($gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })
+                $answer.Count | Should -Be 1
+                $null = $gh.issues['7'].comments.Remove($answer[0])
+                $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = $Risk })) -Login $script:deciderLogin -App $script:deciderApp
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
+            # A risk label in any case answers the doubt, so the events are not
+            # read for it (SF-RISK-LABEL-CASE-1). Here they are Not known: only
+            # a job ticket with no risk label shows that.
+            It 'the labels <Labels>: the events count for the risk: <Read>' -ForEach @(
+                @{ Labels = @('risk:risky'); Read = $false }
+                @{ Labels = @('Risk:risky'); Read = $false }
+                @{ Labels = @('RISK:.github'); Read = $false }
+                @{ Labels = @('scope:one-job'); Read = $true }
+            ) {
+                $out = InModuleScope SoftwareFactory -Parameters @{ l = $Labels; json = (Get-SfAnswerWith @{ risk = 'not-sure' }) } {
+                    param($l, $json)
+                    Mock Get-SfShownOwnerWait { [pscustomobject]@{ At = [DateTimeOffset]::UnixEpoch; Reason = (Get-SfRiskNotSureWords) } }
+                    Get-SfRiskAcceptedState -Context @{ Sources = @(); Owners = @('contoso-owner') } -Job 7 -Labels $l -Answer ([pscustomobject]@{ Result = 'answer'; Text = $json; At = [DateTimeOffset]::UnixEpoch }) -Item (ConvertFrom-Json $json).item -Comments @() -LabelEvents $null
+                }
+                $out.Accepted | Should -BeFalse
+                $out.Failed | Should -Be $Read
+            }
+
+            # One run decides on one list of issue events, for the label rules
+            # and for the risk (SF-OWNER-LABEL-RULE-1).
+            It 'the owner accepted the risk: the run reads the issue events as often as for a normal risk' {
+                $counts = foreach ($risk in 'normal', 'not-sure') {
+                    $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                    Use-SfFakeGitHub $gh
+                    $null = Invoke-SfIntakeRun $gh
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    $answer = @($gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })
+                    $null = $gh.issues['7'].comments.Remove($answer[0])
+                    $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = $risk })) -Login $script:deciderLogin -App $script:deciderApp
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh unlabeled
+                    $gh.calls.Clear()
+                    $null = Invoke-SfIntakeRun $gh
+                    Get-SfStateLabels $gh | Should -Be @('factory:ready')
+                    @($gh.calls | Where-Object { $_ -like 'GET */issues/7/events*' }).Count
+                }
+                $counts[0] | Should -BeGreaterThan 0
+                $counts[1] | Should -Be $counts[0]
+            }
+
+            It 'the decider is not sure of the intake too: the end of the wait accepts nothing, and the reason stays whole' {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure'; intake = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfOwnerWait $gh labeled -App 'claude'
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*Intake: Not known. The decider is not sure.*'
+            }
+
+            It 'a run stopped after the label call and before the status: the later run gives the reason that names the risk' {
+                # The writes: claim, labels, status, release.
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                $gh.killAt = 3
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStatusBody $gh | Should -BeNullOrEmpty
+                $gh.dead = $false; $gh.killAt = 0
+                $null = Invoke-SfIntakeRun $gh 31
+                Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+            }
+        }
+
+        # A stop before every write of the move, on both hosts. After the stop
+        # the job has one or two state labels, never none; after the next run
+        # that can act, exactly one.
+        It 'kill and resume of the move, <Lock> lock, a stop before write <K>, <From>: one state label, Ready, each fact, and the clean status (hard rule 3)' -ForEach @(
+            foreach ($l in 'comment', 'none') { foreach ($f in 'with no fact label', 'with every fact label') { foreach ($k in 1..10) { @{ Lock = $l; From = $f; K = $k } } } }
+        ) {
+            $labels = @(if ($From -eq 'with every fact label') { 'scope:one-job', 'complexity:simple' })
+            $clean = New-SfIntakeGitHub -Lock $Lock -Labels $labels
+            Use-SfFakeGitHub $clean
+            $null = Invoke-SfIntakeRun $clean -Lock $Lock
+            $gh = New-SfIntakeGitHub -Lock $Lock -Labels $labels
+            Use-SfFakeGitHub $gh
+            $gh.killAt = $K
+            $null = Invoke-SfIntakeRun $gh -Lock $Lock
+            @(Get-SfStateLabels $gh).Count | Should -BeIn 1, 2
+            $gh.dead = $false; $gh.killAt = 0
+            $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
+            @(Get-SfStateLabels $gh).Count | Should -Be 1
+            $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
+            Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+            (Get-SfStatusDoc $gh).state | Should -BeExactly 'ready'
+            Get-SfStatusBody $gh | Should -BeExactly (Get-SfStatusBody $clean)
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
+            # The end is settled: one more run writes nothing.
+            $writes = $gh.writes
+            $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock
+            $gh.writes | Should -Be $writes
+        }
+
+        It 'the clean move makes 10 writes with the comment lock, so each stop above is a real one' {
+            $gh = New-SfIntakeGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfIntakeRun $gh
+            $gh.writes | Should -Be 10 -Because 'claim, facts, status, Ready in, To sort out, status, work type, status, the status of the pause, release'
         }
     }
 
@@ -6262,7 +6864,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh.clock = $gh.clock.AddMinutes(3)
             $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
             $null = Invoke-SfRunAfter $gh 1
-            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+            Get-SfLabelsSorted $gh | Should -BeExactly $script:sortEnd
             $null = Invoke-SfRunAfter $gh 60
             @(Get-SfFakeQuestions $gh).Count | Should -Be 1
             $gh.deciderDispatches.Count | Should -Be 1
@@ -6275,18 +6877,37 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $null = Add-SfFakeQuestion $gh
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRunAfter $gh 1
-            Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:to-sort,scope:one-job'
+            Get-SfLabelsSorted $gh | Should -BeExactly $script:sortEnd
             @(Get-SfFakeQuestions $gh).Count | Should -Be 1
             $gh.deciderDispatches.Count | Should -Be 0
         }
 
-        It 'the owner wrote the facts: nothing is asked' {
+        # Changed on purpose by SF-INTAKE-READY-1: only the decider gives the
+        # intake answer, so a job with every fact on a label is asked too. Else
+        # it never leaves To sort.
+        It 'every fact is on a label (<Labels>): the coordinator asks the decider once; an eligible answer then moves the job' -ForEach @(
+            @{ Labels = @('scope:one-job', 'complexity:simple') }
+            @{ Labels = @('scope:one-job', 'complexity:simple', 'risk:risky') }
+            @{ Labels = @('scope:feature') }
+        ) {
             $gh = New-SfDeciderGitHub
-            foreach ($l in 'scope:one-job', 'complexity:complex') { $gh.issues['7'].labels.Add($l) }
+            foreach ($l in $Labels) { $gh.issues['7'].labels.Add($l) }
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
-            @(Get-SfFakeQuestions $gh).Count | Should -Be 0
-            @($gh.calls | Where-Object { $_ -like '*factory-decider*' }).Count | Should -Be 0
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            Get-SfLabelsSorted $gh | Should -BeExactly ((@($Labels) + 'factory:to-sort' | Sort-Object) -join ',')
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp
+            $null = Invoke-SfRunAfter $gh 1
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:to-sort'
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            if ($Labels -contains 'scope:feature') {
+                # A feature goes to no builder (design section 4a): it is at
+                # Ready, and routing makes it wait for the owner.
+                Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:ready,scope:feature'
+                @(Get-SfStarts $gh).Count | Should -Be 0
+            }
+            else { $gh.issues['7'].labels | Should -Contain 'factory:building' }
         }
 
         # On the GitHub Actions host (no comment lock) the next event's run
@@ -6861,6 +7482,12 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
 
     BeforeAll {
         $script:cloudBuilder = 'claude-cloud-builder'
+        function Add-SfFakeItemFile {
+            <# The item file of job 7 on main, with no needs: the check of the work type label reads it (SF-ROUTE-PIN-1). #>
+            param($Gh)
+            $Gh.issues['7'].body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'
+            $Gh.files['docs/backlog/sf-demo-1-a-demo-item.md'] = "# SF-DEMO-1: a demo item`n`n> **Paths** | docs/demo.md |`n> **Needs** | none |`n"
+        }
         function New-SfCloudGitHub {
             <# Job 7 at Ready for the Claude cloud builder, which the owner set on knowingly. #>
             param([string[]]$Labels = @('factory:ready', "worker:$script:cloudBuilder"))
@@ -6869,6 +7496,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             foreach ($e in $doc.workTypes) { if ($e.key -ceq $script:cloudBuilder) { $e.ownerAcceptsUnproven = $true } }
             $g.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
             Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels $Labels
+            Add-SfFakeItemFile $g
             $g
         }
         function Get-SfJobWrites { param($Gh) @($Gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '*/issues/7/*' }) }
@@ -6934,6 +7562,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
     It 'writes start:copilot-cloud-agent after the start record of the Copilot cloud agent, and no start:builder (SF-COPILOT-AGENT-START-NO-PC-1)' {
         $g = New-SfFakeGitHub
         Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', 'worker:copilot-coding-agent')
+        Add-SfFakeItemFile $g
         Use-SfFakeGitHub $g
         $null = Invoke-SfRun
         @(Get-SfStarts $g).Count | Should -Be 1

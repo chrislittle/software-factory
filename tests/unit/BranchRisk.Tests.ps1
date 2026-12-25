@@ -121,9 +121,102 @@ Describe 'Test-SfBranchRiskNeed: when the coordinator reads the changed files' {
         Test-SfNeed -State 'building' -Head '' | Should -BeFalse
     }
 
-    It 'any risk: label, with its case, means no read; a label in capitals is not a risk label (SF-RISK-LABEL-CASE-1)' {
+    It 'any risk: label, in any case, means no read (SF-RISK-LABEL-CASE-1; the rule was with its case before)' {
         Test-SfNeed -State 'review' -Labels @('factory:review', 'risk:risky') | Should -BeFalse
         Test-SfNeed -State 'building' -Labels @('factory:building', 'risk:github') | Should -BeFalse
-        Test-SfNeed -State 'review' -Labels @('factory:review', 'RISK:risky') | Should -BeTrue
+        Test-SfNeed -State 'review' -Labels @('factory:review', 'RISK:risky') | Should -BeFalse
+    }
+
+    It 'reads each label of the shared fixture as the fixture says (SF-RISK-LABEL-CASE-1)' {
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        foreach ($c in $cases) { Test-SfNeed -State 'review' -Labels @('factory:review', $c.label, 'round:1') | Should -Be (-not $c.risky) -Because "label '$($c.label)'" }
+    }
+}
+
+Describe 'Test-SfRiskLabel: the one rule for a risk label (SF-RISK-LABEL-CASE-1)' {
+
+    It 'reads each label of the shared fixture in the language settings <Culture>' -ForEach @(@{ Culture = 'en-US' }, @{ Culture = 'tr-TR' }) {
+        # With tr-TR, the lower case of I is not i: -ilike misses RISK:.
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        $before = [cultureinfo]::CurrentCulture
+        try {
+            [cultureinfo]::CurrentCulture = $Culture
+            foreach ($c in $cases) {
+                InModuleScope SoftwareFactory -Parameters @{ l = $c.label } { param($l) Test-SfRiskLabel -Labels @($l) } | Should -Be $c.risky -Because "label '$($c.label)'"
+            }
+        }
+        finally { [cultureinfo]::CurrentCulture = $before }
+    }
+
+    It 'no labels, or an entry that is not text, is no risk label and does not throw' {
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels $null } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels @() } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels @($null, 7, 'round:1') } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfRiskLabel -Labels @($null, 'round:1', 'Risk:risky') } | Should -BeTrue
+    }
+}
+
+Describe 'no reader of a risk label has a compare of its own (SF-RISK-LABEL-CASE-1)' {
+    # A new reader with -clike 'risk:*' would miss Risk:risky again. The gate
+    # reads the strings of the code, never its comments. A string that holds
+    # risk: with no space after it is in Test-SfRiskLabel only. The exact name
+    # risk:risky is in the files that write the label or read back what the
+    # factory wrote.
+    # Not found: a pattern where risk and the colon are apart, such as
+    # ^(?:risk|scope):, a name that is split at the colon, and a compare with
+    # risk:risky in one of the writer files. The review reads for those.
+
+    BeforeAll {
+        $script:ruleFile = 'src/SoftwareFactory/Private/registry/RiskLabel.ps1'
+        $script:writerFiles = @(
+            'src/SoftwareFactory/Private/bootstrap/BootstrapPlan.ps1'
+            'src/SoftwareFactory/Private/coordinator/CoordinatorJob.ps1'
+            'src/SoftwareFactory/Private/coordinator/CoordinatorRun.ps1'
+            'src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1'
+            'src/SoftwareFactory/Private/steps/JobFacts.ps1'
+        )
+        function Get-SfRiskCompare {
+            <# Each string of the code that names a risk label where only Test-SfRiskLabel may. A space after risk: is a sentence. #>
+            param([string]$Code, [string]$File)
+            if ($File -ceq $script:ruleFile) { return }
+            $ast = [System.Management.Automation.Language.Parser]::ParseInput($Code, [ref]$null, [ref]$null)
+            $strings = $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.StringConstantExpressionAst] -or $args[0] -is [System.Management.Automation.Language.ExpandableStringExpressionAst] }, $true)
+            foreach ($one in $strings) {
+                if ($one.Value -notmatch 'risk:(?! )') { continue }
+                if ($one.Value -ceq 'risk:risky' -and $script:writerFiles -ccontains $File) { continue }
+                "${File}: $($one.Extent.Text)"
+            }
+        }
+    }
+
+    It 'the gate finds a planted compare: <Code>' -ForEach @(
+        @{ Code = '$l | Where-Object { $_ -clike ''risk:*'' }' }
+        @{ Code = '$l | Where-Object { $_ -ilike "RISK:*" }' }
+        @{ Code = '$l[0].StartsWith(''risk:'')' }
+        @{ Code = '$l -cmatch ''^risk:''' }
+        @{ Code = '$l | Where-Object { $_ -clike ''*risk:*'' }' }
+        @{ Code = '$l -cmatch ''(?i)^risk:''' }
+        @{ Code = '$l -cmatch ''^\s*risk:''' }
+        @{ Code = '$l -ccontains ''risk:risky''' }
+        @{ Code = '$l -ccontains "risk:$path"' }
+    ) {
+        @(Get-SfRiskCompare -Code $Code -File 'src/SoftwareFactory/Private/registry/New.ps1').Count | Should -Be 1
+    }
+
+    It 'the gate passes a comment, a sentence and the one rule' {
+        Get-SfRiskCompare -Code '# -clike ''risk:*''' -File 'src/New.ps1' | Should -BeNullOrEmpty
+        Get-SfRiskCompare -Code '''Risk: Not known. ''' -File 'src/New.ps1' | Should -BeNullOrEmpty
+        Get-SfRiskCompare -Code '$_.StartsWith(''risk:'')' -File $script:ruleFile | Should -BeNullOrEmpty
+    }
+
+    It 'no PowerShell file of src or tools has a compare of its own' {
+        $files = @('src', 'tools' | ForEach-Object { Get-ChildItem -LiteralPath (Join-Path $script:repoRoot $_) -Filter '*.ps1' -Recurse -File -Force })
+        $files.Count | Should -BeGreaterThan 50
+        $names = @($files | ForEach-Object { [System.IO.Path]::GetRelativePath($script:repoRoot, $_.FullName).Replace('\', '/') })
+        foreach ($known in @($script:ruleFile, 'tools/Invoke-SfTests.ps1') + $script:writerFiles) { $names | Should -Contain $known }
+        $found = @(for ($i = 0; $i -lt $files.Count; $i++) { Get-SfRiskCompare -Code ([System.IO.File]::ReadAllText($files[$i].FullName)) -File $names[$i] })
+        $found | Should -BeNullOrEmpty -Because 'a reader of a risk label calls Test-SfRiskLabel'
     }
 }

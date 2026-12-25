@@ -21,8 +21,8 @@ function Get-SfRegistryRole {
         # The decider waits, and does not stop the install
         # (SF-WORKTYPE-STARTER-SET-1): the decider workflow of the starter
         # set is not built (SF-DECIDER-WORKFLOW-1), and the coordinator counts
-        # no answer from any other place. So each job with a missing job fact
-        # waits for the owner, as the decider line of Your actions says.
+        # no answer from any other place. So each new job, also with all its
+        # job facts on labels (SF-INTAKE-READY-1), waits for the owner, as the decider line of Your actions says.
         # Design section 3a: only an answer of the decider workflow counts, so
         # the reason names that one place (Place) and no other decider.
         [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $false; Place = 'decider-workflow' }

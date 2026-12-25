@@ -163,6 +163,8 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A report is said to name the cause of a failure, but two known causes give
+  the same report. Spot: make each cause on purpose, and compare the texts.
 - A "too new to say" branch that shares the words of the success branch, so
   Not known becomes "done" in the status. Spot: for each wait, ask what
   confirmed the sentence it writes.
@@ -215,6 +217,9 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- A wait loop reads the value, makes a slow second check, then tests its limit
+  and fails with no new read. The value came in between, so the failure is
+  false. Spot: make the value arrive during the second check.
 - **A list that a merge made incomplete.** A list in a Done section ("the tests
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
@@ -225,6 +230,14 @@ reviewer reports it under NEW TRAP KINDS).
 - A path that must write nothing goes through a shared helper with a write of
   its own (a reset of a counter). The write moves a time that another rule
   reads as evidence. Spot: run each "no write" path with every counter above 0.
+
+- An approval matched by its words and its time, but not by the thing that was
+  approved. A new document with the same doubt then inherits the approval of
+  the old one. Spot: for each "the owner accepted X", replace X after the
+  approval, and stop the run before it writes the new state.
+- The test model repairs the fault that the test puts in: a removed event comes
+  back, or a delay ends on a read of something else. The test passes and proves
+  nothing. Spot: check that the fault is still there when the code reads it.
 
 ## A guard reaches less, or more, than its rule
 
