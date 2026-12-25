@@ -678,6 +678,9 @@ Describe 'the boundary: the pull request deletes, the target read, the factory s
         Mock -ModuleName SoftwareFactory Get-SfFactoryMainState { @{ OnMain = $true; Ref = 'origin/main'; Reason = '' } }
         Mock -ModuleName SoftwareFactory Get-SfFactoryCommitRelation { 'older' }
         Mock -ModuleName SoftwareFactory Get-SfFactoryCloneRoot { 'C:\work\software-factory' }
+        # ModuleLayout.Tests.ps1 proves these two with real repositories.
+        Mock -ModuleName SoftwareFactory Assert-SfFactoryCloneTop { }
+        Mock -ModuleName SoftwareFactory Assert-SfFactoryCommit { }
     }
 
     It 'New-SfBootstrapPullRequest sends a deleted file as a tree entry with a null sha, and no content' {
@@ -1002,6 +1005,7 @@ Describe 'the factory source: only a commit on main, only an older copy, never a
         InModuleScope SoftwareFactory -Parameters @{ on = $OnMain } {
             param($on); $script:ton = $on
             Mock Get-SfFactoryCloneRoot { 'C:\work\software-factory' }
+            Mock Assert-SfFactoryCloneTop { }
             Mock Get-SfFactoryMainState { @{ OnMain = $script:ton; Ref = 'origin/main'; Reason = $(if ($null -eq $script:ton) { 'git did not say whether the commit is on origin/main.' } else { '' }) } }
             Mock Invoke-SfGitBytes {
                 $joined = $Arguments -join ' '
@@ -1018,14 +1022,16 @@ Describe 'the factory source: only a commit on main, only an older copy, never a
 
     It 'Read-SfFactoryModuleSource refuses to read when the module runs from a target''s module copy' {
         InModuleScope SoftwareFactory {
-            Mock Get-SfFactoryCloneRoot { 'C:\work\app\.factory\module' }
+            # Changed by SF-MODULE-PACKAGE-1: Get-SfFactoryCloneRoot itself
+            # refuses the module copy, from the folder of the module.
+            Mock Get-SfModuleFolder { 'C:\work\app\.factory\module\src\SoftwareFactory' }
             Mock Invoke-SfGitBytes { throw 'git ran' }
             $s = Read-SfFactoryModuleSource
             $s.State | Should -Be 'not-known'
             $s.Reason | Should -Match 'module copy of a target'
             Should -Invoke Invoke-SfGitBytes -Times 0 -Exactly
             # A factory clone whose own folder is named module is not refused.
-            Mock Get-SfFactoryCloneRoot { 'C:\work\module' }
+            Mock Get-SfModuleFolder { 'C:\work\module\src\SoftwareFactory' }
             (Read-SfFactoryModuleSource).Reason | Should -Not -Match 'module copy of a target'
         }
     }

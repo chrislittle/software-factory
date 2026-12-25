@@ -9,6 +9,54 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## merge-proof v6 -> v7 (2026-12-24, SF-OWNER-LABEL-RULE-1)
+
+**Change.** `schemaVersion` is 7. The required field `ownerWait` is new: true,
+false or null. It is true while the job waits for the owner: the label
+`factory:needs-owner` is on the job ticket, or an account that is not an
+owner removed it. It is false when an owner removed the label, or nobody set
+it. It is null when nobody can say. The writer is `New-SfMergeProof`
+(`Get-SfOwnerWaitState`), from one new read, the issue events of the job
+ticket. No other field changed. The two samples are version 7.
+
+**Why.** The guard read the label only. Any account with write access could
+remove it, and the job then did not wait for the owner (finding SR-13 of the
+independent review). A new required field changes what a proof must hold, so
+the version goes up (hard rule 1).
+
+**Old documents.** The guard refuses a version 6 proof as Not known ("The
+guard knows only merge proof version 7."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/Guard.Tests.ps1` (versions 1 to 6 and 8 are Not known),
+`tests/unit/GuardAttacks.Tests.ps1`, `tests/unit/MergeProof.Tests.ps1` and
+`tests/unit/Schemas.Tests.ps1` (the samples).
+
+## app-snapshot v1 -> v2 (2026-12-24, SF-CONTROL-ISSUE-JOBS-1)
+
+**Change.** `schemaVersion` is 2. Each repository has the new field
+`leftOutIssues`: each issue that the settings file names as the control issue
+or the lock issue, and that has the label of a job state, with its number,
+its link and a reason. It is empty when there is none, and null when the
+issues read failed. `ConvertTo-SfAppSnapshotEntry` writes it. The app
+(Problems) and `tools/Export-SfAppSnapshot.ps1` show the reason. Two
+descriptions are now true. A job ticket is an issue with a `factory:` label
+that the settings file does not name as the control issue or the lock issue.
+A CI result run is a job of a workflow run, not a check run
+(SF-CI-RESULT-READ-1). The sample and the demo data are version 2.
+
+**Why.** The snapshot no longer holds the control issue or the lock issue.
+When the settings file names a real job by mistake, that job left the
+snapshot and nothing said so. The coordinator skips it too.
+
+**Old documents.** The page reads versions 1 and 2. Version 1 has no
+`leftOutIssues`, so the page names none: the tool that wrote it left no issue
+out. The export tool reads a version 1 file and writes it as version 2. A
+repository it keeps gets an empty `leftOutIssues`, or null when its issues
+were not read. A page from before this change refuses version 2 by name, so
+publish the page and the snapshot file together. The tests:
+`tests/unit/AppSnapshot.Tests.ps1`, `tests/js/app.test.js`,
+`tests/js/app-data.test.js` and `tests/js/app-server.test.js`.
+
 ## merge-proof v5 -> v6 (2026-12-24, SF-CI-CONTINUE-ON-ERROR-1)
 
 **Change.** `schemaVersion` is 6. `ciResultJob`, when `found` is true, has one
@@ -27,7 +75,7 @@ when the list names a job, and refuses as Not known when it is null.
 **Old documents.** The guard refuses a version 5 proof as Not known ("The
 guard knows only merge proof version 6."). A merge proof is built fresh for
 each guard call and never stored, so no stored document moves. The tests:
-`tests/unit/Guard.Tests.ps1` (versions 1 to 5 and 7 are Not known),
+`tests/unit/Guard.Tests.ps1` (versions 1 to 5 are Not known),
 `tests/unit/MergeProof.Tests.ps1`, `tests/unit/CiContinueOnError.Tests.ps1`
 and `tests/unit/Schemas.Tests.ps1` (the samples).
 

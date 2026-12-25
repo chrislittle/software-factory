@@ -15,6 +15,7 @@ BeforeAll {
     $script:manifest = Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1'
     Import-Module $script:manifest -Force
     Block-SfExternalCalls
+    . (Join-Path $PSScriptRoot '_WorkerExit.ps1')
 
     $script:pwsh = [System.Environment]::ProcessPath
     $script:templates = Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/work-types'
@@ -33,6 +34,12 @@ BeforeAll {
         $folder = Join-Path $TestDrive ('w-' + [guid]::NewGuid().ToString('n'))
         $null = [System.IO.Directory]::CreateDirectory($folder)
         if ($Clone) { $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone')) }
+        if ($Clone) {
+            InModuleScope SoftwareFactory -Parameters @{ f = $folder } {
+                param($f)
+                Write-SfPcWorkerFolderFile -Folder $f -Repository 'contoso/target' -Job 7 -Worker ([ordered]@{ kind = 'builder'; round = 1; startCommit = $null; workType = 'claude-code-pc-builder'; id = 5001 })
+            }
+        }
         if ($Clone -and -not $NoStartRecord) { InModuleScope SoftwareFactory -Parameters @{ f = $folder } { param($f) Write-SfPcStartRecordFile -Folder $f -Job 7 -StartRecordId 5001 } }
         $folder
     }
@@ -259,6 +266,107 @@ Describe 'the status and stop script answers' {
         $r.Doc.result | Should -BeExactly $Answer
         if ($Stop -ceq 'none') { Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 0 -Exactly }
         else { Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 1 -Exactly -ParameterFilter { $Id -eq 4242 -and $StartTicks -eq 639003000000000000 } }
+    }
+}
+
+Describe 'a folder with no worker.json (SF-PC-WORKER-FOLDER-MOVE-1)' {
+    BeforeAll {
+        $script:byHand = 'If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        $script:types = @{ 'claude-code-pc-builder' = 'claude-code'; 'copilot-cli-pc-builder' = 'copilot-cli' }
+        function Write-SfTestFile { param([string]$Folder, [string]$Name, [string]$Text = '# text') [System.IO.File]::WriteAllText((Join-Path $Folder $Name), $Text) }
+    }
+
+    It '<Script> of <WorkType>: <Name> answers <Answer>' -ForEach @(
+        foreach ($t in 'claude-code-pc-builder', 'copilot-cli-pc-builder') {
+            foreach ($s in 'status', 'stop') {
+                @{ Script = $s; WorkType = $t; Name = 'no file of the command'; Files = @(); Answer = 'not-known'; Reason = 'The folder does not show if a worker started. The worker can still run and push.' }
+                @{ Script = $s; WorkType = $t; Name = 'the names of the worker'; Files = @('worker-folder.json'); Answer = 'not-running'; Reason = 'No worker started in this folder on this PC.' }
+                @{ Script = $s; WorkType = $t; Name = 'the file of a claim'; Files = @('claim-' + 't' * 32); Answer = 'not-running'; Reason = 'No worker started in this folder on this PC.' }
+                @{ Script = $s; WorkType = $t; Name = 'the wrapper of a start'; Files = @('worker-folder.json', 'run-worker.ps1'); Answer = 'not-known'; Reason = 'The start script began a worker process, and the folder has no worker.json. The worker can still run and push.' }
+            }
+        }
+    ) {
+        Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { throw 'must not stop' }
+        $folder = New-SfTestFolder
+        foreach ($f in $Files) { Write-SfTestFile -Folder $folder -Name $f }
+        $r = Invoke-SfTestScript -Script $Script -Folder $folder -WorkType $WorkType -Tool $script:types[$WorkType] -InputJson (New-SfTestInput -Script $Script -WorkType $WorkType)
+        $r.Doc.result | Should -BeExactly $Answer
+        $want = if ($Answer -ceq 'not-known') { "$Reason $script:byHand" } else { $Reason }
+        $r.Doc.reason | Should -BeExactly $want
+        Should -Invoke -ModuleName SoftwareFactory Stop-SfPcWorkerProcess -Times 0 -Exactly
+    }
+
+    It 'the end record by hand names who can post it: a <Kind>' -ForEach @(
+        @{ Kind = 'builder'; Who = 'an account in owners in the settings file' }
+        @{ Kind = 'reviewer'; Who = 'a trusted source of the kind reviewer in the settings file' }
+        @{ Kind = 'security-reviewer'; Who = 'a trusted source of the kind securityReviewer in the settings file' }
+    ) {
+        $words = InModuleScope SoftwareFactory -Parameters @{ k = $Kind } { param($k) Get-SfPcWorkerEndByHandWords -Job 7 -Worker ([ordered]@{ kind = $k; round = 2; startCommit = 'a' * 40 }) }
+        $words | Should -BeExactly "If you know that the worker does not run, post an end record. It counts only from $Who. Post this line as a comment on issue 7: end worker $Kind round 2 commit $('a' * 40) result failed"
+    }
+
+    It 'a wrapper that wrote its exit code <Code> ended: status <Status>, stop not-running' -ForEach @(
+        @{ Code = 0; Status = 'finished' }, @{ Code = 3; Status = 'failed' }
+    ) {
+        $folder = New-SfTestFolder -Clone
+        Write-SfTestFile -Folder $folder -Name 'run-worker.ps1'
+        Write-SfTestFile -Folder $folder -Name 'exit.json' -Text "{ ""exitCode"": $Code }"
+        (Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)).Doc.result | Should -BeExactly $Status
+        $stop = (Invoke-SfTestScript -Script stop -Folder $folder -InputJson (New-SfTestInput -Script stop)).Doc
+        $stop.result | Should -BeExactly 'not-running'
+        $stop.reason | Should -BeExactly 'The worker process was not running.'
+    }
+
+    It 'a start whose worker.json it cannot write: <Name>' -ForEach @(
+        @{ Name = 'a worker that it stopped is failed, and the next status knows that nothing runs'; StopFails = $false; Answer = 'failed'; Reason = 'The script could not write worker.json. It stopped the worker.'; Next = 'not-running' }
+        @{ Name = 'a worker that it could not stop is Not known'; StopFails = $true; Answer = 'not-known'; Reason = 'The script could not write worker.json, and it could not stop the worker. The worker can still run and push.'; Next = 'not-known' }
+    ) {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = 'program' } }
+        # The wrapper is there, and a folder has the name of worker.json.
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess {
+            [System.IO.File]::WriteAllText((Join-Path $Folder 'run-worker.ps1'), '# the wrapper')
+            $null = [System.IO.Directory]::CreateDirectory((Join-Path $Folder 'worker.json'))
+            [pscustomobject]@{ Id = 4242; StartTicks = [long]639003000000000000 }
+        }
+        $fails = $StopFails
+        Mock -ModuleName SoftwareFactory Stop-SfPcWorkerProcess { if ($fails) { throw 'did not end' }; 'stopped' }.GetNewClosure()
+        $folder = New-SfTestFolder -Clone
+        $r = Invoke-SfTestScript -Folder $folder -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly $Answer
+        $r.Doc.reason | Should -BeExactly $Reason
+        (Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status)).Doc.result | Should -BeExactly $Next
+    }
+
+    It 'a start that fails after the process began is Not known, never failed' {
+        Mock -ModuleName SoftwareFactory Resolve-SfPcToolProgram { [pscustomobject]@{ Path = "/example/bin/$Name"; Kind = 'program' } }
+        Mock -ModuleName SoftwareFactory Start-SfPcWorkerProcess { [System.IO.File]::WriteAllText((Join-Path $Folder 'run-worker.ps1'), '# the wrapper'); throw 'The start time cannot be read.' }
+        $r = Invoke-SfTestScript -Folder (New-SfTestFolder -Clone) -InputJson (New-SfTestInput)
+        $r.Doc.result | Should -BeExactly 'not-known'
+        $r.Doc.reason | Should -BeExactly 'The script could not tell if the worker process started. The worker can still run and push.'
+    }
+
+    It 'the boundary keeps run-worker.ps1 only when a process began: <Name>' -ForEach @(
+        @{ Name = 'no process'; Begins = $false }, @{ Name = 'a process, and then an error'; Begins = $true }
+    ) {
+        $script:processBegins = $Begins
+        # The boundary throws, so it returns no process: the mock keeps the one
+        # that $Action started, for the wait below.
+        $script:begun = $null
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithoutSessionVariable {
+            if ($script:processBegins) {
+                $null = & $Action
+                $script:begun = & $Action.Module { [pscustomobject]@{ Id = [int]$began.Process.Id; StartTicks = [long]$began.Process.StartTime.ToUniversalTime().Ticks } }
+            }
+            throw 'planted'
+        }
+        $folder = New-SfTestFolder -Clone
+        {
+            InModuleScope SoftwareFactory -Parameters @{ f = $folder; e = $script:pwsh } {
+                param($f, $e) Start-SfPcWorkerProcess -Folder $f -FilePath $e -Arguments @('-NoProfile', '-NonInteractive', '-Command', 'exit 0') -WorkingDirectory (Join-Path $f 'clone')
+            }
+        } | Should -Throw 'planted'
+        [System.IO.File]::Exists((Join-Path $folder 'run-worker.ps1')) | Should -Be $Begins
+        if ($Begins) { Wait-SfTestWorkerExit -Folder $folder -Process $script:begun | Should -Be 0 }
     }
 }
 
@@ -504,15 +612,41 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $r.Doc.ContainsKey('reason') | Should -BeFalse
         }
 
-        It 'the Copilot CLI builder says nothing about denials: its output names none that the factory can read' {
+        It 'the Copilot CLI builder: <Name> says that the denials are Not known' -ForEach @(
+            @{ Name = 'exit code 0'; Exit = '{"exitCode":0}'; Answer = 'finished'; First = '' }
+            @{ Name = 'exit code 3'; Exit = '{"exitCode":3}'; Answer = 'failed'; First = 'The worker ended with exit code 3. ' }
+            @{ Name = 'no exit.json'; Exit = $null; Answer = 'not-running'; First = 'The worker process ended, and it wrote no exit code. ' }
+            @{ Name = 'an exit.json that cannot be read'; Exit = '{ broken'; Answer = 'not-known'; First = 'The script could not read exit.json in the worker folder. ' }
+        ) {
+            # SF-PC-COPILOT-DENIALS-1: silence reads as "none denied" (CLAUDE.md
+            # hard rule 13). worker.log holds a denial in the shape of Claude
+            # Code: the script must not read it as output of Copilot CLI.
             Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+            Mock -ModuleName SoftwareFactory Read-SfPcWorkerDenials { throw 'no read of worker.log in this test' }
             $folder = New-SfTestFolder -Clone
-            Write-SfTestRecord -Folder $folder
-            Write-SfTestExit -Folder $folder -Code 0
+            # A worker.json with no tool: the tool comes from the status script.
+            [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), '{"id":4242,"startTicks":639003000000000000}')
+            if ($null -ne $Exit) { [System.IO.File]::WriteAllText((Join-Path $folder 'exit.json'), $Exit) }
             Write-SfTestLog -Folder $folder -Text (New-SfTestResultJson -Denials @(New-SfTestDenial))
+            $in = New-SfTestInput -Script status -WorkType 'copilot-cli-pc-builder'
+            $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson $in -WorkType 'copilot-cli-pc-builder' -Tool copilot-cli
+            $r.Doc.result | Should -BeExactly $Answer
+            $r.Doc.reason | Should -BeExactly ($First + 'Permission denials of Copilot CLI: Not known. The factory cannot read denied tool calls from the output of Copilot CLI.')
+            Should -Invoke -ModuleName SoftwareFactory Read-SfPcWorkerDenials -Times 0 -Exactly
+            $read = InModuleScope SoftwareFactory -Parameters @{ j = $r.Json; i = $in } { param($j, $i) ConvertFrom-SfWorkerScriptResult -Json $j -ExitCode 0 -InputJson $i }
+            $read.Result | Should -BeExactly 'ok' -Because $read.Reason
+        }
+
+        It 'the Copilot CLI builder: a worker that <Name> has no words about denials' -ForEach @(
+            @{ Name = 'runs'; Record = $true; Answer = 'running'; Reason = $null }
+            @{ Name = 'never started here'; Record = $false; Answer = 'not-running'; Reason = 'No worker started in this folder on this PC.' }
+        ) {
+            Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $true }
+            $folder = New-SfTestFolder -Clone
+            if ($Record) { Write-SfTestRecord -Folder $folder }
             $r = Invoke-SfTestScript -Script status -Folder $folder -InputJson (New-SfTestInput -Script status -WorkType 'copilot-cli-pc-builder') -WorkType 'copilot-cli-pc-builder' -Tool copilot-cli
-            $r.Doc.result | Should -BeExactly 'finished'
-            $r.Doc.ContainsKey('reason') | Should -BeFalse
+            $r.Doc.result | Should -BeExactly $Answer
+            $r.Doc['reason'] | Should -BeExactly $Reason
         }
 
         It 'the longest reason fits the schema: 9 denials with long tool names and commands, and the longest exit code' {
@@ -539,7 +673,7 @@ Describe 'the permission denials of a Claude Code builder (SF-PC-BUILDER-GH-DENI
             $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh; t = $tool } {
                 param($f, $x, $t) Start-SfPcWorkerProcess -Folder $f -FilePath $x -Arguments @('-NoProfile', '-NonInteractive', '-Command', $t) -WorkingDirectory (Join-Path $f 'clone')
             }
-            Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+            Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
             $until = [DateTime]::UtcNow.AddSeconds(30)
             while ((InModuleScope SoftwareFactory -Parameters @{ i = $proc.Id; s = $proc.StartTicks } { param($i, $s) Test-SfPcWorkerProcess -Id $i -StartTicks $s }) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
             [System.IO.File]::WriteAllText((Join-Path $folder 'worker.json'), (@{ id = $proc.Id; startTicks = $proc.StartTicks; tool = 'claude-code' } | ConvertTo-Json))
@@ -618,8 +752,7 @@ Describe 'the worker process on this PC (real local processes)' {
             param($f, $p) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-NoProfile', '-NonInteractive', '-Command', 'Write-Output worker-ran; exit 3') -WorkingDirectory (Join-Path $f 'clone')
         }
         $proc.Id | Should -BeGreaterThan 0
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
-        ([System.IO.File]::ReadAllText((Join-Path $folder 'exit.json')) | ConvertFrom-Json -AsHashtable).exitCode | Should -Be 3
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 3
         [System.IO.File]::ReadAllText((Join-Path $folder 'worker.log')) | Should -Match 'worker-ran'
         # The wrapper ends after the tool.
         $until = [DateTime]::UtcNow.AddSeconds(30)
@@ -788,7 +921,9 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         $inputJson = New-SfTestInput
         $r = Invoke-SfTestOnPath -Dir $dir -Action { Invoke-SfTestScript -Folder $folder -InputJson $inputJson }
         $r.Doc.result | Should -BeExactly 'started'
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        # worker.json holds the id and the start time of the worker.
+        $proc = [System.IO.File]::ReadAllText((Join-Path $folder 'worker.json')) | ConvertFrom-Json
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse -Because 'the batch file must never get the brief'
         $argsFile = Join-Path $dir 'ps1-args.json'
         [System.IO.File]::Exists($argsFile) | Should -BeTrue -Because 'the worker runs claude.ps1'
@@ -809,10 +944,10 @@ Describe 'the brief reaches the tool whole (real files on a planted PATH, the re
         $brief = "line one`nline two with `"double`" and 'single' quotes & an ampersand`nline three: the end"
         $resolved = Invoke-SfTestOnPath -Dir $dir -Action { InModuleScope SoftwareFactory { Resolve-SfPcToolProgram -Name claude } }
         $resolved.Kind | Should -BeExactly 'script'
-        $null = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
+        $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; p = $resolved.Path; b = $brief } {
             param($f, $p, $b) Start-SfPcWorkerProcess -Folder $f -FilePath $p -Arguments @('-p', $b, '--permission-mode', 'acceptEdits') -WorkingDirectory (Join-Path $f 'clone')
         }
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         $got = [string[]]([System.IO.File]::ReadAllText((Join-Path $dir 'ps1-args.json')) | ConvertFrom-Json)
         $got | Should -Be @('-p', $brief, '--permission-mode', 'acceptEdits')
         [System.IO.File]::Exists((Join-Path $dir 'cmd-ran.txt')) | Should -BeFalse
@@ -839,7 +974,8 @@ Describe 'the script templates of the PC builders' {
         foreach ($name in 'start', 'status', 'stop') {
             $text = [System.IO.File]::ReadAllText((Join-Path $script:templates "$Key/$name.ps1"))
             # A start for another work type is refused, so no tool starts; a
-            # status or a stop in an empty folder answers not-running.
+            # status or a stop in a folder where nothing started answers
+            # not-running.
             $in = if ($name -ceq 'start') { New-SfTestInput -Script start -WorkType $other } else { New-SfTestInput -Script $name -WorkType $Key }
             $folder = New-SfTestFolder -Clone
             $ran = InModuleScope SoftwareFactory -Parameters @{ s = $text; i = $in; f = $folder; m = $script:manifest } {
@@ -876,6 +1012,7 @@ Describe 'no call that only one operating system has' {
             'src/SoftwareFactory/Public/Invoke-SfPcWorkerScript.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerStart.ps1'
             'src/SoftwareFactory/Private/workers/PcWorkerScript.ps1'
+            'src/SoftwareFactory/Private/workers/PcWorkerFolder.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerProcess.ps1'
             'src/SoftwareFactory/Private/external/PcWorkerGitHub.ps1'
             'src/SoftwareFactory/Private/external/PcToolSignInProcess.ps1'
@@ -900,7 +1037,7 @@ Describe 'no call that only one operating system has' {
     }
 
     It 'the command, the scripts, the boundary and the prompt hold none' {
-        $script:osFiles.Count | Should -Be 15
+        $script:osFiles.Count | Should -Be 16
         foreach ($rel in $script:osFiles) {
             $path = Join-Path $script:repoRoot $rel
             [System.IO.File]::Exists($path) | Should -BeTrue -Because "$rel must exist"
