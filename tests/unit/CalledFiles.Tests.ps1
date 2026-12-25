@@ -502,12 +502,13 @@ Describe 'the called files: the fixed limits' {
     It 'starts no read of an action after 30 seconds, whichever read comes next: <Last> is the last one' -ForEach @(
         @{ Last = 'commit'; Reads = 1 }, @{ Last = 'tree:'; Reads = 2 }, @{ Last = 'tree:a'; Reads = 3 }, @{ Last = '.gitattributes'; Reads = 4 }, @{ Last = 'a/.gitattributes'; Reads = 5 }
     ) {
-        $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a') -Files @{ 'a/action.yml' = (New-SfTestAction); '.gitattributes' = '* text'; 'a/.gitattributes' = '* text' }
+        # Two jobs call the action: the first problem ends the walk.
+        $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a').Replace('- run: ./lint.sh', '- uses: $/a') -Files @{ 'a/action.yml' = (New-SfTestAction); '.gitattributes' = '* text'; 'a/.gitattributes' = '* text' }
         $script:start = [DateTimeOffset]::new(2026, 12, 24, 0, 0, 0, [timespan]::Zero)
         $script:last = $Reads
         $script:asked = 0
         Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds($(if ($script:asked -eq 1) { 0 } elseif (@(Get-SfTestReads).Count -ge $script:last) { 30 } else { 29 })) }
-        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job tests of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
+        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job lint of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
         @(Get-SfTestReads)[-1] | Should -BeExactly $Last
         @(Get-SfTestReads).Count | Should -Be $Reads
     }
@@ -605,11 +606,13 @@ Describe 'the called files: a .gitattributes file that can change an action' {
         @{ Case = 'after lines that are safe'; In = 'ci/unit/'; Text = "# a`n`n* text=auto`n*.png binary`n* export-subst`n" }
         @{ Case = 'a later line that takes it away'; In = 'ci/unit/'; Text = "*.yml export-subst`n*.yml -export-subst`n" }
         @{ Case = 'the name in another case'; In = 'ci/unit/'; Text = "*.yml Export-Subst`n" }
+        @{ Case = 'a safe name in another case'; In = 'ci/unit/'; Text = "*.yml teXt`n" }
         @{ Case = 'the pattern in another case'; In = 'ci/unit/'; Text = "ACTION.YML export-subst`n" }
         @{ Case = 'export-ignore on the file'; In = 'ci/unit/'; Text = "action.yml export-ignore`n" }
         @{ Case = 'export-ignore on the other name of the file'; In = 'ci/unit/'; Text = "action.yaml export-ignore`n" }
         @{ Case = 'export-ignore on the folder'; In = ''; Text = "ci/unit export-ignore`n" }
         @{ Case = 'export-ignore on a folder above it'; In = ''; Text = "/ci/ export-ignore`n" }
+        @{ Case = 'export-ignore on the name of a folder, with a / at its end'; In = ''; Text = "unit/ export-ignore`n" }
         @{ Case = 'export-ignore on the name of a folder'; In = 'ci/'; Text = "unit export-ignore`n" }
         @{ Case = 'export-ignore on all in a folder'; In = ''; Text = "ci/** export-ignore`n" }
         @{ Case = 'a pattern that starts with **'; In = ''; Text = "**/action.yml export-subst`n" }
@@ -643,12 +646,12 @@ Describe 'the called files: a .gitattributes file that can change an action' {
         @{ Case = 'a version file'; Text = "src/version.txt export-subst`nVERSION ident`n" }
         @{ Case = 'each safe attribute'; Text = "* text crlf eol=lf diff merge whitespace conflict-marker-size=9 delta linguist-vendored`n* text=auto crlf=input eol=crlf diff=csharp merge=union whitespace=cr-at-eol,tab-in-indent linguist-language=YAML`n* binary`n" }
         @{ Case = 'a - and a ! on each'; Text = "* -text -crlf -eol -binary -diff -merge -whitespace -conflict-marker-size -delta -linguist-detectable -export-subst -export-ignore -ident -filter`n* !text !crlf !eol !binary !diff !merge !whitespace !conflict-marker-size !delta !linguist-generated !export-subst !export-ignore !ident !filter`n" }
-        @{ Case = 'comments and empty lines'; Text = "# * export-subst`n`n   # * export-subst`n`t`n" }
+        @{ Case = 'comments and empty lines'; Text = "# * export-subst`n`n   # * export-subst`n`t`n#* export-subst`n" }
         @{ Case = 'a comment with a CR in it, as git reads it'; Text = "# a`r* export-subst`n" }
         @{ Case = 'a pattern with no attribute'; Text = "action.yml`n" }
         @{ Case = 'a pattern in quotes with safe attributes'; Text = "`"a file.txt`" text`n`"a \`"b\`".txt`" -diff`n" }
         @{ Case = 'a macro with safe attributes only'; Text = "[attr]lines text -diff`n" }
-        @{ Case = 'CRLF line ends and a byte order mark'; Text = "$([char]0xFEFF)* text=auto`r`n*.png binary`r`n" }
+        @{ Case = 'CRLF line ends and a byte order mark'; Text = "$([char]0xFEFF)* text=auto`r`n* binary`r`n*`ttext`teol=lf`r`n" }
         @{ Case = 'an empty file'; Text = '' }
         @{ Case = 'a name that ends in the same letters'; Text = "myaction.yml export-ignore`nci/unit2 export-ignore`nxci/** export-ignore`nci/un/** export-ignore`n" }
     ) {
@@ -763,7 +766,7 @@ Describe 'the called files: a .gitattributes file that can change an action' {
 Describe 'the called files: which attribute line can change an action' {
     It 'every pattern that git matches is one that the rule does not leave out: <Pattern>' -ForEach @(
         # What git archive did with each of these was measured (design section 5).
-        foreach ($pattern in 'action.yml', '*', '**', '/ci', 'ci/', 'ci/unit', '/ci/unit/', 'ci/*', '**/unit', '*/unit', 'c*/unit/*.yml', '*n.yml', 'unit', 'u*', 'ci/unit/a*n.y*l', 'CI/**') { @{ Pattern = $pattern } }
+        foreach ($pattern in 'action.yml', '*', '**', '/ci', 'ci/', 'ci/unit', '/ci/unit/', 'ci/*', '**/unit', '*/unit', 'c*/unit/*.yml', '*n.yml', 'unit', 'u*', 'ci/unit/a*n.y*l', 'CI/**', 'unit/', 'CI/UNIT/ACTION.YML', 'CI/UNIT/ACTION.YAML') { @{ Pattern = $pattern } }
     ) {
         InModuleScope SoftwareFactory -Parameters @{ p1 = $Pattern } { param($p1) Test-SfAttributePatternApart -Pattern $p1 -Folder 'ci/unit' } | Should -BeFalse
     }
@@ -1027,7 +1030,8 @@ Describe 'the called files: the owner learns it before the first merge' {
 
     It 'Read-SfBootstrapTarget gives each symbolic link and each submodule, and the called files get them' {
         $script:texts = @{ '.github/workflows/ci.yml' = (New-SfTestCi '      - uses: $/a') }
-        Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:texts[$Path] }
+        $script:asked = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:asked.Add($Path); $script:texts[$Path] }
         $target = InModuleScope SoftwareFactory {
             Mock Invoke-SfGitHubRest {
                 if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
@@ -1036,7 +1040,9 @@ Describe 'the called files: the owner learns it before the first merge' {
                 if ($Path -like '*/git/trees/*') {
                     return @{ truncated = $false; tree = @(
                             @{ path = '.github/workflows/ci.yml'; mode = '100644'; type = 'blob'; sha = '1' * 40 }
-                            @{ path = 'a'; mode = '120000'; type = 'blob'; sha = '2' * 40 }
+                            @{ path = '.gitattributes'; mode = '120000'; type = 'blob'; sha = '5' * 40 }
+                            @{ path = 'a/action.yml'; mode = '100644'; type = 'blob'; sha = '6' * 40 }
+                            @{ path = 'a/unit'; mode = '120000'; type = 'blob'; sha = '2' * 40 }
                             @{ path = 'lib'; mode = '160000'; type = 'commit'; sha = '3' * 40 }
                             @{ path = 'run'; mode = '100755'; type = 'blob'; sha = '4' * 40 }) }
                 }
@@ -1045,9 +1051,10 @@ Describe 'the called files: the owner learns it before the first merge' {
             }
             Read-SfBootstrapTarget -Repository 'contoso/app'
         }
-        $target.links | Should -Be @('a', 'lib')
+        $target.links | Should -Be @('.gitattributes', 'a/unit', 'lib')
+        $script:asked | Should -Be @('.github/workflows/ci.yml') -Because 'the text of a link is the text of another path'
         $plan = InModuleScope SoftwareFactory -Parameters @{ target = $target } { param($target) Get-SfCiPlan -Target $target }
-        $plan.Sentence.Contains('uses an action, and a is a symbolic link or a submodule. Keep the file or the folder itself at that path.') | Should -BeTrue -Because $plan.Sentence
+        $plan.Sentence.Contains('uses an action, and .gitattributes is a symbolic link or a submodule. Keep the file or the folder itself at that path.') | Should -BeTrue -Because $plan.Sentence
     }
 
     It 'Read-SfBootstrapTarget asks for the called files' {
