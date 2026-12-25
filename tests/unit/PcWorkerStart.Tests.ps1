@@ -2361,6 +2361,29 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
+    It 'a worker folder that became a link after the walk: the read does not go through it' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $read = { param($f) Read-SfPcOwnDenials -Folder $f }
+        (InModuleScope SoftwareFactory -Parameters @{ f = $folder } $read).Known | Should -BeTrue
+        $real = Join-Path $TestDrive ('kept-' + [guid]::NewGuid().ToString('n'))
+        [System.IO.Directory]::Move($folder, $real)
+        New-SfTestLink -Path $folder -Target $real
+        $said = InModuleScope SoftwareFactory -Parameters @{ f = $folder } $read
+        $said.Known | Should -BeFalse
+        @($said.Denials).Count | Should -Be 0
+        $said.Why | Should -BeExactly 'The worker folder is a link, or the command cannot read it.'
+    }
+
+    It 'a file that is a link is not opened, also on a system where PowerShell gives no UnixStat' {
+        # Windows gives no UnixStat. On Linux it hides the check of the link.
+        $file = Join-Path $TestDrive ('log-' + [guid]::NewGuid().ToString('n'))
+        [System.IO.File]::WriteAllText($file, 'x')
+        New-SfTestLink -Path "$file.link" -Target $file
+        Mock -ModuleName SoftwareFactory Get-Item { [System.IO.FileInfo]::new($LiteralPath) }
+        InModuleScope SoftwareFactory -Parameters @{ f = $file } { param($f) @((Get-SfPcOwnFileState -Path $f), (Get-SfPcOwnFileState -Path "$f.link")) } | Should -Be @('plain', 'other')
+        Should -Invoke -ModuleName SoftwareFactory Get-Item -Times 1
+    }
+
     It 'whose log it is when the names are in a folder beside it: <Name>' -ForEach @(
         @{ Name = 'the names of the same start record'; Id = 4001; Where = 'copy'; Found = $true }
         @{ Name = 'the names of another start record'; Id = 5001; Where = 'copy'; Found = $false }
