@@ -12,7 +12,7 @@ BeforeDiscovery {
     # Each value of uses, and what the guard says for a step that has it. Own
     # is the name of the target.
     $script:unclear = @(
-        '${{ inputs.which }}', './${{ inputs.which }}', '"$/${{ matrix.a }}"', '../a', './../a', './a/../b', '$/a/./b', './a//b', '$//', '/a', 'a', './a b', '".\\a"', '$a', '~/a',
+        '${{ inputs.which }}', 'contoso/a@${{ inputs.ref }}', 'docker://${{inputs.image}}', './${{ inputs.which }}', '"$/${{ matrix.a }}"', '../a', './../a', './a/../b', '$/a/./b', './a//b', '$//', '/a', 'a', './a b', '".\\a"', '$a', '~/a',
         './a.', "'./a. '", './a@v1', '$/a@main', 'contoso/a', '../a@v1', './../a@v1', 'contoso/..@v1', '"./a\u200B"', '"./\u0430"', '""', '', '[ ./a ]', '{ a: ./a }', "|`n          ./a", ">-`n          ./a", 'docker://', "'$('./' + ('a' * 200))'"
     )
 }
@@ -440,6 +440,11 @@ Describe 'the called files: the proof field and the reasons' {
         Get-SfTestGuardText $answers | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
     }
 
+    It 'an answer about another workflow is no answer' {
+        Mock -ModuleName SoftwareFactory Read-SfCalledFile { [ordered]@{ path = '.github/workflows/other.yml'; continueOnError = @(); notKnown = @() } }
+        Get-SfTestAnswer (New-SfTestCi) | Should -BeExactly 'notKnown: CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit.'
+    }
+
     It 'the files are read at the head commit, and never on main' {
         $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a') -Files @{ 'a/action.yml' = (New-SfTestAction '    - run: x', $script:soft) }
         $answers["$script:repo/contents/a/action.yml?ref=$script:mainHead"] = New-SfTestContent -Path 'a/action.yml' -Text (New-SfTestAction)
@@ -487,7 +492,7 @@ Describe 'the called files: the proof field and the reasons' {
             foreach ($text in $texts) { $text | Should -Match '\.$'; $text | Should -Not -Match 'did not finish\.' }
             foreach ($bad in 'other', 'Cycle', "cycle$([char]0x200B)", '', $null, 1) { Get-SfCalledFileProblemText -Entry (& $entry $bad) | Should -BeNullOrEmpty }
             # Each code that the code writes is a code of the schema.
-            $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Read-SfTargetCalledFile', 'Read-SfMergeProofCalledFile') {
+            $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledFile') {
                 [regex]::Matches((Get-Command $name).Definition, "(?:problem |State = (?:\`$\(if \(\S+ -match '[^']+'\) \{ )?)'(\w+)'") | ForEach-Object { $_.Groups[1].Value }
             }
             @($written | Where-Object { $_ -cnotin @($codes) + 'read', 'found' }) | Should -BeNullOrEmpty
@@ -536,22 +541,40 @@ Describe 'the called files: the owner learns it before the first merge' {
     }
 
     It 'the read of the target takes the text of each called action, and no more: <Case>' -ForEach @(
-        @{ Case = 'the CI has the job'; Bare = $false }
-        @{ Case = 'the CI does not have it yet'; Bare = $true }
+        # With the job, only that workflow counts, also beside another one on pull requests.
+        @{ Case = 'the CI has the job'; Bare = $false; On = 'pull_request' }
+        @{ Case = 'the CI does not have it yet'; Bare = $true; On = 'push' }
     ) {
         $ci = New-SfTestCi '      - uses: $/a'
         if ($Bare) { $ci = Get-SfTestBare $ci }
         $script:asked = [System.Collections.Generic.List[string]]::new()
         $script:texts = @{ 'a/action.yml' = (New-SfTestAction '    - uses: ./b'); 'b/action.yaml' = (New-SfTestAction) }
         Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:asked.Add("$Path@$Commit"); $script:texts[$Path] }
-        $files = InModuleScope SoftwareFactory -Parameters @{ ci = $ci } {
-            param($ci)
-            $files = @{ '.github/workflows/ci.yml' = $ci; '.github/workflows/other.yml' = "on: push`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: ./c`n" }
+        $files = InModuleScope SoftwareFactory -Parameters @{ ci = $ci; on = $On } {
+            param($ci, $on)
+            $files = @{ '.github/workflows/ci.yml' = $ci; '.github/workflows/other.yml' = "on: $on`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: ./c`n" }
             Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/ci.yml', '.github/workflows/other.yml', 'a/action.yml', 'b/action.yaml', 'c/action.yml') -Files $files
             $files
         }
         $script:asked | Should -Be @('a/action.yml@abc', 'b/action.yaml@abc')
         $files['a/action.yml'] | Should -BeExactly $script:texts['a/action.yml']
+    }
+
+    It 'a file with no text is asked one time, also when two workflows call it, and stays not read' {
+        $script:asked = [System.Collections.Generic.List[string]]::new()
+        Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:asked.Add($Path); $null }
+        $files = InModuleScope SoftwareFactory {
+            $text = "on: pull_request`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: ./a`n"
+            $files = @{ '.github/workflows/one.yml' = $text; '.github/workflows/two.yml' = $text }
+            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/one.yml', '.github/workflows/two.yml', 'a/action.yml') -Files $files
+            $files
+        }
+        $script:asked | Should -Be @('a/action.yml')
+        $files.Contains('a/action.yml') | Should -BeTrue
+    }
+
+    It 'the text of a name in another case is not the text of the file' {
+        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Paths @('a/action.yml') -Files @{ 'A/action.yml' = 'x' }).State } | Should -BeExactly 'notRead'
     }
 
     It 'the read of a target whose CI calls no file of its own takes no read' {

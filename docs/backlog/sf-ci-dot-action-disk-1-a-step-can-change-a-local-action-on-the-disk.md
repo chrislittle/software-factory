@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-25 by SF-CI-CALLED-FILES-1. Kind: code, after a decision of the owner.
 
-> **Open board** | Stage 1: pieces | 102 | **SF-CI-DOT-ACTION-DISK-1** | **The guard reads a ./ action from the commit, and a step can put another file in its folder before the action runs** |
+> **Open board** | Stage 1: pieces | 113 | **SF-CI-DOT-ACTION-DISK-1** | **The guard reads a ./ action from the commit, and a step can put another file in its folder before the action runs** |
 
 ## What it is
 

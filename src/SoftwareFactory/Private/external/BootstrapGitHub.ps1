@@ -216,16 +216,21 @@ function Read-SfBootstrapBranchHistory {
 function Read-SfBootstrapCalledFile {
     <#
         Reads into $Files the text of each action that the CI of the target
-        calls (Get-SfCiCaller, Read-SfTargetCalledFile). A file that gives no
+        calls (Get-SfCiCaller, Read-SfCalledFile). A file that gives no
         text is $null, and the plan reads it as Not known. A failed read
         throws, as every read of the target.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
-    $sfRepository = $Repository; $sfCommit = $Commit
-    $target = @{ repository = $Repository; paths = $Paths; files = $Files }
-    foreach ($caller in @(Get-SfCiCaller -Target $target)) {
-        $null = Read-SfTargetCalledFile -Target $target -Path $caller.Path -Tree $caller.Tree -GetText { param($wanted) Read-SfBootstrapFileText -Repository $sfRepository -Path $wanted -Commit $sfCommit -AllowNoText }
+    $sfRepository = $Repository; $sfCommit = $Commit; $sfPaths = $Paths; $sfFiles = $Files
+    foreach ($caller in @(Get-SfCiCaller -Target @{ paths = $Paths; files = $Files })) {
+        $null = Read-SfCalledFile -Path $caller.Path -Tree $caller.Tree -Repository $Repository -ReadFile {
+            param($kind, $calledPath)
+            $have = Get-SfTargetCalledText -Kind $kind -Path $calledPath -Paths $sfPaths -Files $sfFiles
+            if ($have.State -cne 'notRead' -or @($sfFiles.Keys) -ccontains $have.File) { return $have }
+            $sfFiles[$have.File] = Read-SfBootstrapFileText -Repository $sfRepository -Path $have.File -Commit $sfCommit -AllowNoText
+            Get-SfTargetCalledText -Kind $kind -Path $calledPath -Paths $sfPaths -Files $sfFiles
+        }
     }
 }
 

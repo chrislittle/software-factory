@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-25 by SF-CI-CALLED-FILES-1. Kind: sandbox run.
 
-> **Open board** | Stage 1: pieces | 101 | **SF-CI-CALLED-FILES-SANDBOX-1** | **No real pull request has shown that the guard follows a reusable workflow or an action of the target** |
+> **Open board** | Stage 1: pieces | 91 | **SF-CI-CALLED-FILES-SANDBOX-1** | **No real pull request has shown that the guard follows a reusable workflow or an action of the target** |
 
 ## What it is
 

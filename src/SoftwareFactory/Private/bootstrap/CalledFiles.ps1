@@ -347,25 +347,29 @@ function Find-SfCalledFilePath {
     [pscustomobject]@{ State = 'found'; File = $found[0] }
 }
 
-function Read-SfTargetCalledFile {
+function Get-SfTargetCalledText {
     <#
-        Read-SfCalledFile for one workflow of a target that the bootstrap
-        read: the paths of $Target, and the texts of its files. A file that
-        is there with no text was not read. -GetText: how to get a text that
-        is not in $Target yet, and the text goes into $Target['files'].
+        The answer of -ReadFile (Read-SfCalledFile) for one call, from what
+        the bootstrap read of a target: its paths and the texts of its files.
+        A file that is there with no text was not read, and File names it.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Tree, [Parameter()][AllowNull()][scriptblock]$GetText)
-    $sfTarget = $Target; $sfGetText = $GetText
+    param([Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path, [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
+    $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths $Paths
+    if ($where.State -cne 'found') { return $where }
+    # A name in another case is another file, and a hashtable does not see that.
+    $text = if (@($Files.Keys) -ccontains $where.File) { $Files[$where.File] } else { $null }
+    if ($text -isnot [string]) { return [pscustomobject]@{ State = 'notRead'; File = $where.File } }
+    [pscustomobject]@{ State = 'read'; File = $where.File; Text = $text }
+}
+
+function Read-SfTargetCalledFile {
+    <# Read-SfCalledFile for one workflow of a target that the bootstrap read. It makes no read. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Tree)
+    $sfTarget = $Target
     Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -ReadFile {
         param($kind, $calledPath)
-        $where = Find-SfCalledFilePath -Kind $kind -Path $calledPath -Paths ([string[]]@($sfTarget['paths']))
-        if ($where.State -cne 'found') { return $where }
-        # A name in another case is another file, and a hashtable does not see that.
-        $have = @($sfTarget['files'].Keys) -ccontains $where.File
-        if (-not $have -and $null -ne $sfGetText) { $sfTarget['files'][$where.File] = & $sfGetText $where.File; $have = $true }
-        $text = if ($have) { $sfTarget['files'][$where.File] } else { $null }
-        if ($text -isnot [string]) { return [pscustomobject]@{ State = 'notRead' } }
-        [pscustomobject]@{ State = 'read'; File = $where.File; Text = $text }
+        Get-SfTargetCalledText -Kind $kind -Path $calledPath -Paths ([string[]]@($sfTarget['paths'])) -Files $sfTarget['files']
     }
 }
