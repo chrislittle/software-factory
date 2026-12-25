@@ -110,8 +110,8 @@ groups run, and the CI speed of 2 groups for the rest of the block.
 | Slower by | Linux | Windows |
 |---|---|---|
 | 1.12 | 3.8 min | 4.1 min |
-| 1.5 | 4.6 min | 4.7 min |
-| 1.7 | 4.9 min | 5.1 min |
+| 1.5 | 4.4 min | 4.7 min |
+| 1.7 | 4.8 min | 5.1 min |
 
 So the margin on Windows is small when CI is much slower with 4 groups. More
 shares do not help. What helps is to divide that one block, and another open
@@ -148,8 +148,8 @@ builder of this change could not open them.
 
 - `SchemaCheck.Tests.ps1` is new. `Module`, `ModulePackage`, `RunnerAnalyzer`,
   `PesterParallel` and `PesterParallelParts` have new tests.
-- The names of all tests, before and after, on commits 0443ab6e and 85b64fd4
-  with its documents: 9942 and 9983. Every old name is there but 8. Those are
+- The names of all tests, on main at 440d0143 and on this branch with that
+  main in it: 11107 and 11152. Every old name is there but 8. Those are
   the tests of two rules that changed on purpose: the count of groups (7
   counts, now 9 counts) and how often the loader lists the functions.
 - A test that starts the package tool has a limit of 120 s. It had none.
