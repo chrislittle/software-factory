@@ -494,7 +494,9 @@ Describe 'a start record past the time limit of its work type starts no cloud wo
     It 'a start record at 10:00 with a limit of 60 minutes, at <At>: <Want>' -ForEach @(
         @{ At = '2026-12-04T11:00:00Z'; Want = 'claim'; Reason = $null }
         @{ At = '2026-12-04T11:01:00Z'; Want = 'nothing'; Reason = 'The builder wrote no end record in its time limit of 60 minutes.' }
-        @{ At = '2026-12-04T09:59:00Z'; Want = 'not-known'; Reason = 'Not known: the start record of the builder has a time after the time of this run.' }
+        @{ At = '2026-12-04T09:59:58Z'; Want = 'claim'; Reason = $null }
+        @{ At = '2026-12-04T09:55:00Z'; Want = 'claim'; Reason = $null }
+        @{ At = '2026-12-04T09:54:59Z'; Want = 'not-known'; Reason = 'Not known: the start record of the builder has a time more than 5 minutes after the time of this run.' }
     ) {
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         $d = Get-SfTestDecision -Hub $script:h -Now $At -RegistryChange { param($doc) @($doc.workTypes | Where-Object { $_.key -ceq $script:cloud })[0].timeLimitMinutes = 60 }

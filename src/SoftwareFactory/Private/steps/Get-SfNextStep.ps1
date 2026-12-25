@@ -214,7 +214,9 @@ function Build-SfNextStepResult {
         the needs-owner label after it. With no labels to build the status
         from, -BaseStatus (the status document as it was) gives every field
         but the count, the reason and the owner flag. A read wait that cannot
-        write the status writes nothing at all.
+        write the status writes nothing at all. A wait for the owner takes
+        -BaseStatus in the same way (SF-OWNER-LABEL-RULE-1): with two round
+        labels there is no round to write, and the owner needs the reason.
     #>
     [CmdletBinding()]
     param(
@@ -253,7 +255,7 @@ function Build-SfNextStepResult {
     foreach ($a in $Actions) { $all.Add($a) }
 
     $doc = $null
-    if ($readWait -and -not $Context.canWriteStatus) {
+    if (-not $Context.canWriteStatus -and ($readWait -or $null -ne $BaseStatus)) {
         if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
         # Version 3, with what "done" means as the comment had it
         # (SF-DONE-MEANS-1): every status write keeps the first answer.
@@ -387,6 +389,9 @@ function Get-SfFactsStep {
         - ask (with nothing to add and no owner): the question to the decider,
           its start, or the wait for its answer (Get-SfDeciderAskStep;
           SF-DECIDER-FIRE-1).
+        - ready ($true, with nothing to add, no owner and no ask): the job
+          moves from To sort to Ready, then the status (design section 4, The
+          intake answer; SF-INTAKE-READY-1).
         A document of any other shape, a label outside the five job fact
         labels, or two labels of one kind is Not known (hard rule 13).
     #>
@@ -405,9 +410,18 @@ function Get-SfFactsStep {
     if (@($kinds | Sort-Object -Unique).Count -ne $kinds.Count) { return (& $unreadable) }
 
     if ($Facts.Contains('ask')) {
-        $askStep = if (-not $owner -and -not $add.Count) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
+        $askStep = if (-not $owner -and -not $add.Count -and -not $Facts.Contains('ready')) { Get-SfDeciderAskStep -Context $Context -Ask $Facts['ask'] -Reason $why } else { $null }
         if ($null -eq $askStep) { return (& $unreadable) }
         return $askStep
+    }
+
+    # The one step of the coordinator that moves a job to Ready. The label
+    # call adds the new state, then removes the old one; a stop between the
+    # two is repaired by the next run (Get-SfLabelRepair).
+    if ($Facts.Contains('ready')) {
+        if ($Facts['ready'] -isnot [bool] -or -not $Facts['ready'] -or $owner -or $add.Count) { return (& $unreadable) }
+        return (Build-SfNextStepResult -Context $Context -Step 'move-to-ready' -Reason $why -State 'ready' `
+                -Actions @([ordered]@{ do = 'labels'; add = @('factory:ready'); remove = @('factory:to-sort') }))
     }
 
     # The status is written in the same step as the label call, so it is
@@ -461,7 +475,8 @@ function Get-SfNextStep {
                          with pastLimit = $true and limitMinutes; a worker
                          whose time is Not known is not-known with why
                          (Add-SfWorkerTimeLimit)
-          builderRoom    $true, $false, or $null when not known
+          builderRoom    $true, $false, or $null when not known; then the key
+                         builderRoomWhy can hold the reason for the owner
           ciRunners      fixed, on-demand, or $null
           lock           held, not-held or not-known (the lock between two
                          coordinator runs, SF-ROUTINE-PROBES-1)
@@ -492,6 +507,11 @@ function Get-SfNextStep {
           failedReads    plain names of the reads that GitHub did not answer
                          in this run. The job waits for the next run, and for
                          the owner after 3 runs in a row (SF-READ-WAIT-1).
+          labelRules     who changed the owner wait, the round and the work
+                         type (Get-SfJobLabelRules; SF-OWNER-LABEL-RULE-1):
+                         @{ ownerWait; round; workType }. Read at To sort,
+                         Ready, Building, Review and CI; missing there, it is
+                         Not known.
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
         The answer is then wait-for-owner with that reason. Another key may
@@ -511,10 +531,17 @@ function Get-SfNextStep {
         the answer of Get-SfJobRouting (result = chosen|waits|not-known;
         workType; needsOwner; reason; SF-ROUTE-1). Missing there, it is Not
         known. A route step writes the worker:<type> label and the status.
+        One more key is read only at Ready with a work type label:
+        workTypeAnswer, the answer of Get-SfWorkTypeLabelAnswer (result = can|
+        waits|cannot|not-known; reason; SF-ROUTE-PIN-1). waits is a plain
+        wait; cannot and not-known wait for the owner. Missing there, it is
+        Not known.
         One more key is read only at To sort: facts, the answer of
         Get-SfJobFactsWrite (add; needsOwner; reason; SF-ROUTE-INPUTS-1).
         Missing there, it is Not known. A write-facts step writes the job
-        fact labels and the status; the job stays at To sort.
+        fact labels and the status; the job stays at To sort. A
+        move-to-ready step (the key ready) moves the job to Ready
+        (SF-INTAKE-READY-1).
         One more key is read only at Building (when the reviewers would
         start) and at Review, for a job with no risk: label: branchRisk, the
         answer of Get-SfBranchRisk (result = risky|normal|not-known; reason;
@@ -598,7 +625,7 @@ function Get-SfNextStep {
         round          = $round
         workType       = $(if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null })
         ciRunners      = $Job['ciRunners']
-        securityNeeded = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
+        securityNeeded = Test-SfRiskLabel -Labels $labels
         head           = $branchHead
         verdicts       = @($Job['verdicts'])
         ciRuns         = @($Job['ciRuns'])
@@ -642,6 +669,14 @@ function Get-SfNextStep {
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
+        # Without the label, the wait is not one that another account removed
+        # (SF-OWNER-LABEL-RULE-1): the reason is the one behind the wait.
+        if ($Job['labelRules'] -is [System.Collections.IDictionary]) {
+            $innerRules = [ordered]@{}
+            foreach ($k in $Job['labelRules'].Keys) { $innerRules[$k] = $Job['labelRules'][$k] }
+            $innerRules['ownerWait'] = $false
+            $without['labelRules'] = $innerRules
+        }
         $inner = Get-SfNextStep -Job $without
         # The reason may be a scripts check that has no answer yet
         # (SF-WORKTYPE-SCRIPTS-GATE-1): the ask writes nothing, and the
@@ -688,7 +723,7 @@ function Get-SfNextStep {
         $count = [Math]::Min($oldCount + 1, $readWaitLimit)
         $toOwner = ($count -ge $readWaitLimit)
         $why = if ($toOwner) { "Not known: the coordinator could not read $names in $readWaitLimit runs in a row." }
-        else { "Not known: the coordinator could not read $names. This is run $count of $readWaitLimit in a row with a failed read. The job waits for the next run." }
+        else { "Not known: the coordinator could not read $names. Run $count of $readWaitLimit in a row has a failed read. The job waits for the next run." }
         $countCtx = $ctx.Clone()
         $countCtx.failedReadRuns = $count
         return (Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason $why -OwnerFlag:$toOwner -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
@@ -696,9 +731,20 @@ function Get-SfNextStep {
 
     if ($problem -and -not $state) { return (& $notKnown $problem) }
 
-    # The states the step table does not move. At To sort it writes only the
-    # job facts (SF-ROUTE-INPUTS-1): the decider's intake answer moves the
-    # job to Ready (SF-DECIDER-1, not built).
+    # The labels that gate a step count only by who changed them (design
+    # section 4; SF-OWNER-LABEL-RULE-1): before every step of a job the step
+    # table moves. The label goes on first, then the status (hard rule 3).
+    if ($state -cin (Get-SfLabelRuleStates)) {
+        $shownReason = if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { [string]$read.Status['reason'] } else { $null }
+        $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
+        if ($labelStop) {
+            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
+        }
+    }
+
+    # The states the step table does not move. At To sort it writes the job
+    # facts (SF-ROUTE-INPUTS-1) and moves the job to Ready on the decider's
+    # intake answer (SF-INTAKE-READY-1).
     $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
     # A state the step table does not move still starts the count of failed
     # reads again: a run whose reads all work writes 0 (design section 14.1;
@@ -755,8 +801,18 @@ function Get-SfNextStep {
     # A worker whose time the coordinator could not read or compare
     # (Add-SfWorkerTimeLimit; design section 14.3): never running, or the
     # wait would have no end, and never failed.
-    $timeUnknown = @($workers | Where-Object { $_['state'] -ceq 'not-known' })
-    if ($timeUnknown.Count) { return (& $notKnown $(if ($timeUnknown[0]['why']) { [string]$timeUnknown[0]['why'] } else { 'Not known: the coordinator could not read the time limit of a worker of this job.' })) }
+    # A builder, or a reviewer of the head commit, holds every step. A
+    # reviewer of an older commit pushes nothing and its verdict counts for
+    # nothing here, so it holds only a worker start ($scriptsStop): it can
+    # still run, and two workers never run for one job.
+    $timeUnknownStop = {
+        param([object[]]$of)
+        $noTime = @($of | Where-Object { $_['state'] -ceq 'not-known' })
+        if (-not $noTime.Count) { return $null }
+        & $notKnown $(if ($noTime[0]['why']) { [string]$noTime[0]['why'] } else { 'Not known: the coordinator could not read the time limit of a worker of this job.' })
+    }
+    $unreadStop = & $timeUnknownStop @($workers | Where-Object { $_['kind'] -ceq 'builder' -or $_['startCommit'] -ceq $branchHead })
+    if ($null -ne $unreadStop) { return $unreadStop }
     $running = @($workers | Where-Object { $_['state'] -ceq 'running' })
     # A builder past its time limit reads as failed, but it wrote no end
     # record: it can still run and push. So it holds every worker start of
@@ -766,8 +822,11 @@ function Get-SfNextStep {
     $pastLimitStop = {
         $late = @($workers | Where-Object { $_['kind'] -ceq 'builder' -and $_['pastLimit'] -eq $true })
         if (-not $late.Count) { return $null }
-        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The builder wrote no end record in its time limit of $($late[-1]['limitMinutes']) minutes. It can still run, so the coordinator starts no other worker."
+        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The builder wrote no end record in its time limit of $($late[-1]['limitMinutes']) minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label ""Waits for the owner"" (factory:needs-owner) from the job ticket. If the branch has no new commit, the job then waits for you again."
     }
+    # What moves a job whose reviewer gave no verdict on the head commit. The
+    # label alone does not: the next run reads the same records.
+    $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
     $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
     # The test record of the job, an optional key (SF-TEST-RECORD-WRITER-1):
@@ -810,6 +869,8 @@ function Get-SfNextStep {
         param([string[]]$startKinds)
         $lateStop = & $pastLimitStop
         if ($null -ne $lateStop) { return $lateStop }
+        $unreadStop = & $timeUnknownStop $workers
+        if ($null -ne $unreadStop) { return $unreadStop }
         if (-not ($ctx.paused -is [bool] -and $ctx.paused -eq $false)) { return $null }
         $answers = if ($Job.Contains('workerScripts')) { $Job['workerScripts'] } else { $null }
         $unasked = @($startKinds | Where-Object { $answers -isnot [System.Collections.IDictionary] -or -not $answers.Contains($_) })
@@ -862,9 +923,13 @@ function Get-SfNextStep {
             # label that is on the job is never replaced, whoever set it: the
             # owner's pin wins (SF-ROUTE-PIN-1), so routing is read only here.
             if ($workerLabels.Count -eq 0) { return (Get-SfRouteStep -Context $ctx -Routing $(if ($Job.Contains('routing')) { $Job['routing'] } else { $null })) }
+            # The check of the label, before the place and the room: it knows
+            # why a type cannot take the job (SF-ROUTE-PIN-1).
+            $labelStop = Get-SfWorkTypeLabelStop -Answer $(if ($Job.Contains('workTypeAnswer')) { $Job['workTypeAnswer'] } else { $null })
+            if ($null -ne $labelStop) { return (Build-SfNextStepResult -Context $ctx -Step $labelStop.Step -Reason $labelStop.Reason) }
             $placeStop = & $riskyPlaceStop
             if ($null -ne $placeStop) { return $placeStop }
-            if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not count the free builders.') }
+            if ($Job['builderRoom'] -isnot [bool]) { return (& $notKnown $(if ($Job['builderRoomWhy']) { [string]$Job['builderRoomWhy'] } else { 'Not known: the coordinator could not count the free builders.' })) }
             if (-not $Job['builderRoom']) { return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason 'No builder of this work type has room.') }
             $scriptStop = & $scriptsStop @('builder')
             if ($null -ne $scriptStop) { return $scriptStop }
@@ -933,9 +998,9 @@ function Get-SfNextStep {
                     # A reviewer pushes nothing, so only the head commit it
                     # reads waits for it. Its late verdict counts as any verdict.
                     $lateMinutes = @($mine | Where-Object { $_['pastLimit'] -eq $true })[-1]['limitMinutes']
-                    return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) wrote no verdict on the head commit in its time limit of $lateMinutes minutes.")
+                    return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) wrote no verdict on the head commit in its time limit of $lateMinutes minutes. $verdictHelp")
                 }
-                elseif ($mine.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) stopped and wrote no verdict on the head commit.") }
+                elseif ($mine.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) stopped and wrote no verdict on the head commit. $verdictHelp") }
                 elseif (@($running | Where-Object { $_['kind'] -ceq $k }).Count) { $runningKinds.Add($k) }
                 else { $toStart.Add($k) }
             }
@@ -999,7 +1064,7 @@ function Get-SfNextStep {
                 # A run that stopped after the merge call: only the label and
                 # the status are left. No second merge call.
                 if ($rv.Verdict -ne 'ship' -or $ci.Result -ne 'passed') {
-                    return (& $notKnown 'Not known: the pull request is merged, and the review or the CI result for its head commit is missing.')
+                    return (& $notKnown 'Not known: the pull request is merged, and its head commit lacks the proof of the review or of the CI result.')
                 }
                 return (Build-SfNextStepResult -Context $ctx -Step 'record-merge' -State 'merged' -Reason $mergedReason -Actions @($toMerged) `
                         -Merge ([ordered]@{ commit = $branchHead; reviewLink = $rv.Link; ciRunLink = $ci.Link }))
@@ -1028,7 +1093,7 @@ function Get-SfNextStep {
                     $scriptStop = & $scriptsStop @('builder')
                     if ($null -ne $scriptStop) { return $scriptStop }
                     return (Build-SfNextStepResult -Context $ctx -Step 'back-to-builder' -State 'building' `
-                            -Reason 'CI result failed on the head commit. The coordinator started the builder with the failing test.' `
+                            -Reason 'CI result failed on the head commit. The coordinator started the builder with the test that failed.' `
                             -Actions @([ordered]@{ do = 'labels'; add = @('factory:building'); remove = @('factory:ci') }, (& $startBuilder $round)))
                 }
             }
@@ -1037,7 +1102,7 @@ function Get-SfNextStep {
             if ($mainNotMergedIn) { return (& $mainAnswer) }
             if ($pr['mainMergedIn'] -isnot [bool]) { return (& $notKnown 'Not known: the coordinator could not check that main is merged into the branch.') }
             if ($rv.Verdict -eq 'not-known') { return (& $notKnown $rv.Why) }
-            if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the review verdict for the head commit is missing.') }
+            if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the head commit has no SHIP verdict.') }
 
             # The merge needs the guard's allow for this exact commit (hard
             # rule 12). The step table never decides a merge: no decision, or a

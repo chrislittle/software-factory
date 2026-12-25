@@ -64,6 +64,17 @@ character.
   method `[System.StringComparison]::Ordinal`.
 - `@(Get-Something).Count` counts one summary object as 1. When a function
   returns a summary, count its named collections.
+- **The error text of a child `pwsh` is cut into lines at the width of the
+  terminal.** A test that matches a sentence in it passes with no terminal and
+  fails in one. Make the child print `$_.Exception.Message`, and run the file
+  once in a terminal of 120 columns.
 - A native command's failure does not throw. Check `$LASTEXITCODE` after
   every `gh`, `git` or `az` call, and never end a call with `2>&1 | Out-Null`
   without checking it.
+- **In a session with `$PSNativeCommandUseErrorActionPreference = $true`, a
+  non-zero exit code DOES throw** when `$ErrorActionPreference` is `Stop`. The
+  caller's setting reaches your script, so a line that gives an exit code a
+  meaning never runs: a green run of one test file failed so
+  (SF-TEST-ONE-FILE-PROMPT-1). Make the call inside
+  `& { $PSNativeCommandUseErrorActionPreference = $false; & tool }`. The
+  caller keeps its setting, and `$LASTEXITCODE` is still set.

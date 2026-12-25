@@ -70,7 +70,7 @@ Each role is a choice in the work-type registry of the target.
 - A builder never runs on a runner that runs your CI. In a private repository, no builder depends on your included GitHub Actions minutes.
 - A worker on your PC is a fourth choice that you turn on. It runs with your own GitHub sign-in and rights. [The design](docs/design.md#where-builders-run-by-default-sf-builder-host-1) says why.
 - A second choice of Claude builder is Claude Code in a GitHub Actions job of your repository, with your Claude plan. It is not built yet. [Coming](docs/backlog/sf-action-builder-1-the-claude-code-github-action-builder.md).
-- A new install gets the starter set: the work types of the first end-to-end run. These are the GitHub Actions coordinator, the decider workflow, the Claude cloud builder and the two Claude cloud reviewers. The decider workflow is not built yet, so each new job with a missing job fact waits for you. [The design](docs/design.md) lists the set in section 7.
+- A new install gets the starter set: the work types of the first end-to-end run. These are the GitHub Actions coordinator, the decider workflow, the Claude cloud builder and the two Claude cloud reviewers. The decider workflow is not built yet, so each new job waits for you, also when all its job facts are on labels. [The design](docs/design.md) lists the set in section 7.
 - The other coordinator is a Claude Code cloud scheduled task (formerly routine). You add it with `-AcceptUnproven routines-coordinator`.
 - The Claude cloud builder works in Anthropic's cloud, with your PC off. Each run of a cloud scheduled task is a [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web) session. The part that starts it is built. It ran once in a sandbox repository. It is not proven end to end yet.
 - The GitHub Copilot cloud agent (formerly Copilot coding agent) starts when a job ticket is assigned to it.
@@ -214,6 +214,7 @@ The parts below are for a person who runs the commands. The agent runs the same 
 
 The module is not on the PowerShell Gallery yet. [Coming](docs/backlog/sf-gallery-publish-1-the-module-on-the-powershell-gallery.md): one install from the PowerShell Gallery.
 Until then, run each command from a clone of this repository.
+The installed module will hold the agent guide at the same path, `docs/agent-guide.md`, in its own folder.
 
 ### What it creates, and what it costs
 

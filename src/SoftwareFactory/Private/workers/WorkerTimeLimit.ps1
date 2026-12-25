@@ -11,14 +11,28 @@
 
 function Get-SfWorkerTimeLimitDefault {
     <#
-        The time limit of a work type in a registry from before version 5 of
-        the work-types schema, in minutes: one day (design section 14.3). The
-        catalogue of the bootstrap has the same limit for each work type.
+        The time limit, in minutes, where the registry gives none: one day
+        (design section 14.3). It is the limit of each work type of a registry
+        from before version 5 of the work-types schema, and of a worker whose
+        work type is no longer in the registry. The catalogue of the
+        bootstrap has the same limit for each work type.
     #>
     [CmdletBinding()]
     [OutputType([int])]
     param()
     1440
+}
+
+function Get-SfWorkerClockTolerance {
+    <#
+        How many minutes a start record can be after the clock of a run and
+        still be a worker that has time: the clock of that machine can be
+        behind GitHub's (design section 14.3).
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+    5
 }
 
 function Get-SfWorkerTimeLimitState {
@@ -31,10 +45,11 @@ function Get-SfWorkerTimeLimitState {
         clock of this run, read after the comments. -Kind: for the words.
 
         Returns State, Minutes (the limit, or $null) and Reason:
-          inside     at most the limit has gone by;
+          inside     at most the limit has gone by, or the start is at most
+                     Get-SfWorkerClockTolerance after the clock;
           past       more than the limit has gone by;
           not-known  no clock, no limit, no time that can be read, or a time
-                     after the clock. Reason says which (hard rule 13). It is
+                     further after the clock. Reason says which (hard rule 13). It is
                      never inside, or the wait would have no end, and never
                      past, or a worker that has time would be stopped.
     #>
@@ -57,7 +72,8 @@ function Get-SfWorkerTimeLimitState {
     if ($Now -isnot [DateTimeOffset]) { return (& $answer 'not-known' "Not known: this run has no time to compare with the start record of the $kindWord.") }
     $began = ConvertTo-SfLockTime -Value $StartedAt
     if ($null -eq $began) { return (& $answer 'not-known' "Not known: the start record of the $kindWord has no time that the factory can read.") }
-    if ($began -gt $Now) { return (& $answer 'not-known' "Not known: the start record of the $kindWord has a time after the time of this run.") }
+    $ahead = Get-SfWorkerClockTolerance
+    if (($began - $Now).TotalMinutes -gt $ahead) { return (& $answer 'not-known' "Not known: the start record of the $kindWord has a time more than $ahead minutes after the time of this run.") }
     if (($Now - $began).TotalMinutes -gt $minutes) { return (& $answer 'past' "The $kindWord wrote no end record in its time limit of $minutes minutes.") }
     & $answer 'inside' $null
 }
@@ -71,7 +87,10 @@ function Add-SfWorkerTimeLimit {
           not-known  state not-known and why: the job waits for the owner.
         A worker with its end record, or a reviewer with its verdict, keeps
         its state whatever its time: the records come first.
-        -Registry: from its reader; $null makes the limit Not known.
+        -Registry: from its reader; $null makes the limit Not known. A
+        worker whose work type is not in the registry, or no longer has its
+        role there, has the default limit: the owner can take a work type
+        out, and its jobs finish (design section 7; SF-REGISTRY-REMOVE-1).
     #>
     [CmdletBinding()]
     param(
@@ -79,11 +98,13 @@ function Add-SfWorkerTimeLimit {
         [Parameter()][AllowNull()][object]$Registry,
         [Parameter()][AllowNull()][object]$Now
     )
-    $entries = @(if ($null -ne $Registry -and (Test-SfWorkTypeRegistryMark -Registry $Registry)) { $Registry['workTypes'] })
+    $known = $null -ne $Registry -and (Test-SfWorkTypeRegistryMark -Registry $Registry)
+    $entries = @(if ($known) { $Registry['workTypes'] })
     foreach ($w in @($Workers | Where-Object { $null -ne $_ })) {
         if ($w['state'] -ceq 'running') {
-            $mine = @($entries | Where-Object { $_['key'] -ceq [string]$w['workType'] })
-            $limit = Get-SfWorkerTimeLimitState -StartedAt $w['startedAt'] -Entry $(if ($mine.Count -eq 1) { $mine[0] } else { $null }) -Now $Now -Kind ([string]$w['kind'])
+            $mine = @($entries | Where-Object { $_['key'] -ceq [string]$w['workType'] -and @($_['roles']) -ccontains [string]$w['kind'] })
+            $entry = if ($mine.Count) { $mine[0] } elseif ($known) { @{ timeLimitMinutes = Get-SfWorkerTimeLimitDefault } } else { $null }
+            $limit = Get-SfWorkerTimeLimitState -StartedAt $w['startedAt'] -Entry $entry -Now $Now -Kind ([string]$w['kind'])
             if ($limit.State -ceq 'past') {
                 $w['state'] = 'failed'
                 $w['pastLimit'] = $true

@@ -123,12 +123,14 @@ Describe 'the rule: a worker inside, past, or Not known (Get-SfWorkerTimeLimitSt
         @{ Name = 'a start 60 minutes and 1 second ago'; At = '2026-12-24T10:59:59Z'; Want = 'past' }
         @{ Name = 'a start 61 minutes ago'; At = '2026-12-24T10:59:00Z'; Want = 'past' }
         @{ Name = 'a start at this moment'; At = '2026-12-24T12:00:00Z'; Want = 'inside' }
-        @{ Name = 'a start 1 second after now'; At = '2026-12-24T12:00:01Z'; Want = 'not-known' }
+        @{ Name = 'a start 2 seconds after now: the clock of this machine is behind GitHub'; At = '2026-12-24T12:00:02Z'; Want = 'inside' }
+        @{ Name = 'a start exactly 5 minutes after now'; At = '2026-12-24T12:05:00Z'; Want = 'inside' }
+        @{ Name = 'a start 5 minutes and 1 second after now'; At = '2026-12-24T12:05:01Z'; Want = 'not-known' }
         @{ Name = 'a start a year after now'; At = '2027-12-24T12:00:00Z'; Want = 'not-known' }
     ) {
         $s = Get-SfState -StartedAt $At
         $s.State | Should -BeExactly $Want
-        if ($Want -ceq 'not-known') { $s.Reason | Should -BeExactly 'Not known: the start record of the builder has a time after the time of this run.' } else { $s.Minutes | Should -Be 60 }
+        if ($Want -ceq 'not-known') { $s.Reason | Should -BeExactly 'Not known: the start record of the builder has a time more than 5 minutes after the time of this run.' } else { $s.Minutes | Should -Be 60 }
     }
 
     It 'reads the time that ConvertFrom-Json gives (a DateTime) as the text' {
@@ -200,12 +202,38 @@ Describe 'the rule on the workers of a job (Add-SfWorkerTimeLimit)' {
 
     It 'Not known has its own state and its reason: <Name>' -ForEach @(
         @{ Name = 'no time'; At = $null; Type = 'claude-code-pc-builder'; None = $false; Want = '*has no time that the factory can read.' }
-        @{ Name = 'a work type that is not in the registry'; At = '2026-12-24T11:50:00Z'; Type = 'gone-builder'; None = $false; Want = '*has no time limit for the work type of the builder.' }
         @{ Name = 'no registry'; At = '2026-12-24T11:50:00Z'; Type = 'claude-code-pc-builder'; None = $true; Want = '*has no time limit for the work type of the builder.' }
     ) {
         $out = Add-SfLimit -Workers @(New-SfW -At $At -Type $Type) -NoRegistry:$None
         $out[0]['state'] | Should -BeExactly 'not-known'
         $out[0]['why'] | Should -BeLike $Want
+    }
+
+    # SF-REGISTRY-REMOVE-1: the owner can take a type out of the registry, and
+    # its jobs finish. The registry of these tests has a limit of 60 minutes
+    # for each type, so the default (1440) is not a limit of an entry.
+    It 'a worker whose work type is not in the registry gets the default limit: a start <Name> reads as <Want>' -ForEach @(
+        @{ Name = '1440 minutes ago'; At = '2026-12-23T12:00:00Z'; Want = 'running' }
+        @{ Name = '1441 minutes ago'; At = '2026-12-23T11:59:00Z'; Want = 'failed' }
+        @{ Name = 'with no time'; At = $null; Want = 'not-known' }
+    ) {
+        $out = Add-SfLimit -Workers @(New-SfW -At $At -Type 'gone-builder')
+        $out[0]['state'] | Should -BeExactly $Want
+        if ($Want -ceq 'failed') { $out[0]['limitMinutes'] | Should -Be 1440 }
+    }
+
+    It 'a work type that no longer has the role of the worker counts as taken out: the default limit' {
+        # The reviewer entry has a limit of 5 minutes, and it is no builder.
+        $out = Add-SfLimit -Workers @(New-SfW -At '2026-12-24T11:50:00Z' -Type 'claude-reviewer')
+        $out[0]['state'] | Should -BeExactly 'running'
+    }
+
+    It 'an entry with a broken limit stays Not known, and never gets the default' {
+        $reg = (Read-SfDoc (Get-SfDoc)).Registry
+        (Get-SfDocEntry $reg 'claude-code-pc-builder')['timeLimitMinutes'] = 0
+        $w = New-SfW -At '2026-12-24T11:50:00Z'
+        $out = @(InModuleScope SoftwareFactory -Parameters @{ w = $w; r = $reg } { param($w, $r) Add-SfWorkerTimeLimit -Workers @($w) -Registry $r -Now ([DateTimeOffset]'2026-12-24T12:00:00Z') })
+        $out[0]['state'] | Should -BeExactly 'not-known'
     }
 
     It 'no workers stay no workers' { (Add-SfLimit -Workers @()).Count | Should -Be 0 }

@@ -512,7 +512,7 @@ Describe 'the control issue and the settings the bootstrap proposes' {
         $said = @($plan.YourActions | Where-Object { $_ -match 'trusted source for the decider|^The decider source' })
         $said | Should -BeExactly @((@(
                     '.factory/settings.json has no trusted source for the decider. No comment counts as an answer of the decider.'
-                    'Each new job with a missing job fact waits for you.'
+                    'Each new job waits for you, also when all its job facts are on labels.'
                     'Make a decider GitHub App of its own. The factory''s docs/owner-actions.md, action 16, gives the steps.'
                 ) -join ' '))
     }

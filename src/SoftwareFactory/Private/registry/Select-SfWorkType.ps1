@@ -34,8 +34,8 @@ function Get-SfWorkTypeInUse {
         (scope type), or the running jobs of every entry in its shared group
         (scope shared), or $null for scope each-job (no cap across jobs). A
         type with no count has none running. The caller checks that every
-        count is known first. One rule for routing (Select-SfWorkType) and
-        the coordinator's builder room (Test-SfBuilderRoom, SF-COORDINATOR-1).
+        count is known first. It counts only the types the registry holds:
+        Get-SfWorkTypeRoom says whether that is enough.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Registry, [Parameter(Mandatory)][System.Collections.IDictionary]$Entry, [Parameter()][System.Collections.IDictionary]$Running = @{})
@@ -53,6 +53,52 @@ function Get-SfWorkTypeInUse {
         }
     }
     $null
+}
+
+function Get-SfWorkTypeRoom {
+    <#
+        Whether the limit of one builder entry has a free place (design
+        section 7, A work type taken out of the registry while its jobs run;
+        SF-REGISTRY-REMOVE-1). One rule for routing (Select-SfWorkType), the
+        coordinator's builder room (Test-SfBuilderRoom) and the PC command
+        (Invoke-SfPcWorkerRun). The caller checks that every count is known
+        first.
+
+        Returns Result ('room', 'full' or 'not-known'), InUse (the places in
+        use that the registry shows, or $null for scope each-job) and
+        InUseText (InUse in words: "at least 4" when more can be in use).
+
+        A running job on a type that is not a builder in the registry can use
+        a place of a shared limit, and no document says which one. So a
+        shared limit with free places is then not-known, never room.
+        tests/fixtures/shared-limit-room.json holds this and the app's
+        builderLimit to one rule.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Registry, [Parameter(Mandatory)][System.Collections.IDictionary]$Entry, [Parameter()][System.Collections.IDictionary]$Running = @{})
+    $inUse = Get-SfWorkTypeInUse -Registry $Registry -Entry $Entry -Running $Running
+    if ($null -eq $inUse) { return [pscustomobject]@{ Result = 'room'; InUse = $null; InUseText = $null } }
+    $unplaced = $false
+    if ($Entry['limit']['scope'] -eq 'shared') {
+        $builderKeys = @($Registry['workTypes'] | Where-Object { @($_['roles']) -contains 'builder' } | ForEach-Object { [string]$_['key'] })
+        $unplaced = [bool]@($Running.Keys | Where-Object { $Running[$_] -gt 0 -and $builderKeys -notcontains $_ }).Count
+    }
+    $result = if ($inUse -ge [long]$Entry['limit']['max']) { 'full' } elseif ($unplaced) { 'not-known' } else { 'room' }
+    [pscustomobject]@{ Result = $result; InUse = $inUse; InUseText = $(if ($unplaced) { "at least $inUse" } else { "$inUse" }) }
+}
+
+function Get-SfRoomNotKnownText {
+    <#
+        The reason of a job that waits because Get-SfWorkTypeRoom says
+        not-known. One text for routing and for a job that has its work type
+        label (Get-SfBuilderRoom). A job that waits for the owner goes on only
+        after the owner removes the label, so the text says so.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Not known: jobs run on a work type that is not a builder in the registry. The free places of the shared limit are not known. ' +
+    'Put the work type back and set it to off, or let those jobs finish. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.'
 }
 
 function Get-SfPlaceText {
@@ -108,6 +154,36 @@ function Get-SfComplexityPlace {
     $places = @($rule['runsOn'] | Where-Object { $_ -is [string] -and $_ })
     if (-not $places.Count) { return $null }
     , [string[]]$places
+}
+
+function Get-SfWorkTypeStopFact {
+    <#
+        Why an entry that may get no new work (Test-SfWorkTypeUsable) gets
+        none: IsOn, NeedsAccept, NotBuilt, and State in plain words. A
+        not-built type needs its code, not the owner's acceptance
+        (SF-INSTALL-NOVICE-1): no owner can accept it (design section 14.7),
+        so NeedsAccept is false for it (SF-ROUTE-NOT-BUILT-1). One rule for
+        routing (Select-SfWorkType) and the check of the work type label
+        (Get-SfWorkTypeLabelAnswer; SF-ROUTE-PIN-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Entry)
+    $isOn = ($Entry['on'] -eq $true)
+    $notBuilt = ($Entry['proof'] -eq 'not-built')
+    $needsAccept = -not $notBuilt -and -not ($Entry['proof'] -eq 'proven' -or ($Entry['proof'] -eq 'to-prove' -and $Entry['ownerAcceptsUnproven'] -eq $true))
+    $state = if ($notBuilt) { 'not built' } elseif (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
+    [pscustomobject]@{ Entry = $Entry; IsOn = $isOn; NeedsAccept = $needsAccept; NotBuilt = $notBuilt; State = $state }
+}
+
+function Get-SfWorkTypeStartAction {
+    <# What lets a type of Get-SfWorkTypeStopFact get work, in plain words. -Who names the type in the sentence. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][object]$Fact, [Parameter(Mandatory)][string]$Who)
+    if ($Fact.NotBuilt) { return "the factory builds $Who" }
+    if (-not $Fact.IsOn -and $Fact.NeedsAccept) { return "set $Who on, and the owner accepts it or its probe passes" }
+    if (-not $Fact.IsOn) { return "set $Who on" }
+    "the owner accepts $Who, or its probe passes"
 }
 
 function Select-SfWorkType {
@@ -170,23 +246,18 @@ function Select-SfWorkType {
 
     # ---- where a builder of this complexity may run: the settings ----
     if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
-        return (& $notKnown 'the settings file could not be read, so the places of each complexity are not known.')
+        return (& $notKnown 'the factory could not read the settings file, so the places of each complexity are not known.')
     }
     $places = Get-SfComplexityPlace -Settings $Settings -Complexity $complexity
     if ($null -eq $places) { return (& $notKnown "the settings file does not say where a builder of a $complexity job may run.") }
 
     $entries = @($Registry['workTypes'])
-    $byKey = @{}
-    foreach ($entry in $entries) { $byKey[$entry['key']] = $entry }
 
-    # ---- the running counts: each one is known and belongs to an entry ----
+    # ---- the running counts: each one is known ----
     foreach ($runKey in @($Running.Keys)) {
         $count = $Running[$runKey]
         if (($count -isnot [int] -and $count -isnot [long]) -or $count -lt 0) {
-            return (& $notKnown 'the number of running jobs of a work type could not be read.')
-        }
-        if (-not $byKey.ContainsKey($runKey)) {
-            return (& $notKnown 'jobs run on a work type that is not in the registry, so the free places are not known.')
+            return (& $notKnown 'the factory could not read how many jobs run on a work type.')
         }
     }
 
@@ -232,18 +303,7 @@ function Select-SfWorkType {
         # or both. Only the owner can accept, so the job waits for the owner
         # when any capable type needs acceptance; a sentence that says "set it
         # on" alone for a type that would still wait is false.
-        $typeFacts = foreach ($entry in $capable) {
-            $isOn = ($entry['on'] -eq $true)
-            # A not-built type needs its code, not the owner's acceptance
-            # (SF-INSTALL-NOVICE-1): no owner can accept it (design section
-            # 14.7), so it never makes the job wait for the owner
-            # (SF-ROUTE-NOT-BUILT-1).
-            $notBuilt = ($entry['proof'] -eq 'not-built')
-            $needsAccept = -not $notBuilt -and -not ($entry['proof'] -eq 'proven' -or ($entry['proof'] -eq 'to-prove' -and $entry['ownerAcceptsUnproven'] -eq $true))
-            $state = if ($notBuilt) { 'not built' } elseif (-not $isOn -and $needsAccept) { 'off and not proven' } elseif (-not $isOn) { 'off' } else { 'on but not proven' }
-            [pscustomobject]@{ Entry = $entry; IsOn = $isOn; NeedsAccept = $needsAccept; NotBuilt = $notBuilt; State = $state }
-        }
-        $typeFacts = @($typeFacts)
+        $typeFacts = @($capable | ForEach-Object { Get-SfWorkTypeStopFact -Entry $_ })
         $needsOwner = @($typeFacts | Where-Object NeedsAccept).Count -gt 0
         # Only not-built types can take the job: the sentence says the
         # factory cannot build it and names no action for the owner
@@ -259,20 +319,13 @@ function Select-SfWorkType {
             return (& $answer 'waits' $null $false $why)
         }
         $first = if ($needsOwner) { 'The job waits for the owner.' } else { 'The job waits.' }
-        $actionFor = {
-            param($fact, [string]$who)
-            if ($fact.NotBuilt) { "the factory builds $who" }
-            elseif (-not $fact.IsOn -and $fact.NeedsAccept) { "set $who on, and the owner accepts it or its probe passes" }
-            elseif (-not $fact.IsOn) { "set $who on" }
-            else { "the owner accepts $who, or its probe passes" }
-        }
         if ($typeFacts.Count -eq 1) {
             $only = $typeFacts[0]
-            $why = "$first Only $(Join-SfWorkTypeName -Entries @($only.Entry) -Article) can take it, and it is $($only.State). To start the job, $(& $actionFor $only 'it')."
+            $why = "$first Only $(Join-SfWorkTypeName -Entries @($only.Entry) -Article) can take it, and it is $($only.State). To start the job, $(Get-SfWorkTypeStartAction -Fact $only -Who 'it')."
         }
         else {
             $listed = @($typeFacts | ForEach-Object { '{0} ({1})' -f (Join-SfWorkTypeName -Entries @($_.Entry) -Article), $_.State }) -join ', '
-            $actions = @($typeFacts | ForEach-Object { & $actionFor $_ (Join-SfWorkTypeName -Entries @($_.Entry) -Article) }) -join '; or '
+            $actions = @($typeFacts | ForEach-Object { Get-SfWorkTypeStartAction -Fact $_ -Who (Join-SfWorkTypeName -Entries @($_.Entry) -Article) }) -join '; or '
             $why = "$first The work types that can take it are $listed. To start the job, $actions."
         }
         return (& $answer 'waits' $null $needsOwner $why)
@@ -281,9 +334,14 @@ function Select-SfWorkType {
     # ---- first match wins; its limit is never passed ----
     $chosen = $usable[0]
     $limit = $chosen['limit']
-    $inUse = Get-SfWorkTypeInUse -Registry $Registry -Entry $chosen -Running $Running
-    if ($null -ne $inUse -and $inUse -ge [long]$limit['max']) {
-        return (& $answer 'waits' $null $false ("The job waits for {0}. The limit is {1}, and {2} run. {3}" -f (Join-SfWorkTypeName -Entries @($chosen) -Article), $limit['max'], $inUse, $limit['reason']))
+    $room = Get-SfWorkTypeRoom -Registry $Registry -Entry $chosen -Running $Running
+    if ($room.Result -ceq 'full') {
+        return (& $answer 'waits' $null $false ("The job waits for {0}. The limit is {1}, and {2} run. {3}" -f (Join-SfWorkTypeName -Entries @($chosen) -Article), $limit['max'], $room.InUseText, $limit['reason']))
+    }
+    # Only a type with a shared limit waits for the jobs of a removed type
+    # (SF-REGISTRY-REMOVE-1).
+    if ($room.Result -cne 'room') {
+        return (& $answer 'not-known' $null $true (Get-SfRoomNotKnownText))
     }
 
     $chosenName = Join-SfWorkTypeName -Entries @($chosen) -Article

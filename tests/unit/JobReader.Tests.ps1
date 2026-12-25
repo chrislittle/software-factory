@@ -40,6 +40,15 @@ BeforeAll {
             html_url                 = "https://github.com/contoso/target/issues/7#issuecomment-$Id"
         }
     }
+    function New-SfLabelEvent {
+        <# One label event of the job ticket in GitHub's shape (SF-OWNER-LABEL-RULE-1), by the coordinator unless -Login and -App say otherwise. #>
+        param([string]$Name, [string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = 'claude', [string]$At = '2026-11-29T11:00:00Z')
+        $script:eventId = 1 + [long]$script:eventId
+        [ordered]@{
+            id = [long]$script:eventId; event = $Kind; label = [ordered]@{ name = $Name }; actor = [ordered]@{ login = $Login }; created_at = $At
+            performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
+        }
+    }
     function New-SfStart {
         param([long]$Id, [string]$Kind = 'builder', [int]$Round = 1, [string]$Commit = 'none')
         New-SfComment -Id $Id -Body "start worker $Kind round $Round commit $Commit type claude-code-pc-builder`n`nThe coordinator started the worker." -Login 'contoso-owner' -App 'claude'
@@ -544,6 +553,8 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
                 pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false; mainBranch = $null; compare = $null; mergedInError = $false
                 # SF-ROUTE-RISK-LABEL-1: main's settings and the compare of the branch, on no risky path.
                 settings = $script:settings; riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }) }; riskError = $false
+                # SF-OWNER-LABEL-RULE-1: the coordinator set each label of the job ticket.
+                labelEvents = @(foreach ($n in "factory:$State", 'worker:claude-code-pc-builder', 'round:1') { New-SfLabelEvent -Name $n })
             }
         }
         function ConvertTo-SfJobOf { param($Read) InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) ConvertTo-SfCoordinatorJob -Read $r } }
@@ -562,7 +573,8 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
     It 'the time limit, with a start record at 12:00 and a clock at <Now>: the worker reads as <Want>' -ForEach @(
         @{ Now = '2026-11-30T12:00:00Z'; Want = 'running' }
         @{ Now = '2026-11-30T12:01:00Z'; Want = 'failed' }
-        @{ Now = '2026-11-29T11:59:00Z'; Want = 'not-known' }
+        @{ Now = '2026-11-29T11:55:00Z'; Want = 'running' }
+        @{ Now = '2026-11-29T11:54:59Z'; Want = 'not-known' }
     ) {
         $rd = New-SfRead -Comments @(New-SfStart -Id 10)
         $rd.now = [DateTimeOffset]$Now
@@ -705,6 +717,73 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         (ConvertTo-SfJobOf $rd).Job.pullRequest.mainMergedIn | Should -BeTrue
         $rd.compare = @{ merge_base_commit = @{ sha = 'e' * 40 } }
         (ConvertTo-SfJobOf $rd).Job.pullRequest.mainMergedIn | Should -BeFalse
+    }
+
+    Context 'the labels that gate a step (SF-OWNER-LABEL-RULE-1)' {
+
+        It 'at <State>, labels that the coordinator set give the step table a clean answer' -ForEach @(@{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }) {
+            $rules = (ConvertTo-SfJobOf (New-SfRead -State $State)).Job.labelRules
+            $rules.ownerWait | Should -BeFalse
+            $rules.ownerWait | Should -BeOfType [bool]
+            $rules.round | Should -BeNullOrEmpty
+            $rules.workType | Should -BeNullOrEmpty
+        }
+
+        It 'events that were not read are a failed read, and events not given are Not known' {
+            $rd = New-SfRead
+            $rd.labelEventsError = $true
+            @((ConvertTo-SfJobOf $rd).Job.failedReads) | Should -Be @('the label events of the job ticket')
+            $rd = New-SfRead
+            $rd.Remove('labelEvents')
+            @((ConvertTo-SfJobOf $rd).Job.readErrors) | Should -Be @('the label events of the job ticket')
+        }
+
+        It 'a label with no event is a failed read, and a change by another account is an answer' {
+            $rd = New-SfRead
+            $rd.labelEvents = @()
+            @((ConvertTo-SfJobOf $rd).Job.failedReads) | Should -Be @('who changed the labels of the job ticket')
+            $rd = New-SfRead
+            $rd.labelEvents = @($rd.labelEvents[0], $rd.labelEvents[1], (New-SfLabelEvent -Name 'round:1' -Login 'contoso-worker' -App $null))
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads).Count | Should -Be 0
+            $built.Job.labelRules.round | Should -Not -BeNullOrEmpty
+        }
+
+        It 'a removed wait is an answer also when another part is Not known' {
+            $rd = New-SfRead
+            $rd.labelEvents = @($rd.labelEvents[0], $rd.labelEvents[1], (New-SfLabelEvent -Name 'factory:needs-owner'), (New-SfLabelEvent -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker' -App $null))
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads).Count | Should -Be 0
+            $built.Job.labelRules.ownerWait | Should -BeTrue
+        }
+
+        It 'the events are needed: <What>: <Want>' -ForEach @(
+            @{ What = 'at To sort'; Labels = @('factory:to-sort'); Status = $null; Want = $true }
+            @{ What = 'at Ready'; Labels = @('factory:ready'); Status = $null; Want = $true }
+            @{ What = 'at CI'; Labels = @('factory:ci', 'round:1'); Status = $null; Want = $true }
+            @{ What = 'at Merged'; Labels = @('factory:merged'); Status = $null; Want = $false }
+            @{ What = 'at Stopped'; Labels = @('factory:stopped'); Status = $null; Want = $false }
+            @{ What = 'with no state'; Labels = @('round:1'); Status = $null; Want = $false }
+            @{ What = 'with the wait label and a status that shows the wait'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $true; Want = $false }
+            @{ What = 'with the wait label and a status that does not show it'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $false; Want = $true }
+            @{ What = 'with no wait label and a status that shows the wait: somebody removed it'; Labels = @('factory:ready'); Status = $true; Want = $true }
+            @{ What = 'with the wait label and no status'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $null; Want = $true }
+            # The status shows Review and round 1: the label repair would
+            # remove round:1 here, so who set the rounds is needed.
+            @{ What = 'with two state labels and two rounds of a stopped step'; Labels = @('factory:review', 'factory:building', 'round:1', 'round:2'); Status = $false; Want = $true }
+            @{ What = 'with two state labels and one round'; Labels = @('factory:review', 'factory:building', 'round:1'); Status = $false; Want = $false }
+            @{ What = 'with a wait that the status shows, and two rounds of a stopped step'; Labels = @('factory:building', 'round:1', 'round:2', 'factory:needs-owner'); Status = $true; Want = $true }
+        ) {
+            $body = $null
+            if ($null -ne $Status) {
+                $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+                $doc.needsOwner = $Status
+                $doc.state = 'review'
+                $doc.round = 1
+                $body = InModuleScope SoftwareFactory -Parameters @{ s = $doc } { param($s) ConvertTo-SfStatusComment -Status $s }
+            }
+            InModuleScope SoftwareFactory -Parameters @{ l = $Labels; b = $body } { param($l, $b) Test-SfLabelRuleNeed -Labels $l -StatusBody $b } | Should -Be $Want
+        }
     }
 
     It 'a deleted head branch with a <State> pull request gives the branch head from the pull request' -ForEach @(@{ State = 'open'; Merged = $null }, @{ State = 'closed'; Merged = '2026-11-29T12:00:00Z' }) {

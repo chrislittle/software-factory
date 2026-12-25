@@ -161,7 +161,7 @@ Describe 'a list of one: the app snapshot' {
         $text = Get-SfSample 'app-snapshot.json'
         $entry = ($text | ConvertFrom-Json -AsHashtable)['repositories'][0]
         $merge = { param($e, $n) InModuleScope SoftwareFactory -Parameters @{ e = $e; n = $n } { param($e, $n) Merge-SfAppSnapshot -ExistingJson $e -Entry (ConvertTo-SfAppPlainValue $n) } }
-        ((& $merge $text $entry) | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 1
+        ((& $merge $text $entry) | ConvertFrom-Json -AsHashtable)['schemaVersion'] | Should -Be 2
         { & $merge (Get-SfListOfOne $text) $entry } | Should -Throw -ExpectedMessage 'The snapshot file is not one JSON object. The tool does not write over it.'
     }
 

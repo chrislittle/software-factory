@@ -22,8 +22,8 @@
 #   worker only when the settings file lets that account end a worker of that
 #   kind (Test-SfWorkerEndAuthor). Otherwise its claims and its end records
 #   would count for nothing, and each run would claim again.
-# - One PC for each target. The status script reads this PC only: a worker
-#   on another PC reads as not running here (SF-PC-WORKER-TWO-PCS-1).
+# - One PC for each target. The command knows this PC only: a worker whose
+#   claim another PC won is Not known here (SF-PC-WORKER-TWO-PCS-1).
 #
 # Pure: no call leaves the process.
 
@@ -277,7 +277,10 @@ function Get-SfPcWorkerJobPlan {
         file. -Login: the account of gh on this PC. -Now: the clock.
         -GraceSeconds: Get-SfPcWorkerLimits ClaimGraceSeconds.
 
-        Returns Known ($false when the state of the workers is Not known)
+        Returns Known ($false when the state of the workers is Not known),
+        OtherBuilders (the work type of each running builder with a claim
+        that counts and with no PC builder entry: the command cannot act on
+        it, and it counts it; SF-REGISTRY-REMOVE-1)
         and Items, one for each start record of a PC work type that runs (no
         end record). Each item has Action, Worker, Entry, Claimed (a claim
         that counts), Claim (the lowest such claim, or $null) and Reason:
@@ -312,12 +315,14 @@ function Get-SfPcWorkerJobPlan {
         [Parameter(Mandatory)][int]$GraceSeconds
     )
     $read = Get-SfJobWorkers -Comments @($Comments) -CoordinatorSources @($CoordinatorSources) -TrustedSources @($TrustedSources) -Owners $Owners
-    if (-not $read.Known) { return [pscustomobject]@{ Known = $false; Items = @() } }
+    if (-not $read.Known) { return [pscustomobject]@{ Known = $false; Items = @(); OtherBuilders = @() } }
     $entryOf = @{}
     foreach ($e in @($Entries)) { $entryOf[[string]$e['key']] = $e }
     $mine = @($read.Workers | Where-Object { $_['state'] -ceq 'running' -and $entryOf.ContainsKey([string]$_['workType']) -and @($entryOf[[string]$_['workType']]['roles']) -ccontains [string]$_['kind'] } | Sort-Object { [long]$_['id'] })
     $stopped = [string[]](Get-SfAppLabelName -Issue $Issue) -ccontains 'factory:stopped'
-    $claims = Get-SfWorkerClaims -Comments $Comments -Workers $mine -TrustedSources $TrustedSources -Owners $Owners
+    $mineIds = @($mine | ForEach-Object { [long]$_['id'] })
+    $others = @($read.Workers | Where-Object { $_['state'] -ceq 'running' -and $_['kind'] -ceq 'builder' -and $mineIds -notcontains [long]$_['id'] })
+    $claims = Get-SfWorkerClaims -Comments $Comments -Workers @($mine + $others) -TrustedSources $TrustedSources -Owners $Owners
     $items = foreach ($w in $mine) {
         $entry = $entryOf[[string]$w['workType']]
         $list = @($claims[[long]$w['id']])
@@ -332,7 +337,7 @@ function Get-SfPcWorkerJobPlan {
                 if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = if ($limit.State -ceq 'past') { 'past-limit' } else { 'status' } }
                 else {
                     $action = 'starting'
-                    $why = "The worker is starting. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
+                    $why = "The worker has a claim. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
                 }
             }
         }
@@ -349,7 +354,9 @@ function Get-SfPcWorkerJobPlan {
         else { $action = 'start' }
         [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why; Limit = $limit }
     }
-    [pscustomobject]@{ Known = $true; Items = @($items) }
+    # With no claim, no command started the worker: it uses no place.
+    $otherTypes = @($others | Where-Object { @($claims[[long]$_['id']]).Count } | ForEach-Object { [string]$_['workType'] })
+    [pscustomobject]@{ Known = $true; Items = @($items); OtherBuilders = $otherTypes }
 }
 
 function Get-SfPcModuleArgument {
@@ -422,8 +429,8 @@ function Get-SfPcWorkerBrief {
     $lines.Add("You are the Software Factory $kindWord for job ticket issue $job of $repo, round $round of 3.")
     $lines.Add("Read the file $AgentFile in this folder. It says how you work.")
     $lines.Add("Read your start record with this command: pwsh -NoProfile -NonInteractive -Command ""Import-Module $module; (Get-SfWorkerJobText -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
-    $lines.Add('If its first line is not exactly "Job text: yes", or its last line is not exactly "End of the job text.", stop. ' +
-        "Then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
+    $lines.Add('If its first line is not exactly "Job text: yes", stop. If its last line is not exactly "End of the job text.", stop. ' +
+        "In both cases, then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
     $lines.Add('Each line that starts with "| " is text of a comment, without that mark. The start record is your task. Never read the job ticket or its comments in another way.')
     $lines.Add((Get-SfWorkerDataText))
     if ($kind -ceq 'builder') {
@@ -573,7 +580,10 @@ function Get-SfPcWorkerReport {
         [Parameter()][int]$Stopped = 0,
         [Parameter()][AllowEmptyCollection()][string[]]$Lines = @()
     )
-    $first = "PC run for ${Repository}: $Started started, $Running running, $Ended ended, $Stopped stopped."
+    # -Running holds the workers that run and each worker whose state the run
+    # could not read or could not write, so the words say both.
+    $runWords = if ($Running -eq 1) { '1 runs or is Not known' } else { "$Running run or are Not known" }
+    $first = "PC run for ${Repository}: $Started started, $runWords, $Ended ended, $Stopped stopped."
     $rest = if (@($Lines).Count) { @($Lines) } else { @('No job ticket has a start record for a PC work type.') }
     [string[]](@($first) + $rest)
 }

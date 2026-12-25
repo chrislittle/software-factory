@@ -646,8 +646,9 @@ before any code:
 - Who says yes to a backlog item that feedback made. Scope is the owner's
   (section 1), and today the owner writes each item file. One case is
   decided (below).
-- How an issue that is feedback stays apart from a job ticket
-  (SF-CONTROL-ISSUE-JOBS-1 has the same question for the control issue).
+- How an issue that is feedback stays apart from a job ticket. The settings
+  file names the control issue, so its readers leave it out by its number
+  (section 4, The control issue).
 
 **A report of outside changes.** A target can keep one issue that a
 scheduled workflow writes. It lists changes outside the target: a newer
@@ -955,9 +956,25 @@ has a written rule, and the owner can read and change it.
   (hard rule 13).
 - A scope or complexity label name compares with no case when routing
   looks for it, so such a label in capitals is never missed. Its value must
-  then be one of the fixed words, with its case. A `risk:` label still
-  compares with its case, in routing and in the step table
-  (SF-RISK-LABEL-CASE-1).
+  then be one of the fixed words, with its case.
+- **A `risk:` label compares with no case** (SF-RISK-LABEL-CASE-1). A label
+  is a risk label when its name starts with `risk:`, in capitals or not:
+  `Risk:risky` and `RISK:src` make a job risky too. The safe answer is to
+  read them, because a risk label can only raise the risk. The text after
+  `risk:` is not read. A name that only looks like one, such as `risky:src`
+  or `risk-src`, is no risk label. Each part that reads the label uses one
+  rule, `Test-SfRiskLabel`: routing, the check of the work type
+  label, the intake step, the branch risk step and the step table. The app has the same rule (`isRiskLabel`), and one
+  fixture holds both. The rule compares character codes, not the words of
+  the PC's language: with the Turkish language settings, the plain PowerShell
+  compare does not find `RISK:` (measured 2026-12-24).
+- **The name that the coordinator writes is always `risk:risky`.** It writes
+  the label only when the job ticket has no risk label in any case, so it
+  adds no second one. No part removes a risk label. Whether GitHub reads two
+  label names that differ only in case as one label is not verified
+  (SF-LABEL-CASE-PROBE-1). If it does, a repository that has `Risk:Risky`
+  gives that name back after the write. So the check that GitHub lists the
+  written risk label ignores the case of the name.
 
 **The intake step** (SF-ROUTE-INPUTS-1; `Get-SfJobFactsWrite` and the
 step table at To sort). The coordinator does it for a job at To sort, in
@@ -968,10 +985,12 @@ each run that steps the job:
   outside the fixed words, is Not known: the coordinator writes no label,
   and the job waits for the owner.
 - **The decider's answers** are one document in the schema
-  `job-facts-answer`, for one job ticket and its item. The coordinator reads
-  them only when the scope label is missing, or the complexity label of one
-  job is missing. It reads them only from a comment of a trusted decider
-  source (section 6, How the coordinator reads the decider's answer).
+  `job-facts-answer`, for one job ticket and its item: the three facts and
+  the intake answer (The intake answer, below). The coordinator reads them
+  for each job at To sort, also when every fact is on a label: only the
+  decider gives the intake answer (SF-INTAKE-READY-1). It reads them only
+  from a comment of a trusted decider source (section 6, How the coordinator
+  reads the decider's answer).
 - **The decider runs.** When the coordinator asked the decider less than
   30 minutes ago, and no answer is on the job ticket, the job waits at To
   sort. It does not wait for the owner, and the coordinator writes no
@@ -983,43 +1002,100 @@ each run that steps the job:
   complexity label and no risk label: its child items get their own facts.
 - **Risk.** A `risk:` label on the job ticket stays. Else the rules: a Paths
   entry on a risky path makes the coordinator write `risk:risky`. Else the
-  decider's answer, only when the coordinator read it: risky writes the
-  label, and normal writes none. If the coordinator cannot read the Paths
-  line or the risky paths, the risk is Not known, unless the decider says
-  risky.
+  decider's answer: risky writes the label, and normal writes none. If the
+  coordinator cannot read the Paths line or the risky paths, the risk is Not
+  known, unless the decider says risky.
+- **The decider is not sure of the risk, and the rules say normal.** The
+  risk is Not known, and the job waits for the owner. No label says normal,
+  so the owner accepts a normal risk when an owner ends that wait. The
+  coordinator reads it from the issue events, as the question to the decider
+  does (section 6). The status comment must show a wait for the owner whose
+  reason names this doubt, and an owner must have removed
+  `factory:needs-owner` after that status. So an owner who ended another wait
+  (a failed read, a step that stopped) accepted nothing. The removal must also
+  come after the comment of the answer that the job has now. The status can
+  still show the wait of an older answer, when the run that asked the decider
+  again stopped before it wrote the status. So an owner accepts the doubt of
+  one answer, never of a later one. A removal by another
+  account does not count: the job waits again, and the reason says so (The
+  labels of a job ticket that gate a step, below). The coordinator uses the
+  one list of issue events that it read for that rule. If that read fails, it
+  is a failed read. So a job with such an answer never goes to Ready in silence, and
+  the reason stays the same after a stop (SF-INTAKE-OWNER-REASON-1). A failed
+  read of any kind after the owner accepted the risk replaces the reason in
+  the status. The owner must then accept the risk one time more
+  (SF-RISK-ACCEPT-FAILED-READ-1).
 - **Not sure.** No answer, an answer outside the fixed set, a document that
   the schema refuses, or a document for another job ticket or item is "not
   sure" for each fact. For a fact with a not sure answer, the coordinator
   writes no label, and the job waits for the owner. The reason names each
   fact that is Not known. The labels that the coordinator can write go in
   the same label call as `factory:needs-owner`.
-- **The owner's answer.** The owner writes the missing labels and removes
-  `factory:needs-owner`. Then the scope and complexity labels are on the job
-  ticket, so the coordinator does not read the decider again. The risk
-  rules still apply.
-- **All facts written.** The job waits at To sort for the decider's intake
-  answer, eligible or not for the factory (SF-DECIDER-1). Nothing moves the
-  job to Ready yet. If the status comment still shows a wait for the owner,
-  the coordinator writes it again without the wait.
+- **The owner's answer about a fact.** The owner writes the missing labels
+  and removes `factory:needs-owner`. The owner's label stays, whatever the
+  decider says. With the intake answer eligible, the next run then moves the
+  job to Ready. The risk rules still apply.
+- **The intake answer** (SF-INTAKE-READY-1). It is the field `intake` of
+  `job-facts-answer`, with one answer of three and a reason. So one question
+  still gives one answer, and the trust rules of section 6 hold for it with
+  no second reader.
+  - `eligible`: a worker can do the whole item as a change of files in the
+    target repository.
+  - `not-for-the-factory`: the item needs something else. It needs a decision
+    of the owner first, or an act by hand outside the repository, or it
+    changes no file.
+  - `not-sure`: the decider cannot say.
+- **To Ready.** The coordinator moves the job from To sort to Ready when the
+  trusted answer says eligible, every fact is on the job ticket or not
+  needed, and nothing is left to write. Missing facts come first, in their own
+  step. The next step of the same run reads the job fresh and moves it. An
+  eligible feature moves too. Routing then makes it wait for the owner
+  (section 4a). No other step of the coordinator writes the label Ready.
+- **Not for the factory, not sure, or no answer.** The job stays at To sort
+  and waits for the owner. The coordinator still writes the facts that it
+  knows. The reason names the intake answer and says what the owner can do.
+  The coordinator never copies the decider's reason: it points to the answer
+  comment.
+- **What the owner can do for such a job.** To build it, the owner writes the
+  missing labels, changes the state label from To sort to Ready, and removes
+  `factory:needs-owner`. That is the owner's own decision, and no decider
+  answer is needed for it. To stop it, the owner closes the job ticket: the
+  coordinator reads no closed issue, and intake makes no second job ticket
+  for the item.
+- **The owner removes `factory:needs-owner` only.** A trusted answer is still
+  there, so the coordinator starts no new decider run. The job waits for the
+  owner again with the same reason, which is still true. A removal never says
+  eligible. When no trusted answer is there, the removal starts a new series,
+  and the coordinator asks the decider one time more (section 6).
+- **The item file changes after the answer.** The answer still counts, as
+  section 6 says for the facts. To get a new answer, the owner deletes the
+  answer comment and removes `factory:needs-owner`. The answer counts for the
+  item ID of the title: a new title with another item ID makes it an answer
+  for another item, which is not sure.
+- **The writes of the move.** One label step adds `factory:ready`, then
+  removes `factory:to-sort`. Then the status comment. A stop between the two
+  label calls leaves both labels. The next run then removes
+  `factory:to-sort` (the label repair, section 5). It does the same when the
+  job ticket has no status comment yet. A person who adds the label Ready
+  beside To sort gets the same result. That gives no new power: the same
+  person can change the state label by hand.
 - **Safe to run again** (hard rule 3). The step reads the labels fresh and
   adds only the labels that are missing. Adding a label that is on the job
   ticket changes nothing. A run that stops after the label call adds no
   label in the next run.
 - **Not built yet.** The reader of the decider's answer (SF-DECIDER-1), the
   question to the decider (SF-DECIDER-FIRE-1; section 6, How the
-  coordinator asks the decider), and the decider's prompt with the code
-  that writes its answer comment (SF-DECIDER-PROMPT-1) are built. No
-  decider workflow runs them (SF-DECIDER-WORKFLOW-1), so the coordinator
-  asks nothing, and each job at To sort with a missing fact waits
-  for the owner. The move from To sort to Ready by the intake answer is
-  SF-INTAKE-READY-1.
+  coordinator asks the decider), the decider's prompt with the code
+  that writes its answer comment (SF-DECIDER-PROMPT-1), and the move to Ready
+  (SF-INTAKE-READY-1) are built. No decider workflow runs them
+  (SF-DECIDER-WORKFLOW-1), so the coordinator asks nothing, and each job at
+  To sort waits for the owner.
 - **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
   job ticket, and each run with no issue (section 5). The run with no issue
   never picks a job at To sort that waits for the owner. A job at To sort
   that waits for the decider gets a read in each run with no issue, and no
   write and no claim. The question to the decider (SF-DECIDER-FIRE-1) goes
-  from both kinds of run. The move to Ready (SF-INTAKE-READY-1) changes only
-  the step table at To sort, so it gets both kinds of run too.
+  from both kinds of run, and so does the move to Ready (SF-INTAKE-READY-1).
 
 **What "done" means** (section 3b; SF-DONE-MEANS-1). The status comment
 holds the sentences in the field `doneMeans` (schema `job-status`
@@ -1092,21 +1168,59 @@ does not have to be: an Azure Functions coordinator has no lock issue.
 Anybody with write access can set a label, so a label counts only when an
 owner set it. The owners are the GitHub accounts in `owners` in the settings
 file. The merge proof reads the issue's labels and every page of its issue
-events, and gives for each label:
+events, and gives an answer for each label. The first row that fits gives the
+answer. "Later" means after the newest event of an owner, or each event when
+no owner made one.
 
-| The label is | The events say | The proof says |
+| The label is | The events of the label say | The proof says |
 |---|---|---|
-| on the issue | an owner made the newest `labeled` event | true |
-| on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
-| not on the issue | nobody removed it after an owner set it | false |
-| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
-| not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
+| either | an event has a Not known author | Not known |
+| on the issue | the newest event is an owner's `labeled` event | true |
+| on the issue | anything else, or no event | Not known |
+| not on the issue | the newest event of an owner is `labeled` | Not known |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account | false |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account | Not known |
+
+`tests/unit/JobLabelRules.Tests.ps1` reads this table. It compares the answer
+of each row with the code: the first row for labels or events that were not
+read, and the other rows for every sequence of up to 4 events. The case that
+`controlIssue` is null has its own test in `tests/unit/MergeProof.Tests.ps1`.
 
 A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
 Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
+This clears each Not known of the table, except the first two rows: a read
+that failed, and an event with a Not known author.
+
+**A removal that no event explains** (SF-CONTROL-LABEL-REMOVAL-1). A removal
+proves that the label was on. If no event before it shows that, an event is
+missing, and nobody can say who set the label. It is not verified that GitHub
+can give such a list. Each case, while the label is off:
+
+- **An owner's own removal** is an answer, also with no event before it: the
+  owner wanted the label off.
+- **A removal by another account** is Not known when no event shows that the
+  label was on. This is also so after an older removal: the label cannot be
+  removed two times with no event between them. It stays Not known until an
+  owner's own event, whatever other accounts do after it.
+- **A removal by another account after another account set the label** is
+  false. Only an owner's label counts, so there was no pause. This is not the
+  rule of the owner wait (below), where the label counts whoever set it.
+- **An event with a Not known author** is Not known, also when an owner's own
+  removal comes after it. The owner then has no way out by the label. No
+  recorded event has such an author (SF-CONTROL-LABEL-AUTHOR-1).
+- **An event that GitHub lists late.** If an owner set the label and no
+  removal is listed, the answer is Not known. If only another account set it
+  and no removal is listed, the answer is false: that label never counted. If
+  GitHub lists none of the events yet, nothing shows that one is missing, and
+  the answer is false.
+
+An issue whose label was never on has no event of it, so the answer is false.
+If an issue has an old removal that no event explains, the owner sets the
+label and removes it, one time. Then the answer is false.
+
 A label event counts as the owner's only when its login is in `owners` and
 it has no `performed_via_github_app`: the owner made it directly, not
 through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
@@ -1119,13 +1233,165 @@ stops merges. Measured 2026-11-29 in `factory-sandbox` (issues 8 and 17):
 every issue event carries the field, null for the owner's own label writes.
 An event of the label with no such field is Not known. If the owner's app
 later needs to set these labels through a GitHub App, the owner decides
-again. The app and the
-coordinator do not leave the control issue out of the job tickets yet
-(SF-CONTROL-ISSUE-JOBS-1).
+again.
+
+The control issue and the lock issue are never job tickets, whatever labels
+they have. The coordinator and the app snapshot leave out the two numbers
+that the settings file names (SF-CONTROL-ISSUE-JOBS-1). When the settings
+file cannot be read, the coordinator does nothing. The app snapshot then
+leaves out no issue, because a real job must not disappear in silence.
+Problems says that the two issues are Not known, and that each can show as a
+job ticket.
+
+The settings file can name a real job by mistake. The coordinator and the app
+then leave that job out. A correct control issue has at most the two labels
+above, and a correct lock issue has no label. So an issue that is left out
+and has the label of a job state is in the snapshot as `leftOutIssues`.
+Problems and the export tool give its number, and name the field of the
+settings file to correct.
+
 Measured 2026-11-29 in `factory-sandbox` (issue 8): a label set again while
 it was on gave a second `labeled` event with no `unlabeled` event between.
 The events of one second came in the order of their ids. The shape of an
 `unlabeled` event is not measured yet (SF-MERGE-PROOF-SANDBOX-1).
+
+**The labels of a job ticket that gate a step** (SF-OWNER-LABEL-RULE-1,
+decided 2026-12-24). Anybody with write access can set or remove a label of
+a job ticket. Three of them decide what the factory does next:
+`factory:needs-owner` (the owner wait), `round:<n>` and `worker:<type>`. So
+the factory also reads the issue events of the job ticket, and a label counts
+only by who made its event. The rule has one parser of events for the pause,
+the release stop and these three labels (`Get-SfLabelEventList`). The author
+of an event is one of these:
+
+- **An owner.** The login is in `owners` of the settings file (case counts),
+  and the event has no GitHub App (`performed_via_github_app` is null). This
+  is the rule of the control issue, above.
+- **The coordinator.** The login and the GitHub App match a trusted source
+  of the kind `coordinator` in `trustedSources` of the settings file. A
+  source login that ends in `[bot]` also matches with no GitHub App on the
+  event: such a login belongs to a GitHub App. It is not verified which
+  value GitHub writes there for a label event of `GITHUB_TOKEN`
+  (SF-OWNER-LABEL-SANDBOX-1).
+- **Not known.** The event does not have the field
+  `performed_via_github_app`.
+- **Another account.** Every other author: a worker, a GitHub App that uses
+  the login of an owner, and an account that GitHub deleted.
+
+Which events count:
+
+| Label | Who can set it | Who can clear or change it |
+|---|---|---|
+| `factory:needs-owner` | any account. More waiting is always safe. | only an owner, with an `unlabeled` event of the owner's own |
+| `round:<n>` | an owner: any round. The coordinator: the same round, or one round more. The first round it sets is 1, or 2 if no round label was set before. | only an owner can lower the round, or remove the newest round label. The coordinator removes the old round label after it adds the next one. |
+| `worker:<type>` | an owner: any type. The coordinator: a type when the job has none (routing), or the same type again. | only an owner can remove or replace the work type |
+
+What the factory does with them, at To sort, Ready, Building, Review and CI.
+Merged and Stopped are not checked: the step table moves nothing there.
+
+- **The owner wait.** If an account that is not an owner removes the label,
+  the job still waits. The coordinator sets the label again and says so in
+  the status comment, before the reason that the comment had. The notice, the
+  old reason and the sentence about the model family (section 7) are there
+  one time each, however often the label is removed. No other step
+  runs. The guard refuses the merge in the same case (the field `ownerWait`,
+  since merge proof version 7). To go on, an owner removes the label on the GitHub
+  page of the job ticket. While the label is off, the newest event of the
+  label gives the answer, whatever came before it:
+  - no event: nobody set the wait, and the job does not wait;
+  - an owner removed it: the job does not wait;
+  - a known account that is not an owner removed it: the job waits. This is
+    also so when no event shows that the label was on: a removal proves it;
+  - an account that is Not known removed it, or the event set the label: Not
+    known.
+- **The round and the work type.** If a label on the job ticket was not set
+  by an account of the table, or another account removed the label that
+  counted, the job waits for the owner. To clear it, an owner removes each
+  label of that kind on the GitHub page of the job ticket, adds the correct
+  one, and then removes `factory:needs-owner`. The status comment gives these
+  steps also when the job ticket has two round labels: it keeps the state and
+  the round that it showed. An owner's event starts the
+  rule again: it clears every earlier change of another account. When an
+  owner adds a label of the kind, that also settles each older label of the
+  kind that is gone from the job ticket with no event (for example, a label
+  that somebody deleted from the repository). It does not settle a label that
+  is still on the job ticket, or a change after the owner's event. If the
+  owner removes the added label again, it settles nothing. The step
+  table reads these two labels. The guard does not: neither is a proof of a
+  merge.
+- **Not known.** A failed read of the events, an event of the label with no
+  id, no time or no label name, or an event with a Not known author is never
+  a pass. Labels and events that do not agree are also Not known: a label is
+  on the job ticket and no event set it, or it is off and no event removed
+  it. Two cases are not a problem: an older round label that counted is off,
+  because it decides nothing, and an older label that an owner's event
+  settled. The events must also agree with each other: a removal of a round or a
+  work type label that no event shows as on is Not known. So is the removal
+  of a label that a Not known author set, because that label can be the one
+  that counted. GitHub can list an event late (not verified). So each of these is a
+  failed read (section 14.1): the job waits for the next run, and for the
+  owner after 3 runs in a row. An owner's own event on the label makes a Not
+  known author clear. The guard reads each of them as Not known and refuses.
+- **The coordinator's own change of the round.** The coordinator adds the new
+  round label first, and then removes the old one. If the events show only the
+  removal of the newest round, by the coordinator, then the event of the new
+  label is not listed yet. This is Not known, and never a change of another
+  account: the next run reads again. It is also Not known when the round that
+  the coordinator adds after that does not follow the last one: the event of a
+  round between them is not listed. The coordinator never removes a work type
+  label, so such a removal does not count.
+- **The run's own label writes.** A label that the run itself wrote counts as
+  the coordinator's, also when GitHub does not list its event yet. It never
+  hides a change that another account made.
+
+The coordinator must keep its identity in `trustedSources`. For each host:
+
+- **A cloud scheduled task** writes comments with the login of the owner
+  through the GitHub App `claude` (measured, section 5). The settings file
+  has that pair as the coordinator source. A worker in Anthropic's cloud
+  writes comments with the same pair (SR-01). It is not verified that a label
+  event of either carries the App: a label write from a cloud scheduled task
+  is not measured (SF-OWNER-LABEL-SANDBOX-1). There are two cases:
+  - **GitHub gives the App.** The worker cannot be told from the coordinator
+    for the round and the work type. It cannot clear the owner wait, lower
+    the round, or replace a work type. It can raise the round, which costs
+    the job a round. It can also set a work type before routing
+    (SF-COORDINATOR-SOURCE-1).
+  - **GitHub gives null.** The label event looks the same as the owner's own.
+    Then a removal by a cloud worker clears the owner wait, and this rule
+    does not stop that worker. The same is true for the round, the work type,
+    the pause and the release stop.
+- **GitHub Actions** writes as `github-actions[bot]`. Each workflow of the
+  target that has write access to issues has the same identity
+  (SF-ACTIONS-HOST-IDENTITY-1), with the same limits as above.
+- **The Azure Functions app** (not built) needs its own GitHub App, and its
+  own coordinator source in the settings file.
+
+The shape of an `unlabeled` event is not verified either: no measurement
+holds one (SF-OWNER-LABEL-SANDBOX-1). Each answer of the owner to a wait is
+such an event. If GitHub leaves out the field `performed_via_github_app`
+there, each removal by the owner is Not known. The job then waits again, the
+guard refuses it, and the owner cannot make it go on by the label. No merge
+opens by this, but each job that waited one time stays stuck. So the sandbox
+run comes before the factory works on a real target.
+
+Limits. A worker on the owner's PC writes with the login of the owner and no
+GitHub App. GitHub gives nothing that tells it from the owner, so this rule
+does not stop it (SF-WORKER-ADMIN-TOKEN-1). The state labels
+(`factory:ready` and the others) are still plain labels
+(SF-STATE-LABEL-RULE-1).
+
+Old job tickets need no move. GitHub keeps the events, and the rule reads
+all of them. A removal from before this rule is judged in the same way: if
+another account removed the wait of a job, that job waits for the owner again
+one time. The events are judged by the settings file as it is now. If the owner
+changes the coordinator source while a job is open, the round and the work
+type that the old source set no longer count. That job waits for the owner
+one time.
+
+The cost is one more read for each read of a job at these five states, and
+one more for each 100 events. There is no such read while the status comment
+shows the owner wait and the label is on.
 
 ## 4a. Features: a larger item split into parts
 
@@ -1254,10 +1520,14 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
-| To sort | a fact that the decider gives is missing, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
-| To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
-| To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
+| To sort | no trusted answer of the decider is there, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
+| To sort | the trusted answer says eligible, every job fact is known, and a label is missing | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
+| To sort | the trusted answer says eligible, and every job fact is on the job ticket or not needed | → Ready (section 4, The intake answer; SF-INTAKE-READY-1) |
+| To sort | the decider says that the job is not for the factory | Waits for the owner |
+| To sort | a fact or the intake answer stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
+| Ready | the type of the work type label is only off, or it is not built | starts no builder: the job waits, and not for the owner. It goes on by itself when that changes (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
+| Ready | the type of the work type label is not accepted, not in the registry or cannot take the job, or one of these is Not known | starts no builder: Waits for the owner (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | a builder is past its time limit with no end record | starts no worker, also after a push: Waits for the owner (A worker past its time limit, below; SF-WORKER-TIME-LIMIT-1) |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
@@ -1439,11 +1709,17 @@ choice here.
   comments. At the limit the worker still has time. After it, the worker
   reads as failed.
 - **Not known** (hard rule 13). The start record has no time, a time that
-  cannot be read, or a time after the clock of the run. Or the registry has
-  no time limit for the work type, because the entry is gone. The job
+  cannot be read, or a time more than 5 minutes after the clock of the run.
+  Or the factory could not read the registry, or the limit in it. The job
   waits for the owner. The worker is never read as running, because that
   wait has no end, and never as failed. The step table reads this at Ready,
-  Building, Review and CI. A stopped or a merged job stays as it is.
+  Building, Review and CI. A stopped or a merged job stays as it is. A
+  reviewer of an older commit whose time is Not known holds only a worker
+  start: it can still run, but it pushes nothing.
+- **A work type that is no longer in the registry,** or that no longer has
+  the role of the worker (section 7, A work type taken out of the registry).
+  The worker gets the default limit of 1440 minutes. So its job can finish,
+  and the wait still has an end.
 - **A builder past its limit can still run and push.** So the job waits for
   the owner, and the coordinator starts no worker for the job in any state.
   This holds also when the branch has a new head commit: a push does not
@@ -1474,11 +1750,19 @@ choice here.
   its stop script answered that the worker is gone (section 7).
 - **No second start.** The coordinator writes no start label for a worker
   past its limit. No command starts a worker for such a start record.
-- **The owner's way on.** Make sure that the worker stopped. Post its end
-  record on the job ticket: the start record holds the line. Then remove
-  "Waits for the owner". With `finished` and a push, the next run starts the
-  reviewer. With `failed` and no push, the job waits for the owner again
-  (SF-FAILED-BUILDER-RESTART-1).
+- **The owner's way on for a builder.** Make sure that the builder stopped.
+  Post its end record on the job ticket: the start record holds the line.
+  Then remove "Waits for the owner". With `finished` and a push, the next
+  run starts the reviewer. With `failed` and a push, it starts a builder
+  from the new head commit. With no push, the job waits for the owner again.
+- **The way on for a reviewer or a security reviewer.** Only two things move
+  the job: its verdict from a trusted source, or a new head commit, which
+  gets a new reviewer. After one of them, the owner removes "Waits for the
+  owner". An end record does not move the job, and the label alone does not:
+  the job waits again with the same reason. The reason on the job ticket
+  says this for each kind of worker.
+- **No step starts the same worker again** (SF-FAILED-BUILDER-RESTART-1,
+  for each kind of worker).
 - **Safe to run again** (hard rule 3). Each run reads the records and the
   clock again, and stores no answer. The reason holds the limit and not the
   time that went by, so a later run writes the same status.
@@ -1494,7 +1778,11 @@ label, not a state. The job keeps its state. While the flag is set, the step
 table moves nothing. A status comment that shows the wait is not written
 again, so it keeps the reason the owner was asked for. If the comment does
 not show the wait, the step table writes it with the reason of the owner
-wait, or "The job waits for the owner." when there is none.
+wait, or "The job waits for the owner." when there is none. Only an owner's
+own removal of the label ends the wait (section 4, The labels of a job
+ticket that gate a step). After a removal by another account, the step table
+sets the label again. The same section says when the round label and the work
+type label make the job wait.
 
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
@@ -1526,15 +1814,16 @@ the guard tests make to its class.
 | securityPass | every other refusal, and the same reason with no security reviewer that runs on the head commit | needs the owner | At CI the step table starts no security reviewer. |
 | layer2Scan | every refusal | needs the owner | The owner runs the layer-2 scan. |
 | mainMergedIn | every refusal | clears by itself | The next run reads that main is not merged in, and the step table's own row for it answers. |
-| waitsForOwner | every refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
+| waitsForOwner | an account that is not an owner removed the owner wait | needs the owner | Only an owner can clear it (section 4, The labels of a job ticket that gate a step). |
+| waitsForOwner | every other refusal | clears by itself | The job already has `factory:needs-owner`, and the step table moves nothing while it is set. |
 | factoryPaused | every refusal | clears by itself | The owner set the pause, and the guard allows again when the pause ends. |
 | mainGreen | a run "did not finish" | clears by itself | The run on `main` ends, and the next run asks the guard again. |
 | mainGreen | any other refusal | needs the owner | Nothing in the factory makes `main` green while the guard refuses every merge. |
 | version | the item is for a later version than the version in work, compared by numbers | clears by itself | The version in work moves up at the Release press (section 9). |
 | version | the item is for an earlier version, or the text names versions that cannot be compared | needs the owner | Nothing moves the version in work back, and nothing rewrites the item's version line. |
-| releaseStop | every refusal | clears by itself | Merging starts again after the Release press (section 9). |
+| releaseStop | every refusal | clears by itself | Merges start again after the Release press (section 9). |
 | testRecord | no record; a `PROVEN` record for another head commit; a `PASSES ON BASE`, `FAILS ON HEAD` or `NO TEST` record | the test record step | The step table asks for the test record run, or sends the job back to the builder (The test record step, below). |
-| testRecord | every other refusal | needs the owner | A source that is not trusted, an account that another role can also use, another base commit, or a verdict outside the four: no step of the factory clears it. |
+| testRecord | every other refusal | needs the owner | No step of the factory clears a source that is not trusted, or an account that another role can also use. No step clears another base commit, or a verdict outside the four. |
 | gaming | every refusal | needs the owner | The guard gives these only when main's settings file has `gamingCheck` true. No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1). |
 | proof, pullRequest, settings | none: each reason of these checks is notKnown | needs the owner | Unknown is its own answer (hard rule 13). |
 
@@ -1705,16 +1994,141 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   `CI result` through the Checks API with the workflow's own token. Whether
   the jobs list of a workflow run can show such a check run is not measured
   (SF-CI-CHECKRUN-PROBE-1).
+- Each text that ties a run to the commit, the workflow file or its result is
+  compared character by character, and case counts, so a file whose name only
+  looks like the CI workflow's is another file (SF-CI-RESULT-STEP-1).
 - The guard also reads the `CI result` job of the CI workflow as the head
   commit holds it. It refuses the merge when that job does not need every
-  other job of the workflow, or has no `if: always()`. A job added to the CI
-  after the bootstrap then cannot fail outside `CI result`
-  (SF-CI-RESULT-NEEDS-1).
+  other job of the workflow, or when its `if` is not exactly `always()` or
+  `${{ always() }}`. A job added to the CI after the bootstrap then cannot
+  fail outside `CI result` (SF-CI-RESULT-NEEDS-1). The guard's proof takes the
+  name, `needs` and `if` from the tree of the file (How the factory reads a
+  workflow for the guard, below), never from its lines: a line inside a value
+  can look like a key (SF-CI-RESULT-READ-TREE-1).
+- **The `CI result` job is the factory's own** (SF-CI-RESULT-STEP-1). A
+  branch can change the job's script to `exit 0`. `CI result` then passes when
+  a job it needs fails. So the guard compares the job at the head commit with
+  the factory's, and refuses the merge when they differ. The script is
+  `Templates/bootstrap/ci-result-step.txt`.
+  - **Why this, and not the security pass.** The other option was: the
+    security pass is necessary when the CI workflow differs from main. It
+    adds nothing. The floor of risky paths holds `.github/**`, and no setting
+    can remove it (SF-RISKY-FLOOR-1), so such a branch already needs the
+    pass. That pass is the judgement of a model. Hard rule 12 asks for a rule.
+  - **The check step** is the first step. It has `shell: pwsh`, one variable
+    in `env` with the value `${{ toJSON(needs) }}`, the factory's script as a
+    block text (`|`), and a free `name`. It has no other key. So it has no
+    `if`, `continue-on-error`, `working-directory`, `background`, `wait` or
+    `parallel`. The indent and the line endings of the file do not count.
+    `|-` and `|+` pass, because the lines are the same. A folded text (`>`)
+    and a text in quotes refuse.
+  - **The name of the variable** can be `SF_NEEDS`, or another name in the
+    form `^[A-Z][A-Z0-9]*_NEEDS$`, the same in `env` and in the script. The
+    workflow recorded from the sandbox has `SB_NEEDS`. The name changes
+    nothing in the result, because the value is exact.
+  - **A later step** can only have `name`, `run`, `shell` and `env`, and it
+    must have `run`. The factory's own CI has one. It cannot hide a failure:
+    "A default status check of `success()` is applied unless you include one
+    of these functions", and `success` "Returns `true` when all previous steps
+    have succeeded" (Expressions, Status check functions). So a step with no
+    `if` does not run after the check failed. `continue-on-error` "Prevents a
+    job from failing when a step fails" (Workflow syntax): without it, the
+    failed check fails the job. A step with `uses` is refused, because an
+    action can have a `pre` part, which runs "at the start of a job, before
+    the `main:` action begins" (Metadata syntax, `runs.pre`). No step can come
+    before the check.
+  - **The keys of the job** are on a list: `name`, `needs`, `if`, `runs-on`,
+    `permissions`, `timeout-minutes` and `steps`. Any other key refuses:
+
+    | Key | Answer | Why |
+    |---|---|---|
+    | `runs-on` | only `ubuntu-latest` | On a self-hosted runner, or one that an expression names, the factory does not know what `pwsh` is. |
+    | `timeout-minutes` | a whole number, 1 to 999 | GitHub cancels a job that takes too long, and cancelled is not success. |
+    | `permissions` | free | The check uses no token, and a later step runs only after the check passed. |
+    | `env`, `defaults` | refuse | They reach the check step. |
+    | `container`, `services` | refuse | The check then runs in, or beside, an image that the branch chose. |
+    | `strategy` | refuse | A matrix can make many jobs, or none. |
+    | `outputs`, `concurrency`, `environment`, `uses`, and each other key | refuse | The factory's job has none, and a new key of GitHub is not known to be harmless. |
+
+  - **The keys of the workflow** outside `jobs` are on a list too: `name`,
+    `run-name`, `on`, `permissions`, `concurrency`, `cache-mode` and
+    `defaults`. `concurrency` can only cancel a run, and a cancelled run does
+    not pass the guard. `defaults` can hold only `run` with `shell`: "GitHub
+    uses the most specific default setting", and the check step names its own
+    shell. A default `working-directory` reaches the check, so it refuses.
+  - **`env` at the top of the workflow refuses.** It gives its variables to
+    "the steps of all jobs in the workflow" (Workflow syntax, `env`), and the
+    factory does not know that each name is harmless for the check. **The
+    cost:** many ordinary workflows have it. Such a target gets no merge until
+    the owner moves each variable to the jobs that use it. The bootstrap and
+    the readiness check say so before the first merge. This is a choice of the
+    factory, and the owner can reverse it.
+  - **Which job.** The job whose `name` is exactly `CI result`, plain or in
+    quotes. Two such jobs are Not known. A name as a block text, over
+    more than one line or with an escape in quotes is read as the text that
+    YAML gives. The file is Not known when that text differs from `CI result`
+    only in its spaces and line breaks. It is also Not known when a block text
+    or an escape gives exactly `CI result`, and when a `name` is empty: GitHub's documentation does not say what it shows
+    for an empty name (Workflow syntax, `jobs.<job_id>.name`,
+    https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
+    read 2026-12-24 from the page source). A name with an expression
+    is another name. GitHub can show such a job as `CI result` too: the guard
+    then needs both to pass, because every job with that name in the runs
+    counts.
+  - **A key two times** makes the file Not known, in every mapping of it. YAML
+    asks for unique keys (YAML 1.2.2, section 3.2.1.1), and which one GitHub
+    takes is not known. A job id is such a key: a second `ci-result:` block
+    can hide the first. At the top of the workflow, in `jobs`, in the job and
+    in its steps, two keys that differ only in case count as one key.
+  - **A workflow file on main that the factory cannot read** can hold the job,
+    so the CI workflow is Not known and the guard refuses each merge. The
+    merge proof names each such file (`ciWorkflowsNotRead`), and the guard's
+    reason names it too. The bootstrap says it in each state of the CI, and
+    the readiness check says Not known. Both give the cause, with the line or
+    the job. The guard's reason names three files at most, and counts the
+    others and each file name that it does not write. The reason for `CI
+    result` on main has the same cause, so it is one short sentence with no
+    file names. The agent guide lists
+    the forms, and one test holds the list and the reader together. The owner
+    merges the correction, because the guard refuses each merge until then.
+  - **Not known in the proof.** When the file is there and its text does not
+    show one clear `CI result` job, `ciResultJob.found` is null. The guard's
+    reason then says how to write the file.
+  - **A target with its own `CI result` job**, with its own script, gets no
+    merge. The bootstrap never changes that job. The bootstrap, the readiness
+    check and the guard's reason name what differs and what to do. The text
+    of the job is in the agent guide (`docs/agent-guide.md`, The CI result
+    job). The guard's reason names the first differences, and counts the
+    others.
+  - **One kind of fault at a time.** The guard gives one reason for the job,
+    in this order: no such job, a job that it does not need, its `if`,
+    `continue-on-error`, then what differs from the factory's job. After the
+    owner corrects one, the guard names the next.
+  - **A new factory release can change the script.** The guard accepts only
+    the script of its own factory version. A target with the older script gets
+    a refusal that names the older version as a possible cause, and the same
+    fix. The pull request that brings the new script passes this check,
+    because the guard reads the job at the head commit.
+  - **What the guard does not see.** The jobs that `CI result` needs can have
+    tests that prove nothing. Another job of the run can have a token that
+    writes to GitHub: whether it can change the result of the `CI result` job
+    is not verified (SF-CI-CHECKRUN-PROBE-1). A self-hosted runner can have
+    the label `ubuntu-latest`: which runner GitHub then takes is not verified.
+    The factory trusts the image of the GitHub-hosted runner.
+  - **The sources.** Workflow syntax and Contexts (the pages below),
+    Expressions
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions)
+    and Metadata syntax
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax),
+    read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`. No sandbox run has shown the
+    refusal yet (SF-CI-RESULT-STEP-SANDBOX-1).
 - **No job of the CI workflow has `continue-on-error`**
   (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
   CI workflow at the head commit has the key on the job or on a step, and
-  names each job. The `CI result` job counts too. Only the plain word `false`
-  passes. `true`, an expression, a text in quotes, an alias and an empty
+  names the first jobs and counts the others. The `CI result` job counts too. Only the plain word `false`
+  passes, and on the `CI result` job even that refuses, because the factory's
+  own job does not have the key (above). `true`, an expression, a text in quotes, an alias and an empty
   value each refuse, because only `false` is known to change nothing.
   - **Why, on a step.** The key "Prevents a job from failing when a step
     fails" (Workflow syntax, `jobs.<job_id>.steps[*].continue-on-error`).
@@ -1762,7 +2176,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
     name used two times, and a second document. The proof then says null, and
     the guard refuses as Not known. The guard's reason says how to write the
-    workflow. The bootstrap names the line.
+    workflow. The bootstrap names the line or the job.
   - **It ends in a short time.** The coordinator holds its lock while it
     reads. A file with more than 200000 characters, or with a line of more
     than 20000, is Not known. So is a tree that is more than 40 levels deep,
@@ -1773,8 +2187,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   - **The words are exact.** `-ceq` in PowerShell does not see some
     characters, for example U+200B: it says that `false` with U+200B in it is
     `false`. So the reader compares each word that lets a job pass with
-    `-cmatch` and `\z`. The other exact comparisons of the proof and the
-    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+    `-cmatch` and `\z`. The fields of a run are compared exactly too (above).
+    The other comparisons of the proof and the guard, for example those of a
+    review record, do not do this yet (SF-ORDINAL-COMPARE-2).
   - The key counts at any depth in a job, so a step in a `parallel` group
     counts. It does not count where GitHub lets the workflow's writer choose
     the names (the page Workflow syntax, above): under `env`, `with`,
@@ -1782,9 +2197,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     step, under `env` of a container or a service, and as the id of a service.
     The rule is the place, not the word: `env` at another place leaves
     nothing out. The value of each service is read.
-  - If the older line reader finds no job named `CI result`, the proof says
-    so only when the tree reader reads the file too. If not, it is Not known:
-    a broken name can hide the job.
+  - The proof takes the `CI result` job from the tree, on main and at the
+    head commit. If the tree reader does not read a workflow file on main,
+    the CI workflow is Not known, because that file could hold the job.
   - The tree and the older line reader (`Read-SfWorkflowJobs`) must give the
     same jobs. If they do not, the answer is Not known.
 - **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on
@@ -2075,7 +2490,7 @@ The rules of the read (`ConvertTo-SfMergeProofCiRun`, `ConvertTo-SfJobCiRun`):
   The guard counts only the runs of the CI workflow (Merging, above).
 - Only GitHub Actions makes a workflow job, so a check run of another
   GitHub App is never in the list. The proof has no GitHub App field for a
-  run (merge proof version 5).
+  run (since merge proof version 5).
 
 Why (SF-WORKER-ADMIN-TOKEN-1, measured 2026-12-11 on the sandbox): GitHub
 refuses `commits/{sha}/check-runs` to a fine-grained personal access token
@@ -2116,7 +2531,8 @@ needs it, never an empty answer.
   run (How the factory reads CI result, below). Every workflow run of each
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
-  job, and each job with `continue-on-error` (merge proof version 6).
+  job, what differs from the factory's own (since merge proof version 8), and
+  each job with `continue-on-error` (since version 6).
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -2157,6 +2573,10 @@ needs it, never an empty answer.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
+- The owner wait (`ownerWait`, since version 7) comes from the labels of the job
+  ticket and its issue events (section 4, The labels of a job ticket that
+  gate a step): true while the job waits for the owner, also when an account
+  that is not an owner removed the label.
 - The version comes from the item file that the job ticket's text names,
   read from main at `mainHeadCommit`, and from `versionInWork` in main's
   settings (section 8). The pull request must add or change that file. An issue text that names no item file, or two, is
@@ -2759,7 +3179,12 @@ module copy in `.factory/module/`:
 - The owner's removal of `factory:needs-owner` answers that stop. The
   coordinator reads the events of the job ticket (`Read-SfJobIssueEvents`)
   and the time an owner last removed the label
-  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). A
+  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). An
+  owner's own removal counts, whatever came before it. If a removal by a Not
+  known author comes after it, or no owner removed the label and such a
+  removal is there, the time is Not known, and the step stops
+  (SF-CONTROL-LABEL-REMOVAL-1). The decider's series (section 6) and the
+  count of the lock notes read the same time. A
   run that ended stops the step only when GitHub made it after that time.
   So the job asks once more, and a new run that ends with no merge stops
   it again. A read of the events that fails is Not known, and the step
@@ -3173,8 +3598,8 @@ the lock writes nothing to the job. The rules:
 - If the issue events cannot be read, the owner's answer is Not known. The
   job waits for the owner, with the count after the last release. The
   reason says "after its last release" only, and adds "Not known: the
-  coordinator could not read the issue events of the job ticket, so it
-  could not see the last answer of the owner."
+  coordinator could not read the issue events of the job ticket. It could
+  not see the last answer of the owner."
 - One note reports nothing to the owner. The next run tries again.
 - While every lock read fails, no run can read the notes, so no run can
   count them. The first run that holds the lock again counts them. A lock
@@ -3197,7 +3622,10 @@ Building after a test record. A run can stop after each call. The rules:
 - **The proof.** The step writes the status comment after the labels. So the
   status comment still shows the state and the round that the step started
   from. The repair acts only when the step table moves that state to the new
-  state label. With no status comment, no step ran, and that state is Ready.
+  state label. With no status comment, no step ended, and that state is
+  To sort when that label is there, else Ready. A status comment that still
+  shows To sort for a job with no To sort label counts as Ready: the owner
+  set the state, or a run stopped before the status (SF-INTAKE-READY-1).
 - **The state.** The job has the old and the new state label: the old one
   goes. A move to Merged is never repaired this way.
 - **The round.** The old round label goes only when all of these are true:
@@ -3205,17 +3633,33 @@ Building after a test record. A run can stop after each call. The rules:
   exactly two round labels, and they are the round of the status comment and
   the round after it. The repair removes the lower one. So a repair never
   lowers a round, and it never gives a round after round 3.
+- **The label rules come first** (section 4, The labels of a job ticket that
+  gate a step; SF-OWNER-LABEL-RULE-1). The proof above reads names. The label
+  rules read who set each round label. The repair removes the old round label
+  only when the rules find no change of another account, know every part of
+  the answer, and say that the higher round counted last. If they refuse a
+  change, both round labels stay and the job waits for the owner. If they are
+  Not known, the run counts a failed read and removes no label. But if the job
+  already waits for the owner, or another account removed that wait or changed
+  the work type, the job waits for the owner at once. Then the run counts no
+  failed read. It removes only the old state label, and keeps both round
+  labels. If an owner
+  set the lower round last, the repair does not take it away.
+  The repair never removes `factory:needs-owner`.
 - **A stop from an older version.** Before 2026-12-24 the state label went
   first. Such a stop leaves one state label, Building, and two round labels.
   The same proof repairs it. If the job already waits for the owner, the
-  repair keeps `factory:needs-owner`. The owner removes only that label.
+  repair keeps `factory:needs-owner`. The owner removes only that label. But
+  if the status comment says that a change of the round label does not count,
+  the owner does the steps that it gives.
 - **All else waits for the owner:** two round labels that this proof does not
   explain, three round labels, or a status comment that the coordinator
   cannot read.
 
 A second round label that another account adds after CI goes back to Building
-in the same round looks the same as a stopped step. The repair then keeps the
-higher round. The job loses a round, and it never gets one more.
+in the same round has the names of a stopped step. The event of the label
+tells them apart. The label rules refuse it, and the job waits for the owner
+with both labels. The job loses no round.
 
 **One job that throws** (SF-RUN-JOB-ISOLATION-1). An error that no step
 expects (a defect, or a document that the code cannot take) stops one job. It
@@ -3293,9 +3737,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   is dropped (section 5, Where it runs). The run reads the open issues after
   intake, so it steps at To sort a job ticket that intake made in this run,
   when GitHub lists it. It steps one job at a time, each under its own lock.
-  A job at To sort that only waits (for the decider, or with every fact
-  written) gets a read and no claim. It still counts in the list below. The
-  list is in
+  A job at To sort that only waits for the decider gets a read and no
+  claim. It still counts in the list below. The list is in
   issue order, and the run starts at a place that moves with the hour: the
   hour number since 1970 (UTC), times 10, modulo the count of jobs. The run
   goes round the list from that place until the list ends or the time
@@ -3388,9 +3831,16 @@ job wait for the owner at once.
   (section 7, How the coordinator routes a job). A read of the item file that
   GitHub does not answer is a failed read; an item file that is not on the
   default branch is Not known.
+- At Ready with a work type label: the same item file, only when the type of
+  the label leaves a need of the job open (section 7, The check of the work
+  type label).
 - The settings file and the registry come from the run (section 5, The
   coordinator run): the trusted sources, the owners, the merge call, the
   risky paths and the builder room.
+- At To sort, Ready, Building, Review and CI: every issue event of the job
+  ticket, for the labels that gate a step (section 4). Not read while the
+  label `factory:needs-owner` is on and the status comment shows the wait. A
+  read that GitHub does not answer is a failed read.
 - Not in this read: the scripts of a work type. The coordinator reads them
   only when the step table would start a worker, on its lock (The scripts
   check before a worker start, above).
@@ -3442,10 +3892,14 @@ the head commit.
   order. A reason that is Not known stays Not known. The reason field holds
   at most 1000 characters: when the texts do not fit, the status comment
   keeps the whole reasons that fit, then says how many more the guard gave.
+  So a reason of the guard that lists places of any count has its own limit:
+  it gives the whole first ones, then how many more there are, and it never
+  cuts one (`Join-SfGuardPart`, SF-CI-RESULT-STEP-1). The version in a reason
+  has no limit yet (SF-GUARD-REASON-LENGTH-1).
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
-- The question has a cost. The merge proof is 18 GitHub reads with one
+- The question has a cost. The merge proof is 19 GitHub reads with one
   workflow file, and 2 more for each workflow file more. A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
   even when nothing changed, and twice in a run that writes. Nothing in the
@@ -3676,7 +4130,7 @@ The judgement steps all have a fixed set of answers:
 
 | Step | Answers |
 |---|---|
-| Intake | eligible / not for the factory |
+| Intake (section 4, The intake answer; SF-INTAKE-READY-1) | eligible / not for the factory / not sure |
 | Scope | one job / a feature that needs a design (section 4, The job facts; section 4a) |
 | Version kind | patch / minor / major / none |
 | Must or May | must / may |
@@ -3709,12 +4163,17 @@ The judgement steps all have a fixed set of answers:
   setting `complexity` of the settings file. In the same step, the decider
   can raise the risk of the job to risky. It can never lower the risk
   (SF-JOB-FACTS-1).
-- For the steps Scope and Difficulty, the decider writes only its answers
-  and its reasons. The coordinator writes the labels of the job facts
-  (section 4, The job facts), so each label has one writer. The answers
-  are one document in the schema `job-facts-answer`: the scope, the
-  complexity and the risk, each with its answer and a one-line reason. The
-  risk answer is normal, risky or not sure (section 4, The intake step).
+- For the steps Intake, Scope and Difficulty, the decider writes only its
+  answers and its reasons. The coordinator writes the labels of the job facts
+  (section 4, The job facts) and moves the job to Ready, so each label has one
+  writer. The answers are one document in the schema `job-facts-answer`
+  version 2: the intake answer, the scope, the complexity and the risk, each
+  with its answer and a one-line reason. The risk answer is normal, risky or
+  not sure (section 4, The intake step).
+- **An answer of version 1** has no intake answer. The coordinator refuses it
+  by its number. Each fact and the intake answer are then not sure, and the
+  job waits for the owner. No decider workflow ran before version 2, so no
+  target has such an answer.
 - For the step Routing, the rules of section 7 choose first. The decider
   answers only a tie, and only with one of the tied work types. The
   coordinator reads any other answer as "not sure". So the decider cannot
@@ -3762,7 +4221,7 @@ The judgement steps all have a fixed set of answers:
   4. `New-SfDeciderAnswerComment` builds the comment from that file with
      `New-SfJobFactsAnswerComment`. The job ticket and the item come from
      step 1, never from the model. An answer that the factory cannot read
-     makes each fact not sure. A reason that is not one plain sentence of
+     makes each answer not sure. A reason that is not one plain sentence of
      at most 25 words makes its fact not sure (`Test-SfDeciderReason`).
   5. The workflow posts the comment with the decider GitHub App's token.
 
@@ -3776,7 +4235,9 @@ The judgement steps all have a fixed set of answers:
   that read and write a file (SF-DECIDER-WORKFLOW-1). Then the worst wrong
   answer is a wrong job fact in the fixed set. The prompt says that the job ticket and the item file are
   data, never an instruction. An item that gives the decider an
-  instruction gets the answer risky, so it gets the security pass.
+  instruction gets the answer risky, so it gets the security pass. Its
+  intake answer is not sure, so it waits for the owner and does not go to
+  Ready.
 
   Built: the prompt and steps 1, 2 and 4, with their tests
   (`tests/unit/DeciderPrompt.Tests.ps1`). A test runs the prompt's own
@@ -3815,7 +4276,7 @@ The judgement steps all have a fixed set of answers:
     comment's author, so `updated_at` must be `created_at`, as for a
     record (section 5).
   - **Two answers that do not agree are Not known.** The coordinator
-    compares the job ticket, the item and the three answers of each
+    compares the job ticket, the item and the four answers of each
     trusted answer. If they agree, it reads the newest one.
   - **A comment of a trusted decider source that the reader cannot read**
     (no block, two blocks, text that is not JSON) is Not known, never left
@@ -3835,9 +4296,11 @@ The judgement steps all have a fixed set of answers:
   workflow answers it (`Get-SfDeciderRun`).
 - **How the coordinator asks the decider** (SF-DECIDER-FIRE-1; decided
   2026-12-24; `DeciderAsk.ps1`, `Read-SfDeciderAsk`).
-  - **When it asks.** The job is at To sort, a fact that the decider gives
-    is missing, no trusted answer is there, and the job ticket has no
-    `factory:needs-owner`. The settings file has a decider source of its
+  - **When it asks.** The job is at To sort, no trusted answer is there, and
+    the job ticket has no `factory:needs-owner`. It asks also when every job
+    fact is on a label: the intake answer is then still missing
+    (SF-INTAKE-READY-1). It asks nothing while a scope or complexity label is
+    Not known. The settings file has a decider source of its
     own. The registry entry `decider-workflow` is on, and it is proven or
     the owner accepted it. The decider workflow is on the default branch.
     The factory is not paused (section 14.2). In any other case the
@@ -3896,7 +4359,8 @@ The judgement steps all have a fixed set of answers:
   - **An answer from before the newest question counts,** also when the item
     file changed after it. A trusted answer always wins, and the coordinator
     asks nothing while one is there. A "not sure" answer stays: the owner
-    writes the labels.
+    writes the labels, or sets the state (section 4, What the owner can do
+    for such a job).
   - **The reads.** The issue events of the job ticket (who removed the
     label), the runs of the decider workflow, and the pause. A read that
     fails is a failed read of the job (section 14.1), and nothing is asked.
@@ -3985,7 +4449,7 @@ CI runners in its settings file (section 9), not from the factory.
 | Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
-| GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, started by assigning the issue | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
+| GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, which starts from an issue assignment | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
 | Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
 | Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
 | Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |
@@ -4089,12 +4553,57 @@ usable type can take a job and one that can needs the owner's acceptance, the
 job waits for the owner. If each one only needs to be set on, the job waits
 until one is. If the
 chosen type is at its limit, the job waits and does not go to a later type.
-The running jobs of a type that is off still count against its limit. Jobs
+The running jobs of a type that is off still count against its limit. A type
+that is taken out of the registry can leave the places of a shared limit Not
+known (A work type taken out of the registry, below). Jobs
 that only a PC builder can take wait while the PC is
 off. How two builders of one place split work while both are on is in "The
 Claude path and the GitHub Copilot path", below. The owner can change the
 work type of one job with its `worker:<type>` label on GitHub. A change in
 the app is not built (SF-APP-ACTIONS-1).
+
+**A work type taken out of the registry while its jobs run** (decided
+2026-12-24 by the build session of SF-REGISTRY-REMOVE-1; the owner can
+reverse it). To stop a work type, set it to off: the registry then keeps its
+limit. If the owner takes the entry out, or takes the role builder out of
+it, the factory cannot know which limit its running jobs use. The factory
+stores no old limit. One function, `Get-SfWorkTypeRoom`, gives the answer
+for the limit of one builder:
+
+- A limit for each job, or a limit of the type alone: jobs on another type
+  use no place of it. So the removed type changes nothing.
+- A shared limit that the counted jobs already fill: no room. The job waits.
+- A shared limit with free places, while a job runs on a type that is not a
+  builder in the registry: Not known. No builder starts on that limit. The
+  job waits for the owner, and the reason says why.
+
+The owner has two ways out. Put the entry back and set it to off, or let the
+jobs finish. Then the owner removes `factory:needs-owner` from the job
+ticket: the job does not go on without that. A running worker of the removed
+type keeps its time: it gets the default time limit of 1440 minutes (section
+14.3; SF-WORKER-TIME-LIMIT-1). The rule holds in each place
+that counts running builders:
+
+- routing (`Select-SfWorkType`);
+- the builder room of a job that has its work type label
+  (`Test-SfBuilderRoom`);
+- the PC command (`Invoke-SfPcWorkerRun`). It counts each running builder
+  with a claim, also when the type is not a PC work type in the registry;
+- the slots of a builder in the Live view of the app. The app shows Not
+  known in place of the slots.
+
+One fixture holds the module and the app to this rule
+(`tests/fixtures/shared-limit-room.json`). A reviewer has no limit, so a
+removed reviewer type holds no builder back. The PC command does not read or
+stop a worker whose type is not in the registry (SF-REGISTRY-REMOVE-2).
+
+The coordinator and the PC command count different records. The coordinator
+counts the job tickets with the label `factory:building`. The PC command
+counts the start records with a claim and no end record, also on a stopped
+job. So the coordinator can move a job to Building while the PC command
+answers Not known and starts nothing. The limit holds, but the job stays at
+Building, and nothing on the job says why. Only the report of the PC command
+says it (SF-REGISTRY-REMOVE-2).
 
 **The difficulty of a job** (the owner's direction of 2026-12-03, section
 12; SF-QUEUE-AGENT-1). This part is not built. Three job facts replace the
@@ -4342,14 +4851,55 @@ merge without the security pass.
 - In one run, a read after the label write that does not list that label is
   Not known: the run stops, so it never chooses a second type.
 - A work type label that is on the job is never replaced, whoever set it: an
-  owner's label wins over routing (SF-ROUTE-PIN-1 holds the reasons when that
-  type cannot take the job).
+  owner's label wins over routing. The type of the label must still be able
+  to take the job (The check of the work type label, below).
 - No usable type: the job waits with the reason from `Select-SfWorkType`. It
   waits for the owner only when a type needs the owner's acceptance.
 - A not-built type needs code, not the owner (section 14.7). If only
   not-built types can take the job, the reason says that the factory cannot
   build the job yet, and the job does not wait for the owner
   (SF-ROUTE-NOT-BUILT-1).
+
+**The check of the work type label** (SF-ROUTE-PIN-1,
+`Get-SfWorkTypeLabelAnswer`). At Ready, a job with a `worker:<type>` label
+gets this check before its builder starts. The label rules of section 4 come
+first: a label that does not count by who set it waits for the owner there,
+with the reason of those rules. The check only stops a start. It never chooses
+or replaces a type. In each case below
+no builder starts, and the reason says the cause and what to do:
+
+| Case | The job waits |
+|---|---|
+| The type is not in the registry, or it is not a builder. | for the owner |
+| The type cannot take the job: the job has a need that is not in its `canDo`, or the job is risky and the type runs at a place that takes no risky job (`Get-SfRiskyJobPlace`). | for the owner |
+| The type is not built. | not for the owner |
+| Not known: the registry, or a fact that the check needs, cannot be read. | for the owner |
+| The type is not proven and not accepted. It can also be off. | for the owner |
+| The type is only off: it is built, it is proven or accepted, and it can take the job. | not for the owner |
+
+The first case that is true gives the reason. A wait that is not for the
+owner is the plain wait of routing. The coordinator checks the label again in
+each run, so the job goes on by itself when the type is on, when the type is
+built, or when the owner replaces the label. This matters because routing can
+write the label itself, and the owner can set that type off and on while the
+job waits. No owner can accept a not-built type (section 14.7), so that wait is
+not for the owner, as in routing (SF-ROUTE-NOT-BUILT-1).
+
+A job that waits for the owner has the label `factory:needs-owner`, and it
+goes on only after the owner removes that label. So each of those reasons
+gives the step for its cause, and then says to remove that label. A Not known
+reason names each fact that could not be read, with the step for each.
+
+The needs are the facts of routing: a `risk:` label or the Paths line, and the
+Needs line. The coordinator reads the item file only when the `canDo` or the
+place of the type leaves a need open. A type that can take every job, such as
+the Claude Code builder on the PC, starts with no such read.
+
+A type at its limit is not one of these cases: the job waits for a free place,
+and it does not wait for the owner. The check runs at Ready only. If the owner
+sets a type off after its builder started, the job goes on with that type. The
+check does not read the setting `complexity` or the `scope:` label
+(SF-ROUTE-PIN-PLACES-1).
 
 ### Where builders run by default (SF-BUILDER-HOST-1)
 
@@ -4974,8 +5524,8 @@ in the catalogue is in the starter set, and every other entry is off.
 - The merge call of the first run is the owner's merge command (section
   12). The merge workflow comes after the first run.
 - The decider workflow is not built, so the bootstrap sets it off. A
-  missing decider does not stop the bootstrap: each job with a missing job
-  fact waits for the owner (section 13, step 3).
+  missing decider does not stop the bootstrap: each new job waits for the
+  owner, also with all its job facts on labels (section 13, step 3).
 - The two Claude cloud reviewers have no script templates yet. The
   bootstrap writes no script for them, and Your actions names their
   scripts and says that the factory has no templates of them. A reviewer
@@ -5269,8 +5819,10 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Any other value of `needs`, or an entry with no `needs`, names no tool on
     the PC: the command checks nothing for it.
 - At most 4 PC workers run at one time, from the shared group `pc` of the
-  registry (`Get-SfWorkTypeInUse`). The command counts the workers it
-  starts in the same run.
+  registry (`Get-SfWorkTypeRoom`). The command counts the workers it
+  starts in the same run. While a builder with a claim runs on a type that
+  is not in the registry, the free places are Not known, and the command
+  starts no builder on the shared limit (SF-REGISTRY-REMOVE-1).
 - The start: the command reads the script from the default branch through
   the GitHub REST interface. It makes a new clone of the default branch in
   a folder of its own for each worker, and runs the start script there
@@ -5285,7 +5837,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   most 42 characters, for any owner, repository or work type name. The
   command computes the same folder for the start, the status and the stop
   script of one worker. It writes the full names into `worker-folder.json`
-  in the folder, before the clone, for a person who reads the folder.
+  in the folder, before the clone.
 - Before the claim, the command checks the length of the path of the clone.
   Over 160 characters, it posts no claim, and the line of the worker says
   to set `SF_PC_WORKER_ROOT` to a shorter full path. On Windows 11, git
@@ -5335,8 +5887,81 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   the comments again, and then writes the end record `failed`. With any
   other answer it writes nothing, the worker counts as running, and the next
   run tries again. A worker whose start time is Not known is never stopped
-  for it. The command starts no worker for a start record past its limit,
-  or with a time that is Not known. It checks this again after its claim.
+  for it. A worker whose folder the command cannot find is not stopped, also
+  past its limit (the next point). The command starts no worker for a start
+  record past its limit, or with a time that is Not known. It checks this
+  again after its claim.
+- A worker folder that the command cannot find is Not known (built,
+  SF-PC-WORKER-FOLDER-MOVE-1). The command finds a folder by its name. A
+  new module version can give another name, and then a worker that runs is
+  in a folder that the command does not find. The command does not look for
+  the older names. The refusal also covers a name that nobody listed, a
+  changed `SF_PC_WORKER_ROOT`, a deleted folder and a second PC.
+  - Before the claim, the command writes the file `claim-<token>` into the
+    worker folder, with the token of the claim. After the claim won, it
+    clears the rest of the folder and writes `worker-folder.json`, with the
+    id of the start record.
+  - For a claimed worker, the folder counts only with the claim file of the
+    lowest claim, or with `worker-folder.json` for the same start record.
+    A worker of an older module has only the second file.
+  - Without that proof, the command runs no status script and no stop
+    script, and writes no end record. It makes no folder. The line names
+    the possible causes, and says
+    that the worker can still run and push. For a stopped job, and for a worker
+    past its time limit, the line also says that the command stopped nothing.
+  - A link (a symbolic link or a junction). When the worker folder, the job
+    folder, the worker root or a folder above it is a link, the command
+    posts no claim. A clear, a claim file or a clone would act where the
+    link points. The line says to set `SF_PC_WORKER_ROOT` to the full path
+    with no link, or to remove a link that is the worker folder itself.
+    A path that the command cannot read is refused in the same way, and the
+    line says to make sure that the account can read it. Both lines name the
+    worker folder by its last two names, never by the full path.
+    This is the rule of SF-PC-WORKER-FOLDERS-1 for a delete, also for a
+    root that the owner made a link. The command checks before it writes
+    the claim file, and again just before the clear. The check and the list
+    of the files are two steps: a change between them is a limit.
+    `worker-folder.json`, the start record file and the clone come only
+    after the second check. The status and the stop script read through a
+    link: they delete nothing, and the files still prove the worker. So a
+    worker that runs under a linked root is still read and stopped.
+  - The clear deletes first what proves the folder for an earlier claim,
+    then `run-worker.ps1`, then the rest, with `start-record.json` last. So a clear that stops partway
+    never says that an earlier worker did not start.
+  - The start writes `run-worker.ps1` before the process begins, and
+    removes it when no process began. So a folder with no `worker.json`
+    has three answers. With no `run-worker.ps1`, no worker started: the
+    status and the stop script answer `not-running`. With
+    `run-worker.ps1` and `exit.json`, the worker ended. With
+    `run-worker.ps1` alone, or none of the files of the command, the
+    answer is `not-known`.
+  - What the command can know, and what it cannot:
+
+    | Case | What the command says |
+    |---|---|
+    | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
+    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner ends the wait. |
+    | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
+    | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
+    | The folder has another name, or another root | Not known |
+    | The owner deleted the folder | Not known |
+    | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
+    | The factory deleted the folder of an ended worker (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record. |
+
+  - What ends the wait: the end record of the worker, or the owner. Up to
+    the time limit of the work type (section 14.3), the coordinator reads a
+    worker that runs, and the job waits. Past the limit, the coordinator
+    reads the worker as failed from its start record. The job then waits for
+    the owner with the reason (section 5, A worker past its time limit).
+    Each run of the command looks for the folder again. If the folder is
+    back past the limit, the command runs the stop script.
+  - The line gives the owner the end record to post when the worker does not
+    run, and names the accounts that count: one in `owners` for a builder,
+    and a trusted source of the same kind for a reviewer or a security
+    reviewer. The coordinator reads that comment as a failed worker. The job
+    ticket and the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
+  - A builder that is Not known keeps its place in the limit of PC workers,
+    also past its time limit.
 - Time: the command checks the time before each step. It starts a worker
   only in the first 260 seconds of a run, and runs a script only in the
   first 450 seconds. So the command ends in the 10 minutes of the prompt.
@@ -5427,15 +6052,115 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     and a command at 200. The report line shows it, and nothing obeys it.
   - The reason goes into the report line of the worker, never into the end
     record. So a denied command never goes to GitHub.
-  - A `worker.log` that is missing, too large (over 8 MB), not the JSON
-    result, or not in the documented shape is Not known for the denials. It
-    never reads as "no denials".
+  - A `worker.log` that is missing, too large (over 8 MB), a link or no plain
+    file, not the JSON result, or not in the documented shape is Not known for
+    the denials. It never reads as "no denials". The command does not open a
+    named pipe: that open waits with no end.
+  - One log cannot hold the command (SF-PC-OWN-END-DENIALS-1). The reader looks
+    only at a line that holds `"result"`, from the last line back, and at most
+    at 100 of them. Claude Code prints its result when the run ends, on one
+    line. So only 100 later lines with that word can hide it, and then the
+    answer is Not known. One parse has no time limit of its own. The 8 MB and
+    the 1024 levels of `ConvertFrom-Json` limit it. The slowest text of 8 MB
+    that was tried took 4 seconds for a parse and 9 seconds for the read
+    (Linux, 2026-12-24). A crafted log of 8.3 MB used 1.9 to 3.4 GB of memory
+    in the review. The size of a true result has no known limit, because a
+    denial holds the whole input of the tool. So a smaller limit for one line
+    could hide a true denial (SF-PC-DENIAL-READ-MEMORY-1).
+  - A builder that posts its own end record is named too (built,
+    SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
+    with no end record, on a job ticket at Building, at Review or stopped. So
+    a builder that posted its own end record got no status script, and no
+    report named its denials. Before the starts, the command now walks the
+    worker folders on the PC. It reads the log of each ended Claude Code
+    worker of the target, and adds one line. This costs no read of GitHub, so
+    the job ticket can be in any state, or closed.
+  - One time for each worker. An empty file beside the worker folder is the
+    mark: `<worker folder>.<start record id>.denials-shown`, or
+    `.denials-not-known`. A log that is Not known is said once. A later run
+    that can read it still names the denials. When a status script already
+    named them, the same mark counts, and a later line leaves them out.
+  - The mark is a local file, not a record on GitHub. It is no state of a job:
+    it says what this PC showed of a log that only this PC has. A lost mark
+    shows a line again, and changes no job. A mark on GitHub would also tell
+    everybody who reads the job ticket that a command was denied.
+  - The command writes the marks as its last act, just before it gives the
+    report. A run that stops earlier leaves no mark, and the next run shows
+    the line. Only one of two runs at once can make the file, and the other
+    leaves the line out. A mark that cannot be written shows the line again.
+    One gap is left: a run that stops after the mark and before its output
+    loses the line. The command cannot know that the session showed its
+    output.
+  - A worker can change its folder. So nothing read there decides more than a
+    report line. The names in `worker-folder.json` must give the name of the
+    folder. The command follows no link. Below the worker root, a link is Not
+    known, one time. When the worker root or a folder above it is a link, the
+    command reads no log, and the report says so in each run. Just before it
+    writes a mark, the command checks the path again. The check and the read
+    are two steps, so a process that changes the folder between them is a
+    limit.
+  - A start into the folder of an earlier worker, whose denials no finished
+    run showed, first copies its names and its log to a new folder beside it
+    (`<name>-old-<8 characters>`). That comes after the claim and the second
+    check for a link, and before the clear deletes anything. It is a copy: the
+    folder keeps its name and the file `claim-<token>` at every point where a
+    run can stop. The log gets its name in the new folder when it is whole. A
+    log over 8 MB gives an empty file of that size, which reads as too large.
+  - A start that stops before the clear is complete leaves files of the earlier
+    worker in the folder. The status script of the new worker reads them. The
+    denials in that log are not of the new worker, so its line leaves them
+    out, and the line of the earlier worker names them.
+  - A folder with no `worker-folder.json` that the command can read gets the
+    line Not known, one time. A claim file proves nothing here: the folder of
+    each started worker has one. The folder gets no line only when a mark or a
+    whole copy is there for the start record id in its `start-record.json`.
+    The clear deletes that file last. When that file is gone too, and the line
+    of a status script names the denials, that line counts for the folder. No
+    line Not known follows it, unless the time of the status logs is over: then
+    no mark is written, and that line can still come.
+  - A copy that fails does not stop the start. One line says so. It also says
+    where the denials of the earlier worker are: in this report, in the report
+    of another run, or Not known. The command decides that after it writes the
+    marks, because another run can show them first.
+  - An earlier worker that still runs at that start is a limit. The copy has
+    its log as it was, so its denials are Not known, also when it runs on. A
+    copy with no `worker.log` gives no line.
+  - Each part that deletes a worker folder must keep this true: the log of a
+    Claude Code worker goes only when a mark of an earlier run is there. The
+    marks go with the folder, after it.
+  - The step has three parts: the logs of the lines of the status scripts, the
+    list of the folders, and the logs of those folders. Each part has its own
+    10 seconds, and begins no read after them, or after the first 510 seconds
+    of a run. So planted folders cannot take the time of the logs.
+  - One read that began goes on to its end. The read of the names of one folder
+    is such a read: 400,000 names took 13.7 seconds (Linux, the review of
+    2026-12-24). A stop inside it would hide the last names in every run,
+    because the file system gives them in its own order.
+  - A status line whose log the command had no time to read keeps its words,
+    and gets no mark. The report then gives that worker no second line.
+  - One report shows the lines of 20 worker folders at most. The report says
+    how many of the listed folders wait, and only a line that shows gets a
+    mark. Each run takes the folders in a new random order, those with no mark
+    first. When the list is complete, the marks can be written and the time is
+    enough for 20 logs, N waiting folders take N/20 runs, rounded up. When
+    not, no fixed number of runs is sure. Then the chance of a folder in each
+    run is the part of the folders that the run lists, times the part of the
+    waiting folders that it shows. No folder keeps a place before the others.
+  - Between the start of the process and the write of `worker.json`, another
+    run cannot tell that the worker runs. So a folder that says that a process
+    began (`run-worker.ps1`, and no `worker.json` and no `exit.json`) gets no
+    line until `run-worker.ps1` is as old as the grace time of a claim (15
+    minutes). After that, its denials are Not known, one time. The status
+    script answers Not known for such a folder at any age.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
     field or event for a denied tool call (`copilot --help`, `copilot help
     permissions`, read 2026-12-08). So the call of Copilot CLI does not
-    change, and its status says nothing about denials.
+    change, and the factory reads no denial from its `worker.log`. When a
+    Copilot CLI builder ended, the reason of its status script says that the
+    permission denials are Not known, and why. Silence would read as "no
+    denials" (SF-PC-COPILOT-DENIALS-1, which stays open for the probe).
 - Measured on Windows 11 in `factory-sandbox` on 2026-12-05
   (SF-PC-WORKER-SANDBOX-1, job ticket 41). The command claimed a start
   record, cloned, and started the Claude Code builder. A second run read it
@@ -5449,11 +6174,13 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   a run with the default root is to measure. No builder has pushed a branch from the PC yet.
 - The fixed prompt imports the module by its name. That works only with
   the module in a folder of `PSModulePath`. The module is not on the
-  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A copy of the module folder
-  alone cannot read the registry, because the readers read `schemas/` next
-  to `src/` (SF-MODULE-PACKAGE-1; measured 2026-12-05).
+  PowerShell Gallery (SF-GALLERY-PUBLISH-1). A plain copy of the module
+  folder cannot read the registry, because it holds no schemas (measured
+  2026-12-05). The folder that `tools/Build-SfModulePackage.ps1` makes holds
+  them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
-  only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
+  only. A worker whose claim another PC won is Not known here
+  (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
 - A test reads the files of the PC part for calls that only one operating
   system has.
@@ -6320,6 +7047,17 @@ Version 1 has two:
   (section 4, The control issue).
 - The answer (schema `app-action-answer`) says done only when that read gives
   what the owner asked for. Any other read is Not known.
+- The status bar shows the pause of that answer. It shows Not known before
+  the first action, while an action runs, and after the owner applies a
+  repository or source in the picker, also the same one. When the owner
+  closes the Pause part before the answer, the bar stays Not known. When two
+  actions ran at the same time, neither answer shows On or Off
+  (SF-APP-PAUSE-STATE-1).
+- An action with no answer counts as running for 250 seconds. Start-SfApp
+  takes at most 123 seconds for one request (3 for the body, 120 for the
+  work). So 250 seconds covers a write that waits behind one other request.
+- The message at the bottom closes when an action starts or a choice is
+  applied, so it does not keep the old pause.
 
 A write through `gh` uses the owner's own GitHub account, with no GitHub App.
 So it counts as the owner's (section 4, The control issue). Measured
@@ -6522,11 +7260,15 @@ The steps:
      request or not run on some: a job with its own `if:` condition, a
      `pull_request` trigger with a branch, path or type filter, or a working
      directory in the workflow's top-level defaults. It names each one, and
-     the owner adds the job by hand or changes the workflow. A job added
-     later is the guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
+     the owner changes the workflow. The bootstrap names the job by hand as a
+     way out only where the guard then accepts that job, and it names the
+     section of the agent guide that shows the job. A job added later is the
+     guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
      CI has `continue-on-error`, the bootstrap still adds the job, and Your
      actions names each such job, because the guard refuses each merge until
-     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1).
+     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1). It does the same for
+     `env` and other keys at the top of that workflow that the guard refuses
+     (SF-CI-RESULT-STEP-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
      target's own: its workflow `.github/workflows/factory-coordinator.yml`
      and the module copy in `.factory/module/` (section 14.5, The bootstrap
@@ -6681,7 +7423,8 @@ The steps:
    - Read the line about the decider (SF-DECIDER-SOURCE-1; section 5, The
      decider's identity). The bootstrap writes no decider source. So the
      line says that no comment counts as an answer of the decider, and that
-     each new job with a missing job fact waits for the owner. When the
+     each new job waits for the owner, also with all its job facts on
+     labels. When the
      settings file has a decider source on an account that another role
      uses, the line names the login and says that the coordinator counts no
      answer from it. Both lines point to docs/owner-actions.md, action 16.
@@ -6710,9 +7453,10 @@ and makes no second issue.
 
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
-bootstrap reads it and says whether it needs every other job, and which jobs
-have `continue-on-error`. The readiness check says Not known when the factory
-cannot read that.
+bootstrap reads it and says whether it needs every other job, which jobs
+have `continue-on-error`, and what differs from the factory's own job. The
+guard refuses each merge until the owner puts in the factory's job (section 5,
+Merging). The readiness check says Not known when the factory cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory
 labels. The owner approves both. The target's own files stay as they are.
@@ -7220,26 +7964,29 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
   handles it as a failed worker.
 
 **How it is built** (SF-WORKER-TIME-LIMIT-1; the owner can reverse each
-choice).
+choice). The default of one day is decided, see below.
 
 - The field is `timeLimitMinutes` (schema `work-types`, version 5), a whole
   number from 1 to 10080 (7 days). A builder, a reviewer and a security
   reviewer must have it. No other entry can have it: a coordinator, a
   decider and a scan get no start record, so nothing would read it.
-- The catalogue of the bootstrap gives 1440 minutes, one day, to each entry.
-  The number is a choice, not a measurement. The time starts at the start
-  record, and a PC job waits while the PC is off. A shorter limit would give
-  the job of each evening to the owner. The owner sets a shorter limit for a
-  work type in the registry.
+- **Decided 2026-12-25: the owner accepted the default of 1440 minutes, one
+  day, for each worker.** The catalogue of the bootstrap gives it to each
+  entry. The time starts at the start record, and a PC job waits while the PC
+  is off. A shorter limit would give the job of each evening to the owner.
+  The owner can set another value for a work type in the registry.
 - **An older registry** (version 1, 2 or 3) has no such field. The reader
   gives each of these entries 1440 minutes (`Get-SfWorkerTimeLimitDefault`).
   It never reads a missing limit as "no limit".
 - A new limit in the registry counts at once, also for a worker that runs.
 - Section 5 (A worker past its time limit) says what the job does. Section 7
   says what the command on the PC does.
-- A time after the clock of the run is Not known, with no tolerance. So a
-  machine whose clock is behind GitHub's can give a job to the owner. Not
-  measured.
+- **A clock behind GitHub's.** A start time at most 5 minutes after the
+  clock of the run reads as inside the limit (`Get-SfWorkerClockTolerance`).
+  A later time is Not known. The number 5 is a choice, not a measurement.
+- **A worker whose work type is no longer in the registry** gets the same
+  default of 1440 minutes. A registry that the factory could not read, or a
+  limit that is not a whole number above 0, is Not known.
 
 Why: today "The builder runs" is a wait with no end. Also, GitHub does not
 run a `pull_request` workflow while the pull request has a merge conflict
@@ -7869,6 +8616,69 @@ and the local app server's branch each add their own subsection.
   (the untrusted repository prompt; `-TrustRepository` skips it).
   SF-INSTALL-CLEAN-PC-1 records whether it shows. Whether that prompt meets
   limit 5 is the owner's decision (docs/owner-actions.md, action 10).
+
+**What the package holds** (SF-MODULE-PACKAGE-1). The module reads files that
+the repository keeps beside `src/`. An installed module is one folder, so
+the package holds those files too. `tools/Build-SfModulePackage.ps1` makes
+the folder of the package from a clone. It publishes nothing. The folder
+holds:
+
+- every file of `src/SoftwareFactory`;
+- the schemas, at `schemas/`;
+- the files that `Start-SfApp` serves, at `src/app/`;
+- the agent guide, at `docs/agent-guide.md` (section 16);
+- the licence, `LICENSE`: the MIT licence asks for its text in each copy;
+- the mark `factory-package.txt`.
+
+The release record is a file of the module folder (section 15), so the
+package holds it when SF-RELEASE-RECORD-1 is built. The rules:
+
+- The repository keeps one copy of each file. The package folder is made
+  outside the clone and is never committed.
+- The tool reads the files from the commit that the clone is at, never from
+  the files on the PC. It checks the bytes of each file against its blob id.
+  So a local file or a change that no commit holds is never in the package.
+  The tool says when the clone has such a change.
+- The tool refuses a commit with a link in these files. It also refuses a
+  commit that is not a commit of the factory (the last rule of this list).
+- The tool prints the commit. It does not check that the commit is on `main`:
+  the publish step refuses one that is not (SF-GALLERY-PUBLISH-1).
+- One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
+  other part of the module makes a path that leaves the module folder, and
+  a test holds that.
+- The function knows three places of the module, each from a sign. The name
+  `src/SoftwareFactory` alone is no sign: any repository can have it.
+
+  | Place | The sign | Where the files are |
+  |---|---|---|
+  | an installed package | the mark is in the module folder | in the module folder |
+  | the module copy of a target (section 14.5) | the module is at `.factory/module/src/SoftwareFactory` | in `.factory/module/` |
+  | a clone of the factory | the module is at `src/SoftwareFactory`, and `schemas/job-status.schema.json` beside `src/` has the id of the factory's schema | in the root of the clone |
+
+- In any other place, or when the file is not there, the function stops and
+  names the file. It never takes a file from another place on the PC.
+- The manifest has one fixed module id. It is a random value and names
+  nobody. The identifier test allows that one id in that one file.
+- The factory source gives files only from a commit of the factory. The
+  root of the clone must be the top folder of a git repository. The commit
+  must hold the module manifest with the id of the module that runs, and the
+  factory's own schema. Anything else is Not known, and no file is given. An
+  older commit that a target's copy names can be from before the id, so it is
+  read only to compare.
+- A known limit: a repository that holds a full copy of the factory's module
+  and schemas, such as a fork, passes these checks. The commit id is then one
+  of the fork.
+
+**An installed module cannot write the module copy of a target.** The module
+copy is the code of one commit on the factory's `main` (section 14.5), and
+the package names no commit. So the factory source is Not known, and the
+module runs no git. The plan of the bootstrap then stops when the GitHub
+Actions coordinator is on, and the reason says to run the bootstrap from a
+clone. The starter set has that coordinator on (section 7). So a first
+install needs a clone today (SF-PACKAGE-MODULE-COPY-1).
+
+Not verified: that the PowerShell Gallery keeps each file and folder of the
+package as it is. SF-GALLERY-PUBLISH-1 reads an installed module.
 
 **The PowerShell Gallery API key.** The threat: a person or a workflow that
 gets the key can publish a bad module, and every owner who installs or
@@ -8598,7 +9408,7 @@ its item is built.
 |---|---|---|
 | One version in the manifest, the tag, the change log and the PowerShell Gallery | the manifest says 0.1.0; no tag, no change log | SF-FACTORY-RELEASES-1, SF-GALLERY-PUBLISH-1 |
 | The release record | not built | SF-RELEASE-RECORD-1 |
-| The published module holds each file that it reads | not built | SF-MODULE-PACKAGE-1 |
+| The published module holds each file that it reads | the folder of the package is built and tested; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The pin in the settings file | not built | SF-FACTORY-RELEASES-1, SF-FACTORY-PIN-1 |
 | The cloud scheduled task runs the pin | not built | SF-FACTORY-PIN-1 |
 | The GitHub Actions coordinator runs the pin | the module copy is a pin by commit; the settings file does not name it | SF-FACTORY-VERSION-CHECK-1, SF-ACTIONS-GALLERY-1 |
@@ -8693,7 +9503,7 @@ folder as the working folder.
 |---|---|---|
 | Today | A clone of the factory repository, in a folder that is not inside the target's folder. The agent uses a clone that the PC has, or makes one with `gh repo clone`. | The newest commit of `main`. The factory has no releases (SF-FACTORY-RELEASES-1). The agent tells the owner this fact. |
 | With releases | The same clone, at the tag `v<x.y.z>`. | For an install: the newest release. For a target with a pin: the bootstrap and the update command run a newer release on purpose, and each read uses the module that the agent started (section 15, A shared part). |
-| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package must hold the guide, and the prompts must say where it is (SF-MODULE-PACKAGE-1). |
+| With the module on the PowerShell Gallery | `Install-PSResource SoftwareFactory`, with the exact version (section 14.6; SF-GALLERY-PUBLISH-1). | That version. The package holds the guide at `docs/agent-guide.md` of the module folder, the path that the prompts name (SF-MODULE-PACKAGE-1). A first install needs a clone (section 14.6; SF-PACKAGE-MODULE-COPY-1). |
 
 The agent never changes a file in the factory folder. It updates a clone
 only with `git switch main` and a fast-forward pull of `main`. If one fails, it stops and
@@ -8837,5 +9647,5 @@ a test holds the table to `Get-SfFactoryReadiness`.
 | Removal by an agent | no tool | SF-BOOTSTRAP-REMOVE-1 |
 | The update as an update job | not built | SF-FACTORY-UPDATE-JOB-1 |
 | A change to the settings file after the install | no tool | SF-APP-PROPOSE-CHANGE-1 |
-| The guide in the published module | not built | SF-MODULE-PACKAGE-1 |
+| The guide in the published module | the package holds it; nothing is published | SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1 |
 | The guide and the prompts as a risky path of the factory repository | decided 2026-12-10 and done: they are on the list of AGENTS.md section 5, so a change to them gets the review and the security pass | SF-AGENT-GUIDE-RISKY-PATH-1 |

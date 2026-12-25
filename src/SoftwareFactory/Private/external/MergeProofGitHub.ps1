@@ -134,7 +134,7 @@ function Read-SfMergeProofAnswer {
     .DESCRIPTION
         Gives a hashtable: pull, files, mainBranch, compare, headWorkflowRuns,
         headRunJobs, mainWorkflowRuns, mainRunJobs, comments, labels,
-        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue,
+        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue, jobEvents,
         itemFile, controlIssue, controlLabels and controlEvents. Each is the
         answer, or $null when its read failed or a read it needs failed.
 
@@ -146,7 +146,8 @@ function Read-SfMergeProofAnswer {
         The settings file and the workflow files of main are read at the head
         commit of the default branch, never at the pull request's branch. The
         same workflow files are read again at the head commit, for the CI
-        result job the runs on the head ran.
+        result job the runs on the head ran: headWorkflowFiles is a list of
+        @{ path; file }, one for each file of main.
     #>
     [CmdletBinding()]
     param(
@@ -158,7 +159,7 @@ function Read-SfMergeProofAnswer {
         pull = $null; files = $null; mainBranch = $null; compare = $null
         headWorkflowRuns = $null; headRunJobs = $null; mainWorkflowRuns = $null; mainRunJobs = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
-        jobIssue = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
+        jobIssue = $null; jobEvents = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
     $repoPath = "repos/$Repository"
     $commitPattern = '^[0-9a-f]{40}$'
@@ -171,6 +172,8 @@ function Read-SfMergeProofAnswer {
     $answers.files = & $try { Get-SfMergeProofList -Path "$repoPath/pulls/$PullRequest/files" -Query @{ per_page = 100 } }
     $answers.comments = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/comments" -Query @{ per_page = 100 } }
     $answers.labels = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/labels" -Query @{ per_page = 100 } }
+    # Who removed the owner wait (SF-OWNER-LABEL-RULE-1).
+    $answers.jobEvents = & $try { Read-SfJobIssueEvents -Repository $Repository -Issue $JobIssue }
     $answers.jobIssue = & $try { Invoke-SfGitHubRest -Method GET -Path "$repoPath/issues/$JobIssue" }
 
     $pull = $answers.pull
@@ -233,9 +236,10 @@ function Read-SfMergeProofAnswer {
 
     if ($headSha -and $null -ne $answers.mainWorkflowFiles) {
         $answers.headWorkflowFiles = & $try {
-            $atHead = @{}
-            foreach ($file in $answers.mainWorkflowFiles) { $atHead[$file.path] = Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha }
-            $atHead
+            # A list, never a table keyed by the path: @{} ignores case, so the
+            # text of ci.yml took the place of CI.yml (SF-CI-RESULT-STEP-1).
+            $atHead = @(foreach ($file in $answers.mainWorkflowFiles) { @{ path = $file.path; file = (Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha) } })
+            , $atHead
         }
     }
     $answers

@@ -258,7 +258,7 @@ test('the Live view marks a job that waits for the owner', () => {
 test('Your actions holds exactly the jobs that wait for the owner', () => {
   const acts = app.actionsOf(app.boardOf(repo()));
   eq(acts.map(a => a.issue), [44], 'issues');
-  eq(acts[0].text, 'The CI result run on the head commit was cancelled. The job waits for the owner.', 'the reason from the status');
+  eq(acts[0].text, 'The CI result run on the head commit ended as cancelled. The job waits for the owner.', 'the reason from the status');
 });
 
 test('a job that waits with no readable status still reaches Your actions', () => {
@@ -307,6 +307,50 @@ test('Problems lists each Not known and each failed read', () => {
   eq(probs.length, 3, 'nothing else: a missing status comment alone is not a problem');
 });
 
+test('SF-CONTROL-ISSUE-JOBS-1: with no settings file read, Problems says the control issue can show as a job ticket', () => {
+  // The snapshot leaves out the two issues that the settings file names.
+  // With no such file read, it leaves out none, and the page says so.
+  const line = 'Control issue and lock issue: Not known. The app has no settings file that it can read, so each of the two can show as a job ticket.';
+  const says = e => app.problemsOf(app.boardOf(e), e).filter(p => p.text === line).length;
+  const entry = repo();
+  eq(says(entry), 0, 'the settings file was read');
+  entry.settings = { result: 'not-known', document: null, reason: 'The settings file is refused.' };
+  eq(says(entry), 1, 'the reader refused the file');
+  entry.settings = { result: 'none', document: null, reason: null };
+  eq(says(entry), 1, 'there is no file');
+  // No job is hidden, and the control issue shows with a state that is Not known.
+  entry.jobs.push(Object.assign({}, jobOf(entry, 45), { issue: 1, labels: ['factory:paused'] }));
+  const board = app.boardOf(entry);
+  eq(board.jobs.length, entry.jobs.length, 'every issue of the snapshot is on the board');
+  eq(board.jobs.find(j => j.issue === 1).stage, 'not-known', 'the control issue has no state of a job');
+  entry.jobs = [];
+  eq(says(entry), 0, 'no job ticket shows');
+  entry.jobs = null;
+  eq(says(entry), 0, 'the issues were not read');
+});
+
+test('SF-CONTROL-ISSUE-JOBS-1: Problems names each issue that the snapshot left out with a job state', () => {
+  const entry = repo();
+  const before = app.problemsOf(app.boardOf(entry), entry).length;
+  const why = 'Issue #42 has the label of a job state.';
+  entry.leftOutIssues = [{ issue: 42, link: 'https://github.com/contoso/target/issues/42', reason: why }];
+  const probs = app.problemsOf(app.boardOf(entry), entry);
+  eq(probs.length, before + 1, 'one more problem');
+  const mine = probs.find(p => p.text === why);
+  eq(mine.link, 'https://github.com/contoso/target/issues/42', 'the link of the issue');
+  eq(mine.issue, undefined, 'the board has no such job to open');
+  const html = app.panelHTML({ known: true, actions: [], problems: [mine], activity: [] }, 'problems');
+  ok(html.includes(why) && html.includes('Open the issue on GitHub'), 'the words and the link show');
+  ok(!html.includes('Open the job ticket on GitHub'), 'the page does not say that it is a job ticket');
+  // The other problems keep their words.
+  ok(app.panelHTML({ known: true, actions: [], problems: probs, activity: [] }, 'problems').includes('Open the job ticket on GitHub'), 'a problem of a job');
+  // A version 1 snapshot has no such list, and null is a list not known.
+  for (const none of [undefined, null, []]) {
+    entry.leftOutIssues = none;
+    eq(app.problemsOf(app.boardOf(entry), entry).length, before, 'no problem for ' + JSON.stringify(none));
+  }
+});
+
 test('a failed read is a problem, whatever its document says', () => {
   // The second sample repository: the issues read failed. Its document part
   // does not repeat the failure, so only the read can make the problem.
@@ -321,7 +365,7 @@ test('a source that read nothing is a problem; no repository chosen yet is not',
   const why = 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.';
   eq(app.problemsOf(app.boardOf(null, why), null), [{ text: why, link: null }], 'a read that failed');
   eq(app.problemsOf(app.boardOf(null), null), [], 'nothing chosen');
-  eq(app.boardOf(null).why, 'No repository is chosen.', 'the Live view still says why it is empty');
+  eq(app.boardOf(null).why, 'The app has no chosen repository.', 'the Live view still says why it is empty');
 });
 
 test('the tab counts say Not known when the jobs could not be read', () => {
@@ -349,12 +393,12 @@ test('Connections gives each read its time, and Not known for a failed read', ()
   const rows = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z'));
   const by = Object.fromEntries(rows.map(r => [r.name, r]));
   eq(by['Snapshot file'].state, 'Read', 'snapshot');
-  eq(by['Snapshot file'].detail, 'GitHub was read at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
+  eq(by['Snapshot file'].detail, 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
   eq(by['Issues'].state, 'Read', 'issues');
   eq(by['Work-type registry'].state, 'Not known', 'registry');
   eq(by['Work-type registry'].detail, 'GitHub answered HTTP 502 for the work-type registry.', 'registry detail');
   eq(by['Coordinator'].state, 'Wrote in the last hour', 'coordinator');
-  eq(by['Coordinator'].detail, 'The newest status comment was written at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
+  eq(by['Coordinator'].detail, 'The newest write of a status comment was at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
 });
 
 test('the coordinator with no write in the last hour says so', () => {
@@ -369,7 +413,7 @@ test('the coordinator is Not known when no status comment was read', () => {
   for (const j of entry.jobs) { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }
   const c = app.connectionsOf('snapshot', null, entry, Date.now()).find(r => r.name === 'Coordinator');
   eq(c.state, 'Not known', 'state');
-  eq(c.detail, 'No status comment was read.', 'detail');
+  eq(c.detail, 'The app read no status comment.', 'detail');
 });
 
 test('the live source shows Not known with why', () => {

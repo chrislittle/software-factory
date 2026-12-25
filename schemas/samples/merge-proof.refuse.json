@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 6,
+  "schemaVersion": 8,
   "pullRequest": 43,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
@@ -23,8 +23,10 @@
   "mergeBaseCommit": "5e8b2d4f6a1c3e7b9d0f2a4c6e8b1d3f5a7c9e0b",
   "mainCiResult": null,
   "ciWorkflowPath": ".github/workflows/ci.yml",
-  "ciResultJob": { "found": true, "missingNeeds": [ "lint" ], "hasAlways": true, "continueOnError": [] },
+  "ciWorkflowsNotRead": [],
+  "ciResultJob": { "found": true, "missingNeeds": [ "lint" ], "hasAlways": true, "continueOnError": [], "differences": [ "step" ] },
   "labels": [ "factory:ci", "factory:needs-owner" ],
+  "ownerWait": true,
   "factoryPaused": false,
   "version": { "hasVersion": false },
   "mergingStoppedForRelease": false,

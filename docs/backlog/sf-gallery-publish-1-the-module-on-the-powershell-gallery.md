@@ -54,3 +54,25 @@ tag and a change log entry.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 10 (blocks v1): the one install method cannot ship. The module reads files outside its folder (`Start-SfApp.ps1:61`; `WorkTypeRegistry.ps1:19`), and the manifest has no GUID. The review orders the work: SF-MODULE-PACKAGE-1, SF-GALLERY-PUBLISH-1, SF-INSTALL-CLEAN-PC-1, SF-APP-LOCAL-2.
+
+## Added 2026-12-24 (SF-MODULE-PACKAGE-1)
+
+`tools/Build-SfModulePackage.ps1` makes the folder to publish. The publish
+tool of this item uses that folder, never `src/SoftwareFactory`. The build
+tool takes the files from the commit of the clone, so a change that no commit
+holds is never in the folder. It prints the commit, and the publish tool
+checks that it is the commit of the tag.
+
+**The publish step must refuse a commit that is not on `origin/main`** (the
+security pass of SF-MODULE-PACKAGE-1). The build tool only prints the commit.
+A package from another branch would hold code that no review merged. The
+publish tool fetches `origin/main` first, and it refuses when git cannot say.
+A test and a mutation check hold this refusal.
+
+Two more proofs:
+
+- The installed module has each file of the package, with the same bytes,
+  the mark `factory-package.txt` too. How the PowerShell Gallery treats
+  these files is not verified.
+- `Import-Module SoftwareFactory`, `Start-SfApp -Demo` and a read of
+  `docs/agent-guide.md` work from the installed folder.

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repositories": [
     {
       "repository": "contoso/target",
@@ -96,7 +96,7 @@
               "security": { "needed": false, "verdict": "none", "commit": null, "link": null },
               "ciResult": { "result": "not-known", "commit": "4444444444444444444444444444444444444444", "link": "https://github.com/contoso/target/actions/runs/9002" },
               "needsOwner": true,
-              "reason": "The CI result run on the head commit was cancelled. The job waits for the owner.",
+              "reason": "The CI result run on the head commit ended as cancelled. The job waits for the owner.",
               "merge": null
             },
             "reason": null,
@@ -150,6 +150,7 @@
           "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
         }
       ],
+      "leftOutIssues": [],
       "pullRequests": [
         {
           "number": 50,
@@ -221,6 +222,7 @@
         "registry": { "result": "ok", "readAt": "2026-11-28T12:01:03Z", "reason": null }
       },
       "jobs": null,
+      "leftOutIssues": null,
       "pullRequests": [],
       "settings": { "result": "none", "document": null, "reason": null },
       "registry": { "result": "none", "document": null, "reason": null }

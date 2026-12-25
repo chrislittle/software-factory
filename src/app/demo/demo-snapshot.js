@@ -3,7 +3,7 @@
  * from demo-snapshot.json: change that file, then run the tool.
  * tests/unit/AppDemo.Tests.ps1 fails when the two differ. */
 window.SF_DEMO_SNAPSHOT = {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repositories": [
     {
       "repository": "contoso/example-app",
@@ -858,6 +858,7 @@ window.SF_DEMO_SNAPSHOT = {
           }
         }
       ],
+      "leftOutIssues": [],
       "pullRequests": [
         {
           "number": 130,
@@ -1255,7 +1256,7 @@ window.SF_DEMO_SNAPSHOT = {
               "roles": [
                 "builder"
               ],
-              "product": "Copilot cloud agent, started by assigning the issue",
+              "product": "Copilot cloud agent, which starts from an issue assignment",
               "model": "GPT-6.1 Sol",
               "runsOn": "github-hosted-runner",
               "canDo": [],

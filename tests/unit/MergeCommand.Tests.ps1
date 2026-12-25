@@ -36,6 +36,7 @@ BeforeAll {
         comments = "$script:repo/issues/7/comments?per_page=100"
         labels   = "$script:repo/issues/7/labels?per_page=100"
         jobIssue = "$script:repo/issues/7"
+        jobEvents = "$script:repo/issues/7/events?per_page=100"
     }
 
     function Set-SfMcLabels {
@@ -95,7 +96,7 @@ BeforeAll {
         #>
         param([switch]$NoStatus, [string]$MergeCall, [ValidateSet(1, 2, 3)][int]$StatusVersion = 3, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
         $answers = New-SfTestPassingAnswers
-        foreach ($k in 'comments', 'labels', 'jobIssue') {
+        foreach ($k in 'comments', 'labels', 'jobIssue', 'jobEvents') {
             $answers[$script:jobKeys[$k]] = $answers[$script:keys[$k]]
             $answers.Remove($script:keys[$k])
         }
@@ -474,7 +475,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         # merge whose changed paths need no test record. The line said "no
         # record on commit", as if a proof were missing.
         @{ What = 'each changed path is on the list'; Patterns = @('docs/**', 'src/**', 'tests/**'); Outcome = 'merged'
-           Says = 'Test record: no record is needed. Each changed path is on testRecord.notNeededPaths of the settings file on main.' }
+           Says = 'Test record: the pull request needs no record. Each changed path is on testRecord.notNeededPaths of the settings file on main.' }
         @{ What = 'one changed path is off the list'; Patterns = @('docs/**', 'tests/**'); Outcome = 'refused'
            Says = 'Test record: no record on commit c2f35db.' }
     ) {
@@ -840,7 +841,7 @@ Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'not-known'
         $script:writes.Count | Should -Be 0
-        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and the review or the CI result for its head commit is missing.'
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and its head commit lacks the proof of the review or of the CI result.'
     }
 
     It 'a pull request merged by another hand, with the factory merging by itself and a SHIP from the owner''s login, is Not known (SF-VERDICT-SOURCE-1)' {
@@ -857,7 +858,7 @@ Describe 'the merge command: safe to run again (kill-resume, CLAUDE.md hard rule
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'not-known'
         $script:writes.Count | Should -Be 0
-        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and the review or the CI result for its head commit is missing.'
+        $run.Lines[0] | Should -BeExactly 'Not known: pull request #16 is merged, and its head commit lacks the proof of the review or of the CI result.'
     }
 
     It 'a pull request merged by another hand, with a failed CI result on its head, is Not known: no label moves' {
@@ -1593,7 +1594,7 @@ Describe 'the merge command and the merge workflow (SF-MERGE-WORKFLOW-1)' {
         $run = Invoke-SfMergeJobRun -Commit $script:older
         $run.Outcome | Should -BeExactly 'refused'
         $script:writes.Count | Should -Be 0
-        $run.Lines[0] | Should -BeExactly "The head of pull request #16 is commit $(($script:head).Substring(0, 7)). The merge workflow was asked for commit $(($script:older).Substring(0, 7))."
+        $run.Lines[0] | Should -BeExactly "The head of pull request #16 is commit $(($script:head).Substring(0, 7)). The request to the merge workflow names commit $(($script:older).Substring(0, 7))."
     }
 
     It 'the merge job with no commit: Not known, and nothing is read or written' {

@@ -244,7 +244,10 @@ Describe 'Start-SfApp -Demo: the rules of one request' {
         $demo.Repository | Should -BeNullOrEmpty
         $real = InModuleScope SoftwareFactory { New-SfAppServerSession -Port 50123 -Repository 'contoso/factory-sandbox' -AppRoot 'C:\app' }
         $real.Demo | Should -BeFalse
-        { InModuleScope SoftwareFactory { New-SfAppServerSession -Port 50123 -AppRoot 'C:\app' } } | Should -Throw
+        # Read, not called: a call with no -Repository asks for one
+        # (SF-TEST-ONE-FILE-PROMPT-1).
+        $repositorySet = InModuleScope SoftwareFactory { (Get-Command New-SfAppServerSession).ParameterSets } | Where-Object IsDefault
+        @($repositorySet.Parameters | Where-Object IsMandatory | ForEach-Object Name) | Should -Be @('Port', 'Repository', 'AppRoot')
     }
 
     It 'the launch address has ?demo only in the demo' {
@@ -299,10 +302,10 @@ Describe 'the example data of the demo' {
         $root = Join-Path $TestDrive 'planted'
         $null = New-Item -ItemType Directory -Force (Join-Path $root 'src/app/demo'), (Join-Path $root 'schemas')
         Copy-Item (Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json') (Join-Path $root 'schemas')
-        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":1,"repositories":[]}')
+        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":2,"repositories":[]}')
         & $script:tool -Root $root
         $js = [System.IO.File]::ReadAllText((Join-Path $root 'src/app/demo/demo-snapshot.js'))
-        $js | Should -Match "(?m)^window\.SF_DEMO_SNAPSHOT = \{`"schemaVersion`":1,`"repositories`":\[\]\};$"
+        $js | Should -Match "(?m)^window\.SF_DEMO_SNAPSHOT = \{`"schemaVersion`":2,`"repositories`":\[\]\};$"
         $js | Should -Not -Match "`r"
     }
 
@@ -310,7 +313,7 @@ Describe 'the example data of the demo' {
         $root = Join-Path $TestDrive 'bad'
         $null = New-Item -ItemType Directory -Force (Join-Path $root 'src/app/demo'), (Join-Path $root 'schemas')
         Copy-Item (Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json') (Join-Path $root 'schemas')
-        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":2,"repositories":[]}')
+        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":3,"repositories":[]}')
         { & $script:tool -Root $root } | Should -Throw '*app-snapshot*'
         Test-Path (Join-Path $root 'src/app/demo/demo-snapshot.js') | Should -BeFalse
     }
