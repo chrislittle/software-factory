@@ -30,7 +30,7 @@
     the whole run. So the split shares out units: a whole file, or a part of
     a file, for example "Coordinator.Tests.ps1 (part 2 of 3)". A file is cut
     only when it has a measured time of 60 s or more and is more than one
-    eighth of the weight of all the files (Get-SfPartCount). The cut uses the
+    sixteenth of the weight of all the files (Get-SfPartCount). The cut uses the
     commit's data only, never the machine. The blocks come from the parser,
     so a new Describe is included by itself. A file with anything else at its
     top level that could make tests runs whole (Get-SfTestBlocks says why).
@@ -375,19 +375,19 @@ function Get-SfPartCount {
     .SYNOPSIS
         SF-CI-BALANCE-1: how many parts a file is cut into. 1 is a whole file.
     .DESCRIPTION
-        A file is cut when it takes 60 s or more AND more than one eighth of
+        A file is cut when it takes 60 s or more AND more than one sixteenth of
         the weight of all the files. The count is the least that brings each
-        part to about that eighth, and never more than the count of blocks.
+        part to about that sixteenth, and never more than the count of blocks.
         Each part reads the whole file again and runs its set-up again, so
-        fewer parts cost less. An eighth is finer than the 6 groups that CI
-        has on each system (3 shares of 2 groups). The count of groups is not
+        fewer parts cost less. A sixteenth is finer than the 12 groups that CI
+        has on each system (3 shares of 4 groups, SF-CI-FAST-1). The count of groups is not
         read here: the cut must be the same on every machine.
     #>
     param([Parameter(Mandatory)][long]$Weight, [Parameter(Mandatory)][long]$AllWeight, [Parameter(Mandatory)][int]$Blocks)
     if ($Weight -lt 60000 -or $Blocks -lt 2) { return 1 }
-    # Rounded up: one eighth or less gives 1, a whole file.
+    # Rounded up: one sixteenth or less gives 1, a whole file.
     $rest = [long]0
-    $parts = [Math]::DivRem($Weight * 8, $AllWeight, [ref]$rest)
+    $parts = [Math]::DivRem($Weight * 16, $AllWeight, [ref]$rest)
     if ($rest) { $parts++ }
     [int][Math]::Min($Blocks, $parts)
 }

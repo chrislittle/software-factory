@@ -191,13 +191,13 @@ Describe 'Get-SfSplitErrors: each test file and each block has a place in the sp
 
 Describe 'Get-SfPartCount: which file is cut, and into how many parts' {
     It '<Weight> of <All> ms and <Blocks> blocks: <Want>' -ForEach @(
-        @{ Weight = 200000; All = 800000; Blocks = 9; Want = 2 }
-        @{ Weight = 200001; All = 800000; Blocks = 9; Want = 3 }
-        @{ Weight = 100000; All = 800000; Blocks = 9; Want = 1 }
-        @{ Weight = 100001; All = 800000; Blocks = 9; Want = 2 }
-        @{ Weight = 60000; All = 100000; Blocks = 9; Want = 5 }
-        @{ Weight = 59999; All = 100000; Blocks = 9; Want = 1 }
-        @{ Weight = 313000; All = 1159000; Blocks = 28; Want = 3 }
+        @{ Weight = 200000; All = 1600000; Blocks = 9; Want = 2 }
+        @{ Weight = 200001; All = 1600000; Blocks = 9; Want = 3 }
+        @{ Weight = 100000; All = 1600000; Blocks = 9; Want = 1 }
+        @{ Weight = 100001; All = 1600000; Blocks = 9; Want = 2 }
+        @{ Weight = 60000; All = 200000; Blocks = 9; Want = 5 }
+        @{ Weight = 59999; All = 200000; Blocks = 9; Want = 1 }
+        @{ Weight = 313000; All = 1159000; Blocks = 28; Want = 5 }
         @{ Weight = 100000; All = 130000; Blocks = 4; Want = 4 }
         @{ Weight = 100000; All = 130000; Blocks = 1; Want = 1 }
         @{ Weight = 100000; All = 130000; Blocks = 0; Want = 1 }
@@ -218,10 +218,10 @@ Describe 'Get-SfTestUnits: whole files, and the parts of a very heavy file' {
     }
 
     It 'cuts the heavy file on the times of its blocks: each block in one part, the parts even' {
-        # 100 s of 320 s: 3 parts. Heaviest first: one, case, one #2 with four.
-        $units = Get-SfUnitsOf -BlockTimes $script:times -Light 220000
+        # 100 s of 640 s: 3 parts. Heaviest first: one, case, one #2 with four.
+        $units = Get-SfUnitsOf -BlockTimes $script:times -Light 540000
         @($units.Key) | Should -Be @('A.Tests.ps1', 'H.Tests.ps1 (part 1 of 3)', 'H.Tests.ps1 (part 2 of 3)', 'H.Tests.ps1 (part 3 of 3)')
-        @($units.Weight) | Should -Be @(220000, 40000, 30000, 30000)
+        @($units.Weight) | Should -Be @(540000, 40000, 30000, 30000)
         @($units[1].Blocks) | Should -Be @('one')
         @($units[2].Blocks) | Should -Be @('case <_>')
         @($units[3].Blocks) | Should -Be @('four', 'one #2')
@@ -235,20 +235,20 @@ Describe 'Get-SfTestUnits: whole files, and the parts of a very heavy file' {
 
     It 'gives each part its portion of the time of the file, when its blocks add up to less' {
         $half = @{ 'H.Tests.ps1' = @{ 'one' = 20000; 'case <_>' = 15000; 'one #2' = 10000; 'four' = 5000 } }
-        @((Get-SfUnitsOf -BlockTimes $half -Light 220000).Weight) | Should -Be @(220000, 40000, 30000, 30000)
+        @((Get-SfUnitsOf -BlockTimes $half -Light 540000).Weight) | Should -Be @(540000, 40000, 30000, 30000)
     }
 
     It 'gives a block with no time the median of the blocks' {
         # one 40, case 30, four 10, and one #2 with no time: 30.
         $some = @{ 'H.Tests.ps1' = @{ 'one' = 40000; 'case <_>' = 30000; 'four' = 10000; 'gone' = 1 } }
-        $units = Get-SfUnitsOf -BlockTimes $some -Light 220000
-        @($units.Weight) | Should -Be @(220000, 36363, 36363, 27272)
+        $units = Get-SfUnitsOf -BlockTimes $some -Light 540000
+        @($units.Weight) | Should -Be @(540000, 36363, 36363, 27272)
     }
 
     It 'weighs the blocks by size when none has a time' {
         # A block 8 times as long as each of the others, alone in its part.
         $text = "Describe 'long' {`n$('#' * 400)`n}`nDescribe 'a' { $('#' * 5)`n}`nDescribe 'b' { $('#' * 5)`n}"
-        $units = Get-SfUnitsOf -Text $text -Light 300000
+        $units = Get-SfUnitsOf -Text $text -Light 700000
         @($units.Count) | Should -Be 3
         @($units[1].Blocks) | Should -Be @('long')
         @($units[2].Blocks) | Should -Be @('a', 'b')
@@ -266,7 +266,7 @@ Describe 'Get-SfTestUnits: whole files, and the parts of a very heavy file' {
     It 'does not cut <What>' -ForEach @(
         @{ What = 'a file with no measured time'; More = @{ Measured = @{ 'A.Tests.ps1' = 100000 } } }
         @{ What = 'when the run is one file'; More = @{ NoCut = $true } }
-        @{ What = 'a file that takes one eighth of the time'; More = @{ Light = 700000 } }
+        @{ What = 'a file that takes one sixteenth of the time'; More = @{ Light = 1500000 } }
         @{ What = 'a file with a top-level loop'; More = @{ Text = "Describe 'a' { }`nDescribe 'b' { }`nforeach (`$n in 1) { }" } }
         @{ What = 'a file of one block'; More = @{ Text = "Describe 'a' { }" } }
     ) {
