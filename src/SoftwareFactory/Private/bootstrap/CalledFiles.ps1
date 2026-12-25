@@ -254,20 +254,33 @@ function Read-SfCalledFile {
     & $done
 }
 
+function Get-SfShortName {
+    <# The name when it has -Length characters or less. Otherwise its start, ... and its end, together -Length characters: a path says the most at its two ends. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][int]$Length)
+    if ($Name.Length -le $Length) { return $Name }
+    $end = ($Length - 3 - ($Length - 3) % 2) / 2
+    $Name.Substring(0, $Length - 3 - $end) + '...' + $Name.Substring($Name.Length - $end)
+}
+
 function Get-SfCalledFilePlace {
     <#
         The place that an entry of Read-SfCalledFile names, for a sentence, or
         $null when the entry is not in the form that this version writes. A
         branch chose the names in it, so only plain ones go into a sentence.
+        -Short cuts a job to 40 characters and a file to 60, for a reason of
+        the guard: the status comment holds 1000 characters.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter()][AllowNull()][object]$Entry)
+    param([Parameter()][AllowNull()][object]$Entry, [switch]$Short)
     if ($Entry -isnot [System.Collections.IDictionary]) { return $null }
     $file = $Entry['file']; $job = $Entry['job']; $step = $Entry['step']
     if (-not (Test-SfCalledFileName $file)) { return $null }
     if ($null -ne $job -and ($job -isnot [string] -or $job.Length -gt 100 -or $job -cnotmatch '^[A-Za-z_][A-Za-z0-9_-]*\z')) { return $null }
     if ($null -ne $step -and (($step -isnot [int] -and $step -isnot [long]) -or $step -lt 1)) { return $null }
+    if ($Short) { $file = Get-SfShortName -Name $file -Length 60; if ($null -ne $job) { $job = Get-SfShortName -Name $job -Length 40 } }
     if ($null -ne $job) { return "the job $job of $file" }
     if ($null -ne $step) { return "step $step of $file" }
     "the file $file"
@@ -286,11 +299,12 @@ function Get-SfCalledFileProblemText {
         What one entry of notKnown is and what the owner does, for the guard's
         reason, Your actions and the readiness check. $null for an entry that
         this version does not write: the guard then says only Not known.
+        -Short cuts long names, as in Get-SfCalledFilePlace.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter()][AllowNull()][object]$Entry)
-    $place = Get-SfCalledFilePlace -Entry $Entry
+    param([Parameter()][AllowNull()][object]$Entry, [switch]$Short)
+    $place = Get-SfCalledFilePlace -Entry $Entry -Short:$Short
     if ($null -eq $place -or $Entry['why'] -isnot [string]) { return $null }
     $why = $Entry['why']; $called = $Entry['called']
     $place = $place.Substring(0, 1).ToUpperInvariant() + $place.Substring(1)
@@ -299,8 +313,9 @@ function Get-SfCalledFileProblemText {
     if ($why -cmatch '^dotAction\z') { return "$place uses an action with ./, which GitHub reads from files that a step before it can change. Write `$/ in place of ./ before the path of the action." }
     if ($why -cmatch '^notClear\z') { return "$place is not in the forms that the factory reads. Correct that file." }
     if ($why -cmatch '^cycle\z') { return "$place calls itself, directly or through another file. Remove that call." }
-    if ($why -cmatch '^tooSlow\z') { return "The factory stopped at $(Get-SfCalledFilePlace -Entry $Entry), because the work on the called files took more than $((Get-SfCalledFileLimit).Seconds) seconds. Call fewer files, and then try again." }
+    if ($why -cmatch '^tooSlow\z') { return "The factory stopped at $(Get-SfCalledFilePlace -Entry $Entry -Short:$Short), because the work on the called files took more than $((Get-SfCalledFileLimit).Seconds) seconds. Call fewer files, and then try again." }
     if (-not (Test-SfCalledFileName $called)) { return $null }
+    if ($Short) { $called = Get-SfShortName -Name $called -Length 60 }
     if ($why -cmatch '^notThere\z') { return "$place uses $called, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path." }
     if ($why -cmatch '^twoFiles\z') { return "$place uses $called, and that folder has more than one action file. Keep one, with the name action.yml." }
     if ($why -cmatch '^notRead\z') { return "$place uses $called, and GitHub did not give that file. Make sure that it is a text file, and then try again." }

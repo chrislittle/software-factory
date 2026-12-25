@@ -376,8 +376,16 @@ function Get-SfCalledFileFinding {
         entry in a form that this version does not write, is Not known.
 
         A branch chose the names in the entries. Get-SfCalledFilePlace and
-        Get-SfCalledFileProblemText put only plain names into a sentence. The
-        sentence names three places at most, and counts the others.
+        Get-SfCalledFileProblemText put only plain names into a sentence, and
+        -Short cuts the long ones.
+
+        The limits of the two lists (Join-SfGuardPart). The status comment
+        holds 1000 characters. The text around the places has 201 characters
+        and the text around the problems 185. With 180 and 370 for the lists,
+        both reasons, "The guard refused the merge." and two spaces have 966
+        at most: room for a short reason more. The longest place has 112
+        characters and the longest problem 307, so the first one always fits
+        in full, with the count of the others.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$CalledFiles)
@@ -386,19 +394,18 @@ function Get-SfCalledFileFinding {
     $soft = $CalledFiles['continueOnError']
     $problems = $CalledFiles['notKnown']
     if (-not (Test-SfGuardList $soft) -or -not (Test-SfGuardList $problems)) { return $notKnown }
-    $more = { param($count) if ($count -gt 3) { " and $($count - 3) more" } else { '' } }
     if ($soft.Count) {
-        $places = @(foreach ($entry in $soft) { Get-SfCalledFilePlace -Entry $entry })
+        $places = @(foreach ($entry in $soft) { Get-SfCalledFilePlace -Entry $entry -Short })
         if (@($places | Where-Object { $_ }).Count -ne $soft.Count) { $notKnown }
         else {
-            New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: {0}{1}. A test can fail there, and CI result still passes. Remove continue-on-error, or set it to false.' -f (@($places | Select-Object -First 3) -join ', '), (& $more $places.Count))
+            New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: {0}. A test can fail there, and CI result still passes. Remove continue-on-error, or set it to false.' -f (Join-SfGuardPart -Parts $places -Separator ', ' -Limit 180 -More ' and {0} more'))
         }
     }
     if ($problems.Count) {
-        $texts = @(foreach ($entry in $problems) { Get-SfCalledFileProblemText -Entry $entry })
+        $texts = @(foreach ($entry in $problems) { Get-SfCalledFileProblemText -Entry $entry -Short })
         if (@($texts | Where-Object { $_ }).Count -ne $problems.Count) { $notKnown }
         else {
-            New-SfGuardReason -Check ciResult -Outcome notKnown -Text ("CI result: Not known. The guard cannot follow each file that the CI workflow calls on the head commit. {0}{1} See the section The files that the CI calls of the factory's docs/agent-guide.md." -f (@($texts | Select-Object -First 3) -join ' '), $(if ($texts.Count -gt 3) { " There are $($texts.Count - 3) more." } else { '' }))
+            New-SfGuardReason -Check ciResult -Outcome notKnown -Text ("CI result: Not known. The guard cannot follow each file that the CI workflow calls on the head commit. {0} See the section The files that the CI calls of the factory's docs/agent-guide.md." -f (Join-SfGuardPart -Parts $texts -Separator ' ' -Limit 370 -More ' Other problems: {0}.'))
         }
     }
 }

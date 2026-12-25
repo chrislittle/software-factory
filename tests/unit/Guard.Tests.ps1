@@ -822,7 +822,7 @@ Describe 'the guard: every reason, not only the first' {
         $decision.headCommit | Should -BeExactly $script:head
         $decision.pullRequest | Should -Be 43
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly (@(
-                'ciResult:refused', 'ciResult:refused', 'gaming:refused', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
+                'ciResult:notKnown', 'ciResult:refused', 'ciResult:refused', 'ciResult:refused', 'gaming:refused', 'layer2Scan:notKnown', 'mainGreen:notKnown', 'mainMergedIn:refused', 'review:refused',
                 'securityPass:notKnown', 'testRecord:notKnown', 'waitsForOwner:refused') -join ', ')
     }
 

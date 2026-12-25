@@ -77,8 +77,8 @@ the samples and the attack cases. A CI workflow with no local call keeps the
 - `FactoryWords.Tests.ps1` refused a word in the texts.
 - `StepTable.Tests.ps1` compares the reason of a job with every reason of the
   refuse sample. A status reason holds 1000 characters at most (design section
-  5), and two new reasons made the sample longer. The sample does not have
-  them now. `CalledFiles.Tests.ps1` holds both reasons.
+  5), and two new reasons made the sample longer. They were taken out of the
+  sample then. The review below put them back.
 
 The base branch at `e96366d8`, with `main` at `c0bf4bf8`, is merged in.
 
@@ -114,10 +114,15 @@ folder listing stops at 1000 entries (the code takes this from
 
 The verdict was FIX FIRST. The numbers are those of the review.
 
-1. **Open.** The two reasons of the guard can be longer than the status
-   reason, which drops them whole. The correction uses the shared helper of
-   SF-CI-RESULT-STEP-1. The two reasons then go back into
-   `merge-proof.refuse.json`: their removal hid this defect.
+1. Corrected. The two reasons of the guard could be longer than the status
+   reason, which drops them whole. Both lists now have a fixed length
+   (`Join-SfGuardPart` of SF-CI-RESULT-STEP-1), and a long job name or path
+   loses its middle. Both reasons at their longest have 966 characters with
+   the first sentence. The two reasons are back in `merge-proof.refuse.json`
+   and `guard-decision.refuse.json`: their removal hid this defect. The words
+   of that sample have 1489 characters with 12 reasons, so the status reason
+   counts the reasons that do not fit. `StepTable.Tests.ps1` holds that rule,
+   and compares each reason of the sample in full, four at a time.
 2. Corrected. A `./` action in a step was read from the commit, while GitHub
    runs it from the checked-out files. It is now always Not known (`dotAction`
    in place of `otherCheckout`). The rule on `actions/checkout` is gone,
@@ -137,6 +142,6 @@ The verdict was FIX FIRST. The numbers are those of the review.
 Each corrected rule has a test that failed before the change. Mutation checks,
 in copies: 21 applied, 21 caught.
 
-**The next step:** finding 1, the check of these corrections by the reviewer
+**The next step:** the check of these corrections by the reviewer
 and the security pass, and then the item closes. The branch adds a refusal to the guard, so it also needs the
 owner's branch scan.

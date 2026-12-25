@@ -1971,7 +1971,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   `runs.steps[*].continue-on-error`). So the guard follows each call to a file
   of the same repository, at the head commit, and from each file to the next.
   It refuses a merge for `continue-on-error` in such a file by the same rule,
-  and names the file and the job or the step.
+  and names the file and the job or the step. The status comment holds 1000
+  characters, so the guard cuts a long name in its middle, names the first
+  places and counts the others. The readiness check gives each one in full.
   - **Which calls it follows.** `$/<path>`, which GitHub resolves to the
     repository "at the running commit". A job can also call a reusable
     workflow with `./<path>`: GitHub documents that it "is from the same

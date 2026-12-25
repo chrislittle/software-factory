@@ -25,7 +25,10 @@
   "ciWorkflowPath": ".github/workflows/ci.yml",
   "ciWorkflowsNotRead": [],
   "ciResultJob": { "found": true, "missingNeeds": [ "lint" ], "hasAlways": true, "continueOnError": [], "differences": [ "step" ] },
-  "ciCalledFiles": { "continueOnError": [], "notKnown": [] },
+  "ciCalledFiles": {
+    "continueOnError": [ { "file": ".github/actions/test/action.yml", "job": null, "step": 2 } ],
+    "notKnown": [ { "why": "notThere", "file": ".github/workflows/ci.yml", "job": "lint", "step": null, "called": ".github/actions/lint" } ]
+  },
   "labels": [ "factory:ci", "factory:needs-owner" ],
   "ownerWait": true,
   "factoryPaused": false,

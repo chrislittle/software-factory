@@ -208,15 +208,15 @@ Describe 'the called files: continue-on-error in one is refused as in the CI wor
         Get-SfTestWalk (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = "name: A`nruns:`n  using: composite`n$Runs`n" } | Should -BeExactly $Want
     }
 
-    It 'names three places and counts the others' {
-        $steps = @(foreach ($i in 1..5) { "    - run: s$i"; $script:soft })
-        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = (New-SfTestAction $steps) } | Should -BeExactly (Get-SfTestSoft 'step 1 of a/action.yml, step 2 of a/action.yml, step 3 of a/action.yml and 2 more')
+    It 'names the first places in a fixed length, and counts the others' {
+        $steps = @(foreach ($i in 1..50) { "    - run: s$i"; $script:soft })
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = (New-SfTestAction $steps) } | Should -BeExactly (Get-SfTestSoft "$(@(foreach ($i in 1..7) { "step $i of a/action.yml" }) -join ', ') and 43 more")
     }
 
     It 'gives both reasons when a place has it and another call is not known, and the reason of the CI workflow itself stays' {
         $ci = New-SfTestCi '      - uses: $/a', '      - uses: $/gone', '        continue-on-error: true'
         $said = Get-SfTestAnswer $ci @{ 'a/action.yml' = (New-SfTestAction '    - run: x', $script:soft) }
-        $said | Should -BeExactly ('refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests. Such a job can pass when a test in it fails. | ' + (Get-SfTestSoft 'step 1 of a/action.yml') + " | ${script:lead}The job tests of .github/workflows/ci.yml uses gone, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path.$script:see")
+        $said | Should -BeExactly ('refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow. | ' + (Get-SfTestSoft 'step 1 of a/action.yml') + " | ${script:lead}The job tests of .github/workflows/ci.yml uses gone, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path.$script:see")
     }
 }
 
@@ -321,10 +321,10 @@ Describe 'the called files: what nobody can follow is Not known' {
         Get-SfTestWalk (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') @{ '.github/workflows/t.yml' = (New-SfTestCalled).Replace("    runs-on: ubuntu-latest`n    steps:`n      - run: ./test.sh", '    uses: ./.github/workflows/ci.yml') } | Should -BeExactly 'cycle .github/workflows/ci.yml   '
     }
 
-    It 'names three problems and counts the others' {
+    It 'names the first problems in a fixed length, and counts the others' {
         $said = Get-SfTestAnswer (New-SfTestCi '      - uses: $/a', '      - uses: $/b', '      - uses: $/c', '      - uses: $/d')
-        $said.EndsWith(" There are 1 more.$script:see") | Should -BeTrue -Because $said
-        $said | Should -Not -Match 'uses d,'
+        $one = { param($name) "The job tests of .github/workflows/ci.yml uses $name, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path." }
+        $said | Should -BeExactly "${script:lead}$(& $one 'a') Other problems: 3.$script:see"
     }
 }
 
@@ -448,7 +448,7 @@ Describe 'the called files: the proof field and the reasons' {
         $proof = Invoke-SfTestProof $answers
         $proof.Contains('ciCalledFiles') | Should -BeTrue
         $proof.ciCalledFiles | Should -BeNullOrEmpty
-        Get-SfTestGuardText $answers | Should -BeExactly 'refused: CI result: the CI workflow on the head commit has no CI result job.'
+        Get-SfTestGuardText $answers | Should -BeExactly "refused: CI result: the CI workflow on the head commit has no CI result job. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."
     }
 
     It 'an answer about another workflow is no answer' {
@@ -509,6 +509,90 @@ Describe 'the called files: the proof field and the reasons' {
             }
             @($written | Where-Object { $_ -cnotin @($codes) + 'read', 'found' }) | Should -BeNullOrEmpty
         }
+    }
+}
+
+Describe 'the called files: a long reason does not hide the other reasons of the guard' {
+    # The status comment keeps only WHOLE reasons within 1000 characters
+    # (Get-SfGuardRefusalWords; found by the independent review). A branch
+    # chooses the names, and each case has the longest ones that go into a
+    # sentence.
+    BeforeAll {
+        $script:whys = @((ConvertFrom-Json -InputObject $script:proofSchema -AsHashtable).properties.ciCalledFiles.oneOf[0].properties.notKnown.items.properties.why.enum)
+        function Get-SfTestLongName {
+            <# A name of exactly -Length characters that starts and ends with something to know it by. #>
+            param([string]$Start, [int]$Length, [string]$End)
+            $Start + ('x' * ($Length - $Start.Length - $End.Length)) + $End
+        }
+        $script:longFile = Get-SfTestLongName '.github/' 220 '/action.yml'
+        $script:longJob = Get-SfTestLongName 'job_' 100 '_end'
+        $script:longCalled = Get-SfTestLongName 'tools/' 220 '/called'
+        function New-SfTestLongEntry {
+            param([string]$Why, [int]$Count = 1)
+            foreach ($i in 1..$Count) {
+                $entry = [ordered]@{ file = $script:longFile; job = $script:longJob; step = $null }
+                if ($Why) { $entry['why'] = $Why; $entry['called'] = if ($Why -cin 'notThere', 'twoFiles', 'notRead', 'limit') { $script:longCalled } else { $null } }
+                $entry
+            }
+        }
+        function Get-SfTestOwnerWords {
+            <# What the owner reads: the whole guard on this field, with the factory paused as one more reason, through the real words of the status comment. #>
+            param([object[]]$Soft = @(), [object[]]$NotKnown = @())
+            $proof = Invoke-SfTestProof (Get-SfTestAnswers -Ci (New-SfTestCi))
+            $proof.ciCalledFiles = [ordered]@{ continueOnError = $Soft; notKnown = $NotKnown }
+            $proof.factoryPaused = $true
+            Test-Json -Json (ConvertTo-Json -InputObject $proof -Depth 30) -Schema $script:proofSchema -ErrorAction SilentlyContinue | Should -BeTrue
+            $reasons = @((Invoke-SfTestGuardOn $proof).reasons | ForEach-Object { @{ check = $_.check; outcome = $_.outcome; text = $_.text } })
+            $reasons.Count | Should -Be (1 + [int][bool]$Soft.Count + [int][bool]$NotKnown.Count)
+            InModuleScope SoftwareFactory -Parameters @{ reasons = $reasons } { param($reasons) Get-SfGuardRefusalWords -Reasons $reasons }
+        }
+    }
+
+    It 'the longest names for each code, one time and 200 times, beside continue-on-error and a third reason: the owner reads all three' {
+        $script:whys.Count | Should -Be 10
+        foreach ($why in $script:whys) {
+            foreach ($count in 1, 200) {
+                $words = Get-SfTestOwnerWords -Soft @(New-SfTestLongEntry -Count $count) -NotKnown @(New-SfTestLongEntry -Why $why -Count $count)
+                $words.Length | Should -BeLessOrEqual 1000 -Because $why
+                $words | Should -Not -Match 'The guard gave' -Because $why
+                $words.EndsWith('The factory is paused.') | Should -BeTrue -Because $words
+                $words.Contains($script:see) | Should -BeTrue -Because $words
+                $words.Contains('Remove continue-on-error, or set it to false.') | Should -BeTrue -Because $words
+                $words.Contains(' Other problems: 199.') | Should -Be ($count -eq 200) -Because $words
+                $words.Contains(' and 199 more.') | Should -Be ($count -eq 200) -Because $words
+                # A long name loses its middle, and keeps both ends.
+                $words | Should -Match 'the job job_x+\.\.\.x+_end of \.github/x+\.\.\.x+/action\.yml'
+                if ($why -cin 'notThere', 'twoFiles', 'notRead', 'limit') { $words | Should -Match 'uses tools/x+\.\.\.x+/called,' }
+            }
+        }
+    }
+
+    It 'lists that fill their limits to the last characters leave room for a third reason too' {
+        $soft = @(foreach ($i in 1..9) { [ordered]@{ file = 'a'; job = $null; step = $i } }) * 50
+        $bad = @([ordered]@{ why = 'cycle'; file = 'a'; job = $null; step = $null; called = $null }) * 500
+        $words = Get-SfTestOwnerWords -Soft $soft -NotKnown $bad
+        $words | Should -BeLike '* and * more. A test can fail there*' -Because 'the list was cut'
+        $words | Should -BeLike '* Other problems: *'
+        $words.EndsWith('The factory is paused.') | Should -BeTrue -Because $words
+        $words.Length | Should -BeGreaterThan 900
+    }
+
+    It 'a name of the longest form that fits is there in full, and one character more is cut to the same length' {
+        InModuleScope SoftwareFactory {
+            foreach ($max in 40, 60) {
+                Get-SfShortName -Name ('a' * $max) -Length $max | Should -BeExactly ('a' * $max)
+                $short = Get-SfShortName -Name ('a' * $max + 'b') -Length $max
+                $short.Length | Should -Be $max
+                $short | Should -Match '^a+\.\.\.a+b$'
+            }
+        }
+    }
+
+    It 'Your actions and the readiness check give the names in full: they have no such limit' {
+        InModuleScope SoftwareFactory -Parameters @{ soft = (New-SfTestLongEntry); bad = (New-SfTestLongEntry -Why 'notThere') } {
+            param($soft, $bad)
+            Get-SfCalledFileSentence -Called ([pscustomobject]@{ path = 'ci.yml'; continueOnError = @($soft); notKnown = @($bad) })
+        } | Should -BeLike "*the job $script:longJob of $script:longFile. *The job $script:longJob of $script:longFile uses $script:longCalled, *"
     }
 }
 
