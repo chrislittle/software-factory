@@ -293,15 +293,16 @@ function Get-SfRiskAcceptedState {
         no risk: label and no factory:needs-owner, and the status comment
         shows a wait for the owner that names this doubt. In any other case
         nothing was accepted.
-        A change of the title since the answer, or since the shown wait if
-        that is earlier, accepts nothing until the shown reason names it: the
-        owner may have ended the wait of a title with no item ID
-        (SF-STATUS-NO-ITEM-1). The time of the shown wait alone cannot say it:
-        the coordinator also writes the status after another account removed
-        the label.
+        The newest change of the title accepts nothing until the shown reason
+        names it: the owner may have ended the wait of a title with no item ID
+        (SF-STATUS-NO-ITEM-1). Its age does not matter, and no time can say it:
+        the coordinator writes the status again after another account removed
+        the label, and the decider can answer again, so both can be newer.
+        While factory:needs-owner is on, TitleChangedAt is $null: the owner can
+        remove that label for the title, so the reason must not name it yet.
         Returns Accepted, Failed (the events are Not known: a failed read,
-        never a yes) and TitleChangedAt (that change, or $null: the reason of
-        the doubt names it).
+        never a yes) and TitleChangedAt (the newest change, or $null: the
+        reason of the doubt names it).
     #>
     [CmdletBinding()]
     param(
@@ -320,13 +321,10 @@ function Get-SfRiskAcceptedState {
     $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
     $title = Get-SfTitleChangedTime -Events $LabelEvents
     if (-not $title.Known) { return (& $out $false $true) }
-    $since = $Answer.At
-    if ($null -ne $wait -and ($null -eq $since -or $wait.At -lt $since)) { $since = $wait.At }
-    $changed = if ($null -ne $title.Time -and ($null -eq $since -or $title.Time -ge $since)) { $title.Time } else { $null }
-    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false $changed) }
+    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false $title.Time) }
     $series = Get-SfDeciderSeries -LabelEvents $LabelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
     if ($series.State -ceq 'not-known') { return (& $out $false $true) }
-    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At -TitleChangedAt $changed) $false $changed
+    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At -TitleChangedAt $title.Time) $false $title.Time
 }
 
 function Read-SfDeciderAsk {

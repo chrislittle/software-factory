@@ -6651,7 +6651,11 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             It 'any change of the title counts: <What>' -ForEach @(
                 @{ What = 'by another account, from one good title to another'; Login = 'contoso-stranger'; Minutes = 1; Want = 'factory:to-sort' }
                 @{ What = 'in the second of the answer'; Login = 'contoso-owner'; Minutes = 0; Want = 'factory:to-sort' }
-                @{ What = 'not one from before the answer and the wait'; Login = 'contoso-owner'; Minutes = -5; Want = 'factory:ready' }
+                # This case said Ready before: the rule had a time window. The
+                # shown reason decides now, and it does not name this change
+                # (GitHub listed it late, or both times are of a second answer
+                # and a second status write).
+                @{ What = 'one from before the answer and the wait that the reason does not name'; Login = 'contoso-owner'; Minutes = -5; Want = 'factory:to-sort' }
             ) {
                 $gh = New-SfRiskWaitGitHub
                 $answered = @($gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })[0].created_at
@@ -6676,6 +6680,100 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Set-SfOwnerWait $gh unlabeled
                 $null = Invoke-SfIntakeRun $gh
                 Assert-SfRiskNotAccepted $gh
+            }
+
+            It 'the title changes, a second equal answer comes, and a stranger removes the label, <Lock> lock: the answer and the status are newer than the change, and the owner''s end of the wait still accepts no risk' -ForEach @(
+                @{ Lock = 'comment' }, @{ Lock = 'none' }
+            ) {
+                $gh = New-SfRiskWaitGitHub -Lock $Lock -NotPaused
+                foreach ($title in 'a demo item', 'SF-DEMO-1: a demo item') {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfFakeTitle $gh $title
+                }
+                $gh.clock = $gh.clock.AddMinutes(1)
+                $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = 'not-sure' })) -Login $script:deciderLogin -App $script:deciderApp
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled -Login 'contoso-stranger'
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'An account that is not an owner removed the label*The reason was: Risk: Not known.*'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Assert-SfRiskNotAccepted $gh
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfStateLabels $gh | Should -Not -Contain 'factory:to-sort'
+            }
+
+            It 'the title changed long before the answer and the first wait, <Lock> lock: the first reason names it, and one end of the wait accepts the risk' -ForEach @(
+                @{ Lock = 'comment' }, @{ Lock = 'none' }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -Lock $Lock
+                Use-SfFakeGitHub $gh
+                $now = $gh.clock
+                $gh.clock = $now.AddDays(-20)
+                Set-SfFakeTitle $gh 'SF-DEMO-1: a demo item, new words'
+                $gh.clock = $now
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Assert-SfRiskNotAccepted $gh
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
+            It 'a run between the corrected title and the end of the wait, <What>: the owner who ends the wait for the title accepts no risk' -ForEach @(
+                @{ What = 'the doubt was there first'; First = $true }, @{ What = 'the title was bad from the start'; First = $false }
+            ) {
+                # The run that sees the label on must not name the change: the
+                # owner removes that label because the no-item comment says so.
+                if ($First) { $gh = New-SfRiskWaitGitHub -NotPaused }
+                else {
+                    $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -NotPaused
+                    Use-SfFakeGitHub $gh
+                }
+                foreach ($title in 'a demo item', 'SF-DEMO-1: a demo item') {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfFakeTitle $gh $title
+                    $null = Invoke-SfIntakeRun $gh
+                    $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                }
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Assert-SfRiskNotAccepted $gh
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh
+                Get-SfStateLabels $gh | Should -Not -Contain 'factory:to-sort'
+            }
+
+            It 'the title changed long ago and the first run stopped before write <K>: <Removals> removal(s) by the owner accept the risk' -ForEach @(
+                # Write 3 is the status. After that stop the label is on with no
+                # reason, so the next reason does not name the change
+                # (SF-RISK-ACCEPT-STOPPED-RUN-1).
+                @{ K = 1; Removals = 1 }, @{ K = 2; Removals = 1 }, @{ K = 3; Removals = 2 }, @{ K = 4; Removals = 1 }
+            ) {
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $now = $gh.clock
+                $gh.clock = $now.AddDays(-20)
+                Set-SfFakeTitle $gh 'SF-DEMO-1: a demo item, new words'
+                $gh.clock = $now
+                $gh.writes = 0; $gh.killAt = $K
+                $null = Invoke-SfIntakeRun $gh
+                $gh.dead | Should -BeTrue -Because 'the stop must apply'
+                $gh.dead = $false; $gh.killAt = 0
+                $null = Invoke-SfIntakeRun $gh 31
+                foreach ($turn in 1..$Removals) {
+                    Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh unlabeled
+                    $null = Invoke-SfIntakeRun $gh
+                }
+                Get-SfStateLabels $gh | Should -Be @('factory:ready')
             }
 
             It 'a change of the title with no time that can be read: a failed read, and nothing moves' {

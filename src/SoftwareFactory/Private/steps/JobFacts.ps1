@@ -140,11 +140,10 @@ function Get-SfRiskAccepted {
         $null). The status can still show the wait of an older answer: a run
         that asked the decider again can stop before it writes the status.
         So the end of that wait accepts nothing for the new answer.
-        -TitleChangedAt: the newest change of the title since the answer or
-        the shown wait (Get-SfTitleChangedTime), or $null. The owner may then
-        have ended the wait of a title with no item ID, which the status
-        comment cannot show (SF-STATUS-NO-ITEM-1). So the shown reason must
-        name that change.
+        -TitleChangedAt: the newest change of the title, however old
+        (Get-SfTitleChangedTime), or $null. The owner may then have ended the
+        wait of a title with no item ID, which the status comment cannot show
+        (SF-STATUS-NO-ITEM-1). So the shown reason must name that change.
         An owner who ended another wait (a failed read, a step that stopped)
         accepted nothing. Everything else is false: the job waits for the
         owner with the reason.
@@ -229,8 +228,8 @@ function Get-SfJobFactsWrite {
         gives the facts document the key ask, for the step ask-decider
         (SF-DECIDER-FIRE-1).
         -RiskAccepted: the owner accepted a normal risk that the decider was
-        not sure of (Get-SfRiskAccepted). -TitleChangedAt: a change of the title
-        that the reason of the risk doubt must name (Get-SfRiskAcceptedState),
+        not sure of (Get-SfRiskAccepted). -TitleChangedAt: the newest change of
+        the title, which the reason of the risk doubt must name (Get-SfRiskAcceptedState),
         or $null.
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).

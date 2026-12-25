@@ -138,8 +138,8 @@ next run read that as "the owner accepts a normal risk". So a builder started
 with no risk label, and the job got no security pass.
 
 - **The rule** (design section 4, The decider is not sure of the risk). A
-  change of the title since the answer, or since the shown wait if that is
-  earlier, accepts nothing until the reason in the status comment names it.
+  change of the title accepts nothing until the reason in the status comment
+  names it. Round 5 removed a time window from this rule.
   The job waits again with the doubt and the time of the change. The next
   removal by an owner accepts the risk.
 - **Why the reason and not the time of the status comment.** The coordinator
@@ -170,3 +170,28 @@ with no risk label, and the job got no security pass.
 
 
 **Mutation checks of round 4.** 15 applied, 15 caught.
+
+### Review round 5 (2026-12-25)
+
+The reviewer found an order that still accepted the risk. The title lost its
+item ID and got it back. Then a second equal answer of the decider came, and a
+stranger removed the label, so the coordinator wrote the status again. The
+answer and the status were then both newer than the change of the title, and
+the time window of round 4 hid the change.
+
+- **The rule.** The time window is gone. The newest change of the title always
+  counts, and the shown reason must name it. The rule compares with what the
+  owner was shown, not with a time.
+- **No extra removal for an old change.** The first reason of the doubt names a
+  change from long before, so one removal by an owner accepts the risk.
+- **A wait from before this change.** If a job ticket already waits with the
+  doubt and its title ever changed, the shown reason does not name the change.
+  The owner then removes the label one time more.
+- **Tests.** The order above and an old change, each with both lock choices.
+  The case of round 4 that let a change from before the answer pass now
+  expects that the job waits. All five were seen to fail first.
+- **Found on the way.** If the title ever changed, and the first run stopped
+  between the label and the status, the owner removes the label two times. The
+  reason must not name the change while the label is on: an owner who ends the
+  wait for the title would then accept the risk. Two tests hold that order.
+  SF-RISK-ACCEPT-STOPPED-RUN-1 holds the extra removal.

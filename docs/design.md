@@ -1022,14 +1022,20 @@ each run that steps the job:
   A change of the title is an issue event `renamed` (GitHub's page "Issue event
   types", in the REST API for issue events; its source in the repository
   `github/docs` was read 2026-12-25). Each change counts, whoever made it and
-  whatever the titles were. It counts from the time of the answer, or of the
-  status comment if that is earlier. If one is there, the owner accepted
-  nothing, unless the reason in the status comment names the time of the newest
-  change. The job then waits again, and the reason names that time. So the text
-  of the status comment is new and the coordinator writes it. The next removal
-  by an owner accepts the risk. The time of the status comment alone decides
-  nothing here: the coordinator also writes it after a removal by another
-  account. A `renamed` event with no time that can be read is a failed read. Not
+  whatever the titles were. It also counts whenever it was made: the rule
+  compares the newest change with the reason that the owner was shown, never
+  with a time. The status comment and the answer can both be newer than the
+  change, because the coordinator writes the status again after a removal by
+  another account, and the decider can answer again. If the title ever changed,
+  the owner accepted nothing, unless the reason in the status comment names the
+  time of the newest change. The job then waits again, and the reason names that
+  time. So the text of the status comment is new and the coordinator writes it.
+  The next removal by an owner accepts the risk. The first reason of the doubt
+  already names a change from before it, so such a job needs one removal. A run
+  that finds the label on does not name the change: the owner can remove that
+  label for the title. So if the first run stopped between the label and the
+  status, the owner removes the label one time more
+  (SF-RISK-ACCEPT-STOPPED-RUN-1). A `renamed` event with no time that can be read is a failed read. Not
   verified: how late GitHub can list such an event. A removal by another
   account does not count: the job waits again, and the reason says so (The
   labels of a job ticket that gate a step, below). The coordinator uses the
