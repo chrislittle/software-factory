@@ -1093,21 +1093,59 @@ does not have to be: an Azure Functions coordinator has no lock issue.
 Anybody with write access can set a label, so a label counts only when an
 owner set it. The owners are the GitHub accounts in `owners` in the settings
 file. The merge proof reads the issue's labels and every page of its issue
-events, and gives for each label:
+events, and gives an answer for each label. The first row that fits gives the
+answer. "Later" means after the newest event of an owner, or each event when
+no owner made one.
 
-| The label is | The events say | The proof says |
+| The label is | The events of the label say | The proof says |
 |---|---|---|
-| on the issue | an owner made the newest `labeled` event | true |
-| on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
-| not on the issue | nobody removed it after an owner set it | false |
-| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
-| not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
+| either | an event has a Not known author | Not known |
+| on the issue | the newest event is an owner's `labeled` event | true |
+| on the issue | anything else, or no event | Not known |
+| not on the issue | the newest event of an owner is `labeled` | Not known |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account | false |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account | Not known |
+
+`tests/unit/JobLabelRules.Tests.ps1` reads this table. It compares the answer
+of each row with the code: the first row for labels or events that were not
+read, and the other rows for every sequence of up to 4 events. The case that
+`controlIssue` is null has its own test in `tests/unit/MergeProof.Tests.ps1`.
 
 A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
 Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
+This clears each Not known of the table, except the first two rows: a read
+that failed, and an event with a Not known author.
+
+**A removal that no event explains** (SF-CONTROL-LABEL-REMOVAL-1). A removal
+proves that the label was on. If no event before it shows that, an event is
+missing, and nobody can say who set the label. It is not verified that GitHub
+can give such a list. Each case, while the label is off:
+
+- **An owner's own removal** is an answer, also with no event before it: the
+  owner wanted the label off.
+- **A removal by another account** is Not known when no event shows that the
+  label was on. This is also so after an older removal: the label cannot be
+  removed two times with no event between them. It stays Not known until an
+  owner's own event, whatever other accounts do after it.
+- **A removal by another account after another account set the label** is
+  false. Only an owner's label counts, so there was no pause. This is not the
+  rule of the owner wait (below), where the label counts whoever set it.
+- **An event with a Not known author** is Not known, also when an owner's own
+  removal comes after it. The owner then has no way out by the label. No
+  recorded event has such an author (SF-CONTROL-LABEL-AUTHOR-1).
+- **An event that GitHub lists late.** If an owner set the label and no
+  removal is listed, the answer is Not known. If only another account set it
+  and no removal is listed, the answer is false: that label never counted. If
+  GitHub lists none of the events yet, nothing shows that one is missing, and
+  the answer is false.
+
+An issue whose label was never on has no event of it, so the answer is false.
+If an issue has an old removal that no event explains, the owner sets the
+label and removes it, one time. Then the answer is false.
+
 A label event counts as the owner's only when its login is in `owners` and
 it has no `performed_via_github_app`: the owner made it directly, not
 through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
@@ -1411,6 +1449,8 @@ with its reason, or the owner.
 | To sort | every job fact that the rules or the decider give is known | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
 | To sort | a fact stays Not known: the decider is off, is not sure, or did not answer in 30 minutes | Waits for the owner |
 | Ready | no work type label | routing chooses the work type and writes its `worker:<type>` label; the job stays at Ready (section 7, How the coordinator routes a job; SF-ROUTE-1) |
+| Ready | the type of the work type label is only off, or it is not built | starts no builder: the job waits, and not for the owner. It goes on by itself when that changes (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
+| Ready | the type of the work type label is not accepted, not in the registry or cannot take the job, or one of these is Not known | starts no builder: Waits for the owner (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
 | Building | the branch is pushed, the builder has finished, the job has no `risk:` label, and the branch changes a risky path | writes `risk:risky`; the job stays at Building (The branch risk step, below; SF-ROUTE-RISK-LABEL-1) |
@@ -2989,7 +3029,12 @@ module copy in `.factory/module/`:
 - The owner's removal of `factory:needs-owner` answers that stop. The
   coordinator reads the events of the job ticket (`Read-SfJobIssueEvents`)
   and the time an owner last removed the label
-  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). A
+  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). An
+  owner's own removal counts, whatever came before it. If a removal by a Not
+  known author comes after it, or no owner removed the label and such a
+  removal is there, the time is Not known, and the step stops
+  (SF-CONTROL-LABEL-REMOVAL-1). The decider's series (section 6) and the
+  count of the lock notes read the same time. A
   run that ended stops the step only when GitHub made it after that time.
   So the job asks once more, and a new run that ends with no merge stops
   it again. A read of the events that fails is Not known, and the step
@@ -3631,6 +3676,9 @@ job wait for the owner at once.
   (section 7, How the coordinator routes a job). A read of the item file that
   GitHub does not answer is a failed read; an item file that is not on the
   default branch is Not known.
+- At Ready with a work type label: the same item file, only when the type of
+  the label leaves a need of the job open (section 7, The check of the work
+  type label).
 - The settings file and the registry come from the run (section 5, The
   coordinator run): the trusted sources, the owners, the merge call, the
   risky paths and the builder room.
@@ -4636,14 +4684,55 @@ merge without the security pass.
 - In one run, a read after the label write that does not list that label is
   Not known: the run stops, so it never chooses a second type.
 - A work type label that is on the job is never replaced, whoever set it: an
-  owner's label wins over routing (SF-ROUTE-PIN-1 holds the reasons when that
-  type cannot take the job).
+  owner's label wins over routing. The type of the label must still be able
+  to take the job (The check of the work type label, below).
 - No usable type: the job waits with the reason from `Select-SfWorkType`. It
   waits for the owner only when a type needs the owner's acceptance.
 - A not-built type needs code, not the owner (section 14.7). If only
   not-built types can take the job, the reason says that the factory cannot
   build the job yet, and the job does not wait for the owner
   (SF-ROUTE-NOT-BUILT-1).
+
+**The check of the work type label** (SF-ROUTE-PIN-1,
+`Get-SfWorkTypeLabelAnswer`). At Ready, a job with a `worker:<type>` label
+gets this check before its builder starts. The label rules of section 4 come
+first: a label that does not count by who set it waits for the owner there,
+with the reason of those rules. The check only stops a start. It never chooses
+or replaces a type. In each case below
+no builder starts, and the reason says the cause and what to do:
+
+| Case | The job waits |
+|---|---|
+| The type is not in the registry, or it is not a builder. | for the owner |
+| The type cannot take the job: the job has a need that is not in its `canDo`, or the job is risky and the type runs at a place that takes no risky job (`Get-SfRiskyJobPlace`). | for the owner |
+| The type is not built. | not for the owner |
+| Not known: the registry, or a fact that the check needs, cannot be read. | for the owner |
+| The type is not proven and not accepted. It can also be off. | for the owner |
+| The type is only off: it is built, it is proven or accepted, and it can take the job. | not for the owner |
+
+The first case that is true gives the reason. A wait that is not for the
+owner is the plain wait of routing. The coordinator checks the label again in
+each run, so the job goes on by itself when the type is on, when the type is
+built, or when the owner replaces the label. This matters because routing can
+write the label itself, and the owner can set that type off and on while the
+job waits. No owner can accept a not-built type (section 14.7), so that wait is
+not for the owner, as in routing (SF-ROUTE-NOT-BUILT-1).
+
+A job that waits for the owner has the label `factory:needs-owner`, and it
+goes on only after the owner removes that label. So each of those reasons
+gives the step for its cause, and then says to remove that label. A Not known
+reason names each fact that could not be read, with the step for each.
+
+The needs are the facts of routing: a `risk:` label or the Paths line, and the
+Needs line. The coordinator reads the item file only when the `canDo` or the
+place of the type leaves a need open. A type that can take every job, such as
+the Claude Code builder on the PC, starts with no such read.
+
+A type at its limit is not one of these cases: the job waits for a free place,
+and it does not wait for the owner. The check runs at Ready only. If the owner
+sets a type off after its builder started, the job goes on with that type. The
+check does not read the setting `complexity` or the `scope:` label
+(SF-ROUTE-PIN-PLACES-1).
 
 ### Where builders run by default (SF-BUILDER-HOST-1)
 

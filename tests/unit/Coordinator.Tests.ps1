@@ -164,7 +164,7 @@ BeforeAll {
             an owner's own change has performed_via_github_app null; a change
             through a GitHub App names the app.
         #>
-        param($Gh, [long]$Issue = 1, [string]$Name = 'factory:paused', [ValidateSet('labeled', 'unlabeled')][string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null)
+        param($Gh, [long]$Issue = 1, [string]$Name = 'factory:paused', [ValidateSet('labeled', 'unlabeled')][string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null, [switch]$NoAppField)
         $i = $Gh.issues[[string]$Issue]
         if ($Kind -eq 'labeled') { if (-not $i.labels.Contains($Name)) { $i.labels.Add($Name) } } else { [void]$i.labels.Remove($Name) }
         $Gh.nextId++
@@ -176,6 +176,8 @@ BeforeAll {
                 performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
                 created_at               = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
             })
+        # An event whose author is Not known (design section 4).
+        if ($NoAppField) { $i.events[$i.events.Count - 1].Remove('performed_via_github_app') }
     }
     function Add-SfFakeComment {
         <# A comment posted on the model, by the coordinator unless another author is given. #>
@@ -3003,6 +3005,38 @@ Describe 'Invoke-SfCoordinatorRun: the pause stops new workers (SF-PAUSE-WORKERS
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
     }
 
+    It 'a removal of the pause by another account that no event explains is Not known: no builder starts; after the owner sets and removes the pause, the builder starts once (SF-CONTROL-LABEL-REMOVAL-1)' {
+        $gh = New-SfFakeGitHub
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled -Login 'contoso-visitor'
+        Use-SfFakeGitHub $gh
+        foreach ($i in 1..2) {
+            $null = Invoke-SfRun
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Pause: Not known.*'
+            $gh.clock = $gh.clock.AddMinutes(31)
+        }
+        # The way out of the design: the owner sets the pause and removes it,
+        # and then ends the wait of the job.
+        Add-SfFakeLabelEvent -Gh $gh
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+        Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+        foreach ($i in 1..2) { $gh.clock = $gh.clock.AddMinutes(31); $null = Invoke-SfRun }
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'a target that was never paused starts its builder: old events of other labels, and a pause label that another account set and removed (SF-CONTROL-LABEL-REMOVAL-1)' {
+        $gh = New-SfFakeGitHub
+        Add-SfFakeLabelEvent -Gh $gh -Name 'bug' -Kind unlabeled -Login 'contoso-visitor'
+        Add-SfFakeLabelEvent -Gh $gh -Name 'factory:release-stop' -Kind unlabeled -Login 'contoso-visitor'
+        Add-SfFakeLabelEvent -Gh $gh -Login 'contoso-visitor'
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled -Login 'contoso-visitor'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
     It 'a pause that an owner set and then removed is off: the builder starts' {
         $gh = New-SfFakeGitHub
         Add-SfFakeLabelEvent -Gh $gh
@@ -3755,6 +3789,35 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
             $lines | Should -Not -Match 'Lock: Not known'
             $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
             @(Get-SfStarts $gh).Count | Should -Be 1
+        }
+
+        It 'the run that reports, stopped at its release, then a removal by a Not known author, and an owner''s own removal <When>: <Starts> builder start (SF-CONTROL-LABEL-REMOVAL-1)' -ForEach @(
+            @{ When = 'after it'; OwnerLast = $true; Starts = 1 }
+            @{ When = 'before it'; OwnerLast = $false; Starts = 0 }
+        ) {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Invoke-SfFailedLockRuns $gh 3
+            $gh.killAt = $gh.writes + 6
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $gh.dead = $false
+            $gh.killAt = 0
+            foreach ($unread in $(if ($OwnerLast) { $true, $false } else { $false, $true })) {
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner'
+                Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -NoAppField:$unread
+            }
+            $lines = @(for ($i = 0; $i -lt 3; $i++) { $gh.clock = $gh.clock.AddMinutes(31); (Invoke-SfRun).Summary })
+            @(Get-SfStarts $gh).Count | Should -Be $Starts
+            if ($OwnerLast) {
+                $lines | Should -Not -Match 'Lock: Not known'
+                $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            }
+            else {
+                $lines[0] | Should -Match ([regex]::Escape((Get-SfLockWords 3 $false)))
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            }
         }
 
         It 'the run that reports, stopped at its release, then a GitHub App removes the label: that is no answer of the owner, so the next run stops the job again' {
@@ -5652,6 +5715,137 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         @($gh.calls | Where-Object { $_ -like "GET *contents/$script:routeItem" }).Count | Should -Be 0
     }
 
+    # SF-ROUTE-PIN-1: a label that names a type that cannot take the job.
+    It 'the owner''s label names <What>: the job waits with the true reason, for the owner: <Owner>, and no builder starts' -ForEach @(
+        @{ What = 'a type that is off'; Type = 'claude-code-pc-builder'; Off = $true; Owner = $false; Needs = 'none'; Want = 'The work type label of the job ticket names the Claude Code builder on the PC. That work type is off. To start the job, set it on. Or replace the label with the label of another builder.' }
+        @{ What = 'a type that is not accepted'; Type = 'copilot-cli-pc-builder'; Off = $false; Owner = $true; Needs = 'none'; Want = 'The work type label of the job ticket names the GitHub Copilot CLI builder on the PC. That work type is on but not proven. To start the job, the owner accepts it, or its probe passes. Or replace the label with the label of another builder. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+        @{ What = 'a type that is not in the registry'; Type = 'no-such-type'; Off = $false; Owner = $true; Needs = 'none'; Want = 'The work type label of the job ticket names a work type that is not in the registry. Replace the label with the label of a builder in the registry. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+        @{ What = 'a type that cannot take the job'; Type = 'copilot-coding-agent'; Off = $false; Owner = $true; Needs = 'pc-tools'; Want = 'The job needs a tool that only the PC has. The work type label of the job ticket names the GitHub Copilot coding agent. That work type cannot take such a job. Replace the label with the label of a builder that can. Then remove the label factory:needs-owner from the job ticket. The job waits for the owner.' }
+    ) {
+        $make = {
+            $g = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem -Needs $Needs) -Extra @("worker:$Type")
+            if ($Off) {
+                $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+                foreach ($e in $doc.workTypes) { if ($e.key -ceq $Type) { $e.on = $false } }
+                $g.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+            }
+            $g
+        }
+        $check = {
+            param($Gh)
+            (Get-SfStatusDoc $Gh).reason | Should -BeExactly $Want
+            (Get-SfStatusDoc $Gh).needsOwner | Should -Be $Owner
+            @($Gh.issues['7'].labels) -ccontains 'factory:needs-owner' | Should -Be $Owner
+            $Gh.issues['7'].labels | Should -Contain 'factory:ready'
+            @(Get-SfWorkerLabels $Gh) | Should -Be @("worker:$Type")
+            @(Get-SfStarts $Gh).Count | Should -Be 0
+        }
+        $gh = & $make
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        & $check $gh
+        # Kill and resume (hard rule 3): the run stops before each write.
+        $gh.writes | Should -BeGreaterThan 1
+        foreach ($kill in 1..$gh.writes) {
+            $w = & $make
+            Use-SfFakeGitHub $w
+            $w.killAt = $kill
+            $null = Invoke-SfRun
+            $w.dead = $false
+            $w.killAt = 0
+            $w.clock = $w.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            & $check $w
+        }
+    }
+
+    # The way out of each cause: the owner does what the reason says, and the
+    # builder starts. A job with factory:needs-owner does not go on before the
+    # owner removes that label, so its reason must say so.
+    It 'the way out of "<What>": the owner does what the reason says, and one builder starts' -ForEach @(
+        @{ What = 'only off'; Type = 'claude-code-pc-builder'; Set = @{ on = $false }; Say = '*set it on.*'; Undo = @{ on = $true }; Owner = $false }
+        @{ What = 'only off, a builder that reads the item file'; Type = 'copilot-coding-agent'; Set = @{ on = $false }; Say = '*set it on.*'; Undo = @{ on = $true }; Owner = $false }
+        @{ What = 'only off, and the owner replaces the label'; Type = 'copilot-coding-agent'; Set = @{ on = $false }; Say = '*Or replace the label*'; Replace = $true; Owner = $false }
+        @{ What = 'not built, and then it is built'; Type = 'claude-code-pc-builder'; Set = @{ proof = 'not-built' }; Say = '*is not built.*'; Undo = @{ proof = 'proven' }; Owner = $false }
+        @{ What = 'not built, and the owner replaces the label'; Type = 'copilot-coding-agent'; Set = @{ proof = 'not-built' }; Say = '*is not built. Replace the label*'; Replace = $true; Owner = $false }
+        @{ What = 'not accepted'; Type = 'copilot-coding-agent'; Set = @{ proof = 'to-prove'; ownerAcceptsUnproven = $false }; Say = '*the owner accepts it*'; Undo = @{ ownerAcceptsUnproven = $true }; Owner = $true }
+        @{ What = 'off and not accepted'; Type = 'copilot-coding-agent'; Set = @{ on = $false; proof = 'to-prove'; ownerAcceptsUnproven = $false }; Say = '*set it on, and the owner accepts it*'; Undo = @{ on = $true; ownerAcceptsUnproven = $true }; Owner = $true }
+        @{ What = 'not in the registry'; Type = 'no-such-type'; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'not a builder'; Type = 'claude-reviewer'; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'a need that the type cannot do'; Type = 'copilot-coding-agent'; Item = @{ Needs = 'pc-tools' }; Say = '*Replace the label*'; Replace = $true; Owner = $true }
+        @{ What = 'a risky job on a runner'; Type = 'copilot-coding-agent'; Item = @{ Paths = '.github/workflows/ci.yml' }; Say = '*Replace the work type label*'; Replace = $true; Owner = $true }
+        @{ What = 'no item file on the default branch'; Type = 'copilot-coding-agent'; NoItem = $true; Say = 'Not known: *Put that file on the default branch.*'; Repair = $true; Owner = $true }
+        @{ What = 'a job ticket that names no item file'; Type = 'copilot-coding-agent'; Body = 'No path.'; Say = 'Not known: *Write the path of one item file*'; Repair = $true; Owner = $true }
+        @{ What = 'an item file with no Paths line and no Needs line'; Type = 'copilot-coding-agent'; Bare = $true; Say = 'Not known: *Put one Paths line*Put one Needs line*'; Repair = $true; Owner = $true }
+    ) {
+        $setType = {
+            param($Gh, [hashtable]$Fields)
+            $doc = $Gh.files['.factory/work-types.json'] | ConvertFrom-Json -AsHashtable
+            $entry = @($doc.workTypes | Where-Object { $_.key -ceq $Type })[0]
+            foreach ($field in $Fields.Keys) { $entry[$field] = $Fields[$field] }
+            if ($entry.proof -ceq 'not-built') { $entry.Remove('measuredBy') }
+            $Gh.files['.factory/work-types.json'] = $doc | ConvertTo-Json -Depth 20
+        }
+        $itemArgs = if ($Item) { $Item } else { @{} }
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Item (New-SfRouteItem @itemArgs) -Extra @("worker:$Type")
+        if ($Set) { & $setType $gh $Set }
+        if ($NoItem) { $gh.files.Remove($script:routeItem) }
+        if ($Body) { $gh.issues['7'].body = $Body }
+        if ($Bare) { $gh.files[$script:routeItem] = '# SF-DEMO-1: a demo item' }
+        Use-SfFakeGitHub $gh
+        # Four runs: the wait is the same, and no builder starts.
+        foreach ($n in 1..4) {
+            $null = Invoke-SfRun
+            (Get-SfStatusDoc $gh).reason | Should -BeLike $Say
+            (Get-SfStatusDoc $gh).reason -clike '*Then remove the label factory:needs-owner from the job ticket.*' | Should -Be $Owner
+            @($gh.issues['7'].labels) -ccontains 'factory:needs-owner' | Should -Be $Owner
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.clock = $gh.clock.AddMinutes(31)
+        }
+
+        $want = $Type
+        if ($Undo) { & $setType $gh $Undo }
+        if ($Replace) {
+            $want = $script:pcBuilder
+            $null = $gh.issues['7'].labels.Remove("worker:$Type")
+            $gh.issues['7'].labels.Add("worker:$want")
+        }
+        if ($Repair) {
+            $gh.issues['7'].body = "The item file is $script:routeItem."
+            $gh.files[$script:routeItem] = New-SfRouteItem
+        }
+        if ($Owner) {
+            $null = Invoke-SfRun
+            @(Get-SfStarts $gh).Count | Should -Be 0 -Because 'the label factory:needs-owner is still on the job ticket'
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = $gh.issues['7'].labels.Remove('factory:needs-owner')
+        }
+        $null = Invoke-SfRun
+        $starts = @(Get-SfStarts $gh)
+        $starts.Count | Should -Be 1
+        $starts[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $want"
+        $gh.issues['7'].labels | Should -Contain 'factory:building'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'the owner''s label names the agent on a runner, and it can take the job: the item file is read, and that builder starts' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh)[0].body.Split("`n")[0] | Should -BeExactly "start worker builder round 1 commit none type $script:agentType"
+        @($gh.calls | Where-Object { $_ -eq "GET repos/contoso/target/contents/$script:routeItem" }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'a read of the item file that GitHub does not answer, with a work type label: a failed read, not an owner wait and not a start' {
+        $gh = New-SfRouteGitHub -Complexity 'simple' -Extra @("worker:$script:agentType")
+        $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like "*contents/$script:routeItem" }
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the item file*'
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     # SF-REGISTRY-REMOVE-1: job 9 runs on a work type that the owner took out
     # of the registry.
     It 'a job runs on a type that is not in the registry: a <Complexity> job <Word>' -ForEach @(
@@ -6253,6 +6447,38 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
             $null = Invoke-SfRunAfter $gh 5
             @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+        }
+
+        It 'a removal by a Not known author, and then the owner removes the label: one new question and one new dispatch, never a third, and a failed read still counts (SF-CONTROL-LABEL-REMOVAL-1)' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $null = Invoke-SfRunAfter $gh 31
+            Add-SfOwnerWaitEvent $gh
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -NoAppField
+            # The author of the last removal is Not known: a failed read, and
+            # nothing is asked.
+            $null = Invoke-SfRunAfter $gh 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner'
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Remove-SfOwnerWait $gh
+            # Another read fails now: the count goes on, and nothing is asked.
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/factory-decider.yml/runs' }
+            $null = Invoke-SfRunAfter $gh 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 2
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the runs of the decider workflow*'
+            $gh.deciderDispatches.Count | Should -Be 1
+            $gh.failOn = $null
+            foreach ($i in 1..3) { $null = Invoke-SfRunAfter $gh 5 }
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+            $gh.deciderDispatches.Count | Should -Be 2
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
         }
 
         It 'the answer comes: the job facts are written, and nothing is asked again' {
@@ -6861,6 +7087,12 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
 
     BeforeAll {
         $script:cloudBuilder = 'claude-cloud-builder'
+        function Add-SfFakeItemFile {
+            <# The item file of job 7 on main, with no needs: the check of the work type label reads it (SF-ROUTE-PIN-1). #>
+            param($Gh)
+            $Gh.issues['7'].body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'
+            $Gh.files['docs/backlog/sf-demo-1-a-demo-item.md'] = "# SF-DEMO-1: a demo item`n`n> **Paths** | docs/demo.md |`n> **Needs** | none |`n"
+        }
         function New-SfCloudGitHub {
             <# Job 7 at Ready for the Claude cloud builder, which the owner set on knowingly. #>
             param([string[]]$Labels = @('factory:ready', "worker:$script:cloudBuilder"))
@@ -6869,6 +7101,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             foreach ($e in $doc.workTypes) { if ($e.key -ceq $script:cloudBuilder) { $e.ownerAcceptsUnproven = $true } }
             $g.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
             Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels $Labels
+            Add-SfFakeItemFile $g
             $g
         }
         function Get-SfJobWrites { param($Gh) @($Gh.calls | Where-Object { $_ -notlike 'GET *' -and $_ -like '*/issues/7/*' }) }
@@ -6934,6 +7167,7 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
     It 'writes start:copilot-cloud-agent after the start record of the Copilot cloud agent, and no start:builder (SF-COPILOT-AGENT-START-NO-PC-1)' {
         $g = New-SfFakeGitHub
         Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels @('factory:ready', 'worker:copilot-coding-agent')
+        Add-SfFakeItemFile $g
         Use-SfFakeGitHub $g
         $null = Invoke-SfRun
         @(Get-SfStarts $g).Count | Should -Be 1
@@ -7443,6 +7677,29 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
         $out.Threw | Should -BeNullOrEmpty
         $out.MergeAsk | Should -BeExactly 'asked'
         @($out.Calls) | Should -Be @('branch', 'head trunk', "list $script:mwMain", 'events 7', "dispatch trunk 7 16 $script:mwHead")
+    }
+
+    It 'a removal by a Not known author, and the owner''s own removal after it: one new dispatch, and the run of that dispatch is never asked for again (SF-CONTROL-LABEL-REMOVAL-1)' {
+        $unread = New-SfMwLabelEvent -At '2026-12-15T10:20:00Z' -Id 4999
+        $unread.Remove('performed_via_github_app')
+        $events = @($unread, (New-SfMwLabelEvent))
+        $old = New-SfMwRun -Status 'completed'
+        $out = Invoke-SfAskMergeRun -Runs @($old) -Events $events
+        $out.Threw | Should -BeNullOrEmpty
+        $out.MergeAsk | Should -BeExactly 'asked'
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1
+        # The new run is open: the job waits. It ended: the step stops.
+        $open = Invoke-SfAskMergeRun -Runs @($old, (New-SfMwRun -Made '2026-12-15T11:05:00Z')) -Events $events
+        $open.MergeAsk | Should -BeExactly 'waits'
+        $ended = Invoke-SfAskMergeRun -Runs @($old, (New-SfMwRun -Status 'completed' -Made '2026-12-15T11:05:00Z')) -Events $events
+        $ended.Threw | Should -BeLike 'The merge workflow ran for the head commit*'
+        @(@($open.Calls) + @($ended.Calls) | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+        # A removal by a Not known author after the owner's: Not known.
+        $late = New-SfMwLabelEvent -At '2026-12-15T11:30:00Z' -Id 5002
+        $late.Remove('performed_via_github_app')
+        $stop = Invoke-SfAskMergeRun -Runs @($old) -Events (@($events) + $late)
+        $stop.Threw | Should -BeExactly 'Not known: the coordinator could not read who removed factory:needs-owner from the job ticket.'
+        @($stop.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
     }
 
     It 'a run that ended, and no owner removed the label after it (<What>): the step stops, and no dispatch goes' -ForEach @(

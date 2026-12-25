@@ -16,6 +16,7 @@ BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
+    . (Join-Path $PSScriptRoot '_WorkerExit.ps1')
 
     $script:pwsh = [System.Environment]::ProcessPath
 
@@ -54,12 +55,6 @@ BeforeAll {
         <# A pwsh command that writes the names of its environment variables, as JSON, to -Path. #>
         param([string]$Path)
         "[System.IO.File]::WriteAllText('$Path', (ConvertTo-Json -Compress -InputObject @([System.Environment]::GetEnvironmentVariables().Keys | ForEach-Object { [string]`$_ })))"
-    }
-    function Wait-SfTestFile {
-        param([string]$Path, [int]$Seconds = 60)
-        $until = [DateTime]::UtcNow.AddSeconds($Seconds)
-        while (-not [System.IO.File]::Exists($Path) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
-        [System.IO.File]::Exists($Path)
     }
     function Read-SfTestNames {
         param([string]$Path)
@@ -156,11 +151,10 @@ Describe 'the worker starts without the session variables (Start-SfPcWorkerProce
         $folder = Join-Path $TestDrive ('w-' + [guid]::NewGuid().ToString('n'))
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone'))
         $out = Join-Path $folder 'env-names.json'
-        $null = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh; c = (Get-SfTestEnvCommand -Path $out) } {
+        $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh; c = (Get-SfTestEnvCommand -Path $out) } {
             param($f, $x, $c) Start-SfPcWorkerProcess -Folder $f -FilePath $x -Arguments @('-NoProfile', '-NonInteractive', '-Command', $c) -WorkingDirectory (Join-Path $f 'clone')
         }
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
-        ([System.IO.File]::ReadAllText((Join-Path $folder 'exit.json')) | ConvertFrom-Json -AsHashtable).exitCode | Should -Be 0
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
         $names = Read-SfTestNames -Path $out
         $names.Count | Should -BeGreaterThan 3
         $gone = @($names | Where-Object { InModuleScope SoftwareFactory -Parameters @{ n = $_ } { param($n) Test-SfPcSessionVariableName -Name $n } })
@@ -175,11 +169,11 @@ Describe 'the worker starts without the session variables (Start-SfPcWorkerProce
         foreach ($name in $script:plantedGone + $script:plantedKept) { $before[$name] = [System.Environment]::GetEnvironmentVariable($name) }
         $folder = Join-Path $TestDrive ('w-' + [guid]::NewGuid().ToString('n'))
         $null = [System.IO.Directory]::CreateDirectory((Join-Path $folder 'clone'))
-        $null = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh } {
+        $proc = InModuleScope SoftwareFactory -Parameters @{ f = $folder; x = $script:pwsh } {
             param($f, $x) Start-SfPcWorkerProcess -Folder $f -FilePath $x -Arguments @('-NoProfile', '-NonInteractive', '-Command', 'exit 0') -WorkingDirectory (Join-Path $f 'clone')
         }
         foreach ($name in $before.Keys) { [System.Environment]::GetEnvironmentVariable($name) | Should -BeExactly $before[$name] -Because "the start puts $name back" }
-        Wait-SfTestFile -Path (Join-Path $folder 'exit.json') -Seconds 60 | Should -BeTrue
+        Wait-SfTestWorkerExit -Folder $folder -Process $proc | Should -Be 0
     }
 }
 
