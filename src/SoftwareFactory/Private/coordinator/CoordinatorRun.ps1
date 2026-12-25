@@ -261,11 +261,66 @@ function Read-SfCoordinatorPause {
     [pscustomobject]@{ Paused = (Get-SfControlLabelState -Labels $labels -Events $events -Owners $owners -Name 'factory:paused'); Failed = $false }
 }
 
+function Get-SfShownOwnerWait {
+    <#
+        When the status comment shows a wait for the owner: At, the time of
+        its last change, and Reason. Else $null. A time that cannot be read is
+        -Now, so the wait stays.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments,
+        [Parameter()][AllowNull()][object[]]$Sources,
+        [Parameter(Mandatory)][DateTimeOffset]$Now
+    )
+    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Sources
+    if ($status.Result -ne 'one') { return $null }
+    $shown = ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body'])
+    if ($shown.Result -ne 'ok' -or $shown.Status['needsOwner'] -ne $true) { return $null }
+    $at = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
+    [pscustomobject]@{ At = $(if ($null -eq $at) { $Now } else { $at }); Reason = $shown.Status['reason'] }
+}
+
+function Get-SfRiskAcceptedState {
+    <#
+        For a job at To sort: whether the owner accepted a normal risk that
+        the decider was not sure of (Get-SfRiskAccepted; design section 4, The
+        intake step; SF-INTAKE-READY-1). -LabelEvents: the issue events that
+        the reader read for the label rules (SF-OWNER-LABEL-RULE-1), so one run
+        never decides on two lists. It reads them only when the answer is
+        eligible with a risk that is not sure, the job ticket has
+        no risk: label and no factory:needs-owner, and the status comment
+        shows a wait for the owner that names this doubt. In any other case
+        nothing was accepted.
+        Returns Accepted and Failed (the events are Not known: a failed read,
+        never a yes).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Context,
+        [Parameter(Mandatory)][long]$Job,
+        [Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels,
+        [Parameter(Mandatory)][object]$Answer,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Item,
+        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments,
+        [Parameter()][AllowNull()][object]$LabelEvents
+    )
+    $out = { param($accepted, $failed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed } }
+    if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or @($Labels | Where-Object { $_ -clike 'risk:*' }).Count) { return (& $out $false $false) }
+    $said = ConvertFrom-SfJobFactsAnswer -Json $Answer.Text -Issue $Job -Item $Item
+    if ($said.Intake -cne 'eligible' -or $said.Risk -cne 'not-sure') { return (& $out $false $false) }
+    $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
+    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false) }
+    $series = Get-SfDeciderSeries -LabelEvents $LabelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
+    if ($series.State -ceq 'not-known') { return (& $out $false $true) }
+    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At) $false
+}
+
 function Read-SfDeciderAsk {
     <#
     .SYNOPSIS
-        For a job at To sort with a missing fact and no answer of the
-        decider: reads what says whether the coordinator asks, starts or
+        For a job at To sort with no answer of the decider: reads what says
+        whether the coordinator asks, starts or
         waits (design section 6, How the coordinator asks the decider;
         SF-DECIDER-FIRE-1).
     .DESCRIPTION
@@ -296,18 +351,9 @@ function Read-SfDeciderAsk {
     if (-not (Test-SfJobFactsNeedDecider -Labels $Labels) -or $Labels -ccontains 'factory:needs-owner') { return (& $out $Answer $null) }
     if (-not (Test-SfDeciderWorkflowOn -Registry $Context.Registry)) { return (& $none 'The decider gave no answer.') }
 
-    # When the status comment shows a wait for the owner: the time of its
-    # last change. A time that cannot be read is now, so the wait stays.
     $now = Get-SfCoordinatorClock
-    $waitAt = $null
-    $status = Find-SfCoordinatorStatusComment -Comments $Comments -Sources $Context.Sources
-    if ($status.Result -eq 'one') {
-        $shown = ConvertFrom-SfStatusComment -Body ([string]$status.Comment['body'])
-        if ($shown.Result -eq 'ok' -and $shown.Status['needsOwner'] -eq $true) {
-            $waitAt = ConvertTo-SfLockTime -Value $status.Comment['updated_at']
-            if ($null -eq $waitAt) { $waitAt = $now }
-        }
-    }
+    $shownWait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now $now
+    $waitAt = if ($null -ne $shownWait) { $shownWait.At } else { $null }
     $eventsName = 'the issue events of the job ticket'
     # A plain assignment keeps the list a list.
     try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
@@ -473,8 +519,12 @@ function Read-SfCoordinatorJob {
             try { $read['factsAnswer'] = Get-SfJobFactsAnswer -Comments @($read['comments']) -Job $Job -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -TrustedSources $trusted -Owners $owners -CoordinatorSources @($Context.Sources) -Now (Get-SfCoordinatorClock) }
             catch { $read['factsAnswerError'] = $true }
             # What the coordinator does about a missing answer: ask, start or
-            # wait (SF-DECIDER-FIRE-1).
+            # wait (SF-DECIDER-FIRE-1). Before it: whether the owner accepted
+            # a risk that the answer is not sure of (SF-INTAKE-READY-1).
             if (-not $read['factsAnswerError']) {
+                $accepted = Get-SfRiskAcceptedState -LabelEvents $read['labelEvents'] -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -Comments @($read['comments'])
+                $read['riskAccepted'] = $accepted.Accepted
+                $read['riskAcceptedError'] = $accepted.Failed
                 $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Comments @($read['comments'])
                 $read['factsAnswer'] = $asking.Answer
                 $read['deciderAskError'] = $asking.Failed

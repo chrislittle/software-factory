@@ -21,6 +21,9 @@ SF-DECIDER-SOURCE-1:
   owner.
 - The decider's answer comment comes from the decider identity; the
   coordinator writes the job fact labels from it.
+- The intake answer eligible moves the job to Ready with no person's label
+  (SF-INTAKE-READY-1). An item that needs an act by hand gets the answer not
+  for the factory, and the job waits for the owner with that reason.
 - A comment in the same form from the owner's account does not count.
 - A decider that does not answer: after 30 minutes the job waits for the
   owner, with the reason.
