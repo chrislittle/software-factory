@@ -43,7 +43,10 @@ function Invoke-SfPcWorkerRun {
              started          the worker runs;
              refused, failed  the command writes the end record with failed;
              already-running  nothing more;
-             Not known        the command writes nothing.
+             Not known        the command writes nothing;
+          5. delete the clone, and later the folder, of each worker that
+             ended, when its job ticket is closed (Invoke-SfPcFolderCleanup,
+             SF-PC-WORKER-FOLDERS-1).
         The status script of a Claude Code builder names the tool calls that
         Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
         the report line of the worker, cleaned, and never into an end record.
@@ -259,7 +262,6 @@ function Invoke-SfPcWorkerRun {
     $statusRead = @($plans | Where-Object { $_.Item.Action -ceq 'status' } | ForEach-Object {
             [pscustomobject]@{ Head = (& $lineOf $_.Job $_.Item.Worker); Folder = (Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $_.Job -Worker $_.Item.Worker); StartRecordId = [long]$_.Item.Worker['id'] }
         })
-    $lostLines = [System.Collections.Generic.List[object]]::new()
     $denialMarks = @(Add-SfPcDenialLines -Root $root -Repository $Repository -Registry $registry -Lines $lines -Workers $statusRead -Began $began)
 
     # ---- 4. the new start records ----
@@ -350,11 +352,12 @@ function Invoke-SfPcWorkerRun {
         # stops after its claim leaves the proof that this PC posted it
         # (SF-PC-WORKER-FOLDER-MOVE-1).
         $token = New-SfLockToken
-        # A folder behind a link posts no claim: the clear and the clone would
-        # act where the link points.
-        try { $linkProblem = Write-SfPcWorkerClaimFile -Folder $folder -Token $token }
+        # A folder behind a link posts no claim: the move and the clone would
+        # act where the link points. Nor does a folder whose earlier worker
+        # can still run (SF-PC-WORKER-FOLDERS-1).
+        try { $stay = Write-SfPcWorkerClaimFile -Root $root -Folder $folder -Repository $Repository -Job $job -Worker $worker -Token $token }
         catch { $lines.Add("${head}: Not known: the command could not write to the worker folder. It posted no claim."); continue }
-        if ($linkProblem) { $lines.Add("${head}: $(Get-SfPcFolderLinkWords -Problem $linkProblem -Folder $folder) The command posted no claim."); continue }
+        if ($stay) { $lines.Add("${head}: $stay The command posted no claim."); continue }
 
         # The claim: two runs at once start one worker.
         $claims++
@@ -379,17 +382,11 @@ function Invoke-SfPcWorkerRun {
         if ($same[0].Limit.State -cne 'inside') { $lines.Add("${head}: $($same[0].Limit.Reason) The command starts no $(Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])) for this start record."); continue }
 
         # The worker folder (computed before the claim), with the full names
-        # of the worker and a new clone of the default branch.
+        # of the worker and a new clone of the default branch. What an earlier
+        # start left moves aside, and the file of the claim stays.
         try {
-            $lostLogs = [System.Collections.Generic.List[string]]::new()
-            $linkProblem = Clear-SfPcWorkerFolder -Folder $folder -Token $token -Root $root -WorkTypeEntry $entry -Lost $lostLogs
-            foreach ($markPath in $lostLogs) {
-                # Complete-SfPcDenialLines adds the end of the line: only then is it known which report has the denials.
-                $lostLines.Add([pscustomobject]@{ Index = $lines.Count; MarkPath = $markPath; Head = $head })
-                $lines.Add("${head}: The command could not copy the log of an earlier worker in the same folder.")
-            }
-            if ($linkProblem) { $lines.Add("${head}: $(Get-SfPcFolderLinkWords -Problem $linkProblem -Folder $folder) The command cleared nothing and wrote no end record."); continue }
-            Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
+            $stay = New-SfPcWorkerFolder -Root $root -Folder $folder -Repository $Repository -Job $job -Worker $worker -Token $token
+            if ($stay) { $lines.Add("${head}: $stay The command moved nothing and wrote no end record."); continue }
         }
         catch {
             $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. A later run reads the worker.")
@@ -442,8 +439,14 @@ function Invoke-SfPcWorkerRun {
             default { $lines.Add("${head}: Not known: the start script could not tell if the worker started. The command wrote no end record.") }
         }
     }
+
+    # ---- 5. the folders of the workers that ended ----
+    # Before the marks of this run: only a mark of an earlier run lets a log go.
+    $openJobs = [long[]]@(@($open) | Where-Object { $_ -is [System.Collections.IDictionary] } | ForEach-Object { $_['number'] })
+    foreach ($line in @(Invoke-SfPcFolderCleanup -Root $root -Repository $Repository -OpenJobs $openJobs -Registry $registry -TrustedSources $trusted -Owners $owners -Began $began)) { $lines.Add($line) }
+
     # The last act: a run that stops before it leaves no mark, so the next run
     # shows the denied commands again.
-    $lines = @(Complete-SfPcDenialLines -Lines $lines -Pending $denialMarks -Lost $lostLines)
+    $lines = @(Complete-SfPcDenialLines -Root $root -Lines $lines -Pending $denialMarks)
     & $finish
 }
