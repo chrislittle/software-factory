@@ -891,7 +891,7 @@ Describe 'a PC worker past its time limit (SF-WORKER-TIME-LIMIT-1, design sectio
 
     It 'the command runs the stop script, and then writes the end record failed: stop <Answer>' -ForEach @(
         @{ Answer = 'stopped'; Did = 'The command stopped the worker and wrote the end record with failed.' }
-        @{ Answer = 'not-running'; Did = 'The worker was not running. The command wrote the end record with failed.' }
+        @{ Answer = 'not-running'; Did = 'The command found no worker process that runs. It wrote the end record with failed.' }
     ) {
         Add-SfTestLateWorker
         $a = $Answer
@@ -992,7 +992,7 @@ Describe 'a PC worker past its time limit (SF-WORKER-TIME-LIMIT-1, design sectio
         [System.IO.Directory]::Exists($folder) | Should -BeFalse -Because 'an empty folder would read as no worker started'
         $r.Running | Should -Be 1
         $r.Stopped | Should -Be 0
-        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: the folder was moved or deleted, the command cannot read it, another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push. The command stopped nothing and wrote no end record. If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
+        @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: something moved or deleted the folder, or the command cannot read it. Or another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push. The command stopped nothing and wrote no end record. If you know that the worker does not run, post an end record. It counts only from an account in owners in the settings file. Post this line as a comment on issue 7: end worker builder round 1 commit none result failed'
         # The coordinator reads the same records as a failed worker that can still run.
         $read = InModuleScope SoftwareFactory -Parameters @{ c = @($script:h.comments['7']); s = ($script:settingsText | ConvertFrom-Json -AsHashtable); r = $script:registryText; n = $script:h.now } {
             param($c, $s, $r, $n)
@@ -1038,7 +1038,7 @@ Describe 'a PC worker past its time limit (SF-WORKER-TIME-LIMIT-1, design sectio
         $null = Invoke-SfTestRun
         (Get-SfTestRuns -Hub $script:h -Script start).Count | Should -Be 0
         (Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be $Ends
-        if ($Ends) { @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. The worker was not running. The command wrote the end record with failed.' }
+        if ($Ends) { @($r.Report) | Should -Contain 'Issue 7, builder, round 1: the worker is past its time limit of 1440 minutes. The command found no worker process that runs. It wrote the end record with failed.' }
     }
 
     It 'past its limit, a worker process that can have begun with no worker.json is Not known: no end record, and it still counts' {
