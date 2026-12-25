@@ -105,8 +105,9 @@ and the gate back to a string that starts with `risk:`.
 **Full suite.** The first run had one failure: the merge call gate refused
 `[string]::Equals` in `Read-SfCoordinatorJob`. The code now uses `-contains`,
 and the gate did not change. The second run, on commit 7be8e1ad: 8038 passed, 0
-failed. Later merges of main came after that commit, and the full suite ran
-again before each push.
+failed. After later merges of main, only the touched test files ran, until
+2026-12-25. The full suite then ran again, with SF-INTAKE-READY-1 and the change
+below: 8944 passed, 0 failed.
 
 **After SF-INTAKE-READY-1.** That item added a reader on main that compared the
 name with its case: `Get-SfRiskAcceptedState`, which reads whether the owner
