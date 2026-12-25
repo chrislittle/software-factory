@@ -128,3 +128,40 @@ Three limits of the words, which open nothing in the guard:
 - The reason for a `./` action says to write `$/`, also on GitHub Enterprise
   Server, which does not have it. The section of the agent guide that the
   reason names gives the way out there.
+
+**The correction after the owner's scan.** The scan found one defect (Low): the
+guard took the stored text of a `$/` action as the text that runs. If GitHub
+gives the action from a git archive, a `.gitattributes` file of the branch can
+turn a comment into `continue-on-error: true`. That GitHub uses an archive is
+not verified (SF-CI-CALLED-FILES-SANDBOX-1). What `git archive` does was
+measured with git 2.43.0 (design section 5).
+
+- The rule is in `Private/bootstrap/ActionAttributes.ps1`. It has a list of the
+  safe attributes. Each other attribute gives Not known, but not when its
+  pattern provably cannot match the action or a folder on its path.
+- The merge proof reads each folder on the path of an action as a git tree. A
+  symbolic link or a submodule there gives Not known.
+- `notKnown` of `ciCalledFiles` has three more codes: `attributes`,
+  `attributesNotRead` and `link`. Merge proof version 9 is not on main, so it
+  stays version 9.
+- The reads: 1 for the commit, 1 for each folder with the root, 1 for each
+  `.gitattributes` file, and 1 for the action file. Each one is read one time
+  for one proof. The most is 121. A CI workflow with no call keeps the 20 reads
+  of one merge proof.
+- The bootstrap plan and the readiness check use the same rule. The bootstrap
+  gives the links of the target.
+- Tests: `CalledFiles.Tests.ps1`, `FactoryReady.Tests.ps1`, and three cases in
+  the attack list. The new tests were run before the code, and 189 failed. Many
+  of these failed only because their recorded answers have git trees and no
+  folder list. The tests of the readiness walk failed on the rule itself.
+- Mutation checks in copies of the worktree: 83 applied, 83 caught. Eight of
+  them survived the first run and got tests.
+- A check outside the test suite compared the rule with a real `git archive` on
+  6000 random `.gitattributes` files. git changed the action in 1000 of them,
+  and the rule said Not known for each one.
+- A `.gitattributes` text of 50000 characters with 10000 short lines, for 20
+  actions, took 13 seconds (measured one time). The 30 seconds stop the walk
+  before each action (SF-CI-READ-TIME-1).
+- Not checked: a `.gitattributes` file or a link that changes the CI workflow or
+  a called reusable workflow, and the program files of an action.
+  SF-CI-CALLED-FILES-SANDBOX-1 holds the measurement for the workflows.
