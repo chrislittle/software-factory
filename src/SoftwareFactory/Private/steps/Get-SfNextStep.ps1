@@ -214,7 +214,9 @@ function Build-SfNextStepResult {
         the needs-owner label after it. With no labels to build the status
         from, -BaseStatus (the status document as it was) gives every field
         but the count, the reason and the owner flag. A read wait that cannot
-        write the status writes nothing at all.
+        write the status writes nothing at all. A wait for the owner takes
+        -BaseStatus in the same way (SF-OWNER-LABEL-RULE-1): with two round
+        labels there is no round to write, and the owner needs the reason.
     #>
     [CmdletBinding()]
     param(
@@ -253,7 +255,7 @@ function Build-SfNextStepResult {
     foreach ($a in $Actions) { $all.Add($a) }
 
     $doc = $null
-    if ($readWait -and -not $Context.canWriteStatus) {
+    if (-not $Context.canWriteStatus -and ($readWait -or $null -ne $BaseStatus)) {
         if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
         # Version 3, with what "done" means as the comment had it
         # (SF-DONE-MEANS-1): every status write keeps the first answer.
@@ -489,6 +491,11 @@ function Get-SfNextStep {
           failedReads    plain names of the reads that GitHub did not answer
                          in this run. The job waits for the next run, and for
                          the owner after 3 runs in a row (SF-READ-WAIT-1).
+          labelRules     who changed the owner wait, the round and the work
+                         type (Get-SfJobLabelRules; SF-OWNER-LABEL-RULE-1):
+                         @{ ownerWait; round; workType }. Read at To sort,
+                         Ready, Building, Review and CI; missing there, it is
+                         Not known.
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
         The answer is then wait-for-owner with that reason. Another key may
@@ -639,6 +646,14 @@ function Get-SfNextStep {
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
+        # Without the label, the wait is not one that another account removed
+        # (SF-OWNER-LABEL-RULE-1): the reason is the one behind the wait.
+        if ($Job['labelRules'] -is [System.Collections.IDictionary]) {
+            $innerRules = [ordered]@{}
+            foreach ($k in $Job['labelRules'].Keys) { $innerRules[$k] = $Job['labelRules'][$k] }
+            $innerRules['ownerWait'] = $false
+            $without['labelRules'] = $innerRules
+        }
         $inner = Get-SfNextStep -Job $without
         # The reason may be a scripts check that has no answer yet
         # (SF-WORKTYPE-SCRIPTS-GATE-1): the ask writes nothing, and the
@@ -692,6 +707,17 @@ function Get-SfNextStep {
     }
 
     if ($problem -and -not $state) { return (& $notKnown $problem) }
+
+    # The labels that gate a step count only by who changed them (design
+    # section 4; SF-OWNER-LABEL-RULE-1): before every step of a job the step
+    # table moves. The label goes on first, then the status (hard rule 3).
+    if ($state -cin (Get-SfLabelRuleStates)) {
+        $shownReason = if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { [string]$read.Status['reason'] } else { $null }
+        $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
+        if ($labelStop) {
+            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
+        }
+    }
 
     # The states the step table does not move. At To sort it writes only the
     # job facts (SF-ROUTE-INPUTS-1): the decider's intake answer moves the

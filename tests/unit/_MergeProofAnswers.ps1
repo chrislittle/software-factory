@@ -46,6 +46,8 @@ $script:keys = @{
     # SF-MERGE-PROOF-2: the job ticket, the control issue (number 8, as
     # main's settings name it below) and the item file the job ticket names.
     jobIssue      = "$script:repo/issues/16"
+    # SF-OWNER-LABEL-RULE-1: the issue events of the job ticket.
+    jobEvents     = "$script:repo/issues/16/events?per_page=100"
     controlLabels = "$script:repo/issues/8/labels?per_page=100"
     controlEvents = "$script:repo/issues/8/events?per_page=100"
     itemFile      = "$script:repo/contents/docs/backlog/sb-duration-fraction-1-duration-refuses-fractions.md?ref=$script:mainHead"
@@ -70,6 +72,9 @@ function New-SfTestAnswers {
     $answers = (ConvertFrom-Json -InputObject $script:fixtureText -AsHashtable).answers
     $control = ConvertFrom-Json -InputObject $script:controlText -AsHashtable
     $answers[$script:keys.jobIssue] = $control.jobIssue
+    # The events of issue 16 were not recorded; the recorded issue has no
+    # label, so the list here has no label event (SF-OWNER-LABEL-RULE-1).
+    $answers[$script:keys.jobEvents] = @(, @())
     $answers[$script:keys.controlLabels] = $control.controlIssue.labels
     $answers[$script:keys.controlEvents] = $control.controlIssue.events
     $answers[$script:keys.itemFile] = $control.itemFile

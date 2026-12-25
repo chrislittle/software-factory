@@ -63,6 +63,7 @@ BeforeAll {
             branch = @{ head = $null }; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @()
             builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @()
             mergeCall = 'allowed'; paused = $false; failedReads = @()
+            labelRules = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             branchRisk = [ordered]@{ result = 'normal'; reason = $null }
             # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator's scripts check
             # found each script of each kind, so a start goes on.

@@ -531,13 +531,16 @@ function Get-SfPcWorkerScriptAnswer {
             # The worker ended: a Claude Code builder names each tool call that
             # Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Copilot CLI 1.0.117
             # documents no output that names a denied call (copilot --help,
-            # read 2026-12-08), so its status says nothing about denials.
-            $denials = if ($Tool -ceq 'claude-code') { Get-SfPcWorkerDenialWords -Read (Read-SfPcWorkerDenials -Folder $Folder) } else { $null }
-            $join = { param($first) (@($first, $denials) | Where-Object { $_ }) -join ' ' }
+            # read 2026-12-08), so the script does not read its log. It says
+            # that the denials are Not known: silence would read as "none
+            # denied" (SF-PC-COPILOT-DENIALS-1, CLAUDE.md hard rule 13).
+            $denials = if ($Tool -ceq 'claude-code') { Get-SfPcWorkerDenialWords -Read (Read-SfPcWorkerDenials -Folder $Folder) }
+            else { 'Permission denials of Copilot CLI: Not known. The factory cannot read denied tool calls from the output of Copilot CLI.' }
+            $join = { param($first) "$first $denials" }
             $exit = Read-SfPcWorkerExit -Folder $Folder
             if ($exit -is [string] -and $exit -ceq 'none') { return (& $say 'not-running' (& $join 'The worker process ended, and it wrote no exit code.')) }
             if ($exit -is [string]) { return (& $say 'not-known' (& $join 'The script could not read exit.json in the worker folder.')) }
-            if ($exit -eq 0) { return (& $say 'finished' $(if ($denials) { $denials } else { $null })) }
+            if ($exit -eq 0) { return (& $say 'finished' $denials) }
             return (& $say 'failed' (& $join "The worker ended with exit code $exit."))
         }
         'stop' {
