@@ -105,8 +105,10 @@ function Read-SfMergeProofCalledFile {
         commit (SF-CI-CALLED-FILES-1; design section 5, Merging): the answer
         of Read-SfCalledFile, which holds the rules and the limits. A
         workflow file that -HeadWorkflowFiles holds takes no read. Another
-        one takes one read. An action takes two: its folder, then its file.
-        A CI workflow with no such call takes none.
+        one takes one read. An action takes one for its file, and before that
+        the git trees and the .gitattributes files on its path
+        (Read-SfMergeProofActionFile). A CI workflow with no such call takes
+        none.
 
         The coordinator holds its lock during this work. So no call is
         followed after 30 seconds (Get-SfCalledFileLimit), and no retry waits
@@ -124,9 +126,112 @@ function Read-SfMergeProofCalledFile {
     $before = Get-SfGitHubDeadline
     if ($null -eq $before -or $before -gt $end) { Set-SfGitHubDeadline -Until $end }
     try {
-        Read-SfCalledFile -Path $Path -Tree $Tree -Repository $Repository -Source ([pscustomobject]@{ From = 'head'; Repository = $Repository; Ref = $Ref; WorkflowFiles = $HeadWorkflowFiles; Until = $end })
+        Read-SfCalledFile -Path $Path -Tree $Tree -Repository $Repository -Source ([pscustomobject]@{ From = 'head'; Repository = $Repository; Ref = $Ref; WorkflowFiles = $HeadWorkflowFiles; Until = $end; Trees = [System.Collections.Generic.List[object]]::new(); Attributes = [System.Collections.Generic.List[object]]::new() })
     }
     finally { Set-SfGitHubDeadline -Until $before }
+}
+
+function Read-SfMergeProofFolder {
+    <#
+        The entries of one folder at the head commit, from its git tree, as
+        Key (the path of the folder) and Entries (each as path, from the root,
+        mode and sha). -TreeId: the id of the tree, or $null for the root,
+        whose id the commit gives. $Source keeps each folder, so it is read
+        one time in a proof. Throws when the list is not whole.
+
+        A tree and not the contents interface: for a symbolic link to a file,
+        that one gives the content of the file it points to. A tree has the
+        mode of each entry: 100644 and 100755 are files, 040000 is a folder,
+        120000 a symbolic link and 160000 a submodule. The list is not whole
+        when truncated is true
+        (https://docs.github.com/en/rest/git/trees#get-a-tree and
+        https://docs.github.com/en/rest/repos/contents#get-repository-content,
+        read 2026-12-25 from the data of the pages in github/docs at commit
+        4810584f).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][AllowEmptyString()][string]$Path, [Parameter()][AllowNull()][object]$TreeId)
+    $have = Find-SfCalledFileEntry -Files $Source.Trees.ToArray() -Key "folder $Path"
+    if ($null -ne $have) { return $have }
+    if ($null -eq $TreeId) {
+        $TreeId = Get-SfBootstrapTreeId -Repository $Source.Repository -Commit $Source.Ref
+        if (Test-SfMergeProofLate $Source) { return $null }
+    }
+    $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$($Source.Repository)/git/trees/$TreeId"
+    if ($answer -isnot [System.Collections.IDictionary] -or $answer['tree'] -isnot [System.Collections.IList] -or $answer['truncated'] -isnot [bool] -or $answer['truncated']) { throw "GitHub did not give the whole folder $Path." }
+    $entries = @(foreach ($entry in $answer['tree']) {
+            if ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string] -or -not $entry['path'] -or $entry['mode'] -isnot [string] -or -not (Test-SfCommitId $entry['sha'])) { throw "GitHub gave an entry of the folder $Path with no path, mode or id." }
+            [pscustomobject]@{ path = $(if ($Path) { "$Path/$($entry['path'])" } else { $entry['path'] }); mode = $entry['mode']; sha = $entry['sha'] }
+        })
+    $folder = [pscustomobject]@{ Key = "folder $Path"; Entries = $entries }
+    $Source.Trees.Add($folder)
+    $folder
+}
+
+function Test-SfMergeProofLate {
+    <# True when the time for the called files is over: no read starts after it. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)]$Source)
+    (Get-SfGitHubClock) -ge $Source.Until
+}
+
+function Read-SfMergeProofActionFile {
+    <#
+        One action at the head commit, as Get-SfCalledFileText gives it: its
+        file, and each .gitattributes file on its path. Every folder from the
+        root is read as a git tree, so a link on the path is seen and never
+        followed. A read that fails throws, but for a .gitattributes file,
+        which gives attributesNotRead and its path.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    $answer = { param($state, $named) [pscustomobject]@{ State = $state; Called = $named } }
+    $treeId = $null
+    $entries = @()
+    $attributeEntries = [System.Collections.Generic.List[object]]::new()
+    foreach ($folder in @(Get-SfPathFolder $Path)) {
+        if ($folder) {
+            $entry = @($entries | Where-Object { Test-SfSameText $_.path $folder })
+            if ($entry.Count -eq 0) { return (& $answer 'notThere') }
+            if ($entry[0].mode -cin '120000', '160000') { return (& $answer 'link' $folder) }
+            if ($entry[0].mode -cne '040000') { return (& $answer 'notThere') }
+            $treeId = $entry[0].sha
+        }
+        if (Test-SfMergeProofLate $Source) { return (& $answer 'tooSlow') }
+        $tree = Read-SfMergeProofFolder -Source $Source -Path $folder -TreeId $treeId
+        if ($null -eq $tree) { return (& $answer 'tooSlow') }
+        $entries = $tree.Entries
+        $name = if ($folder) { "$folder/.gitattributes" } else { '.gitattributes' }
+        foreach ($one in $entries) { if (Test-SfSameText $one.path $name) { $attributeEntries.Add([pscustomobject]@{ Folder = $folder; File = $name; Mode = $one.mode }) } }
+    }
+
+    $found = Find-SfCalledFilePath -Kind action -Path $Path -Paths ([string[]]@($entries | ForEach-Object { $_.path }))
+    if ($found.State -cne 'found') { return $found }
+    $mode = @($entries | Where-Object { Test-SfSameText $_.path $found.File })[0].mode
+    if ($mode -cin '120000', '160000') { return (& $answer 'link' $found.File) }
+    if ($mode -ceq '040000') { return (& $answer 'notThere') }
+    if ($mode -cnotin '100644', '100755') { throw "The mode of $($found.File) is not known." }
+
+    foreach ($one in $attributeEntries) { if ($one.Mode -cin '120000', '160000') { return (& $answer 'link' $one.File) } }
+    # A plain loop: a return inside @( ) does not give its value to the caller.
+    $attributes = [System.Collections.Generic.List[object]]::new()
+    foreach ($one in $attributeEntries) {
+        $have = Find-SfCalledFileEntry -Files $Source.Attributes.ToArray() -Key $one.File
+        if ($null -eq $have) {
+            if ($one.Mode -cnotin '100644', '100755') { return (& $answer 'attributesNotRead' $one.File) }
+            if (Test-SfMergeProofLate $Source) { return (& $answer 'tooSlow') }
+            try { $file = Get-SfMergeProofFile -Repository $Source.Repository -FilePath $one.File -Ref $Source.Ref } catch { $file = @{ found = $false } }
+            if (-not $file.found) { return (& $answer 'attributesNotRead' $one.File) }
+            $have = [pscustomobject]@{ Key = $one.File; Text = $file.text }
+            $Source.Attributes.Add($have)
+        }
+        $attributes.Add([pscustomobject]@{ Folder = $one.Folder; File = $one.File; Text = $have.Text })
+    }
+    if (Test-SfMergeProofLate $Source) { return (& $answer 'tooSlow') }
+    $file = Get-SfMergeProofFile -Repository $Source.Repository -FilePath $found.File -Ref $Source.Ref
+    if (-not $file.found) { throw "GitHub listed $($found.File) and then did not give it." }
+    [pscustomobject]@{ State = 'read'; File = $found.File; Text = $file.text; Attributes = $attributes.ToArray() }
 }
 
 function Read-SfMergeProofCalledText {
@@ -134,28 +239,13 @@ function Read-SfMergeProofCalledText {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
     try {
-        $where = $Path
-        $have = @($Source.WorkflowFiles | Where-Object { $Kind -ceq 'workflow' -and (Test-SfSameText $_['path'] $Path) })
-        if ($have.Count -eq 1) { $file = $have[0]['file'] }
-        else {
-            if ($Kind -ceq 'action') {
-                $listing = @(Invoke-SfGitHubRest -Method GET -Path "repos/$($Source.Repository)/contents/$Path" -Query @{ ref = $Source.Ref })
-                # GitHub gives at most 1000 entries of a folder: a longer
-                # list is not whole (IntakeGitHub.ps1, with the source).
-                if ($listing.Count -ge 1000) { throw 'The folder has too many files.' }
-                foreach ($entry in $listing) { if ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string]) { throw 'GitHub gave an entry with no path.' } }
-                $found = Find-SfCalledFilePath -Kind action -Path $Path -Paths ([string[]]@($listing | ForEach-Object { $_['path'] }))
-                if ($found.State -cne 'found') { return $found }
-                $where = $found.File
-            }
-            $file = Get-SfMergeProofFile -Repository $Source.Repository -FilePath $where -Ref $Source.Ref
-        }
+        if ($Kind -ceq 'action') { return (Read-SfMergeProofActionFile -Source $Source -Path $Path) }
+        $have = @($Source.WorkflowFiles | Where-Object { Test-SfSameText $_['path'] $Path })
+        $file = if ($have.Count -eq 1) { $have[0]['file'] } else { Get-SfMergeProofFile -Repository $Source.Repository -FilePath $Path -Ref $Source.Ref }
         if (-not $file.found) { return [pscustomobject]@{ State = 'notThere' } }
-        [pscustomobject]@{ State = 'read'; File = $where; Text = $file.text }
+        [pscustomobject]@{ State = 'read'; File = $Path; Text = $file.text }
     }
-    catch {
-        [pscustomobject]@{ State = $(if ($_.Exception.Message -match 'HTTP 404 ') { 'notThere' } else { 'notRead' }) }
-    }
+    catch { [pscustomobject]@{ State = 'notRead' } }
 }
 
 function Get-SfMergeProofRunJobs {

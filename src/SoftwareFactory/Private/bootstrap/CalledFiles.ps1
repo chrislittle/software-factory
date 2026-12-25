@@ -22,13 +22,17 @@ function Get-SfCalledFileLimit {
     <#
         The limits of one walk, for all files that one CI workflow calls
         together. The coordinator holds its lock while it reads, and a
-        builder's branch writes the files. An action takes two reads, so 20
-        files are 40 reads at most. GitHub's own limits are 10 levels and 50
+        builder's branch writes the files. Folders is for the actions: each
+        folder on their paths, with the root. For each one the merge proof
+        reads its git tree, and its .gitattributes file when it has one. So
+        the most is 121 reads: 20 files, 1 commit, 50 folders and 50
+        .gitattributes files. AttributeCharacters is for all .gitattributes
+        files together. GitHub's own limits are 10 levels and 50
         workflows (design section 5, with the source).
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ Files = 20; Levels = 10; Characters = 200000; Nodes = 100000; Seconds = 30 }
+    [pscustomobject]@{ Files = 20; Levels = 10; Characters = 200000; Nodes = 100000; Seconds = 30; Folders = 50; AttributeCharacters = 50000 }
 }
 
 function ConvertFrom-SfUsesValue {
@@ -145,12 +149,16 @@ function Get-SfCalledFileReach {
 function Get-SfCalledFileText {
     <#
         One called file, for Read-SfCalledFile: State and, for read, File (the
-        path of the file) and Text. Every other State is a code of
-        Get-SfCalledFileProblemText: notThere, twoFiles or notRead.
+        path of the file), Text and, for an action, Attributes: each
+        .gitattributes file on its path, as Folder, File and Text. Every other
+        State is a code of Get-SfCalledFileProblemText: notThere, twoFiles,
+        notRead, link, attributesNotRead or tooSlow. For link and
+        attributesNotRead, Called is the path of the link or of the
+        .gitattributes file.
         $Source says who reads it, as From, and Until (Read-SfCalledFile):
         - head: the merge proof, at the head commit;
         - bootstrap: the bootstrap, at the commit that it reads;
-        - target: nobody. It takes what the bootstrap has (Paths and Files).
+        - target: nobody. It takes what the bootstrap has (Paths, Links and Files).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
@@ -180,6 +188,9 @@ function Read-SfCalledFile {
         A workflow with no such call reads no file. A file that is called two
         times is read one time. After a read that failed, and after a limit,
         it reads no more: the answer is Not known already.
+
+        The text of an action counts as read only when no .gitattributes file
+        on its path can change it (Get-SfActionAttributeProblem).
     #>
     [CmdletBinding()]
     param(
@@ -210,6 +221,11 @@ function Read-SfCalledFile {
     $files.Add((& $newFile "workflow $Path" $Path 0 $facts.Parts))
     $budget = [pscustomobject]@{ Left = $limits.Nodes }
     $characters = 0
+    # The folders on the paths of the actions, and each .gitattributes file
+    # there one time: Key (its path) and Risk.
+    $folders = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $attributes = [System.Collections.Generic.List[object]]::new()
+    $attributeCharacters = 0
 
     # The list grows while it is read: a file that is called goes at its end.
     for ($at = 0; $at -lt $files.Count; $at++) {
@@ -230,10 +246,29 @@ function Read-SfCalledFile {
 
                 # The CI workflow is one of $files, and it is not a called one.
                 if ($files.Count -gt $limits.Files -or $here.Level -ge $limits.Levels) { & $problem 'limit' $here.File $part $called; return (& $done) }
+                if ($to.Kind -ceq 'action') {
+                    foreach ($folder in @(Get-SfPathFolder $to.Path)) { $null = $folders.Add($folder) }
+                    if ($folders.Count -gt $limits.Folders) { & $problem 'limit' $here.File $part $called; return (& $done) }
+                }
                 $answer = Get-SfCalledFileText -Source $Source -Kind $to.Kind -Path $to.Path
+                if ($answer.State -ceq 'read' -and $to.Kind -ceq 'action') {
+                    $onPath = @(foreach ($one in $answer.Attributes) {
+                            $known = Find-SfCalledFileEntry -Files $attributes.ToArray() -Key $one.File
+                            if ($null -eq $known) {
+                                $attributeCharacters += $one.Text.Length
+                                # Past the limit nobody reads the text.
+                                $risk = if ($attributeCharacters -gt $limits.AttributeCharacters) { [pscustomobject]@{ Known = $false; Patterns = @() } } else { Get-SfAttributeRisk -Text $one.Text }
+                                $known = [pscustomobject]@{ Key = $one.File; Risk = $risk }
+                                $attributes.Add($known)
+                            }
+                            [pscustomobject]@{ Folder = $one.Folder; File = $one.File; Risk = $known.Risk }
+                        })
+                    $bad = Get-SfActionAttributeProblem -Folder $to.Path -Attributes $onPath
+                    if ($null -ne $bad) { $answer = $bad }
+                }
                 if ($answer.State -cne 'read') {
-                    & $problem $answer.State $here.File $part $called
-                    if ($answer.State -ceq 'notRead') { return (& $done) }
+                    & $problem $answer.State $here.File $part $(if ($answer.State -ceq 'tooSlow') { $null } elseif ($answer.Called) { $answer.Called } else { $called })
+                    if ($answer.State -cin 'notRead', 'attributesNotRead', 'tooSlow') { return (& $done) }
                     $files.Add((& $newFile $calledKey $called ($here.Level + 1) @()))
                     continue
                 }
@@ -316,12 +351,15 @@ function Get-SfCalledFileProblemText {
     if ($why -cmatch '^tooSlow\z') { return "The factory stopped at $(Get-SfCalledFilePlace -Entry $Entry -Short:$Short), because the work on the called files took more than $((Get-SfCalledFileLimit).Seconds) seconds. Call fewer files, and then try again." }
     if (-not (Test-SfCalledFileName $called)) { return $null }
     if ($Short) { $called = Get-SfShortName -Name $called -Length 60 }
+    if ($why -cmatch '^attributes\z') { return "$place uses an action, and a line of $called can change the file of that action. Remove that line, or give it a pattern that does not match the action." }
+    if ($why -cmatch '^attributesNotRead\z') { return "$place uses an action, and the factory could not read $called. Make sure that it is UTF-8 text with no control character, and $((Get-SfCalledFileLimit).AttributeCharacters) characters or less, and then try again." }
+    if ($why -cmatch '^link\z') { return "$place uses an action, and $called is a symbolic link or a submodule. Keep the file or the folder itself at that path." }
     if ($why -cmatch '^notThere\z') { return "$place uses $called, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path." }
     if ($why -cmatch '^twoFiles\z') { return "$place uses $called, and that folder has more than one action file. Keep one, with the name action.yml." }
     if ($why -cmatch '^notRead\z') { return "$place uses $called, and GitHub did not give that file. Make sure that it is a text file, and then try again." }
     if ($why -cmatch '^limit\z') {
         $limits = Get-SfCalledFileLimit
-        return "$place uses $called, and the factory stopped there. It follows at most $($limits.Files) files, $($limits.Levels) levels and $($limits.Characters) characters. Call fewer or smaller files."
+        return "$place uses $called, and the factory stopped there. It follows at most $($limits.Files) files, $($limits.Levels) levels and $($limits.Characters) characters, with actions in $($limits.Folders) folders. Call fewer or smaller files."
     }
     $null
 }
@@ -364,17 +402,40 @@ function Find-SfCalledFilePath {
 function Get-SfTargetCalledText {
     <#
         One called file (Get-SfCalledFileText) from what the bootstrap read of
-        a target: its Paths and the texts of its Files. A file that is there
-        with no text was not read, and File names it.
+        a target: its Paths, its Links (each symbolic link and each submodule)
+        and the texts of its Files. A file that is there with no text was not
+        read, and File names it.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    $action = $Kind -ceq 'action'
+    $folders = @(if ($action) { Get-SfPathFolder $Path })
+    $link = {
+        param([string[]]$of)
+        foreach ($one in $of) { if (@($Source.Links | Where-Object { Test-SfSameText $_ $one }).Count) { [pscustomobject]@{ State = 'link'; File = $null; Called = $one }; break } }
+    }
+    if ($action) {
+        # No list of the links is no answer about them.
+        if ($Source.Links -isnot [System.Collections.IList]) { return [pscustomobject]@{ State = 'notRead'; File = $null } }
+        $linked = & $link @($folders | Where-Object { $_ })
+        if ($null -ne $linked) { return $linked }
+    }
     $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths ([string[]]@($Source.Paths))
     if ($where.State -cne 'found') { return $where }
+    $attributes = @(foreach ($folder in $folders) { [pscustomobject]@{ Folder = $folder; File = $(if ($folder) { "$folder/.gitattributes" } else { '.gitattributes' }); Text = $null } })
+    if ($action) {
+        $linked = & $link (@($where.File) + @($attributes | ForEach-Object File))
+        if ($null -ne $linked) { return $linked }
+    }
+    $attributes = @($attributes | Where-Object { $file = $_.File; @($Source.Paths | Where-Object { Test-SfSameText $_ $file }).Count })
     # A name in another case is another file, and a hashtable does not see that.
+    foreach ($one in $attributes) {
+        $one.Text = if (Test-SfSameKey -Table $Source.Files -Key $one.File) { $Source.Files[$one.File] } else { $null }
+        if ($one.Text -isnot [string]) { return [pscustomobject]@{ State = 'attributesNotRead'; File = $one.File; Called = $one.File } }
+    }
     $text = if (Test-SfSameKey -Table $Source.Files -Key $where.File) { $Source.Files[$where.File] } else { $null }
     if ($text -isnot [string]) { return [pscustomobject]@{ State = 'notRead'; File = $where.File } }
-    [pscustomobject]@{ State = 'read'; File = $where.File; Text = $text }
+    [pscustomobject]@{ State = 'read'; File = $where.File; Text = $text; Attributes = $attributes }
 }
 
 function Test-SfSameKey {
@@ -390,5 +451,5 @@ function Read-SfTargetCalledFile {
     <# Read-SfCalledFile for one workflow of a target that the bootstrap read. It makes no read. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Tree)
-    Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -Source ([pscustomobject]@{ From = 'target'; Until = $null; Paths = @($Target['paths']); Files = $Target['files'] })
+    Read-SfCalledFile -Path $Path -Tree $Tree -Repository ([string]$Target['repository']) -Source ([pscustomobject]@{ From = 'target'; Until = $null; Paths = @($Target['paths']); Links = $Target['links']; Files = $Target['files'] })
 }

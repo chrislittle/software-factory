@@ -2105,9 +2105,81 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     read or is not in the forms of the reader; a folder with both action
     files, because the documentation does not say which one GitHub takes; and
     a file that calls itself, directly or through others.
+  - **The text of an action must be the text that runs**
+    (`Read-SfMergeProofActionFile`, `Get-SfActionAttributeProblem`). The factory
+    reads the stored text of the file. If GitHub gives the action to the
+    runner from a git archive, a `.gitattributes` file in the repository can
+    change that text or leave the file out. A comment
+    `# $Format:%n      continue-on-error: true$` is then a real
+    `continue-on-error: true`. **That GitHub uses an archive for a `$/` action
+    is not verified** (SF-CI-CALLED-FILES-SANDBOX-1), and the documentation
+    does not say how an action comes to the runner. The guard takes the
+    stricter answer.
+    - **What git does,** measured 2026-12-25 with a local `git archive` of git
+      2.43.0. These change the text or leave the file out: `export-subst` (in
+      the folder of the action, in a folder above it, with a pattern in
+      quotes, through an `[attr]` macro of the root, and in a line that ends
+      in CRLF), `export-ignore` on the file or on a folder (`action.yaml` then
+      takes the place of `action.yml`), `ident`, and
+      `working-tree-encoding`. These do not: `text`, `text=auto`, `crlf`,
+      `binary`, `diff`, `merge`, `linguist-*`, `whitespace` and `-delta`.
+      `eol=crlf` and `eol=lf` change line ends only. A `.gitattributes` file
+      in a folder below the action does nothing.
+    - **Which files count:** the `.gitattributes` file of the root and of each
+      folder on the path of the action, at the head commit.
+    - **The safe attributes** are a list, with exact names: `text`, `crlf`,
+      `eol` (`lf` or `crlf`), `binary`, `diff`, `merge`, `whitespace`,
+      `conflict-marker-size`, `delta` and `linguist-*`, also with `-` or `!`.
+      `export-subst`, `export-ignore`, `ident` and `filter` are safe only with
+      `-` or `!`. Each other attribute counts as one that changes the file.
+    - **A line with another attribute** gives Not known, but not when its
+      pattern provably cannot match the file or a folder on the path. So
+      `*.png filter=lfs`, `/tests export-ignore` and `docs/** export-ignore`
+      do not stop a merge. A pattern with a quote, a backslash, `[` or `?`, or
+      with `!` at its start, proves nothing. For each other pattern, one of
+      two facts is enough. The text after its last `*` or `/` is not the end
+      of a name on the path. Or the pattern has a `/` before its end, and the
+      path does not start with the text before its first `*`. The compare does
+      not see case. `action.yml` and `action.yaml` both count, because
+      `export-ignore` on one of them selects the other. A later line that
+      takes the attribute away changes nothing in this answer.
+    - **An `[attr]` line** with such an attribute gives Not known for each
+      action, because a macro can give a safe name a new meaning. Its `[`
+      proves nothing, so the rule for patterns holds it.
+    - **Not known too:** a `.gitattributes` file that GitHub did not give,
+      that is not UTF-8, or that has a control character other than a tab, CR
+      and LF. A byte order mark at its start is left out, and the line after
+      it counts.
+    - **Links.** The contents interface gives, for a symbolic link to a file
+      of the repository, "the content of the file" that it points to (Get
+      repository content). So the guard reads each folder on the path as a git
+      tree, one folder at a time, which has the mode of each entry (Get a
+      tree). Not known: a symbolic link (mode 120000) or a submodule (160000)
+      as the action file, as a folder on the path or as `.gitattributes`; a
+      tree with `truncated` that is not false; and an entry with no path, mode
+      or id. What GitHub runs for such a link is not verified.
+    - **A called reusable workflow** does not get this check. GitHub
+      documents only that it is from the same commit as its caller. That a
+      `.gitattributes` file or a link cannot change what GitHub runs there is
+      not verified (SF-CI-CALLED-FILES-SANDBOX-1). The same is true for the
+      CI workflow itself.
+    - **The sources.** The pages Get a tree
+      (https://docs.github.com/en/rest/git/trees#get-a-tree) and Get
+      repository content
+      (https://docs.github.com/en/rest/repos/contents#get-repository-content),
+      read 2026-12-25 from the data of the pages in `github/docs` at commit
+      `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`. The pages gitattributes
+      (https://git-scm.com/docs/gitattributes) and git-archive
+      (https://git-scm.com/docs/git-archive), read 2026-12-25 from their
+      source in `git/git` at commit
+      `b8df996a24bc06948c56486b388fbc1434fcb18b`: attributes "are by default
+      taken from the `.gitattributes` files in the tree that is being
+      archived".
   - **The limits,** for all called files of one CI workflow together: 20
     files, 10 levels, 200000 characters, 100000 nodes and 30 seconds. Past a
-    limit the answer is Not known. The coordinator holds its lock while it
+    limit the answer is Not known. The actions can be in 50 folders at most,
+    with the root and each folder on a path. All `.gitattributes` files on
+    these paths together can have 50000 characters. The coordinator holds its lock while it
     works, and a builder's branch writes the files. After 30
     seconds the guard follows no more calls, starts no read and starts no
     wait. A read that already runs, and the work on one file, can end later.
@@ -2117,7 +2189,13 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   - **The cost.** A CI workflow that calls no file of its repository takes no
     more reads. A called workflow that is also on main takes none, because
     the proof reads that file already. Another called workflow takes one
-    read. An action takes two: its folder and its file.
+    read. An action takes one read for its file. Before that, the guard reads
+    the commit, each folder on the path of the action with the root, and each
+    `.gitattributes` file in these folders. It reads each of these one time
+    for all actions of a proof. So an action in `.github/actions/unit`, with
+    one `.gitattributes` file in the root, takes 7 reads, and a second action
+    beside it takes 2 more. The most for one proof is 121: 20 files, 1 commit,
+    50 folders and 50 `.gitattributes` files.
   - **An action with `./` is always Not known.** GitHub reads it from "the
     runner's checked-out workspace", and not from the commit. A step before
     it can put other files there: a checkout, a `run` step, a cache or an
@@ -2142,7 +2220,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     call, and it does not see `continue-on-error` in that file. The security
     reviewer looks for it, but only in a pull request that needs a security
     pass: such a file alone does not make its path a risky one. The guard also
-    does not read the program of an action, and a program can hide a failure. A called workflow can have a job
+    does not read the program of an action, and a program can hide a failure.
+    It also does not check if a `.gitattributes` file changes such a program. A called workflow can have a job
     that did not run, and what `needs.<job_id>.result` then is, is not
     verified (SF-CI-CALLED-FILES-SANDBOX-1).
   - **Before the first merge.** The bootstrap and the readiness check follow
@@ -3898,7 +3977,7 @@ the head commit.
   must read the reason that makes the job wait for the owner.
 - The question has a cost. The merge proof is 20 GitHub reads with one
   workflow file, and 2 more for each workflow file more. The files that the CI
-  workflow calls can add 40 reads at most (Merging, above). A job at CI with a
+  workflow calls can add 121 reads at most (Merging, above). A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
   even when nothing changed, and twice in a run that writes. Nothing in the
   status comment proves that the proof is the same as before: the pause, the

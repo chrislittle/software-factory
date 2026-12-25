@@ -418,6 +418,8 @@ Describe 'Test-SfFactoryReady' {
     It 'says the CI result job is <Want> when an action that the CI uses <Case> (SF-CI-CALLED-FILES-1)' -ForEach @(
         @{ Case = 'has continue-on-error'; Uses = '$/tools/a'; Want = 'Missing'; Detail = 'step 1 of tools/a/action.yml. CI result can then pass when a test fails' }
         @{ Case = 'is not there'; Uses = '$/tools/gone'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses tools/gone, and the repository does not have it' }
+        @{ Case = 'can change through a .gitattributes file'; Uses = '$/tools/b'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and a line of tools/b/.gitattributes can change the file of that action.' }
+        @{ Case = 'is a symbolic link'; Uses = '$/tools/c'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and tools/c is a symbolic link or a submodule.' }
     ) {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $wf = $t.files['.github/workflows/ci.yml']
@@ -425,7 +427,10 @@ Describe 'Test-SfFactoryReady' {
         $t.files['.github/workflows/ci.yml'] = $wf -replace 'needs: \[', 'needs: [extra, '
         $t.files['.github/workflows/ci.yml'] | Should -Match 'needs: \[extra, '
         $t.files['tools/a/action.yml'] = "runs:`n  using: composite`n  steps:`n    - run: x`n      continue-on-error: true`n"
-        $t.paths = @($t.paths) + 'tools/a/action.yml'
+        $t.files['tools/b/action.yml'] = "runs:`n  using: composite`n  steps:`n    - run: x`n"
+        $t.files['tools/b/.gitattributes'] = "action.yml export-subst`n"
+        $t.paths = @($t.paths) + 'tools/a/action.yml' + 'tools/b/action.yml' + 'tools/b/.gitattributes' + 'tools/c'
+        $t.links = @('tools/c')
         $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
         $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
         $ready.Result | Should -BeExactly $Want

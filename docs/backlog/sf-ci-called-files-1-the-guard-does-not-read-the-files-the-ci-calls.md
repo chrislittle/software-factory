@@ -67,10 +67,15 @@ reads of one merge proof, and a test counts them.
   `./` action in its CI gets no merges.
 - A `./` call of a reusable workflow is followed. GitHub documents that it is
   from the same commit.
+- The text of an action counts as read only when no `.gitattributes` file on
+  its path can change it, and no link is on its path (The correction after the
+  owner's scan, below).
 - The target by its own name is Not known, also with `.git` at its end. The ref
   can be a commit that no review saw.
 - The limits for all called files together are 20 files, 10 levels, 200000
   characters, 100000 nodes and 30 seconds. Past a limit the answer is Not known.
+  The actions can be in 50 folders, and their `.gitattributes` files can have
+  50000 characters together.
 
 **Tests.** `CalledFiles.Tests.ps1` asks the whole guard in most cases.
 `FactoryReady.Tests.ps1` asks the readiness check. `Guard.Tests.ps1`,

@@ -216,26 +216,32 @@ function Read-SfBootstrapBranchHistory {
 function Read-SfBootstrapCalledFile {
     <#
         Reads into $Files the text of each action that the CI of the target
-        calls (Get-SfCiCaller, Read-SfCalledFile). A file that gives no
-        text is $null, and the plan reads it as Not known. A failed read
-        throws, as every read of the target.
+        calls (Get-SfCiCaller, Read-SfCalledFile), and of each .gitattributes
+        file on the path of such an action. A file that gives no text is
+        $null, and the plan reads it as Not known. A failed read throws, as
+        every read of the target. -Links: each symbolic link and each
+        submodule of the target.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
-    $source = [pscustomobject]@{ From = 'bootstrap'; Until = $null; Repository = $Repository; Commit = $Commit; Paths = $Paths; Files = $Files }
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Links, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
+    $source = [pscustomobject]@{ From = 'bootstrap'; Until = $null; Repository = $Repository; Commit = $Commit; Paths = $Paths; Links = $Links; Files = $Files }
     foreach ($caller in @(Get-SfCiCaller -Target @{ paths = $Paths; files = $Files })) {
         $null = Read-SfCalledFile -Path $caller.Path -Tree $caller.Tree -Repository $Repository -Source $source
     }
 }
 
 function Read-SfBootstrapCalledText {
-    <# One called file at the commit of the bootstrap (Get-SfCalledFileText): a text that $Source.Files does not have yet goes into it. #>
+    <# One called file at the commit of the bootstrap (Get-SfCalledFileText): each text that $Source.Files does not have yet goes into it. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
     $have = Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
-    if ($have.State -cne 'notRead' -or (Test-SfSameKey -Table $Source.Files -Key $have.File)) { return $have }
-    $Source.Files[$have.File] = Read-SfBootstrapFileText -Repository $Source.Repository -Path $have.File -Commit $Source.Commit -AllowNoText
-    Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
+    # File names the text that is missing. Each turn puts one into Files, so
+    # the same name does not come two times.
+    while ($have.State -cin 'notRead', 'attributesNotRead' -and $have.File -and -not (Test-SfSameKey -Table $Source.Files -Key $have.File)) {
+        $Source.Files[$have.File] = Read-SfBootstrapFileText -Repository $Source.Repository -Path $have.File -Commit $Source.Commit -AllowNoText
+        $have = Get-SfTargetCalledText -Source $Source -Kind $Kind -Path $Path
+    }
+    $have
 }
 
 function Read-SfBootstrapTarget {
@@ -246,7 +252,8 @@ function Read-SfBootstrapTarget {
         Returns repository, defaultBranch, private (the private field of the
         repository, or $null), hasCommits, headCommit (the commit that
         paths, files and blobs were read at, or $null when there is no
-        commit), paths (every file),
+        commit), paths (every file), links (the path of each symbolic link and
+        each submodule),
         files (the text of the workflows, the factory files and the backlog
         files), labels, issues (open, not pull requests), and
         openBootstrapPullRequest (with its branch, author, base branch, commits, parent and files,
@@ -276,6 +283,7 @@ function Read-SfBootstrapTarget {
     $head = Read-SfBootstrapHead -Repository $Repository -Branch $branch
     $hasCommits = $null -ne $head
     $paths = @()
+    $links = @()
     if ($hasCommits) {
         $tree = Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/git/trees/$($head.Tree)" -Query @{ recursive = '1' }
         # A commit with no files has an empty list. An answer with no list is
@@ -283,6 +291,9 @@ function Read-SfBootstrapTarget {
         if ($tree -isnot [System.Collections.IDictionary] -or $tree['tree'] -isnot [System.Collections.IList]) { throw "Not known: GitHub gave no file list for the commit $($head.Commit) in $Repository." }
         if ($tree['truncated'] -eq $true) { throw "Not known: GitHub cut short the file list of $Repository. The bootstrap does not plan from part of the files." }
         $paths = @($tree['tree'] | Where-Object { $_['type'] -eq 'blob' } | ForEach-Object { [string]$_['path'] })
+        # The modes are those of "Create a tree" (the page above): 120000 is a
+        # symbolic link and 160000 is a submodule (SF-CI-CALLED-FILES-1).
+        $links = @($tree['tree'] | Where-Object { $_['mode'] -cin '120000', '160000' } | ForEach-Object { [string]$_['path'] })
     }
     # The blob id of each file of the module copy (SF-ACTIONS-BOOTSTRAP-1):
     # the plan compares the copy with a factory commit by blob id, so it
@@ -307,7 +318,7 @@ function Read-SfBootstrapTarget {
     # Each action that the CI calls (SF-CI-CALLED-FILES-1), so the plan and
     # the readiness check can say before the first merge what the guard
     # refuses. A target whose CI calls no file of its own takes no read here.
-    if ($hasCommits) { Read-SfBootstrapCalledFile -Repository $Repository -Commit $head.Commit -Paths $paths -Files $files }
+    if ($hasCommits) { Read-SfBootstrapCalledFile -Repository $Repository -Commit $head.Commit -Paths $paths -Links $links -Files $files }
 
     $labels = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/labels" -Paginate | ForEach-Object { [string]$_['name'] })
     $issues = @(Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/issues" -Query @{ state = 'open' } -Paginate |
@@ -394,6 +405,7 @@ function Read-SfBootstrapTarget {
         hasCommits               = $hasCommits
         headCommit               = $(if ($hasCommits) { $head.Commit } else { $null })
         paths                    = $paths
+        links                    = $links
         files                    = $files
         blobs                    = $blobs
         labels                   = $labels

@@ -164,13 +164,13 @@ The guard is tested code that decides every merge by rules ([design section 5, M
 No model output can open it.
 
 - **Code.** [`Public/Test-SfMergeAllowed.ps1`](../src/SoftwareFactory/Public/Test-SfMergeAllowed.ps1) is the entry point. [`Private/guard/`](../src/SoftwareFactory/Private/guard/) holds `Get-SfGuardDecision` and its helpers. [`Private/mergeproof/New-SfMergeProof.ps1`](../src/SoftwareFactory/Private/mergeproof/New-SfMergeProof.ps1) builds the proof.
-- **Reads.** One merge proof as JSON (schema `merge-proof`). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page.
+- **Reads.** One merge proof as JSON (schema `merge-proof`). [`Private/external/MergeProofGitHub.ps1`](../src/SoftwareFactory/Private/external/MergeProofGitHub.ps1) reads its parts from GitHub with GET calls, every list to its last page. For an action of the repository that the CI workflow calls, it reads the commit, the git tree of each folder on the path of the action, each `.gitattributes` file in these folders and the action file, each one time for one proof.
 - **Writes.** One guard decision as JSON (schema `guard-decision`): allow or refuse, the head commit, and one reason for each check that refuses or is Not known. An allow has no reasons.
 - **The checks, each for the exact head commit:**
   - `CI result` passed, from GitHub Actions in the CI workflow of main;
   - the `CI result` job needs every other job;
   - no job of the CI workflow has `continue-on-error`, on the job or on a step;
-  - no reusable workflow and no action of the repository that the CI workflow calls has `continue-on-error`, and the guard can follow each such call;
+  - no reusable workflow and no action of the repository that the CI workflow calls has `continue-on-error`, and the guard can follow each such call. No link is on the path of such an action, and no `.gitattributes` file there can change its text ([`Private/bootstrap/ActionAttributes.ps1`](../src/SoftwareFactory/Private/bootstrap/ActionAttributes.ps1));
   - the `CI result` job is the factory's own: the same script, and no other key in the job or around it that can change its result;
   - the review says SHIP;
   - the review's gaming answer says `solves the problem`, only when main's settings file has `gamingCheck` true;

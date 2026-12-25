@@ -45,18 +45,51 @@ BeforeAll {
         (@('on:', '  workflow_call:', 'jobs:', '  unit:', '    runs-on: ubuntu-latest', '    steps:') + $Steps + '') -join "`n"
     }
     function Get-SfTestAnswers {
-        <# Passing answers with this CI on main and on the head, and with files at the head commit only. #>
-        param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{})
+        <#
+            Passing answers with this CI on main and on the head, and with
+            files at the head commit only. A file whose value is bytes has
+            these bytes. -Modes: path -> the mode of the entry in its git
+            tree, also for a path that is no file here (a link to a folder).
+        #>
+        param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{}, [hashtable]$Modes = @{})
         $answers = New-SfTestPassingAnswers
         $answers[$script:keys.ciMain] = New-SfTestContent -Path $script:ciPath -Text $Ci
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text $Ci
-        foreach ($name in $Files.Keys) { $answers["$script:repo/contents/${name}?ref=$script:head"] = New-SfTestContent -Path $name -Text $Files[$name] }
-        # The folder of each file, as GitHub lists it.
-        foreach ($group in @($Files.Keys | Group-Object { if ($_.Contains('/')) { $_.Substring(0, $_.LastIndexOf('/')) } else { '' } })) {
-            $answers["$script:repo/contents/$($group.Name)?ref=$script:head"] = @($group.Group | Sort-Object | ForEach-Object { @{ type = 'file'; name = $_.Split('/')[-1]; path = $_ } })
+        foreach ($name in $Files.Keys) { $answers["$script:repo/contents/${name}?ref=$script:head"] = New-SfTestContent -Path $name -Text $(if ($Files[$name] -is [byte[]]) { '' } else { $Files[$name] }) }
+        foreach ($name in @($Files.Keys | Where-Object { $Files[$_] -is [byte[]] })) { $answers["$script:repo/contents/${name}?ref=$script:head"].content = [System.Convert]::ToBase64String($Files[$name]) }
+        # The git tree of the root and of each folder, as GitHub lists it: one
+        # folder, with no file of a folder below it.
+        $trees = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
+        $trees[''] = [System.Collections.Generic.SortedDictionary[string, string]]::new([System.StringComparer]::Ordinal)
+        foreach ($name in @(@($Files.Keys) + @($Modes.Keys))) {
+            $parts = $name.Split('/')
+            $folder = ''
+            for ($i = 0; $i -lt $parts.Count - 1; $i++) {
+                $child = if ($folder) { "$folder/$($parts[$i])" } else { $parts[$i] }
+                if (-not $trees[$folder].ContainsKey($parts[$i])) { $trees[$folder][$parts[$i]] = '040000' }
+                if (-not $trees.ContainsKey($child)) { $trees[$child] = [System.Collections.Generic.SortedDictionary[string, string]]::new([System.StringComparer]::Ordinal) }
+                $folder = $child
+            }
+            $trees[$folder][$parts[-1]] = if ($Modes.ContainsKey($name)) { $Modes[$name] } else { '100644' }
+        }
+        $answers["$script:repo/git/commits/$script:head"] = @{ sha = $script:head; tree = @{ sha = (Get-SfTestTreeId '') } }
+        foreach ($folder in $trees.Keys) {
+            $answers["$script:repo/git/trees/$(Get-SfTestTreeId $folder)"] = @{ sha = (Get-SfTestTreeId $folder); truncated = $false; tree = @(foreach ($name in $trees[$folder].Keys) {
+                        $mode = $trees[$folder][$name]
+                        $full = if ($folder) { "$folder/$name" } else { $name }
+                        @{ path = $name; mode = $mode; type = @{ '040000' = 'tree'; '160000' = 'commit' }[$mode] ?? 'blob'; sha = (Get-SfTestTreeId $full) }
+                    }) }
         }
         $answers
     }
+    function Get-SfTestTreeId {
+        <# An object id for a path. The table keeps the path of each id, for Get-SfTestReads. #>
+        param([Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+        $id = [System.Convert]::ToHexString([System.Security.Cryptography.SHA1]::HashData([System.Text.Encoding]::UTF8.GetBytes("tree $Path"))).ToLowerInvariant()
+        $script:treeName[$id] = $Path
+        $id
+    }
+    $script:treeName = @{}
     function Get-SfTestGuardText {
         <# The whole answer of the guard on answers: "allow", or each reason as "outcome: text". No reason of another check is allowed. #>
         param([Parameter(Mandatory)][System.Collections.IDictionary]$Answers)
@@ -66,24 +99,43 @@ BeforeAll {
         @($decision.reasons | ForEach-Object { "$($_.outcome): $($_.text)" }) -join ' | '
     }
     function Get-SfTestAnswer {
-        param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{})
-        Get-SfTestGuardText (Get-SfTestAnswers -Ci $Ci -Files $Files)
+        param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{}, [hashtable]$Modes = @{})
+        Get-SfTestGuardText (Get-SfTestAnswers -Ci $Ci -Files $Files -Modes $Modes)
     }
     function Get-SfTestSoft {
         <# What the guard says for these places with continue-on-error. #>
         param([Parameter(Mandatory)][string]$Places)
         "refused: CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: $Places. A test can fail there, and CI result still passes. Remove continue-on-error, or set it to false."
     }
+    function Get-SfTestAttribute {
+        <# What the guard says when this .gitattributes file can change the action. #>
+        param([Parameter(Mandatory)][string]$File)
+        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and a line of $File can change the file of that action. Remove that line, or give it a pattern that does not match the action.$script:see"
+    }
+    function Get-SfTestNotRead {
+        <# What the guard says when this .gitattributes file was not read. #>
+        param([Parameter(Mandatory)][string]$File)
+        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and the factory could not read $File. Make sure that it is UTF-8 text with no control character, and 50000 characters or less, and then try again.$script:see"
+    }
+    function Get-SfTestLink {
+        <# What the guard says when this path is a link. #>
+        param([Parameter(Mandatory)][string]$File)
+        "${script:lead}The job tests of .github/workflows/ci.yml uses an action, and $File is a symbolic link or a submodule. Keep the file or the folder itself at that path.$script:see"
+    }
     function Get-SfTestReads {
-        <# The reads of the last proof at the head commit, but for the CI workflow itself. #>
-        @($script:calls | Where-Object { $_.Key -like "*/contents/*?ref=$script:head" -and $_.Key -cne $script:keys.ciHead } | ForEach-Object { $_.Key.Substring("$script:repo/contents/".Length).Split('?')[0] })
+        <# The reads of the last proof for the called files, in their order: commit, tree:<folder>, or the path of a file. #>
+        foreach ($key in @($script:calls | ForEach-Object Key)) {
+            if ($key -like "*/contents/*?ref=$script:head" -and $key -cne $script:keys.ciHead) { $key.Substring("$script:repo/contents/".Length).Split('?')[0] }
+            elseif ($key -like '*/git/commits/*') { 'commit' }
+            elseif ($key -like '*/git/trees/*') { "tree:$($script:treeName[$key.Split('/')[-1]])" }
+        }
     }
     function Get-SfTestWalk {
         <# Read-SfCalledFile on texts, with no GitHub: each problem as "why file job step called", then each soft place. #>
-        param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{})
-        InModuleScope SoftwareFactory -Parameters @{ ci = $Ci; files = $Files } {
-            param($ci, $files)
-            $target = @{ repository = 'contoso/factory-sandbox'; paths = @($files.Keys); files = $files }
+        param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{}, [string[]]$Links = @())
+        InModuleScope SoftwareFactory -Parameters @{ ci = $Ci; files = $Files; links = $Links } {
+            param($ci, $files, $links)
+            $target = @{ repository = 'contoso/factory-sandbox'; paths = @($files.Keys); files = $files; links = $links }
             $said = Read-SfTargetCalledFile -Target $target -Path '.github/workflows/ci.yml' -Tree (Read-SfWorkflowText -Text $ci).Tree
             @($said.notKnown | ForEach-Object { "$($_.why) $($_.file) $($_.job) $($_.step) $($_.called)" }) + @($said.continueOnError | ForEach-Object { "soft $($_.file) $($_.job) $($_.step)" })
         }
@@ -126,15 +178,15 @@ Describe 'the called files: an ordinary target' {
         $script:trees | Should -Be 2
     }
 
-    It 'a CI workflow with calls that are clean gets an allow, and takes one read for a workflow and two for an action' {
+    It 'a CI workflow with calls that are clean gets an allow, and takes one read for a workflow, and for an action the commit, each folder and the file' {
         $ci = New-SfTestCi -Job '    uses: ./.github/workflows/tests.yml'
         $files = @{
             '.github/workflows/tests.yml'    = New-SfTestCalled '      - uses: $/.github/actions/unit'
             '.github/actions/unit/action.yml' = New-SfTestAction
         }
         Get-SfTestAnswer $ci $files | Should -BeExactly 'allow'
-        Get-SfTestReads | Should -Be @('.github/workflows/tests.yml', '.github/actions/unit', '.github/actions/unit/action.yml')
-        $script:calls.Count | Should -Be 23
+        Get-SfTestReads | Should -Be @('.github/workflows/tests.yml', 'commit', 'tree:', 'tree:.github', 'tree:.github/actions', 'tree:.github/actions/unit', '.github/actions/unit/action.yml')
+        $script:calls.Count | Should -Be 27
     }
 
     It 'a called workflow that is also on main takes no more reads than any workflow file on main' {
@@ -152,7 +204,25 @@ Describe 'the called files: an ordinary target' {
     It 'reads a file that is called two times one time' {
         $ci = New-SfTestCi '      - uses: $/a', '      - uses: $/a/'
         Get-SfTestAnswer $ci @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'allow'
-        Get-SfTestReads | Should -Be @('a', 'a/action.yml')
+        Get-SfTestReads | Should -Be @('commit', 'tree:', 'tree:a', 'a/action.yml')
+    }
+
+    It 'reads the commit, each folder and each .gitattributes file one time for all actions of a proof' {
+        $ci = New-SfTestCi '      - uses: $/.github/actions/unit', '      - uses: $/.github/actions/lint'
+        $files = @{
+            '.gitattributes'                  = "* text=auto`n"
+            '.github/actions/.gitattributes'  = "*.sh text eol=lf`n"
+            '.github/actions/unit/action.yml' = New-SfTestAction
+            '.github/actions/lint/action.yml' = New-SfTestAction
+        }
+        Get-SfTestAnswer $ci $files | Should -BeExactly 'allow'
+        Get-SfTestReads | Should -Be @('commit', 'tree:', 'tree:.github', 'tree:.github/actions', 'tree:.github/actions/unit', '.gitattributes', '.github/actions/.gitattributes', '.github/actions/unit/action.yml', 'tree:.github/actions/lint', '.github/actions/lint/action.yml')
+        # The number that the design gives: 7 with one .gitattributes file, and 2 for the second action.
+        $files.Remove('.github/actions/.gitattributes')
+        $null = Get-SfTestAnswer $ci $files
+        @(Get-SfTestReads).Count | Should -Be 9
+        $null = Get-SfTestAnswer (New-SfTestCi '      - uses: $/.github/actions/unit') $files
+        @(Get-SfTestReads).Count | Should -Be 7
     }
 }
 
@@ -280,16 +350,34 @@ Describe 'the called files: what nobody can follow is Not known' {
     }
 
     It 'a file that GitHub did not give, and then no more reads: <Case>' -ForEach @(
-        @{ Case = 'the folder'; Key = 'a'; Value = @{ __status = 500 } }
+        @{ Case = 'the commit'; Commit = @{ __status = 500 } }
+        @{ Case = 'the commit, with HTTP 404'; Commit = @{ __status = 404 } }
+        @{ Case = 'a commit with no tree id'; Commit = @{ tree = @{} } }
+        @{ Case = 'the tree of the root'; Tree = ''; Value = @{ __status = 500 } }
+        @{ Case = 'the tree of the folder'; Tree = 'a'; Value = @{ __status = 500 } }
+        @{ Case = 'the tree of the folder, with HTTP 404'; Tree = 'a'; Value = @{ __status = 404 } }
         @{ Case = 'the file'; Key = 'a/action.yml'; Value = @{ __status = 500 } }
+        @{ Case = 'the file, with HTTP 404, and its folder has it'; Key = 'a/action.yml'; Value = @{ __status = 404 } }
         @{ Case = 'a file with no text'; Key = 'a/action.yml'; Value = @{ type = 'submodule'; path = 'a/action.yml' } }
-        @{ Case = 'a folder that is not whole'; Key = 'a'; Value = @(@{ type = 'file'; path = 'a/action.yml' }) + @(foreach ($i in 2..1000) { @{ type = 'file'; path = "a/$i" } }) }
-        @{ Case = 'an entry with no path'; Key = 'a'; Value = @(@{ type = 'file' }) }
+        @{ Case = 'a tree that is cut short'; Tree = 'a'; Change = { param($t) $t.truncated = $true } }
+        @{ Case = 'a tree that does not say if it is whole'; Tree = 'a'; Change = { param($t) $t.Remove('truncated') } }
+        @{ Case = 'a tree whose truncated is a text'; Tree = 'a'; Change = { param($t) $t.truncated = 'false' } }
+        @{ Case = 'an answer with no list'; Tree = 'a'; Change = { param($t) $t.Remove('tree') } }
+        @{ Case = 'an entry with no path'; Tree = 'a'; Change = { param($t) $t.tree += @{ mode = '100644'; type = 'blob'; sha = 'a' * 40 } } }
+        @{ Case = 'an entry with no mode'; Tree = 'a'; Change = { param($t) $t.tree += @{ path = 'x'; type = 'blob'; sha = 'a' * 40 } } }
+        @{ Case = 'an entry with no id'; Tree = 'a'; Change = { param($t) $t.tree += @{ path = 'x'; mode = '100644'; type = 'blob' } } }
+        @{ Case = 'an action file with a mode that Git does not write'; Tree = 'a'; Change = { param($t) $t.tree[0].mode = '100600' } }
     ) {
         $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a', '      - uses: $/b') -Files @{ 'a/action.yml' = (New-SfTestAction); 'b/action.yml' = (New-SfTestAction) }
-        $answers["$script:repo/contents/${Key}?ref=$script:head"] = $Value
+        if ($Key) { $answers["$script:repo/contents/${Key}?ref=$script:head"] = $Value }
+        elseif ($Commit) { $answers["$script:repo/git/commits/$script:head"] = $Commit }
+        else {
+            $treeKey = "$script:repo/git/trees/$(Get-SfTestTreeId $Tree)"
+            $answers[$treeKey] | Should -Not -BeNullOrEmpty
+            if ($Change) { & $Change $answers[$treeKey] } else { $answers[$treeKey] = $Value }
+        }
         Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a, and GitHub did not give that file. Make sure that it is a text file, and then try again.$script:see"
-        Get-SfTestReads | Should -Not -Contain 'b'
+        Get-SfTestReads | Should -Not -Contain 'tree:b'
     }
 
     It 'a file that is not in the forms of the reader: <Case>' -ForEach @(
@@ -334,9 +422,30 @@ Describe 'the called files: the fixed limits' {
         $steps = @(foreach ($i in 1..20) { "      - uses: `$/a$i" })
         $files = @{}; foreach ($i in 1..21) { $files["a$i/action.yml"] = New-SfTestAction }
         Get-SfTestAnswer (New-SfTestCi $steps) $files | Should -BeExactly 'allow'
-        @(Get-SfTestReads).Count | Should -Be 40
-        Get-SfTestAnswer (New-SfTestCi ($steps + '      - uses: $/a21')) $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a21, and the factory stopped there. It follows at most 20 files, 10 levels and 200000 characters. Call fewer or smaller files.$script:see"
-        @(Get-SfTestReads).Count | Should -Be 40
+        @(Get-SfTestReads).Count | Should -Be 42 -Because 'the commit, the root, and for each action its folder and its file'
+        Get-SfTestAnswer (New-SfTestCi ($steps + '      - uses: $/a21')) $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a21, and the factory stopped there. It follows at most 20 files, 10 levels and 200000 characters, with actions in 50 folders. Call fewer or smaller files.$script:see"
+        @(Get-SfTestReads).Count | Should -Be 42
+    }
+
+    It 'reads 50 folders and 50 .gitattributes files for all actions together, and stops before it reads one folder more' {
+        # The root and 49 folders on the path of the first action.
+        $deep = @(1..49 | ForEach-Object { 'd' }) -join '/'
+        $files = @{ "$deep/action.yml" = (New-SfTestAction); 'z/action.yml' = (New-SfTestAction); '.gitattributes' = "* text`n" }
+        $at = ''
+        foreach ($i in 1..49) { $at += 'd/'; $files["$at.gitattributes"] = "* text`n" }
+        Get-SfTestAnswer (New-SfTestCi "      - uses: `$/$deep") $files | Should -BeExactly 'allow'
+        @(Get-SfTestReads).Count | Should -Be 102 -Because '1 commit, 50 folders, 50 .gitattributes files and the action file'
+        Get-SfTestAnswer (New-SfTestCi "      - uses: `$/$deep", '      - uses: $/z') $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses z, and the factory stopped there. It follows at most 20 files, 10 levels and 200000 characters, with actions in 50 folders. Call fewer or smaller files.$script:see"
+        @(Get-SfTestReads).Count | Should -Be 102
+    }
+
+    It 'reads 50000 characters of all .gitattributes files together, and says Not known past that' {
+        $line = "# $('x' * 997)`n"
+        $line.Length | Should -Be 1000
+        $files = @{ 'a/action.yml' = (New-SfTestAction); '.gitattributes' = ($line * 25); 'a/.gitattributes' = ($line * 25) }
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') $files | Should -BeExactly 'allow'
+        $files['a/.gitattributes'] += '#'
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') $files | Should -BeExactly (Get-SfTestNotRead 'a/.gitattributes')
     }
 
     It 'follows 10 levels, and says Not known at one more' {
@@ -368,13 +477,13 @@ Describe 'the called files: the fixed limits' {
     It 'starts no read after 30 seconds, gives the wait of a retry the same end, and puts the old end back' {
         $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a', '      - uses: $/b') -Files @{ 'a/action.yml' = (New-SfTestAction); 'b/action.yml' = (New-SfTestAction) }
         $script:start = [DateTimeOffset]::new(2026, 12, 24, 0, 0, 0, [timespan]::Zero)
+        # The clock is at 29 seconds until the file of a is read, and then at 30. The first question sets the end.
         $script:asked = 0
-        # The first question sets the end. a starts at 29 seconds, b at 30.
-        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds(@(0, 29, 30)[[Math]::Min($script:asked, 3) - 1]) }
+        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds($(if ($script:asked -eq 1) { 0 } elseif (@($script:calls | Where-Object Key -Like '*/contents/a/action.yml*').Count) { 30 } else { 29 })) }
         $script:ends = [System.Collections.Generic.List[object]]::new()
         Mock -ModuleName SoftwareFactory Set-SfGitHubDeadline { $script:ends.Add($Until) }
         Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job tests of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
-        Get-SfTestReads | Should -Be @('a', 'a/action.yml')
+        Get-SfTestReads | Should -Be @('commit', 'tree:', 'tree:a', 'a/action.yml')
         $script:ends.Count | Should -Be 2
         $script:ends[0] | Should -Be $script:start.AddSeconds(30)
         $script:ends[1] | Should -BeNullOrEmpty
@@ -386,8 +495,21 @@ Describe 'the called files: the fixed limits' {
         $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a', "      - uses: $Again") -Files @{ 'a/action.yml' = (New-SfTestAction) }
         $script:start = [DateTimeOffset]::new(2026, 12, 24, 0, 0, 0, [timespan]::Zero)
         $script:asked = 0
-        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds(@(0, 29, 30)[[Math]::Min($script:asked, 3) - 1]) }
+        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds($(if ($script:asked -eq 1) { 0 } elseif (@($script:calls | Where-Object Key -Like '*/contents/a/action.yml*').Count) { 30 } else { 29 })) }
         Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job tests of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
+    }
+
+    It 'starts no read of an action after 30 seconds, whichever read comes next: <Last> is the last one' -ForEach @(
+        @{ Last = 'commit'; Reads = 1 }, @{ Last = 'tree:'; Reads = 2 }, @{ Last = 'tree:a'; Reads = 3 }, @{ Last = '.gitattributes'; Reads = 4 }, @{ Last = 'a/.gitattributes'; Reads = 5 }
+    ) {
+        $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a') -Files @{ 'a/action.yml' = (New-SfTestAction); '.gitattributes' = '* text'; 'a/.gitattributes' = '* text' }
+        $script:start = [DateTimeOffset]::new(2026, 12, 24, 0, 0, 0, [timespan]::Zero)
+        $script:last = $Reads
+        $script:asked = 0
+        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds($(if ($script:asked -eq 1) { 0 } elseif (@(Get-SfTestReads).Count -ge $script:last) { 30 } else { 29 })) }
+        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job tests of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
+        @(Get-SfTestReads)[-1] | Should -BeExactly $Last
+        @(Get-SfTestReads).Count | Should -Be $Reads
     }
 
     It 'the bootstrap holds no lock, so it has no time limit' {
@@ -437,6 +559,219 @@ Describe 'the called files: an action with ./ is always Not known' {
     It 'in an action that the CI uses, and in a job of a called workflow, and it names that place' {
         Get-SfTestWalk (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = (New-SfTestAction '    - uses: ./b'); 'b/action.yml' = (New-SfTestAction) } | Should -BeExactly 'dotAction a/action.yml  1 '
         Get-SfTestWalk (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') @{ '.github/workflows/t.yml' = (New-SfTestCalled '      - uses: ./a'); 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'dotAction .github/workflows/t.yml unit  '
+    }
+}
+
+Describe 'the called files: a .gitattributes file that can change an action' {
+    # The guard reads the stored text. If GitHub gives the action to the
+    # runner from a git archive, an attribute can change that text or leave the
+    # file out. What git archive does was measured (design section 5). That
+    # GitHub uses it is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
+    BeforeAll {
+        # The attack: a comment in the stored text, and a key after export-subst.
+        $script:hidden = New-SfTestAction '    - run: ./test.sh', '      shell: bash', '# $Format:%n      continue-on-error: true$'
+        $script:unitCi = New-SfTestCi '      - uses: $/ci/unit'
+        function Get-SfTestUnit {
+            <# The guard on an action ci/unit with these .gitattributes files: folder with a / at its end -> text. #>
+            param([Parameter(Mandatory)][hashtable]$Attributes, [hashtable]$Modes = @{}, [hashtable]$More = @{})
+            $files = @{ 'ci/unit/action.yml' = $script:hidden }
+            foreach ($name in $More.Keys) { $files[$name] = $More[$name] }
+            foreach ($folder in $Attributes.Keys) { $files["$folder.gitattributes"] = $Attributes[$folder] }
+            Get-SfTestAnswer $script:unitCi $files $Modes
+        }
+    }
+
+    It 'the comment alone, with no .gitattributes file, stops nothing' {
+        Get-SfTestUnit @{} | Should -BeExactly 'allow'
+    }
+
+    It 'is Not known, and the guard names the file: <Case>' -ForEach @(
+        @{ Case = 'export-subst in the folder of the action'; In = 'ci/unit/'; Text = "action.yml export-subst`n" }
+        @{ Case = 'export-subst in a folder above it'; In = 'ci/'; Text = "unit/action.yml export-subst`n" }
+        @{ Case = 'export-subst in the root'; In = ''; Text = "*.yml export-subst`n" }
+        @{ Case = 'a pattern with an octal escape'; In = ''; Text = "`"ci/unit/\141ction.yml`" export-subst`n" }
+        @{ Case = 'an attribute with no space after the quote'; In = ''; Text = "`"ci/unit/action.yml`"export-subst`n" }
+        @{ Case = 'a quote that does not end'; In = ''; Text = "`"x export-subst`n" }
+        @{ Case = 'a quote with an escape that git does not know'; In = ''; Text = "`"x\q export-subst y=`" text`n" }
+        @{ Case = 'a macro of the root'; In = ''; Text = "[attr]nice export-subst`n" }
+        @{ Case = 'a macro that gives a safe name a new meaning'; In = ''; Text = "[attr]text export-subst`n*.yml text`n" }
+        @{ Case = 'a macro in quotes'; In = ''; Text = "`"[attr]nice`" export-subst`n" }
+        @{ Case = 'the use of a macro'; In = ''; Text = "[attr]nice text`n*.yml nice`n" }
+        @{ Case = 'a line that ends in CRLF'; In = 'ci/unit/'; Text = "* text`r`naction.yml export-subst`r`n" }
+        @{ Case = 'a CR as the space'; In = 'ci/unit/'; Text = "action.yml`rexport-subst`n" }
+        @{ Case = 'a tab, and spaces before the pattern'; In = 'ci/unit/'; Text = "  `taction.yml`texport-subst" }
+        @{ Case = 'the first line after a byte order mark'; In = 'ci/unit/'; Text = "$([char]0xFEFF)action.yml export-subst`n" }
+        @{ Case = 'after a safe attribute'; In = 'ci/unit/'; Text = "action.yml text eol=lf export-subst`n" }
+        @{ Case = 'after lines that are safe'; In = 'ci/unit/'; Text = "# a`n`n* text=auto`n*.png binary`n* export-subst`n" }
+        @{ Case = 'a later line that takes it away'; In = 'ci/unit/'; Text = "*.yml export-subst`n*.yml -export-subst`n" }
+        @{ Case = 'the name in another case'; In = 'ci/unit/'; Text = "*.yml Export-Subst`n" }
+        @{ Case = 'the pattern in another case'; In = 'ci/unit/'; Text = "ACTION.YML export-subst`n" }
+        @{ Case = 'export-ignore on the file'; In = 'ci/unit/'; Text = "action.yml export-ignore`n" }
+        @{ Case = 'export-ignore on the other name of the file'; In = 'ci/unit/'; Text = "action.yaml export-ignore`n" }
+        @{ Case = 'export-ignore on the folder'; In = ''; Text = "ci/unit export-ignore`n" }
+        @{ Case = 'export-ignore on a folder above it'; In = ''; Text = "/ci/ export-ignore`n" }
+        @{ Case = 'export-ignore on the name of a folder'; In = 'ci/'; Text = "unit export-ignore`n" }
+        @{ Case = 'export-ignore on all in a folder'; In = ''; Text = "ci/** export-ignore`n" }
+        @{ Case = 'a pattern that starts with **'; In = ''; Text = "**/action.yml export-subst`n" }
+        @{ Case = 'a pattern with ** in it'; In = ''; Text = "ci/**/action.yml export-subst`n" }
+        @{ Case = 'a pattern with ?'; In = ''; Text = "?i/unit/action.ym? export-subst`n" }
+        @{ Case = 'a pattern with a set'; In = ''; Text = "[c]i/unit/action.ym[l] export-subst`n" }
+        @{ Case = 'a pattern with a backslash'; In = ''; Text = "ci/unit/\action.yml export-subst`n" }
+        @{ Case = 'a pattern with a backslash and ! at its start'; In = ''; Text = "\!x export-subst`n" }
+        @{ Case = 'a pattern with ! at its start'; In = ''; Text = "!x export-subst`n" }
+        @{ Case = 'ident'; In = ''; Text = "*.yml ident`n" }
+        @{ Case = 'a filter'; In = ''; Text = "*.yml filter=lfs`n" }
+        @{ Case = 'working-tree-encoding'; In = ''; Text = "*.yml working-tree-encoding=UTF-7`n" }
+        @{ Case = 'working-tree-encoding that is taken away'; In = ''; Text = "*.yml -working-tree-encoding`n" }
+        @{ Case = 'an attribute that nobody knows'; In = ''; Text = "* something`n" }
+        @{ Case = 'export-subst with a value'; In = ''; Text = "* export-subst=false`n" }
+        @{ Case = 'another value of eol'; In = ''; Text = "* eol=cr`n" }
+        @{ Case = 'eol with no value'; In = ''; Text = "* eol`n" }
+        @{ Case = 'binary with a value'; In = ''; Text = "* binary=x`n" }
+        @{ Case = 'a - and a value'; In = ''; Text = "* -text=x`n" }
+        @{ Case = 'a safe name with a character that nobody sees'; In = ''; Text = "* text$([char]0x200B)`n" }
+        @{ Case = 'linguist with no name after it'; In = ''; Text = "* linguist-`n" }
+        @{ Case = 'the end of a line in U+2028'; In = ''; Text = "* text$([char]0x2028)`n" }
+    ) {
+        Get-SfTestUnit @{ $In = $Text } | Should -BeExactly (Get-SfTestAttribute "$In.gitattributes")
+    }
+
+    It 'the ordinary lines of a target still merge: <Case>' -ForEach @(
+        @{ Case = 'the lines of the factory itself'; Text = "* text=auto eol=lf`n*.png binary`n*.jpg binary`n" }
+        @{ Case = 'large files'; Text = "*.png filter=lfs diff=lfs merge=lfs -text`nmodels/** filter=lfs diff=lfs merge=lfs -text`n" }
+        @{ Case = 'folders that an archive does not need'; Text = "/tests export-ignore`ndocs/** export-ignore`n/.gitattributes export-ignore`nexamples/ export-ignore`n" }
+        @{ Case = 'a version file'; Text = "src/version.txt export-subst`nVERSION ident`n" }
+        @{ Case = 'each safe attribute'; Text = "* text crlf eol=lf diff merge whitespace conflict-marker-size=9 delta linguist-vendored`n* text=auto crlf=input eol=crlf diff=csharp merge=union whitespace=cr-at-eol,tab-in-indent linguist-language=YAML`n* binary`n" }
+        @{ Case = 'a - and a ! on each'; Text = "* -text -crlf -eol -binary -diff -merge -whitespace -conflict-marker-size -delta -linguist-detectable -export-subst -export-ignore -ident -filter`n* !text !crlf !eol !binary !diff !merge !whitespace !conflict-marker-size !delta !linguist-generated !export-subst !export-ignore !ident !filter`n" }
+        @{ Case = 'comments and empty lines'; Text = "# * export-subst`n`n   # * export-subst`n`t`n" }
+        @{ Case = 'a comment with a CR in it, as git reads it'; Text = "# a`r* export-subst`n" }
+        @{ Case = 'a pattern with no attribute'; Text = "action.yml`n" }
+        @{ Case = 'a pattern in quotes with safe attributes'; Text = "`"a file.txt`" text`n`"a \`"b\`".txt`" -diff`n" }
+        @{ Case = 'a macro with safe attributes only'; Text = "[attr]lines text -diff`n" }
+        @{ Case = 'CRLF line ends and a byte order mark'; Text = "$([char]0xFEFF)* text=auto`r`n*.png binary`r`n" }
+        @{ Case = 'an empty file'; Text = '' }
+        @{ Case = 'a name that ends in the same letters'; Text = "myaction.yml export-ignore`nci/unit2 export-ignore`nxci/** export-ignore`nci/un/** export-ignore`n" }
+    ) {
+        Get-SfTestUnit @{ '' = $Text } | Should -BeExactly 'allow'
+        Get-SfTestReads | Should -Contain '.gitattributes' -Because 'the file was read'
+    }
+
+    It 'a file in a folder below the action, or beside its path, counts for nothing and is not read' {
+        $bad = "* export-subst export-ignore`n"
+        Get-SfTestUnit @{ 'ci/unit/x/' = $bad; 'ci/other/' = $bad; 'tests/' = $bad } | Should -BeExactly 'allow'
+        Get-SfTestReads | Should -Be @('commit', 'tree:', 'tree:ci', 'tree:ci/unit', 'ci/unit/action.yml')
+    }
+
+    It 'a pattern is relative to the folder of its file' {
+        Get-SfTestUnit @{ 'ci/' = "ci/unit/action.yml export-subst`n" } | Should -BeExactly 'allow'
+        Get-SfTestUnit @{ 'ci/unit/' = "unit/** export-subst`n" } | Should -BeExactly 'allow'
+        Get-SfTestUnit @{ 'ci/' = "/unit/** export-subst`n" } | Should -BeExactly (Get-SfTestAttribute 'ci/.gitattributes')
+    }
+
+    It 'holds for the action of the root, for action.yaml, and for an action that another file calls' {
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/') @{ 'action.yml' = $script:hidden; '.gitattributes' = 'action.yml export-subst' } | Should -BeExactly (Get-SfTestAttribute '.gitattributes')
+        Get-SfTestAnswer $script:unitCi @{ 'ci/unit/action.yaml' = $script:hidden; '.gitattributes' = '*.yaml export-subst' } | Should -BeExactly (Get-SfTestAttribute '.gitattributes')
+        $files = @{ '.github/workflows/t.yml' = (New-SfTestCalled '      - uses: $/a'); 'a/action.yml' = (New-SfTestAction '    - uses: $/b'); 'b/action.yml' = $script:hidden; 'b/.gitattributes' = '* export-subst' }
+        Get-SfTestAnswer (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') $files | Should -BeExactly (Get-SfTestAttribute 'b/.gitattributes').Replace('The job tests of .github/workflows/ci.yml', 'Step 1 of a/action.yml')
+    }
+
+    It 'the calls of an action whose text is not proven are not followed, and the next action is' {
+        $files = @{ 'a/action.yml' = (New-SfTestAction '    - uses: $/gone'); 'a/.gitattributes' = '* ident'; 'b/action.yml' = (New-SfTestAction '    - run: x', $script:soft) }
+        $said = Get-SfTestAnswer (New-SfTestCi '      - uses: $/a', '      - uses: $/b') $files
+        $said | Should -BeExactly "$(Get-SfTestSoft 'step 1 of b/action.yml') | $(Get-SfTestAttribute 'a/.gitattributes')"
+    }
+
+    It 'a .gitattributes file that nobody can read is Not known: <Case>' -ForEach @(
+        @{ Case = 'a NUL'; Text = "# a$([char]0)`n" }
+        @{ Case = 'a form feed'; Text = "* text$([char]12)`n" }
+        @{ Case = 'a vertical tab'; Text = "* text$([char]11)`n" }
+        @{ Case = 'a control character past U+0080'; Text = "* text$([char]0x85)`n" }
+        @{ Case = 'DEL'; Text = "* text$([char]127)`n" }
+        @{ Case = 'bytes that are not UTF-8'; Text = [byte[]](0x2A, 0x20, 0xFF, 0x0A) }
+        @{ Case = 'UTF-16'; Text = [byte[]](0xFF, 0xFE, 0x2A, 0x00, 0x20, 0x00) }
+    ) {
+        Get-SfTestUnit @{ 'ci/' = $Text } | Should -BeExactly (Get-SfTestNotRead 'ci/.gitattributes')
+    }
+
+    It 'a .gitattributes file that GitHub did not give is Not known, and then no more reads: <Case>' -ForEach @(
+        @{ Case = 'HTTP 500'; Value = @{ __status = 500 } }
+        @{ Case = 'HTTP 404, and its folder has it'; Value = @{ __status = 404 } }
+        @{ Case = 'an answer that is no file'; Value = @{ type = 'symlink' } }
+    ) {
+        $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a', '      - uses: $/b') -Files @{ 'a/action.yml' = (New-SfTestAction); 'a/.gitattributes' = '* text'; 'b/action.yml' = (New-SfTestAction) }
+        $answers["$script:repo/contents/a/.gitattributes?ref=$script:head"] = $Value
+        Get-SfTestGuardText $answers | Should -BeExactly (Get-SfTestNotRead 'a/.gitattributes')
+        @(Get-SfTestReads)[-1] | Should -BeExactly 'a/.gitattributes'
+    }
+
+    It 'a .gitattributes that is a folder, or has a mode that Git does not write, is Not known: <_>' -ForEach @('040000', '100600') {
+        Get-SfTestUnit @{ 'ci/' = '* text' } -Modes @{ 'ci/.gitattributes' = $_ } | Should -BeExactly (Get-SfTestNotRead 'ci/.gitattributes')
+    }
+
+    It 'a link is Not known, also when the contents interface gives the text of its target: <Path>, mode <Mode>' -ForEach @(
+        foreach ($mode in '120000', '160000') { foreach ($path in 'ci', 'ci/unit', 'ci/unit/action.yml', '.gitattributes', 'ci/unit/.gitattributes') { @{ Path = $path; Mode = $mode } } }
+    ) {
+        Get-SfTestUnit @{ '' = '* text'; 'ci/unit/' = '* text' } -Modes @{ $Path = $Mode } | Should -BeExactly (Get-SfTestLink $Path)
+    }
+
+    It 'a program file is a file, and a link beside the path is nothing' {
+        Get-SfTestUnit @{ '' = '* text' } -Modes @{ 'ci/unit/action.yml' = '100755'; '.gitattributes' = '100755'; 'ci/unit/run' = '120000'; 'other' = '160000' } | Should -BeExactly 'allow'
+    }
+
+    It 'a file where a folder must be, and a folder where the file must be, is not there: <Path>' -ForEach @(@{ Path = 'ci/unit'; Mode = '100644' }, @{ Path = 'ci/unit/action.yml'; Mode = '040000' }) {
+        Get-SfTestUnit @{} -Modes @{ $Path = $Mode } | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses ci/unit, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path.$script:see"
+    }
+
+    It 'a name of a folder or of .gitattributes that only looks the same is another name: <Case>' -ForEach @(
+        @{ Case = 'a folder in another case'; Files = @{ 'A/action.yml' = 'x' } }
+        @{ Case = 'a folder with a character that nobody sees'; Files = @{ "a$([char]0x200B)/action.yml" = 'x' } }
+    ) {
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') $Files | Should -BeLike "${script:lead}The job tests of .github/workflows/ci.yml uses a, and the repository does not have it*"
+    }
+
+    It 'the readiness check and Your actions say the same thing: <Case>' -ForEach @(
+        @{ Case = 'an attribute'; Files = @{ 'ci/.gitattributes' = 'unit export-ignore' }; Links = @(); Want = 'attributes .github/workflows/ci.yml tests  ci/.gitattributes' }
+        @{ Case = 'an attribute of the root'; Files = @{ '.gitattributes' = '* ident' }; Links = @(); Want = 'attributes .github/workflows/ci.yml tests  .gitattributes' }
+        @{ Case = 'a file with no text'; Files = @{ '.gitattributes' = $null }; Links = @(); Want = 'attributesNotRead .github/workflows/ci.yml tests  .gitattributes' }
+        @{ Case = 'the mark that the bootstrap gives for bytes that are not UTF-8'; Files = @{ '.gitattributes' = "# $([char]0xFFFD)" }; Links = @(); Want = 'attributesNotRead .github/workflows/ci.yml tests  .gitattributes' }
+        @{ Case = 'a control character'; Files = @{ '.gitattributes' = "#$([char]1)" }; Links = @(); Want = 'attributesNotRead .github/workflows/ci.yml tests  .gitattributes' }
+        @{ Case = 'a linked folder'; Files = @{}; Links = @('ci'); Want = 'link .github/workflows/ci.yml tests  ci' }
+        @{ Case = 'a linked action'; Files = @{}; Links = @('ci/unit/action.yml'); Want = 'link .github/workflows/ci.yml tests  ci/unit/action.yml' }
+        @{ Case = 'a linked .gitattributes'; Files = @{ 'ci/.gitattributes' = '* text' }; Links = @('ci/.gitattributes'); Want = 'link .github/workflows/ci.yml tests  ci/.gitattributes' }
+        @{ Case = 'a link beside the path'; Files = @{ '.gitattributes' = '* text' }; Links = @('CI', 'ci/unit/run'); Want = $null }
+    ) {
+        $all = @{ 'ci/unit/action.yml' = $script:hidden } + $Files
+        Get-SfTestWalk $script:unitCi $all $Links | Should -BeExactly $Want
+    }
+
+    It 'a target that does not say which paths are links is Not known' {
+        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Links = $null; Files = @{ 'a/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
+    }
+
+    It 'the bootstrap reads each .gitattributes file on the path one time, and no other one' {
+        $script:asked = [System.Collections.Generic.List[string]]::new()
+        $script:texts = @{ 'ci/unit/action.yml' = (New-SfTestAction); 'ci/lint/action.yml' = (New-SfTestAction); '.gitattributes' = '* text'; 'ci/.gitattributes' = '* text' }
+        Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:asked.Add($Path); $script:texts[$Path] }
+        InModuleScope SoftwareFactory -Parameters @{ ci = (New-SfTestCi '      - uses: $/ci/unit', '      - uses: $/ci/lint') } {
+            param($ci)
+            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.gitattributes', '.github/workflows/ci.yml', 'ci/.gitattributes', 'ci/lint/action.yml', 'ci/unit/action.yml', 'docs/.gitattributes') -Links @() -Files @{ '.github/workflows/ci.yml' = $ci }
+        }
+        ($script:asked | Sort-Object) -join ' ' | Should -BeExactly '.gitattributes ci/.gitattributes ci/lint/action.yml ci/unit/action.yml'
+    }
+}
+
+Describe 'the called files: which attribute line can change an action' {
+    It 'every pattern that git matches is one that the rule does not leave out: <Pattern>' -ForEach @(
+        # What git archive did with each of these was measured (design section 5).
+        foreach ($pattern in 'action.yml', '*', '**', '/ci', 'ci/', 'ci/unit', '/ci/unit/', 'ci/*', '**/unit', '*/unit', 'c*/unit/*.yml', '*n.yml', 'unit', 'u*', 'ci/unit/a*n.y*l', 'CI/**') { @{ Pattern = $pattern } }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ p1 = $Pattern } { param($p1) Test-SfAttributePatternApart -Pattern $p1 -Folder 'ci/unit' } | Should -BeFalse
+    }
+
+    It 'leaves out a pattern only for one of the two facts: <Pattern>' -ForEach @(
+        foreach ($pattern in '*.png', 'tests', '/tests', 'units', 'ci/lint', 'docs/**', 'docs/*', '/docs/**/', 'ci/lint/**', 'ci/unit/x*', 'src/*n.yml', 'ci/unit/action.yml/x') { @{ Pattern = $pattern } }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ p1 = $Pattern } { param($p1) Test-SfAttributePatternApart -Pattern $p1 -Folder 'ci/unit' } | Should -BeTrue
     }
 }
 
@@ -494,17 +829,17 @@ Describe 'the called files: the proof field and the reasons' {
     It 'has one sentence for each code of the schema, none for another code, and each needs the owner' {
         $schema = ConvertFrom-Json -InputObject $script:proofSchema -AsHashtable
         $codes = @($schema.properties.ciCalledFiles.oneOf[0].properties.notKnown.items.properties.why.enum)
-        $codes.Count | Should -Be 10
+        $codes.Count | Should -Be 13
         InModuleScope SoftwareFactory -Parameters @{ codes = $codes } {
             param($codes)
             $entry = { param($why) [ordered]@{ why = $why; file = 'a.yml'; job = 'j'; step = $null; called = 'b' } }
             $texts = @($codes | ForEach-Object { Get-SfCalledFileProblemText -Entry (& $entry $_) })
-            @($texts | Where-Object { $_ } | Sort-Object -Unique).Count | Should -Be 10
+            @($texts | Where-Object { $_ } | Sort-Object -Unique).Count | Should -Be 13
             # The last sentence tells the owner what to do.
             foreach ($text in $texts) { $text | Should -Match '(?:^|\. )(?:Write|Correct|Remove|Add|Keep|Make sure|Call) [^.]*(?:\.yml|\./|[^.])*\.$'; $text | Should -Not -Match 'did not finish\.' }
             foreach ($bad in 'other', 'Cycle', "cycle$([char]0x200B)", '', $null, 1) { Get-SfCalledFileProblemText -Entry (& $entry $bad) | Should -BeNullOrEmpty }
             # Each code that the code writes is a code of the schema.
-            $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledText') {
+            $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledText', 'Read-SfMergeProofActionFile', 'Read-SfMergeProofFolder', 'Get-SfActionAttributeProblem') {
                 [regex]::Matches((Get-Command $name).Definition, "(?:problem |State = (?:\`$\(if \(\S+ -match '[^']+'\) \{ )?)'(\w+)'") | ForEach-Object { $_.Groups[1].Value }
             }
             @($written | Where-Object { $_ -cnotin @($codes) + 'read', 'found' }) | Should -BeNullOrEmpty
@@ -531,7 +866,7 @@ Describe 'the called files: a long reason does not hide the other reasons of the
             param([string]$Why, [int]$Count = 1)
             foreach ($i in 1..$Count) {
                 $entry = [ordered]@{ file = $script:longFile; job = $script:longJob; step = $null }
-                if ($Why) { $entry['why'] = $Why; $entry['called'] = if ($Why -cin 'notThere', 'twoFiles', 'notRead', 'limit') { $script:longCalled } else { $null } }
+                if ($Why) { $entry['why'] = $Why; $entry['called'] = if ($Why -cin 'attributes', 'attributesNotRead', 'link', 'notThere', 'twoFiles', 'notRead', 'limit') { $script:longCalled } else { $null } }
                 $entry
             }
         }
@@ -549,7 +884,7 @@ Describe 'the called files: a long reason does not hide the other reasons of the
     }
 
     It 'the longest names for each code, one time and 200 times, beside continue-on-error and a third reason: the owner reads all three' {
-        $script:whys.Count | Should -Be 10
+        $script:whys.Count | Should -Be 13
         foreach ($why in $script:whys) {
             foreach ($count in 1, 200) {
                 $words = Get-SfTestOwnerWords -Soft @(New-SfTestLongEntry -Count $count) -NotKnown @(New-SfTestLongEntry -Why $why -Count $count)
@@ -562,6 +897,7 @@ Describe 'the called files: a long reason does not hide the other reasons of the
                 $words.Contains(' and 199 more.') | Should -Be ($count -eq 200) -Because $words
                 # A long name loses its middle, and keeps both ends.
                 $words | Should -Match 'the job job_x+\.\.\.x+_end of \.github/x+\.\.\.x+/action\.yml'
+                if ($why -cin 'attributes', 'attributesNotRead', 'link') { $words | Should -Match 'tools/x+\.\.\.x+/called' }
                 if ($why -cin 'notThere', 'twoFiles', 'notRead', 'limit') { $words | Should -Match 'uses tools/x+\.\.\.x+/called,' }
             }
         }
@@ -603,7 +939,7 @@ Describe 'the called files: the owner learns it before the first merge' {
             param([Parameter(Mandatory)][string]$Ci, [hashtable]$Files = @{})
             $all = @{ '.github/workflows/ci.yml' = $Ci }
             foreach ($name in $Files.Keys) { $all[$name] = $Files[$name] }
-            InModuleScope SoftwareFactory -Parameters @{ all = $all } { param($all) Get-SfCiPlan -Target @{ repository = 'contoso/factory-sandbox'; defaultBranch = 'main'; paths = @($all.Keys); files = $all } }
+            InModuleScope SoftwareFactory -Parameters @{ all = $all } { param($all) Get-SfCiPlan -Target @{ repository = 'contoso/factory-sandbox'; defaultBranch = 'main'; paths = @($all.Keys); files = $all; links = @() } }
         }
         function Get-SfTestBare {
             <# The same CI with no CI result job. #>
@@ -654,7 +990,7 @@ Describe 'the called files: the owner learns it before the first merge' {
         $files = InModuleScope SoftwareFactory -Parameters @{ ci = $ci; on = $On } {
             param($ci, $on)
             $files = @{ '.github/workflows/ci.yml' = $ci; '.github/workflows/other.yml' = "on: $on`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: `$/c`n" }
-            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/ci.yml', '.github/workflows/other.yml', 'a/action.yml', 'b/action.yaml', 'c/action.yml') -Files $files
+            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/ci.yml', '.github/workflows/other.yml', 'a/action.yml', 'b/action.yaml', 'c/action.yml') -Links @() -Files $files
             $files
         }
         $script:asked | Should -Be @('a/action.yml@abc', 'b/action.yaml@abc')
@@ -667,7 +1003,7 @@ Describe 'the called files: the owner learns it before the first merge' {
         $files = InModuleScope SoftwareFactory {
             $text = "on: pull_request`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: `$/a`n"
             $files = @{ '.github/workflows/one.yml' = $text; '.github/workflows/two.yml' = $text }
-            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/one.yml', '.github/workflows/two.yml', 'a/action.yml') -Files $files
+            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/one.yml', '.github/workflows/two.yml', 'a/action.yml') -Links @() -Files $files
             $files
         }
         $script:asked | Should -Be @('a/action.yml')
@@ -675,7 +1011,7 @@ Describe 'the called files: the owner learns it before the first merge' {
     }
 
     It 'the text of a name in another case is not the text of the file' {
-        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Files = @{ 'A/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
+        InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Links = @(); Files = @{ 'A/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
     }
 
     It 'the read of a target whose CI calls no file of its own takes no read' {
@@ -683,10 +1019,35 @@ Describe 'the called files: the owner learns it before the first merge' {
         $files = InModuleScope SoftwareFactory -Parameters @{ ci = (New-SfTestCi '      - uses: actions/checkout@v4') } {
             param($ci)
             $files = @{ '.github/workflows/ci.yml' = $ci }
-            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/ci.yml', 'a/action.yml') -Files $files
+            Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/ci.yml', 'a/action.yml') -Links @() -Files $files
             $files
         }
         $files.Count | Should -Be 1
+    }
+
+    It 'Read-SfBootstrapTarget gives each symbolic link and each submodule, and the called files get them' {
+        $script:texts = @{ '.github/workflows/ci.yml' = (New-SfTestCi '      - uses: $/a') }
+        Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:texts[$Path] }
+        $target = InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitHubRest {
+                if ($Path -eq 'repos/contoso/app') { return @{ full_name = 'contoso/app'; default_branch = 'main' } }
+                if ($Path -like '*/git/ref/heads/main') { return @{ object = @{ sha = 'b' * 40 } } }
+                if ($Path -like '*/git/commits/*') { return @{ tree = @{ sha = '7' * 40 } } }
+                if ($Path -like '*/git/trees/*') {
+                    return @{ truncated = $false; tree = @(
+                            @{ path = '.github/workflows/ci.yml'; mode = '100644'; type = 'blob'; sha = '1' * 40 }
+                            @{ path = 'a'; mode = '120000'; type = 'blob'; sha = '2' * 40 }
+                            @{ path = 'lib'; mode = '160000'; type = 'commit'; sha = '3' * 40 }
+                            @{ path = 'run'; mode = '100755'; type = 'blob'; sha = '4' * 40 }) }
+                }
+                if ($Path -like '*/git/ref/heads/factory/bootstrap*') { throw 'GitHub answered HTTP 404 for GET.' }
+                @()
+            }
+            Read-SfBootstrapTarget -Repository 'contoso/app'
+        }
+        $target.links | Should -Be @('a', 'lib')
+        $plan = InModuleScope SoftwareFactory -Parameters @{ target = $target } { param($target) Get-SfCiPlan -Target $target }
+        $plan.Sentence.Contains('uses an action, and a is a symbolic link or a submodule. Keep the file or the folder itself at that path.') | Should -BeTrue -Because $plan.Sentence
     }
 
     It 'Read-SfBootstrapTarget asks for the called files' {
@@ -711,6 +1072,9 @@ Describe 'the called files: the agent guide and the code say the same thing' {
             limit          = 'Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together.'
             notRead        = 'If GitHub did not give a file, or the work took more than 30 seconds'
             tooSlow        = 'If GitHub did not give a file, or the work took more than 30 seconds'
+            attributes     = 'Do not let a `.gitattributes` file change an action'
+            attributesNotRead = 'Keep each `.gitattributes` file in UTF-8, with no control character, and at 50,000 characters or less together.'
+            link           = 'Use no symbolic link and no submodule'
         }
     }
 
@@ -722,11 +1086,23 @@ Describe 'the called files: the agent guide and the code say the same thing' {
         foreach ($rule in $script:rules) { @($script:lines.Values | Where-Object { $rule.StartsWith($_, [System.StringComparison]::Ordinal) }).Count | Should -BeGreaterThan 0 -Because $rule }
     }
 
+    It 'names each safe attribute of the code, and no other' {
+        $rule = @($script:rules | Where-Object { $_.StartsWith($script:lines.attributes, [System.StringComparison]::Ordinal) })[0]
+        $said = [regex]::Match($rule, 'These attributes are safe everywhere: (?<safe>[^.]+)\. With `-` or `!` before them, these are safe too: (?<off>[^.]+)\.')
+        $said.Success | Should -BeTrue
+        $names = { param($text) (@([regex]::Matches($text, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value }) | Sort-Object) -join ' ' }
+        $code = InModuleScope SoftwareFactory { Get-SfSafeAttributeName }
+        & $names $said.Groups['safe'].Value | Should -BeExactly (((@($code.Always) + 'linguist-*') | Sort-Object) -join ' ')
+        & $names $said.Groups['off'].Value | Should -BeExactly (($code.OnlyOff | Sort-Object) -join ' ')
+    }
+
     It 'has the limits of the code' {
         $limits = InModuleScope SoftwareFactory { Get-SfCalledFileLimit }
-        "$($limits.Files) $($limits.Levels) $($limits.Characters) $($limits.Nodes) $($limits.Seconds)" | Should -BeExactly '20 10 200000 100000 30'
+        "$($limits.Files) $($limits.Levels) $($limits.Characters) $($limits.Nodes) $($limits.Seconds) $($limits.Folders) $($limits.AttributeCharacters)" | Should -BeExactly '20 10 200000 100000 30 50 50000'
         $design = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md')) -replace '\s+', ' '
         $design.Contains('20 files, 10 levels, 200000 characters, 100000 nodes and 30 seconds. Past a limit the answer is Not known') | Should -BeTrue
+        $design.Contains('The actions can be in 50 folders at most, with the root and each folder on a path. All `.gitattributes` files on these paths together can have 50000 characters.') | Should -BeTrue
+        $design.Contains("The most for one proof is $(1 + $limits.Files + 2 * $limits.Folders): $($limits.Files) files, 1 commit, $($limits.Folders) folders and $($limits.Folders) ``.gitattributes`` files.") | Should -BeTrue
     }
 
     It 'each form of the guide is one that the code follows: <Uses>' -ForEach @(

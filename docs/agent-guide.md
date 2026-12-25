@@ -255,8 +255,11 @@ If the factory cannot follow a call, the guard refuses each merge. The health ch
 - Make sure that each file is in the target: a workflow in `.github/workflows`, and an action as a folder with `action.yml`.
 - Keep one action file in a folder: `action.yml` or `action.yaml`, not both.
 - Write each called file in the forms of the list above. An action has one `runs` block.
+- Do not let a `.gitattributes` file change an action. The files that count are the one in the root and the one in each folder on the path of the action. These attributes are safe everywhere: `text`, `crlf`, `eol`, `binary`, `diff`, `merge`, `whitespace`, `conflict-marker-size`, `delta` and `linguist-*`. With `-` or `!` before them, these are safe too: `export-subst`, `export-ignore`, `ident` and `filter`. Write `eol` only as `eol=lf` or `eol=crlf`. Give each other attribute a pattern that cannot match the action or its folders, for example `*.png filter=lfs` or `/tests export-ignore`. Such a pattern has no quote, no `\`, no `[` and no `?`. An `[attr]` line can have safe attributes only.
+- Keep each `.gitattributes` file in UTF-8, with no control character, and at 50,000 characters or less together. The files on the paths of all called actions count.
+- Use no symbolic link and no submodule for an action file, for a folder on its path or for a `.gitattributes` file there. Put the file or the folder itself at that path.
 - Do not let a file call itself, directly or through another file.
-- Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together.
+- Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together. Keep the actions in 50 folders or less, with the root and each folder on their paths.
 - If GitHub did not give a file, or the work took more than 30 seconds, make sure that the file is a text file. Then the owner removes the label `factory:needs-owner` from the job ticket, and the factory tries again. If it occurs again, call fewer files.
 
 Before the factory merges in a target that has a `./` action in its CI, change each such `uses` to `$/`. Do this also in each action and each reusable workflow of the target that the CI calls.

@@ -17,7 +17,9 @@ commit. `continueOnError` lists each place in such a file with
 `continue-on-error` (`file`, `job`, `step`). `notKnown` lists each call that
 the factory could not follow (`why`, `file`, `job`, `step`, `called`). `why`
 is one of a fixed list: `usesNotClear`, `thisRepository`, `dotAction`,
-`notThere`, `twoFiles`, `notRead`, `notClear`, `cycle`, `limit` and `tooSlow`.
+`notThere`, `twoFiles`, `notRead`, `notClear`, `cycle`, `limit`, `tooSlow`,
+`attributes`, `attributesNotRead` and `link`. For the last three, `called` is
+the `.gitattributes` file or the link, and not the action.
 Two empty lists say that nothing is wrong. The field is null when the files
 were not read, or when `ciResultJob.found` is not true. The reader is
 `Read-SfCalledFile`, and the writer is `New-SfMergeProof`.
@@ -26,7 +28,10 @@ were not read, or when `ciResultJob.found` is not true. The reader is
 have `continue-on-error`, and a test can fail there while `CI result` passes
 (design section 5, Merging). A version 8 proof did not show it. The guard
 refuses the merge for each such place, and refuses as Not known for each call
-that nobody could follow.
+that nobody could follow. A `.gitattributes` file can change the text of an
+action in a git archive, and a link can give the text of another path, so the
+stored text of such an action does not count as read. That GitHub uses an
+archive is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
 
 **Old documents.** The guard refuses a version 8 proof as Not known ("The
 guard knows only merge proof version 9."). A merge proof is built fresh for

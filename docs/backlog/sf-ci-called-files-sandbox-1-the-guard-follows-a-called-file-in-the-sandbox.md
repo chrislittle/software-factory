@@ -23,7 +23,17 @@ These facts are not verified, and the design says so (section 5, Merging):
 - that an action of another repository with a step `uses: ./<path>` runs the
   file of the target from the checked-out files, and what the result of the
   job is when that file has `continue-on-error`. The guard does not see this
-  call.
+  call;
+- how GitHub gives a `$/` action to the runner: from a git archive, from a
+  checkout or in another way. A local `git archive` (git 2.43.0) changes the
+  text of a file for `export-subst`, `ident` and `working-tree-encoding`, and
+  leaves a file out for `export-ignore`. The guard takes the stricter answer
+  (design section 5, Merging);
+- what GitHub runs when the action file, or a folder on its path, is a
+  symbolic link or a submodule;
+- if a `.gitattributes` file or a link can change the CI workflow or a called
+  reusable workflow. The guard does not check this. The documentation says only
+  that a called workflow is from the same commit as its caller.
 
 ## What it must prove
 
@@ -39,4 +49,15 @@ These facts are not verified, and the design says so (section 5, Merging):
 - A measurement of each fact above, written into the design. If a job of a
   called workflow that did not run gives `success`, a new item says what the
   guard does about it.
+- For a `$/` action, one run for each of these attributes on its `action.yml`,
+  and what the runner got: `export-subst` with the comment
+  `# $Format:%n      continue-on-error: true$` before a step that fails,
+  `export-ignore` on `action.yml` with another `action.yaml` beside it,
+  `ident`, and `working-tree-encoding=UTF-16LE`. The guard says Not known for
+  each one, and names the `.gitattributes` file. The runs do not need a merge.
+- The same `export-subst` and `ident` lines for a called reusable workflow and
+  for the CI workflow itself. If one of them changes what runs, a new item says
+  what the guard does about it.
+- An action whose folder is a symbolic link: what runs, and that the guard
+  names the link.
 - The time that the reads of the called files take in one merge proof.
