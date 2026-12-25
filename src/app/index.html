@@ -934,11 +934,14 @@ function itemOfTitle(title) {
  * (Get-SfNextStep), held to the same cases by the reasons in
  * tests/fixtures/job-ticket-titles.json. A title with no item ID comes first.
  * The coordinator then cannot write the status comment, so the status comment
- * can hold a reason that the owner has solved. A stopped job, or a merged job
- * with a reason in its status comment, never gets the reason of the title. A title that was not read says nothing. */
-function ownerReasonOf(doc, needsOwner, title, stage) {
+ * can hold a reason that the owner has solved. A stopped job never gets the
+ * reason of the title. A merged job gets it only when the merge record is
+ * missing: no status comment, or one that shows another state and no wait. A
+ * title that was not read says nothing. */
+function ownerReasonOf(doc, needsOwner, title, stage, statusResult) {
   const stored = doc && doc.needsOwner ? doc.reason : null;
-  if (stage === 'stopped' || (stored && stage === 'merged')) { return stored; }
+  const mergeMissing = doc ? !stored && doc.state !== 'merged' : statusResult === 'none';
+  if (stage === 'stopped' || (stage === 'merged' && !mergeMissing)) { return stored; }
   if (needsOwner && typeof title === 'string' && !itemOfTitle(title)) { return 'Not known: the job ticket names no backlog item.'; }
   return stored;
 }
@@ -975,7 +978,7 @@ function jobView(job, pulls) {
     statusAt: job.status && typeof job.status === 'object' ? job.status.updatedAt : null,
     doc,
     reason: doc ? doc.reason : null,
-    ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage),
+    ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage, job.status && typeof job.status === 'object' ? job.status.result : null),
     ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
     review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
     security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),

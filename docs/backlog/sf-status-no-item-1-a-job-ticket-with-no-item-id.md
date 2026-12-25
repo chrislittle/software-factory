@@ -89,3 +89,21 @@ applied, 42 caught (32 in the module, 10 in the app).
 
 **Full suite of round 1** (2026-12-24, with main merged in): 8338 passed, 0
 failed, 3 skipped, and all 14 node test files passed.
+
+### Review round 2 (2026-12-25)
+
+The second check said SHIP, with 2 low notes. Both are fixed.
+
+- **A title that is only a time.** `ConvertFrom-Json` gives a title that is
+  only an ISO time as a `[datetime]`, so it was a failed read, and the owner
+  was never told. It now names no backlog item. A title that GitHub did not
+  give (`$null`) stays a failed read. The app snapshot writes such a title as
+  text with no item ID, so the app gives the same reason: a test holds it. The
+  decider skips it. No other reader needed a change.
+- **A merged job in the app.** The app gave the reason of the title when the
+  status comment shows the merge, or cannot be read, and the owner set the
+  label by hand. It does not now, as in the step table. Four new cases in the
+  shared fixture hold both sides.
+- **Found on the way.** For that job the step table makes a status document
+  that the schema refuses. This was there before this item.
+  SF-MERGED-HAND-LABEL-1 holds it.

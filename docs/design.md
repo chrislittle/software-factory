@@ -1132,14 +1132,18 @@ no decider and moves no state label. The job waits for the owner.
 - **Not read is not "no item"** (hard rule 13). A job ticket, or a title, that
   GitHub did not give is a failed read (section 14.1). An empty title that
   GitHub gave names no backlog item: as a failed read it would never reach the
-  owner, because no status document can hold its count.
+  owner, because no status document can hold its count. The same is true of a
+  title that is only a time, which PowerShell reads as a time and not as text.
 - **Spaces** before the item ID do not count, in the module and in the app.
 - **Another failed read does not hide it.** The title was read, so this comes
   before the count of failed reads. That count needs a status comment, which a
   job ticket with no item ID does not have.
 - **Merged and Stopped.** A job there gets no comment and no label. One case is
   different: the label says Merged and the status comment does not show the
-  merge. The merge record needs the item ID, so the owner gets the reason.
+  merge. The merge record needs the item ID, so the owner gets the reason. The
+  app gives it when the status comment is not there, or shows another state
+  and no wait. The app does not read the proof of the merge, as the
+  coordinator does.
 - **The app** gives the same reason in Your actions and in the job panel. It
   reads the title: the snapshot holds no plain comment. The rule for the title
   is in the module (`Get-SfJobItemId`) and in the app (`itemOfTitle`), and

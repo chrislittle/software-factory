@@ -232,6 +232,18 @@ Describe 'app snapshot: one repository from the reads' {
         Test-SfSnapshotJson $json | Should -BeTrue
     }
 
+    It 'a title that is only an ISO time, which ConvertFrom-Json gives as a [datetime], names no item (SF-STATUS-NO-ITEM-1)' {
+        $given = ('{ "title": "2026-12-24T10:00:00Z" }' | ConvertFrom-Json -AsHashtable)['title']
+        $given | Should -BeOfType [datetime]
+        $reads = New-SfReads
+        $reads.issues.items[0].title = $given
+        $entry = ConvertTo-SfEntry $reads
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+        $shown = $entry.jobs[0].title
+        $shown | Should -Not -BeNullOrEmpty
+        InModuleScope SoftwareFactory -Parameters @{ t = $shown } { param($t) Get-SfJobItemId -Title $t } | Should -BeNullOrEmpty
+    }
+
     It 'a failed issues read is null with its reason, never an empty list' {
         $reads = New-SfReads
         $reads.issues = @{ result = 'failed'; readAt = '2026-11-28T12:00:01Z'; reason = 'GitHub refused the read: HTTP 403.'; items = $null }

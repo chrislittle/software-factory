@@ -982,11 +982,12 @@ function ConvertTo-SfCoordinatorJob {
     # refuses the status document, so the owner reads the reason in one plain
     # comment (Get-SfNoItemStep; SF-STATUS-NO-ITEM-1). A title that GitHub did
     # not give is a failed read, never "no item" (hard rule 13). An empty
-    # title that GitHub gave names no item.
+    # title that GitHub gave names no item. So does a title that is only an ISO
+    # time, which ConvertFrom-Json gives as a [datetime] (review round 2).
     $item = Get-SfJobItemId -Title $title
     $noItemNote = $null
     if ($issue -is [System.Collections.IDictionary]) {
-        if ($issue['title'] -isnot [string]) { $failedReads.Add('the title of the job ticket') }
+        if ($issue['title'] -isnot [string] -and $issue['title'] -isnot [datetime]) { $failedReads.Add('the title of the job ticket') }
         elseif (-not $item -and $null -ne $Read['comments']) {
             $noItemNote = Get-SfNoItemNote -Issue $issue -Comments $Read['comments'] -Sources $Read['sources'] -Now $Read['now']
         }

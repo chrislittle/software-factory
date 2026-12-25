@@ -7266,9 +7266,11 @@ Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-S
         Assert-SfNoItemEnd $g
     }
 
-    It 'an empty title that GitHub gave names no backlog item, so the owner reads it: "<Title>"' -ForEach @(@{ Title = '' }, @{ Title = '   ' }) {
+    It 'a title that GitHub gave with no words names no backlog item, so the owner reads it: "<Title>"' -ForEach @(@{ Title = '' }, @{ Title = '   ' }, @{ Title = '2026-12-24T10:00:00Z' }) {
         # Review round 1: no status document can hold a count of failed reads
         # for it, so as a failed read it would never reach the owner.
+        # Review round 2: ConvertFrom-Json gives a title that is only an ISO
+        # time as a [datetime], as the fake GitHub does.
         $g = New-SfFakeGitHub
         $g.issues['7'].title = $Title
         Use-SfFakeGitHub $g
