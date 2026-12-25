@@ -132,6 +132,8 @@ Each part below says what it is, where its code is, what it reads, what it write
 The module is `src/SoftwareFactory`.
 The loader [`SoftwareFactory.psm1`](../src/SoftwareFactory/SoftwareFactory.psm1) loads every `.ps1` file under `Private/` and `Public/`.
 It refuses a function name that two files define, and it exports only the functions of `Public/`.
+It parses each file once, and lists the loaded functions once after each file.
+If a file replaces or removes a function of an earlier file, the loader refuses the file.
 The manifest [`SoftwareFactory.psd1`](../src/SoftwareFactory/SoftwareFactory.psd1) lists the same exported functions.
 
 | Folder | What it holds |
@@ -383,8 +385,12 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 - The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer. The time limit of each job is 30 minutes.
 - The job `windows` is a matrix of 3 jobs on `windows-latest`. Each job runs `./tools/Invoke-SfTests.ps1` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer and the node tests. The time limit is the same.
 - Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
+- [`tools/Invoke-SfPesterParallel.ps1`](../tools/Invoke-SfPesterParallel.ps1) cuts a very heavy test file into parts by its top-level Describe blocks. A file is cut when it takes 60 s or more, and more than one eighth of the time of all the files. A part counts as one file in the split and in the report.
+- Each part proves that it ran all the tests of its blocks, and no other test. A file that the parser cannot divide safely runs whole.
+- The runner stops before any test when the split lost a test file, and names it. Two files whose names differ only in case give this error on Linux.
+- In GitHub Actions, each share writes the seconds of its files and blocks to the log. [`tools/Update-SfTestTimings.ps1`](../tools/Update-SfTestTimings.ps1) reads the logs and writes `tests/test-timings.json`. A run gives a warning when those times are too old for an even split. A warning never fails the run.
 - The job `js` runs the node tests on Ubuntu.
-- The job `CI result` needs the three, with `if: always()`. It passes only when every other job gave success. On each system, every share must report the same split, and the files of the shares must add up to every test file. The two systems must count the same test files.
+- The job `CI result` needs the three, with `if: always()`. It passes only when every other job gave success. On each system, every share must report the same split, and the files of the shares, with their parts, must add up to every test file. The two systems must count the same test files.
 - Each action is pinned by its full commit SHA. The workflow token has `contents: read` only.
 
 [`tools/Invoke-SfTests.ps1`](../tools/Invoke-SfTests.ps1) pins Pester 5.9.1 and PSScriptAnalyzer 1.25.0, and runs these gates:
@@ -560,7 +566,7 @@ It recommends that the module stays the engine, and that a small signed Windows 
 - One job from intake to merged with every gate, in the sandbox: [SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md).
 - The outer loop, which reads feedback after a merge and sorts it: [SF-OUTER-LOOP-1](backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md).
 - The memory loop, which makes rules and checks from memory notes: [SF-MEMORY-LOOP-1](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
-- What "done" means for a job: the step at intake that asks the decider, and the owner's choice when the decider is not sure: [SF-DONE-MEANS-INTAKE-1](backlog/sf-done-means-intake-1-intake-asks-the-decider-what-done-means.md), [SF-DONE-MEANS-OWNER-1](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
+- What "done" means for a job: the owner's choice when the decider is not sure: [SF-DONE-MEANS-OWNER-1](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
 - The test record workflow in the install, its GitHub App, and its run in the sandbox, so that the guard's test record check can be on: [SF-TEST-RECORD-WORKFLOW-1](backlog/sf-test-record-workflow-1-the-bootstrap-writes-the-test-record-workflow.md), [SF-TEST-RECORD-APP-1](backlog/sf-test-record-app-1-the-test-record-github-app-and-its-environment.md), [SF-TEST-RECORD-SANDBOX-1](backlog/sf-test-record-sandbox-1-the-test-record-workflow-runs-in-the-sandbox.md).
 - The checks that the seam with no person needs: [SF-WEAK-TEST-CHECK-1](backlog/sf-weak-test-check-1-a-pull-request-that-weakens-a-test-is-refused-or-reviewed.md), [SF-CHECK-SAYS-WHERE-1](backlog/sf-check-says-where-1-a-refusal-names-the-proof-and-the-place.md).
 - The gaming question for a reviewer of another model family, and the sandbox run of the gaming check: [SF-GAMING-ROUTE-1](backlog/sf-gaming-route-1-the-gaming-question-goes-to-a-reviewer-of-another-model-family.md), [SF-GAMING-SANDBOX-1](backlog/sf-gaming-sandbox-1-a-fix-that-games-its-test-is-refused-in-the-sandbox.md).

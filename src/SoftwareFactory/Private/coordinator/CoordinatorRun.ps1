@@ -680,7 +680,7 @@ function Invoke-SfCoordinatorAction {
             # found. A sentence in the issue text, or in a comment from
             # another account, is never used. With no status comment that the
             # coordinator can read, the record says Not known.
-            $doneMeans = if ($Read.StatusKnown) { Get-SfDoneMeansFromStatusComment -Body $Read.Job['statusComment'] } else { $null }
+            $doneMeans = if ($Read.StatusKnown) { Get-SfDoneMeansFromStatusComment -Body $Read.Job['statusComment'] -Item ([string]$Read.Job['item']) } else { $null }
             $body = New-SfWorkerStartRecord -Issue $Job -Item ([string]$Read.Job['item']) -Kind ([string]$Action['kind']) -Round ([int]$Action['round']) `
                 -StartCommit ([string]$Action['startCommit']) -WorkType ([string]$entry['key']) -StartScript ([string]$entry['scripts']['start']) -Findings @($Action['findings']) `
                 -RulesCommit $rulesCommit -DoneMeans $doneMeans

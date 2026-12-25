@@ -12,6 +12,8 @@
 #     sentences that pass the rules. Every other answer is not sure, and the
 #     job waits for the owner (CLAUDE.md hard rule 13).
 #   - The first answer stays. A second answer changes nothing (hard rule 3).
+#   - A stored answer counts only for the item that it was stored for. When
+#     the item ID in the title changes, the old answer is none.
 #   - A field that is missing, or that breaks a rule, is Not known. It is
 #     never read as written.
 #   - The sentences are text for the verifiers. The guard never reads them
@@ -31,8 +33,9 @@ function Test-SfDoneMeansSentence {
         Checks one sentence against the rules of design section 4. Returns
         $null for a good sentence, or the end of a plain sentence that says
         which rule failed ("has more than 25 words."). The schema checks the
-        type, the length and the line break; the control character, the
-        comment marker and the count of words are checked only here.
+        type, the length and the line break; the other rules are checked only
+        here. Text that GitHub can make a mention or a reference is refused,
+        so no sentence can send a notice (SF-DONE-MEANS-INTAKE-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -48,6 +51,13 @@ function Test-SfDoneMeansSentence {
     # A comment marker in the plain lines would give the status comment a
     # second block, and the reader would give Not known for the whole comment.
     if ($text.Contains('<!--') -or $text.Contains('-->')) { return 'holds a comment marker.' }
+    # A name, a reference or a link: GitHub can send a notice to an account.
+    # A character code can stand for @ or #, so it is read first.
+    if ($text -match '&(#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);') { return 'holds an HTML character code.' }
+    if ($text.Contains('@')) { return 'holds the character @.' }
+    if ($text -match '#[0-9]|(?<![a-z0-9])GH-[0-9]|/(issues|pull|discussions)/[0-9]+(?![a-z0-9_-]|\.[a-z0-9])') { return 'holds an issue reference.' }
+    if ($text -match '://|(?<![a-z0-9])www\.[a-z0-9]|\]\(') { return 'holds a link.' }
+    if ($text -match '(?<![a-z0-9])[0-9a-f]{40}(?![a-z0-9])') { return 'holds a full commit ID.' }
     if ($text.Length -gt 300) { return 'has more than 300 characters.' }
     if (@($text -split '\s+' | Where-Object { $_ }).Count -gt 25) { return 'has more than 25 words.' }
     $null
@@ -103,16 +113,39 @@ function ConvertTo-SfDoneMeans {
     }
 }
 
+function Test-SfStatusForItem {
+    <# True when a status document is for the item -Item: exactly the same item ID. No item is never the same. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Status,
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item
+    )
+    [bool]$Item -and $Status['item'] -ceq $Item
+}
+
 function Get-SfStatusDoneMeansField {
     <#
-        The doneMeans field of a status document, as it is, for the next
-        status write: every writer of the status comment copies it, so the
-        first answer stays. A document of version 1 or 2 has none, and gets
-        the answer none.
+        The doneMeans field of a status document for the job's item, for a
+        reader and for the next status write: every writer of the status
+        comment copies it, so the first answer stays. A document of version 1
+        or 2 has none, and gets the answer none.
+        -Item: the item ID of the job now (the title of the job ticket), or
+        $null when the title has none. The answer was stored for the item of
+        the document. For another item, or for no item, it is none
+        (SF-DONE-MEANS-INTAKE-1): the old sentences never get the name of a
+        new item. Every reader and every writer goes through here.
+        -TitleNotRead: GitHub did not give the title in this run, so the item
+        of the job is Not known. It is never "another item": the answer comes
+        back as it was. Only for a write that keeps the old item field.
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][System.Collections.IDictionary]$Status)
-    if ($null -ne $Status -and $Status.Contains('doneMeans') -and $Status['doneMeans'] -is [System.Collections.IDictionary]) { return $Status['doneMeans'] }
+    param(
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Status,
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item,
+        [switch]$TitleNotRead
+    )
+    if ($null -ne $Status -and ($TitleNotRead -or (Test-SfStatusForItem -Status $Status -Item $Item)) -and $Status['doneMeans'] -is [System.Collections.IDictionary]) { return $Status['doneMeans'] }
     Get-SfDoneMeansNone
 }
 
@@ -121,17 +154,24 @@ function Copy-SfStatusAsVersion3 {
         A copy of a status document that the reader accepted, as a version 3
         document: the fields in the order of the step table's own write, the
         count 0 where version 1 had none, and the doneMeans answer none where
-        version 1 or 2 had none. The document given is not changed.
+        version 1 or 2 had none. The answer of another item than -Item is
+        dropped (Get-SfStatusDoneMeansField); the field item stays as it was.
+        With -TitleNotRead the answer stays too.
+        The document given is not changed.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][System.Collections.IDictionary]$Status)
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Status,
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item,
+        [switch]$TitleNotRead
+    )
     $order = @('schemaVersion', 'issue', 'item', 'state', 'round', 'workType', 'ciRunners', 'review', 'security', 'ciResult',
         'needsOwner', 'failedReadRuns', 'reason', 'doneMeans', 'merge')
     $copy = [ordered]@{}
     foreach ($key in $order) {
         if ($key -ceq 'schemaVersion') { $copy[$key] = 3 }
         elseif ($key -ceq 'failedReadRuns') { $copy[$key] = Get-SfStatusFailedReadRuns -Status $Status }
-        elseif ($key -ceq 'doneMeans') { $copy[$key] = Get-SfStatusDoneMeansField -Status $Status }
+        elseif ($key -ceq 'doneMeans') { $copy[$key] = Get-SfStatusDoneMeansField -Status $Status -Item $Item -TitleNotRead:$TitleNotRead }
         elseif ($Status.Contains($key)) { $copy[$key] = $Status[$key] }
     }
     # A field this list does not know stays, so the schema still refuses it.
@@ -150,12 +190,16 @@ function Get-SfStatusDoneMeans {
         - written with two or three good sentences: written.
         - not sure: Not known. The proposed sentences are never Sentences.
         - none, or a document of version 1 or 2: Not known.
+        - an answer that was stored for another item than -Item: Not known.
         - $null, or a field in a form this reader does not read: Not known.
         It checks every rule again, so a document that did not come through
         the schema is never read as written (CLAUDE.md hard rule 13).
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][System.Collections.IDictionary]$Status)
+    param(
+        [Parameter()][AllowNull()][System.Collections.IDictionary]$Status,
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item
+    )
     $notKnown = {
         param($why, $proposed = @())
         [pscustomobject]@{ Result = 'not-known'; Sentences = @(); Proposed = @($proposed); Why = $why }
@@ -168,6 +212,7 @@ function Get-SfStatusDoneMeans {
     $answer = $field['answer']
     if ($answer -isnot [string] -or $answer -cnotin 'written', 'not-sure', 'none') { return (& $notKnown $badForm) }
     if ($answer -ceq 'none') { return (& $notKnown 'No decider wrote the sentences.') }
+    if (-not (Test-SfStatusForItem -Status $Status -Item $Item)) { return (& $notKnown 'The sentences in the status comment are for another item.') }
 
     $list = $field['sentences']
     $isList = ($list -is [System.Collections.IList])
@@ -185,16 +230,20 @@ function Get-SfDoneMeansFromStatusComment {
         What "done" means for a job, from the body of its status comment (the
         one comment from a coordinator source; the caller finds it). $null is
         a job ticket with no status comment. A body the reader refuses is Not
-        known. The answer has the shape of Get-SfStatusDoneMeans.
+        known. -Item is the item ID of the job now. The answer has the shape
+        of Get-SfStatusDoneMeans.
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][AllowEmptyString()][object]$Body)
+    param(
+        [Parameter()][AllowNull()][AllowEmptyString()][object]$Body,
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item
+    )
     $read = ConvertFrom-SfStatusComment -Body $Body
     if ($read.Result -eq 'none') {
         return [pscustomobject]@{ Result = 'not-known'; Sentences = @(); Proposed = @(); Why = 'The job ticket has no status comment.' }
     }
     # A body that the reader refuses has no document: $null is Not known.
-    Get-SfStatusDoneMeans -Status $read.Status
+    Get-SfStatusDoneMeans -Status $read.Status -Item $Item
 }
 
 function Set-SfStatusDoneMeans {
@@ -202,7 +251,8 @@ function Set-SfStatusDoneMeans {
     .SYNOPSIS
         Stores the decider's answer for What "done" means in a status document.
     .DESCRIPTION
-        The pure part of the step at intake (SF-DONE-MEANS-INTAKE-1 calls it).
+        The pure part of the step at intake (Get-SfFactsStep calls it;
+        SF-DONE-MEANS-INTAKE-1).
         Returns Status (the document to write), Changed, NeedsOwner and Reason.
         - The document has no answer yet (none, or version 1 or 2): the answer
           is stored, in a version 3 copy. A not sure answer also stores the
@@ -213,20 +263,24 @@ function Set-SfStatusDoneMeans {
           hard rule 3). NeedsOwner is still true for a stored not sure
           answer: a run that stopped between the status write and the
           needs-owner label adds the label on the next run.
+        - The answer of the document is for another item than -Item: it is no
+          answer. The new one is stored, and the document gets the new item.
         The document given is not changed.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Status,
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item,
         [Parameter()][AllowNull()][object]$Answer,
         [Parameter()][AllowNull()][object]$Sentences
     )
-    $current = Get-SfStatusDoneMeansField -Status $Status
+    $current = Get-SfStatusDoneMeansField -Status $Status -Item $Item
     if ($current['answer'] -cne 'none') {
         return [pscustomobject]@{ Status = $Status; Changed = $false; NeedsOwner = ($current['answer'] -ceq 'not-sure'); Reason = $null }
     }
     $read = ConvertTo-SfDoneMeans -Answer $Answer -Sentences $Sentences
-    $doc = Copy-SfStatusAsVersion3 -Status $Status
+    $doc = Copy-SfStatusAsVersion3 -Status $Status -Item $Item
+    $doc['item'] = $Item
     $doc['doneMeans'] = $read.DoneMeans
     if ($read.NeedsOwner) {
         $doc['needsOwner'] = $true
@@ -277,7 +331,9 @@ function Get-SfDoneMeansStatusLine {
     [CmdletBinding()]
     [OutputType([string[]])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status)
-    $field = Get-SfStatusDoneMeansField -Status $Status
+    # The document's own field, with no item to compare: these lines show what
+    # the writer puts in the block below them.
+    $field = if ($Status['doneMeans'] -is [System.Collections.IDictionary]) { $Status['doneMeans'] } else { Get-SfDoneMeansNone }
     $answer = [string]$field['answer']
     $sentences = @($field['sentences'])
     for ($i = 0; $i -lt $sentences.Count; $i++) {

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-CI-SHARD-1. Kind: tests.
 
-> **Open board** | Open work | 20 | **SF-COORDINATOR-TEST-SPLIT-1** | **The slowest test file takes 159 of 995 seconds, and one file runs in one process: no more CI jobs can make CI faster than that file** |
+> **Open board** | Open work | 20 | **SF-COORDINATOR-TEST-SPLIT-1** | **The slowest test file takes 400 of 1281 seconds. It runs in 3 parts now, and each part reads the whole file again** |
 
 ## What it is
 
@@ -12,12 +12,35 @@ seconds in `tests/test-timings.json` (measured 2026-12-24). With 3 shares,
 each share takes about 176 of those seconds. A fourth share saves only 17: the coordinator
 tests alone take 159. More shares save nothing.
 
+## What SF-CI-BALANCE-1 changed (2026-12-25)
+
+The runner now cuts this file into parts by its Describe blocks, so the file
+no longer sets the lower limit of CI. This item is less urgent.
+
+Measured on 2026-12-25 (Linux, 4 cores, one group): the file has 28 blocks,
+and its blocks take 400.3 of the 1281.4 seconds in `tests/test-timings.json`.
+It runs in 3 parts of about 133 s. An even group has 224 s with 3 shares of 2
+groups.
+
+What is less urgent now:
+
+- The new count of shares. More shares can help now, down to about 133 s for
+  a group.
+
+What stays:
+
+- The largest block, "a job at To sort gets its job facts", takes 108.7 s. No
+  part can take less than its largest block.
+- Each part reads the whole file and runs its set-up again.
+- Many pull requests edit this one file, and they conflict.
+
 The work:
 
 - Split `Coordinator.Tests.ps1` into two or more files, each with a part of
   its Describe blocks. The shared set-up moves to one file that each of them
   loads, as `tests/unit/_MergeProofAnswers.ps1` does.
 - Measure the new files, and write them with `tools/Update-SfTestTimings.ps1`.
+- Split the largest block too, or the new file that holds it is the limit.
 - Then work out the count of shares again. SF-CI-SHARD-1 shows how.
 
 ## What it must prove

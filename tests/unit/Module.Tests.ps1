@@ -82,6 +82,20 @@ Describe 'the module loader' {
         { Import-Module $psd -Force } | Should -Throw -ExpectedMessage '*part could not start*'
     }
 
+    It 'loads nothing when a part file writes an error, though the caller''s preference is Continue' {
+        # The test above runs under the runner's own Stop, so it passed with no
+        # Stop in the loader (found by a mutation of SF-CI-BALANCE-1).
+        $psd = New-SfPlantedModule @{ 'Private/steps/Bad.ps1' = "Write-Error 'part could not start'`nfunction Get-SfLate { 1 }"; 'Public/Get-SfOk.ps1' = 'function Get-SfOk { 1 }' }
+        $was = $global:ErrorActionPreference
+        try {
+            $global:ErrorActionPreference = 'Continue'
+            $ErrorActionPreference = 'Continue'
+            Import-Module $psd -Force -PassThru 2>$null | Should -BeNullOrEmpty
+            Get-Module SoftwareFactory | Should -BeNullOrEmpty
+        }
+        finally { $global:ErrorActionPreference = $was }
+    }
+
     It 'loads a public function named <Name>' -ForEach @(@{ Name = 'Get-SfJobState' }, @{ Name = 'ConvertTo-SfJobStatus' }, @{ Name = 'ConvertFrom-SfJobStatus' }) {
         # ConvertTo and ConvertFrom are approved verbs with an inner capital;
         # the first rule refused them (SF-MODULE-1 re-review).
@@ -161,5 +175,114 @@ Describe 'the module loader' {
         # (measured by the SF-MODULE-1 review).
         $psd = New-SfPlantedModule @{ $A = 'function Get-SfX { ''a'' }'; $B = "function $NameB { 'b' }" }
         { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*defined more than once*'
+    }
+
+    It 'refuses a second file whose <Case>' -ForEach @(
+        @{ Case = 'code replaces a function under a name in another case'; Code = 'Set-Item -Path function:GET-SFX -Value { ''b'' }' }
+        @{ Case = 'code removes a function under a name in another case'; Code = 'Remove-Item -Path function:get-sfx' }
+        @{ Case = 'code replaces a function with the same text'; Code = 'Set-Item -Path function:Get-SfX -Value ([scriptblock]::Create((Get-Item function:Get-SfX).Definition))' }
+        @{ Case = 'code removes a function and leaves a global one with its name'; Code = 'Set-Item -Path function:global:Get-SfX -Value { ''global'' }; Remove-Item -Path function:Get-SfX' }
+    ) {
+        # SF-CI-BALANCE-1: the check reads one listing of the function drive.
+        # The listing must know a name in any case, and a global function that
+        # shows through must not stand in for the part's own.
+        $psd = New-SfPlantedModule @{ 'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'; 'Private/steps/B.ps1' = $Code }
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*steps*B.ps1 replaced or removed the function Get-SfX that *guard*A.ps1 defines*' }
+        finally { Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
+    }
+
+    It 'refuses a second file that removes a part''s function when a global one had its name before the load' {
+        # SF-CI-BALANCE-1: such a part function was not owned by its part, so
+        # the module loaded, and its callers ran the global function. (Remove-Item
+        # on "function:global:<name>" removes nothing: _ExternalGuard.ps1.)
+        $psd = New-SfPlantedModule @{ 'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'; 'Private/steps/B.ps1' = 'Remove-Item -Path function:Get-SfX' }
+        Set-Item -Path function:global:Get-SfX -Value { 'global' }
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*replaced or removed the function Get-SfX*' }
+        finally { Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
+    }
+
+    It 'refuses two part files that both set one global function, <Case>' -ForEach @(
+        @{ Case = 'when it was there before the load'; Before = $true }
+        @{ Case = 'when it is new'; Before = $false }
+    ) {
+        # The rule is the same: no part replaces a function that another part
+        # set. The loader before SF-CI-BALANCE-1 refused the second case only.
+        $psd = New-SfPlantedModule @{
+            'Private/guard/A.ps1' = 'Set-Item -Path function:global:Get-SfX -Value { ''a'' }'
+            'Private/steps/B.ps1' = 'Set-Item -Path function:global:Get-SfX -Value { ''b'' }'
+        }
+        if ($Before) { Set-Item -Path function:global:Get-SfX -Value { 'global' } }
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*steps*B.ps1 replaced or removed the function Get-SfX that *guard*A.ps1 defines*' }
+        finally { Remove-Item -Path function:Get-SfX -ErrorAction Ignore }
+    }
+
+    It 'checks both of two part files whose names differ only in case: <Bad> has a scoped name' -ForEach @(@{ Bad = 'a.ps1'; Good = 'A.ps1' }, @{ Bad = 'A.ps1'; Good = 'a.ps1' }) {
+        # Review of SF-CI-BALANCE-1: the trees were in a table that ignores
+        # case, so the tree of one file was never read. Only a file system
+        # that keeps the two apart can have this case.
+        $psd = New-SfPlantedModule @{ "Private/steps/$Bad" = 'function global:Get-SfY { 1 }' }
+        $steps = Join-Path (Split-Path $psd -Parent) 'Private/steps'
+        if (Test-Path -LiteralPath (Join-Path $steps $Good)) { Set-ItResult -Skipped -Because 'this file system ignores case, so it cannot hold the two files'; return }
+        [System.IO.File]::WriteAllText((Join-Path $steps $Good), 'function Get-SfX { 1 }')
+        @([System.IO.Directory]::GetFiles($steps)).Count | Should -Be 2
+        try { { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*plain "function Name"*defines global:Get-SfY*' }
+        finally { Remove-Item -Path function:Get-SfY -ErrorAction Ignore }
+    }
+
+    It 'names the third file when it replaces a function of the first' {
+        $psd = New-SfPlantedModule @{
+            'Private/guard/A.ps1' = 'function Get-SfX { ''a'' }'
+            'Private/guard/B.ps1' = 'function Get-SfY { ''b'' }'
+            'Private/steps/C.ps1' = 'Set-Item -Path function:Get-SfX -Value { ''c'' }'
+        }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*steps*C.ps1 replaced or removed the function Get-SfX that *guard*A.ps1 defines*'
+    }
+
+    It 'refuses a <What> anywhere in a part file' -ForEach @(
+        @{ What = 'global function inside a function'; Code = 'function Get-SfX { function global:Get-SfY { 1 } }' }
+        @{ What = 'typed assignment to the function drive'; Code = '[scriptblock]${function:Get-SfX} = { 1 }' }
+        @{ What = 'function drive assignment inside a function'; Code = 'function Get-SfX { ${function:Get-SfY} = { 1 } }' }
+    ) {
+        $psd = New-SfPlantedModule @{ 'Private/steps/X.ps1' = $Code }
+        { Import-Module $psd -Force -ErrorAction Stop } | Should -Throw -ExpectedMessage '*plain "function Name"*'
+    }
+
+    It 'lists the functions once for each part file, however many functions there are' {
+        # SF-CI-BALANCE-1: the loader asked for each loaded function by name
+        # after each file, 47,517 times for 112 files, and an import took 4 to
+        # 5 s. A global function with a command's name runs first, so these
+        # count what the loader asks for. No clock: a slow machine cannot fail it.
+        $files = @{}
+        foreach ($n in 1..4) { $files["Private/steps/P$n.ps1"] = (1..9 | ForEach-Object { "function Get-SfP${n}F$_ { $_ }" }) -join "`n" }
+        $psd = New-SfPlantedModule $files
+        $global:sfTestAsked = [System.Collections.Generic.List[string]]::new()
+        try {
+            foreach ($name in 'Get-Item', 'Get-ChildItem', 'Get-Command', 'Get-Content', 'Test-Path') {
+                Set-Item -Path "function:global:$name" -Value ([scriptblock]::Create("`$global:sfTestAsked.Add('$name ' + (`$args -join ' ')); Microsoft.PowerShell.$(if ($name -eq 'Get-Command') { 'Core' } else { 'Management' })\$name @args"))
+            }
+            Import-Module $psd -Force -ErrorAction Stop
+        }
+        finally {
+            foreach ($name in 'Get-Item', 'Get-ChildItem', 'Get-Command', 'Get-Content', 'Test-Path') { Remove-Item -Path "function:$name" -ErrorAction Ignore }
+            $asked = @($global:sfTestAsked)
+            Remove-Variable -Name sfTestAsked -Scope Global
+        }
+        # The two listings of the part files show that the count sees the loader.
+        @($asked | Where-Object { $_ -match '-Filter' }).Count | Should -Be 2
+        @($asked | Where-Object { $_ -match 'function:' }).Count | Should -Be 5 -Because 'one listing before the first of the 4 files, and one after each'
+        $asked.Count | Should -Be 7
+    }
+
+    It 'parses each part file once, walks each tree once, and runs no command for one function' {
+        $tree = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:moduleDir 'SoftwareFactory.psm1'), [ref]$null, [ref]$null)
+        $calls = @($tree.FindAll({ $args[0] -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true) | ForEach-Object { $_.Member.Extent.Text })
+        @($calls | Where-Object { $_ -eq 'ParseFile' }).Count | Should -Be 1
+        @($calls | Where-Object { $_ -eq 'FindAll' }).Count | Should -Be 1
+        # A loop inside the loop over the files runs once for each file and
+        # each function: a command in its body is the cost this item removed.
+        $isLoop = { $args[0] -is [System.Management.Automation.Language.LoopStatementAst] }
+        $inner = @($tree.FindAll($isLoop, $true) | ForEach-Object { $_.Body.FindAll($isLoop, $true) })
+        $inner.Count | Should -BeGreaterOrEqual 3
+        @($inner | ForEach-Object { $_.Body.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] }, $true) } | ForEach-Object { $_.Extent.Text }) | Should -BeNullOrEmpty
     }
 }
