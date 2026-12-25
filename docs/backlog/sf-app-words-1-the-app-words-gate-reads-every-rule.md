@@ -199,3 +199,13 @@ known a count apart.
 SF-CONTROL-ISSUE-JOBS-1 (at 2fc35490), merged in a copy: both gates refuse no
 sentence of it. No gate reads `tools`, so the words of its export tool are not
 checked (SF-MODULE-WORDS-1).
+
+**With SF-PC-WORKER-FOLDER-MOVE-1 merged in** (2026-12-25), the module's gate
+refused three new sentences. They have new words, and the tests that quote them
+follow:
+
+- "Possible causes: the folder was moved or deleted, ..." is two sentences now.
+- "The worker was not running." in the PC run report is "The command found no
+  worker process that runs."
+- "The worker process was not running." of the stop script is "The script found
+  no worker process that runs."
