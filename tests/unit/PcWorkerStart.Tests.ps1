@@ -2159,6 +2159,50 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
+    It 'the log of an earlier worker with no names, in the first line of the new worker: <Name>' -ForEach @(
+        @{ Name = 'a whole copy is there, so its words go out of that line'; Kept = $true }
+        @{ Name = 'nothing proves that it is kept, so its words stay in that line'; Kept = $false }
+    ) {
+        # A clear stopped after it deleted the names. The next run comes after the grace time,
+        # so the line of the new worker and the walk of the folders are in one report.
+        $script:h.realScripts = $true
+        Mock -ModuleName SoftwareFactory Test-SfPcWorkerProcess { $false }
+        $null = Add-SfTestStartRecord -Hub $script:h
+        $null = Add-SfTestPcClaim -Hub $script:h -At $script:start.AddMinutes(-30)
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        if ($Kept) {
+            $null = [System.IO.Directory]::CreateDirectory("$folder-old-0000000a")
+            foreach ($name in 'worker-folder.json', 'worker.log') { [System.IO.File]::Copy((Join-Path $folder $name), "$folder-old-0000000a/$name") }
+        }
+        [System.IO.File]::Delete((Join-Path $folder 'worker-folder.json'))
+        $token = (@(Get-SfTestFirstLines -Hub $script:h -Prefix 'claim worker ')[0] -split ' ')[-1]
+        [System.IO.File]::WriteAllText((Join-Path $folder "claim-$token"), 'x')
+        [System.IO.File]::WriteAllText((Join-Path $folder 'start-record.json'), '{ "job": 7, "startRecord": 4001 }')
+        $said = @(Get-SfTestDenialLines (Invoke-SfTestRun))
+        $said.Count | Should -Be 1
+        if ($Kept) { $said[0] | Should -BeExactly $script:deniedLine }
+        else { $said[0] | Should -Match '^Issue 7, builder, round 1: the worker .*The status script said: Claude Code denied 1 tool call: Bash "gh api ' }
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
+    It 'the proof that a log is kept: <Name> gives <Kept>' -ForEach @(
+        @{ Name = 'a whole copy'; Files = @('worker-folder.json', 'worker.log'); Link = $false; Kept = $true }
+        @{ Name = 'a copy with no worker.log'; Files = @('worker-folder.json'); Link = $false; Kept = $false }
+        @{ Name = 'a copy with no names'; Files = @('worker.log'); Link = $false; Kept = $false }
+        @{ Name = 'a whole copy behind a link'; Files = @('worker-folder.json', 'worker.log'); Link = $true; Kept = $false }
+    ) {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        $copy = "$folder-old-0000000a"
+        $real = if ($Link) { Join-Path $TestDrive ('kept-' + [guid]::NewGuid().ToString('n')) } else { $copy }
+        $null = [System.IO.Directory]::CreateDirectory($real)
+        foreach ($name in $Files) { [System.IO.File]::Copy((Join-Path $folder $name), (Join-Path $real $name)) }
+        if ($Link) { New-SfTestLink -Path $copy -Target $real }
+        InModuleScope SoftwareFactory -Parameters @{ f = $folder } {
+            param($f)
+            Test-SfPcLogKept -Root $env:SF_PC_WORKER_ROOT -Folder $f -RecordId 4001
+        } | Should -Be $Kept
+    }
+
     It 'a copy that fails does not stop the start, and the report says it: <Name>' -ForEach @(
         @{ Name = 'this report names the denials'; Named = $true }, @{ Name = 'this report does not name them'; Named = $false }
     ) {
