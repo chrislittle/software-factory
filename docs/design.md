@@ -1291,7 +1291,9 @@ Merged and Stopped are not checked: the step table moves nothing there.
 
 - **The owner wait.** If an account that is not an owner removes the label,
   the job still waits. The coordinator sets the label again and says so in
-  the status comment, before the reason that the comment had. The notice, the
+  the status comment, before the reason that the comment had. If the comment
+  did not show the wait, the step table finds the reason first (section 5, A
+  wait whose reason needs the guard). The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
   runs. The guard refuses the merge in the same case (the field `ownerWait`,
@@ -1785,6 +1787,77 @@ ticket that gate a step). After a removal by another account, the step table
 sets the label again. The same section says when the round label and the work
 type label make the job wait.
 
+**A wait whose reason needs the guard** (SF-OWNER-WAIT-REASON-1, decided
+2026-12-24; the owner can reverse it). A run at CI can stop between the
+needs-owner label and the status write. The next run for the job then finds
+the label, and a status comment that does not show the wait:
+
+- The step table asks the guard again, and the coordinator runs the step table
+  with the answer. The status comment gets the guard's reason.
+- The step writes the status comment only. If the guard allows now, or the
+  answer would start a worker or a workflow run, nothing of that happens. The
+  label stays until the owner removes it.
+- The guard refuses each job with this label ("The job waits for the owner."),
+  and each job whose label another account removed (section 4). The step table
+  leaves these two refusals out: they are not why the job waits. The guard is
+  not changed.
+- If another account removed the label before a status comment showed the
+  wait, the step table finds the reason in the same way, in the run that sets
+  the label again. That run asks the guard first. Then it writes the label,
+  and then the status comment: the notice of the removal, and the reason
+  after it, one time each. While the label is off, no other step runs. If the
+  head commit moved, that run writes nothing, and the next run sets the label
+  again. While the guard's head commit differs in every run, the label stays
+  off, and the job still moves nowhere (SF-GUARD-STALE-LOOP-1). If the run
+  stops between the two writes, the next run writes the reason with no notice
+  (SF-STOP-REASON-KILL-1).
+- At To sort, after such a removal, the coordinator reads the decider's answer
+  as for a job with the label on. So it asks the decider nothing, and the
+  reason is never about the removed label itself.
+- With the label on, a Not known author of the round or of the work type does
+  not stop the search: no label moves on the answer. A failed read of the
+  label events is a failed read (below).
+- If the guard gives no other reason that needs the owner, the status comment
+  says "The job waits for the owner." and does not name the guard. This is
+  the case when the owner set the label.
+- If the head commit moved, the run writes nothing, and the next run asks
+  again. If the coordinator cannot ask the guard, the step stops, and the
+  status comment says so.
+- `needsOwner` true in the status comment ends the search for the reason, and
+  no later run asks the guard for the job. So a run writes it only with an
+  answer that no later run corrects. The table below says what each answer
+  writes. `needsOwner` false beside the label means: the reason is not found
+  yet. The app then says that the job waits for the owner and that the status
+  comment gives no reason.
+- A failed read (section 14.1) writes the count of failed reads and its own
+  reason, and past the limit the read wait mark, as without the label. The
+  field `needsOwner` stays false in each of these runs, so a failed read never
+  ends the search. The label stays. The first run of the job whose reads all
+  work takes the mark away and goes on with the search. The reason also says
+  that the job waits for the owner, and it does not say that the job goes on
+  by itself. A part that the coordinator cannot read (a document, section
+  14.1) is not a failed read: it is a reason of the wait.
+- A run writes the status comment only when it changes.
+
+| The step table's answer without the label | What the run writes |
+|---|---|
+| waits for the owner | its reason, `needsOwner` true |
+| ask the guard | nothing; the coordinator asks the guard. If the guard refuses only for this label: "The job waits for the owner.", `needsOwner` true |
+| ask for the scripts | nothing; the coordinator reads them. After the guard's answer: "The job waits for the owner.", `needsOwner` true |
+| a wait at Ready, Building, Review or CI (CI runs, a worker runs, no room, the pause) | "The job waits for the owner.", `needsOwner` false |
+| a wait after a refusal of the guard that a run, a worker or the next read ends | the same, `needsOwner` false: the next run for the job asks the guard again |
+| a wait after an allow, or after a refusal only for the pause, a release stop or a later version | the same words, `needsOwner` true: these can last for days, and no run asks the guard all that time |
+| a wait at To sort or Stopped | the same words, `needsOwner` true |
+| a start, a move, another ask, a merge or its record | the same words, `needsOwner` true: nothing does that step while the label is on, so the answer stays |
+| any answer at Merged | nothing: a status at Merged needs its merge record |
+
+- Some waits still lose their reason at this stop (SF-OWNER-WAIT-ALLOW-1): a
+  wait after an allow, a missing script of a builder that a test record sends
+  the job back to, and a wait whose first new answer is another settled one
+  (for example, the guard could not read a check in that one run). After a
+  removal by another account, the notice alone is also such an answer: CI
+  can run again at that time.
+
 **The guard's answer.** An allow counts only for the head commit, in the same
 run. A refusal with a check the guard could not read (notKnown), or with no
 head commit, makes the job wait for the owner. A refusal of checks that the
@@ -1880,9 +1953,8 @@ step", the step table acts on the test record:
   the owner, when the step needs it.
 
 A stop between the needs-owner label and the status write keeps the label,
-and the next run writes "The job waits for the owner." in place of the
-guard's reason. That gap is the same for every owner wait at the guard step
-(SF-OWNER-WAIT-REASON-1).
+and a later run for the job asks the guard again and writes the reason (A
+wait whose reason needs the guard, above, with its limits).
 
 **The status comment** holds one fenced json block (schema `job-status`)
 between `<!-- software-factory:job-status -->` and
@@ -6939,9 +7011,11 @@ has the read wait mark (section 14.1) is in Problems, in the filter
 reason says which read failed, since when, and that the job goes on by itself.
 The job is not in Your actions, and it has no mark "Waits for the owner": Your
 actions holds what the owner must do, and here the owner does nothing. A job
-that also waits for the owner is in Your actions with that reason, and not in
-Problems for the read wait. A closed, merged or stopped job shows no read
-wait.
+that also has the label "Waits for the owner" is in Your actions too. If its
+status comment shows that wait (`needsOwner` true), Your actions gives that
+reason, and Problems does not show the read wait. If not, the reason is not
+found yet (section 5, A wait whose reason needs the guard), and Problems shows
+the read that fails. A closed, merged or stopped job shows no read wait.
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
@@ -7901,8 +7975,8 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   writes the count 0 on the status comment as it was.
 - A run with a failed read repairs no label that a stopped run left half
   done. The status comment is its only write.
-- While the job waits for the owner, the count, its time and the mark do not
-  change. After the owner removes `factory:needs-owner`, the next run goes on
+- While the status comment shows a wait for the owner (`needsOwner` true), the
+  count, its time and the mark do not change. After the owner removes `factory:needs-owner`, the next run goes on
   from that count: a failed read adds 1, and a run whose reads all work writes
   0. Runs that did not look at the job do not count as good reads. A run that
   writes no status leaves the count as it is, and the next run whose reads all
@@ -8003,13 +8077,20 @@ label.
   still fails.
 - A label that the owner sets before, during or after a read wait stays until
   the owner removes it. The end of a read wait writes no label.
-- While the label is on, the reason in the status comment is the reason of
-  the wait for the owner. When the owner removes it and a read still fails,
-  the reason of the read wait comes back.
+- If the status comment shows the wait for the owner, its reason stays while
+  the label is on, whatever the reads do.
+- If it does not show that wait yet, the read wait writes its own reason, with
+  `needsOwner` false. When the reads work, the search for the reason goes on
+  (section 5, A wait whose reason needs the guard). So a run that stopped
+  before its status write, and then failed reads for hours, still end with
+  the true reason and the label on.
+- When the owner removes the label and a read still fails, the reason of the
+  read wait is there or comes back.
 - Another account removes the owner's label during a read wait: with a failed
   read, nothing moves. When the reads work, the label rules come first, and
-  the coordinator sets the label again (section 4). The old reason of that wait
-  is lost, because the read wait wrote its own (SF-READ-WAIT-OLD-REASON-1).
+  the coordinator finds the reason again and sets the label again (section 4).
+  A reason that the step table cannot work out again is lost, for example a
+  step that failed (SF-READ-WAIT-OLD-REASON-1).
 
 **Nothing merges and nothing starts on a job with the mark.** The
 coordinator's own steps cannot: a failed read comes before every step, and

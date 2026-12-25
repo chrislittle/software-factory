@@ -102,7 +102,9 @@ owner's label off.
 - SF-CLOUD-START-RETRY-1: a cloud worker start that a read wait refused gets
   no second try.
 - SF-READ-WAIT-OLD-REASON-1: a failed read writes over the reason of a wait
-  for the owner whose label another account removed.
+  for the owner whose label another account removed. After the merge with
+  SF-OWNER-WAIT-REASON-1 it is smaller: only a reason that no later run can
+  work out is lost.
 
 **Review of the separate mark** (commit de936d4d, FIX FIRST). Each code fix
 had a test that failed first.
@@ -125,3 +127,28 @@ had a test that failed first.
 Mutation checks of the round: 13 applied, 13 caught. They include: "goes on" at
 Merged and Stopped, a mark that a clock ends, and a bad time that throws in
 the merge command and in the PC command.
+
+**Merge with SF-WORKER-TIME-LIMIT-1 and SF-OWNER-WAIT-REASON-1**
+(2026-12-25).
+
+- The time limit of a worker: a failed read comes first. No worker reads as
+  past its limit in such a run, and the read never sets the owner label. After
+  good reads the time limit counts. A job with the mark starts nothing. The
+  command on the PC still stops a worker past its limit.
+- The search for the reason of an owner wait: SF-OWNER-WAIT-REASON-1 wrote
+  `needsOwner` true in run 3 of the failed reads, and that ended the search.
+  Now a failed read beside the label writes its count and its mark, with
+  `needsOwner` false. The label stays.
+- **Found: a lost reason.** With the mark in the status comment and good reads,
+  the search got the answer "the read wait ends" and not the reason, and wrote
+  the general sentence for good. The search now looks at the job with no mark.
+- The words beside the label no longer say that the job goes on by itself.
+  They say that the job also waits for the owner.
+- The app shows a job with the label and the mark in Your actions and in
+  Problems, while the status comment does not show the wait.
+
+Tests: whole runs with the lock and with no lock. A stop comes before the
+status write, then failed reads past the limit, then good reads: the true
+reason, and the label still on. The same with a removal of the label by a
+worker. Also a late worker beside failed reads of the branch and of the
+comments. Four tests that held the old rules changed, each with a comment.

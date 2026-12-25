@@ -102,7 +102,9 @@ function Get-SfReadWaitWords {
         The reason of a read wait. -Names: the reads that failed. The words
         change only when the job's state does, so a run that fails in the same
         way writes nothing new. -Over: the sentence of a merged or stopped
-        job, which waits for nothing.
+        job, which waits for nothing. -OwnerLabel: the label
+        factory:needs-owner is on the job ticket, so the job does not go on
+        by itself when the reads work (SF-OWNER-WAIT-REASON-1).
 
         One read can fail also when GitHub answers: who changed the labels
         (design section 4). A Not known author, or labels that do not agree
@@ -112,21 +114,22 @@ function Get-SfReadWaitWords {
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string[]]$Names, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit, [Parameter()][AllowNull()][string]$Over)
+    param([Parameter(Mandatory)][string[]]$Names, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit, [Parameter()][AllowNull()][string]$Over, [Parameter()][switch]$OwnerLabel)
     $since = Get-SfReadWaitSinceWords -Since $Counted.Since
     $what = "Not known: the coordinator could not read $($Names -join ' and ')."
+    $owner = 'The job also waits for the owner. When all reads work, the next run for the job looks for the reason of that wait.'
     $time = "The coordinator counts the time of the failed reads from $since."
     if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first failed read. $time" }
     if ($Counted.OverLimit) {
         if ($Counted.TimeKnown) { $time = "The reads of this job failed in each run since $since." }
         if ($Over) { return "$what $time $Over" }
-        $words = "$what $time The factory starts no worker and merges nothing for this job. When GitHub answers and all reads work, the job goes on by itself."
+        $words = "$what $time $(if ($OwnerLabel) { $owner } else { 'The factory starts no worker and merges nothing for this job. When GitHub answers and all reads work, the job goes on by itself.' })"
         if ($Names -ccontains 'who changed the labels of the job ticket') {
             $words += ' If this read still fails when GitHub answers, do these steps on the GitHub page of the job ticket. Add the label "Waits for the owner". Remove each round label and each work type label. Add the correct ones. Then remove the label "Waits for the owner".'
         }
         return $words
     }
-    $next = if ($Over) { $Over } else { 'The job waits for the next run.' }
+    $next = if ($Over) { $Over } elseif ($OwnerLabel) { $owner } else { 'The job waits for the next run.' }
     "$what $time Run $($Counted.Count) of $($Limit.Runs) in a row has a failed read. $next"
 }
 

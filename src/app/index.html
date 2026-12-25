@@ -931,10 +931,12 @@ function isRiskLabel(label) {
 }
 
 /* Why the reads of an open job fail, or null (design section 14.1). The mark
- * readWaitAt in the status comment says so. A wait for the owner shows its own
- * reason, and a merged or stopped job waits for nothing (SF-READ-WAIT-TIME-1). */
+ * readWaitAt in the status comment says so. A status that shows the wait for
+ * the owner gives that reason, and a merged or stopped job waits for nothing
+ * (SF-READ-WAIT-TIME-1). Beside the owner label alone, the reason in the status
+ * comment is still the one of the failed read (SF-OWNER-WAIT-REASON-1). */
 function readWaitOf(job, st, doc) {
-  if (!doc || typeof doc.readWaitAt !== 'string' || doc.needsOwner || st.needsOwner) { return null; }
+  if (!doc || typeof doc.readWaitAt !== 'string' || doc.needsOwner) { return null; }
   return job.open !== false && st.stage !== 'merged' && st.stage !== 'stopped' ? doc.reason : null;
 }
 
@@ -1754,7 +1756,8 @@ function statusRecord(v) {
     'independent review: ' + v.review,
     'security pass: ' + v.security,
     'CI result: ' + v.ciResult,
-    'waits for the owner: ' + (d.needsOwner ? 'yes' : 'no'),
+    // From the label: the status can say false while the reason is not found.
+    'waits for the owner: ' + (!v.labels ? 'Not known' : v.needsOwner ? 'yes' : 'no'),
     'reason: ' + d.reason
   ];
 }
