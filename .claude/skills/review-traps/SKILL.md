@@ -65,6 +65,10 @@ reviewer reports it under NEW TRAP KINDS).
 
 - Two open branches take the same next schema version. Spot: search the
   `schemaVersion` const in every open branch.
+- Two branches raise the same schema version, and the second one takes the
+  next number, but a document still gives the old number beside its field.
+  Spot: search the design and every document for each "version N" beside the
+  second branch's own field.
 - A schema narrowed to one writer: check every writer.
 - A field dropped as "legacy" has no entry in `docs/schema-changes.md`.
 - A generator that hard-codes a value passes tests that re-read the same
@@ -81,6 +85,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
+- A stored sentence that is read back and written again through a writer that
+  appends a suffix: the suffix is in the stored text already, so the text
+  grows on each pass. Spot: for each writer that adds words to a field, find
+  every reader that gives the field back to it. Test the written document,
+  not the returned value, over at least two passes.
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.
@@ -154,6 +163,8 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A report is said to name the cause of a failure, but two known causes give
+  the same report. Spot: make each cause on purpose, and compare the texts.
 - A "too new to say" branch that shares the words of the success branch, so
   Not known becomes "done" in the status. Spot: for each wait, ask what
   confirmed the sentence it writes.
@@ -206,6 +217,9 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- A wait loop reads the value, makes a slow second check, then tests its limit
+  and fails with no new read. The value came in between, so the failure is
+  false. Spot: make the value arrive during the second check.
 - **A list that a merge made incomplete.** A list in a Done section ("the tests
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
@@ -219,6 +233,11 @@ reviewer reports it under NEW TRAP KINDS).
 
 ## A guard reaches less, or more, than its rule
 
+- A "way out" test gives the person an action that the real page does not
+  offer, such as the removal of a label that is not on the job ticket. The
+  test passes, and the person who follows the words stays stopped. Spot:
+  build each repair step only from what is on the screen in that state, and
+  run the steps of the words one by one, also with one event missing.
 - A guard reads the main object only, while later steps act on siblings: it
   checks the pull request but not that main is green, or the branch but not
   the version.
@@ -265,6 +284,11 @@ reviewer reports it under NEW TRAP KINDS).
 - A regular expression that reads tags or quotes out of mixed text loses its
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
+
+- A repair that proves a stopped step from label names alone, while a newer
+  rule trusts the same labels by who set them. Spot: for each rule about who
+  may set a label, list each other place that removes or keeps that label by
+  its name.
 
 ## Words built at run time
 
