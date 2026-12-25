@@ -25,8 +25,19 @@ words: "Then remove the label factory:needs-owner from the job ticket."
 
 This was there before SF-ROUTE-PIN-1, so that item did not change it.
 
+Since SF-OWNER-LABEL-RULE-1, a label change counts only by who made it. The
+review after that merge found two more points in the words:
+
+- "Replace the label" and "remove the label" do not say that the owner must do
+  it on the GitHub page. A change through Claude or another account does not
+  count, and the job waits again with the reason of the label rules.
+- One status comment can give the label two names: "Waits for the owner" and
+  `factory:needs-owner`.
+
 ## What it must prove
 
+- Each reason that asks for a label change says that the owner does it on the
+  GitHub page. One status comment uses one name for the label.
 - Each reason of routing that waits for the owner says to remove the label
   `factory:needs-owner`. A reason that does not wait for the owner does not.
 - A coordinator test for a type that is not accepted, with no work type label:

@@ -4521,8 +4521,10 @@ merge without the security pass.
 
 **The check of the work type label** (SF-ROUTE-PIN-1,
 `Get-SfWorkTypeLabelAnswer`). At Ready, a job with a `worker:<type>` label
-gets this check before its builder starts, whoever set the label. The check
-only stops a start. It never chooses or replaces a type. In each case below
+gets this check before its builder starts. The label rules of section 4 come
+first: a label that does not count by who set it waits for the owner there,
+with the reason of those rules. The check only stops a start. It never chooses
+or replaces a type. In each case below
 no builder starts, and the reason says the cause and what to do:
 
 | Case | The job waits |
