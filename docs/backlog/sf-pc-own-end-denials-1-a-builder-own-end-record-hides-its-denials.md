@@ -244,3 +244,7 @@ and the Copilot CLI words.
 One was applied wrongly, and three got a test: a names file that cannot be
 read beside a claim file, no names file and no claim file, and a log that has
 its name before it is whole.
+
+The full `./tools/Invoke-SfTests.ps1` on Linux after this merge: 8443 passed, 0
+failed, 3 skipped, and the node tests passed. A later merge of main
+(SF-CONTROL-ISSUE-JOBS-1) got the touched test files only.
