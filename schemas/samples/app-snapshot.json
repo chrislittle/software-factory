@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repositories": [
     {
       "repository": "contoso/target",
@@ -150,6 +150,7 @@
           "status": { "result": "none", "document": null, "reason": null, "commentLink": null, "updatedAt": null }
         }
       ],
+      "leftOutIssues": [],
       "pullRequests": [
         {
           "number": 50,
@@ -221,6 +222,7 @@
         "registry": { "result": "ok", "readAt": "2026-11-28T12:01:03Z", "reason": null }
       },
       "jobs": null,
+      "leftOutIssues": null,
       "pullRequests": [],
       "settings": { "result": "none", "document": null, "reason": null },
       "registry": { "result": "none", "document": null, "reason": null }

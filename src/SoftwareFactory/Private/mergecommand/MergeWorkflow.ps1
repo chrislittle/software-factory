@@ -160,20 +160,13 @@ function Get-SfOwnerLabelRemovedTime {
         [Parameter(Mandatory)][string]$Name
     )
     $unknown = [pscustomobject]@{ Known = $false; Time = $null }
-    if ($Events -isnot [System.Collections.IList] -or $null -eq $Owners) { return $unknown }
+    # The one parser of label events (SF-OWNER-LABEL-RULE-1).
+    $list = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $Name
+    if ($null -eq $list) { return $unknown }
     $newest = $null
-    foreach ($issueEvent in $Events) {
-        if ($issueEvent -isnot [System.Collections.IDictionary] -or $issueEvent['event'] -isnot [string]) { return $unknown }
-        $kind = $issueEvent['event']
-        if ($kind -cne 'labeled' -and $kind -cne 'unlabeled') { continue }
-        $labelName = if ($issueEvent['label'] -is [System.Collections.IDictionary]) { $issueEvent['label']['name'] } else { $null }
-        if ($labelName -isnot [string]) { return $unknown }
-        if ($labelName -ine $Name -or $kind -cne 'unlabeled') { continue }
-        $time = ConvertTo-SfControlEventTime $issueEvent['created_at']
-        if ($null -eq $time -or -not $issueEvent.Contains('performed_via_github_app')) { return $unknown }
-        $login = if ($issueEvent['actor'] -is [System.Collections.IDictionary] -and $issueEvent['actor']['login'] -is [string]) { $issueEvent['actor']['login'] } else { $null }
-        $byOwner = ($null -ne $login -and $Owners -ccontains $login -and $null -eq $issueEvent['performed_via_github_app'])
-        if ($byOwner -and ($null -eq $newest -or $time -gt $newest)) { $newest = $time }
+    foreach ($one in @($list | Where-Object { $_.Kind -ceq 'unlabeled' })) {
+        if ($one.By -ceq 'unknown') { return $unknown }
+        if ($one.By -ceq 'owner') { $newest = $one.Time }
     }
     [pscustomobject]@{ Known = $true; Time = $newest }
 }

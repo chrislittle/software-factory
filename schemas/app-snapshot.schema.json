@@ -2,12 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/software-factory/schemas/app-snapshot.schema.json",
   "title": "App snapshot",
-  "description": "What the Software Factory app shows, read from GitHub at one time (SF-APP-1). tools/Export-SfAppSnapshot.ps1 writes it; the app's snapshot source (src/app/external/data.js) reads it. One entry for each repository: the job tickets with their labels and their parsed status comment, the pull requests that close a job ticket with the CI result runs on their head commit, the settings file and the work-type registry, and the result and time of each read. A read that failed is null with a reason: the app shows Not known, never a guess (CLAUDE.md hard rule 13).",
+  "description": "What the Software Factory app shows, read from GitHub at one time (SF-APP-1). tools/Export-SfAppSnapshot.ps1 writes it; the app's snapshot source (src/app/external/data.js) reads it. One entry for each repository: the job tickets with their labels and their parsed status comment, each issue that is left out of them but has the label of a job state, the pull requests that close a job ticket with the CI result runs on their head commit, the settings file and the work-type registry, and the result and time of each read. A read that failed is null with a reason: the app shows Not known, never a guess (CLAUDE.md hard rule 13).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "repositories"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "repositories": {
       "description": "One entry for each repository, each repository once. The app's repository picker lists them.",
       "type": "array",
@@ -67,7 +67,7 @@
       ]
     },
     "job": {
-      "description": "One job ticket: an issue with at least one factory: label.",
+      "description": "One job ticket: an issue with at least one factory: label that the settings file does not name as the control issue or the lock issue. When the settings file is not known, no issue is left out, so one of these can be the control issue or the lock issue.",
       "type": "object",
       "additionalProperties": false,
       "required": ["issue", "title", "link", "open", "labels", "updatedAt", "status"],
@@ -94,8 +94,19 @@
         }
       }
     },
+    "leftOutIssue": {
+      "description": "One issue that is not in jobs, because the settings file names it as the control issue or the lock issue, and that has the label of a job state. A correct control issue or lock issue has no such label, so the settings file can name a real job by mistake. The app and the export tool show the reason.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "link", "reason"],
+      "properties": {
+        "issue": { "type": "integer", "minimum": 1 },
+        "link": { "$ref": "#/$defs/link" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    },
     "ciResultRun": {
-      "description": "One check run named CI result on the head commit, as GitHub gives it. The app shows the words; it decides nothing from them.",
+      "description": "One job named CI result of a workflow run of the head commit, as GitHub gives it. Its link is the page of the job. The app shows the words; it decides nothing from them.",
       "type": "object",
       "additionalProperties": false,
       "required": ["status", "conclusion", "commit", "link"],
@@ -130,7 +141,7 @@
     "repository": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repository", "readAt", "reads", "jobs", "pullRequests", "settings", "registry"],
+      "required": ["repository", "readAt", "reads", "jobs", "leftOutIssues", "pullRequests", "settings", "registry"],
       "properties": {
         "repository": { "description": "<owner>/<name>.", "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$" },
         "readAt": { "description": "When the read of this repository started.", "$ref": "#/$defs/time" },
@@ -147,6 +158,7 @@
           }
         },
         "jobs": { "description": "The job tickets, or null when the issues read failed.", "type": ["array", "null"], "items": { "$ref": "#/$defs/job" } },
+        "leftOutIssues": { "description": "Each issue that is left out of jobs and has the label of a job state. Empty when there is none; null when the issues read failed.", "type": ["array", "null"], "items": { "$ref": "#/$defs/leftOutIssue" } },
         "pullRequests": { "description": "The pull requests that close a job ticket, or null when that read failed.", "type": ["array", "null"], "items": { "$ref": "#/$defs/pullRequest" } },
         "settings": { "description": "The settings file .factory/settings.json (schema target-settings).", "$ref": "#/$defs/document" },
         "registry": { "description": "The work-type registry .factory/work-types.json (schema work-types).", "$ref": "#/$defs/document" }
