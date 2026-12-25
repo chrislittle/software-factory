@@ -516,7 +516,7 @@ function Complete-SfPcDenialLines {
         [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Pending
     )
     foreach ($one in $Pending) {
-        if ($one.MarkPath -and -not (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known)) { $Lines[$one.Index] = $one.Without; $one.FolderMark = $null }
+        if ($one.MarkPath -and -not (Add-SfPcDenialMark -MarkPath $one.MarkPath -Known $one.Known)) { $Lines[$one.Index] = $one.Without }
     }
     $ofFolders = @($Pending | Where-Object { $_.FolderMark })
     if ($ofFolders.Count) {

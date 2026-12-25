@@ -2623,9 +2623,28 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         [System.IO.File]::Exists("$folder.4001.denials-shown") | Should -BeTrue
     }
 
-    It 'the mark of a folder whose log is gone, or that is no link now, is not written: <Name>' -ForEach @(@{ Name = 'gone' }, @{ Name = 'link' }, @{ Name = 'locked' }) {
+    It 'another run marks the folder first: <Name>' -ForEach @(
+        @{ Name = 'the problem line goes out of this report'; Status = $false }
+        @{ Name = 'a line of a status script stays, because it has denials that the other run did not show'; Status = $true }
+    ) {
         $folder = New-SfTestWorkerFolder -StartRecord 4001
-        if ($Name -ceq 'link') {
+        [System.IO.File]::Delete((Join-Path $folder 'worker-folder.json'))
+        $said = @(InModuleScope SoftwareFactory -Parameters @{ f = $folder; n = $script:repo; t = $Status; w = $script:deniedLine; g = ($script:registryText | ConvertFrom-Json -AsHashtable) } {
+                param($f, $n, $t, $w, $g)
+                $lines = [System.Collections.Generic.List[string]]::new()
+                if ($t) { $lines.Add($w) }
+                $workers = @(if ($t) { [pscustomobject]@{ Head = 'Issue 7, builder, round 1'; Folder = $f; StartRecordId = 4001 } })
+                $pending = @(Add-SfPcDenialLines -Root $env:SF_PC_WORKER_ROOT -Repository $n -Registry $g -Lines $lines -Workers $workers -Began (Get-SfCoordinatorClock))
+                $lines.Count
+                [System.IO.File]::WriteAllText("$f.0.denials-not-known", '')
+                Complete-SfPcDenialLines -Root $env:SF_PC_WORKER_ROOT -Lines $lines -Pending $pending
+            })
+        $said | Should -Be @(if ($Status) { 1, $script:deniedLine } else { 1 })
+    }
+
+    It 'the mark of a folder whose log is gone, or that is no link now, is not written: <Name>' -ForEach @(@{ Name = 'gone' }, @{ Name = 'link' }, @{ Name = 'link, then an empty folder' }, @{ Name = 'locked' }) {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        if ($Name -clike 'link*') {
             [System.IO.Directory]::Delete($folder, $true)
             $real = Join-Path $TestDrive ('kept-' + [guid]::NewGuid().ToString('n'))
             $null = [System.IO.Directory]::CreateDirectory($real)
@@ -2636,7 +2655,8 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         $script:noCleanup = $false
         Mock -ModuleName SoftwareFactory Invoke-SfPcFolderCleanup {
             if ($script:how -ceq 'locked') { return }
-            if ($script:how -ceq 'link') { [System.IO.Directory]::Delete($script:at); $null = [System.IO.Directory]::CreateDirectory($script:at) }
+            if ($script:how -clike 'link*') { [System.IO.Directory]::Delete($script:at); $null = [System.IO.Directory]::CreateDirectory($script:at) }
+            if ($script:how -clike '*empty folder') { return }
             [System.IO.File]::WriteAllText((Join-Path $script:at 'worker.log'), 'the log of a new worker')
             [System.IO.File]::WriteAllText((Join-Path $script:at 'exit.json'), '{ "exitCode": 7 }')
         }

@@ -293,7 +293,7 @@ changed nothing in the code, so another mutation of the same rule replaced it,
 and the test now also reads that the clone is gone. One mutation gave code that
 does not parse; it was corrected and run again. These five ran on 4c53f894, the
 others on feecc6f0; only tests changed between the two. The mutations that
-SF-PC-OWN-END-DENIALS-1 lists for its own rules were not run again. The new
+SF-PC-OWN-END-DENIALS-1 lists for its own rules ran later (see below). The new
 ones:
 
 delete: start-record.json not kept; kept: a mark is no proof; marks: any end;
@@ -345,11 +345,64 @@ at; walk: a folder moved aside with no log counts; walk: any name.
    one form. The test has two separators, one at the end, a step up, and forward
    slashes. The last one is another text on Windows only, so only CI shows it.
 
-@RJ@
+Mutation checks of this round: 20 applied, 20 caught. Three passed at first,
+and got a test: the stamp of a link, and the two for a folder that another run
+marked first. One more passed because its line had no effect. That line is
+gone. The rules:
+
+the mark goes to the path of the read; only the first path is looked at; the
+first path is not looked at for a link; the stamp is not compared; the content
+is nowhere: a mark on the first path; the stamp has no size and no time; the
+stamp reads the log only; the stamp takes exit.json before the log; a link has
+no stamp of its own; no lock for the folder marks; a lock that is not free
+ends the run; the folder mark another run made does not hide the line; a
+status line goes when the folder mark is there; a problem line keeps a mark by
+path; a problem line gets no folder mark; a status line gets no folder mark;
+each status line gets a folder mark; the mark that is there does not move; the
+root is not in one form; the root keeps its last separator.
 
 ### The mutation checks of SF-PC-OWN-END-DENIALS-1, run again on the join
 
-@OD@
+That item lists 143 mutations in seven rounds. 11 of them are the same change
+two times. 26 have no rule on the joined code. The other 106 were applied to
+the tests of 9b3bdd2c: 101 were caught, and 5 were not.
+
+The five:
+
+- A link as a file, and a worker folder that is a link. Each has a second check
+  that hides the first one in the old tests. Each got a test.
+- `exit.json` alone proves the end of a worker. It got a test.
+- The check after the claim. `PcWorkerFolderCleanup.Tests.ps1` catches it.
+- The kept words of an earlier worker go out of the status line. This condition
+  came from the copy of the log, and the join left it with no use. It could
+  also lose denials: a log that was Not known first, and that can be read later.
+  The condition is gone, and a test reads that case.
+
+So 105 of the rules hold, and each one is caught. 21 of them, near the fix of
+the review, ran again on 7a61c442, and all were caught. After that, only a line
+with no effect went out of the code.
+
+The rules that are gone with the join:
+
+- The start always keeps the log in its move: shown log kept; a shown log is
+  copied; a Copilot CLI log is copied; a log over the limit is copied whole.
+- The clone moves aside too, and the clean-up deletes it: clone kept aside.
+- Nothing is copied: no copy before the clear; the copy comes before the check
+  for a link; the copy comes after the first deletes; the log has its name
+  before it is whole; a copy with no whole log is proof.
+- No copy can fail: a copy that fails stops the start; a copy that fails says
+  no line; the clear does not pass the failed copy on; the part of a failed
+  copy stays; only the files of a failed copy go; the line of a failed copy
+  always says Not known; the line of a failed copy always says that the report
+  has the line; the line of a failed copy uses the plan, not the marks that
+  this run wrote; the line of a failed copy never says that this report has
+  the line; the line of a failed copy does not name another run; the line of a
+  failed copy names another run with no mark; the command does not pass the
+  failed copies on.
+- Gone before the join, in a later round of that item: words after a partial
+  clear stay in the status line; a partial clear gives its own line; a names
+  file that is there counts as a partial clear; a missing names file with no
+  claim file counts as a partial clear.
 
 The pull request says on which commit the full suite passed.
 
