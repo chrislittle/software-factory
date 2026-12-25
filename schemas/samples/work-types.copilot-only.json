@@ -88,7 +88,7 @@
       "roles": [
         "builder"
       ],
-      "product": "GitHub Copilot coding agent, started by assigning the issue",
+      "product": "GitHub Copilot coding agent, which starts from an issue assignment",
       "model": "GPT-6.1 Sol",
       "runsOn": "github-hosted-runner",
       "canDo": [],

@@ -115,7 +115,7 @@ Describe 'settings version 8: the default places of a complex job, by version (h
     }
 
     It 'refuses version <Version> by its number, and names the versions it reads' -ForEach @(@{ Version = 11 }, @{ Version = 0 }) {
-        { Read-SfTargetSettings -Json (New-SfMinimal -Version $Version) } | Should -Throw -ExpectedMessage "The settings file is refused. The settings file has schema version $Version. The factory reads only versions 2, 3, 4, 5, 6, 7, 8, 9 and 10."
+        { Read-SfTargetSettings -Json (New-SfMinimal -Version $Version) } | Should -Throw -ExpectedMessage "The factory refuses the settings file. The settings file has schema version $Version. The factory reads only versions 2, 3, 4, 5, 6, 7, 8, 9 and 10."
     }
 
     It 'has no default for version <_>: the reader refuses it, so no default is guessed' -ForEach @(1, 11) {

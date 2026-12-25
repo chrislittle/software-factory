@@ -408,7 +408,7 @@ Describe 'a lock read that fails: the lock note, the count and the release (SF-L
         @{ What = 'the owner''s last answer was read'; AnswerKnown = $true
             Want = 'Lock: Not known. The lock issue #4 has 3 lock notes for this job after its last release and after the last answer of the owner. If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note.' }
         @{ What = 'the owner''s last answer was not read'; AnswerKnown = $false
-            Want = 'Lock: Not known. The lock issue #4 has 3 lock notes for this job after its last release. If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note. Not known: the coordinator could not read the issue events of the job ticket, so it could not see the last answer of the owner.' }
+            Want = 'Lock: Not known. The lock issue #4 has 3 lock notes for this job after its last release. If the lock is Not known at the end of a coordinator run, and the run posts no release, the run posts a lock note. Not known: the coordinator could not read the issue events of the job ticket. It could not see the last answer of the owner.' }
     ) {
         $got = InModuleScope SoftwareFactory -Parameters @{ k = $AnswerKnown } {
             param($k)
