@@ -301,3 +301,45 @@ and got a test. They have the mark (*).
 (SF-PC-OWN-END-DENIALS-WINDOWS-1). The builder ran the tests on Linux. CI runs
 the unit tests on Windows too. The pull request says on which commit the full
 suite passed.
+
+### The notes of the next re-check (2026-12-25, SHIP at 5b7b1658)
+
+1. **The test of the delete order passed with no sort.** The file system of the
+   reviewer lists `start-record.json` last by itself. Now the clear reads the
+   entries through `Get-SfPcWorkerFolderEntry`. The test gives them in a fixed
+   order with `start-record.json` first.
+2. **The line of a failed copy could be false.** It said that this report has
+   the denials, also when another run showed them first. Now the command writes
+   the end of that line after the marks. It names this report, another run, or
+   Not known.
+3. **A folder with no `worker-folder.json` and no `start-record.json`** got one
+   line Not known in the run after its status line. Now the status line also
+   writes the mark of that problem line, so no second line follows.
+
+**A known limit.** When the time of the status logs is over, the command writes
+no mark for a status line. A folder that does not say whose it is can then get a
+line Not known beside the line that has its denials. This comes from a read of
+the code, not from a test.
+
+**Tests.** `PcWorkerStart.Tests.ps1` has 261 tests, and all passed on Linux. On
+the code before, 11 of them failed: 8 only because the new function was not
+there, and 3 for notes 2 and 3.
+
+**Mutation checks.** 10 applied, 10 caught.
+
+- The order: the sort of the rest is gone; `start-record.json` goes first of the
+  rest; the rest goes in the order of its names.
+- The line of a failed copy: it uses the plan, not the marks that this run
+  wrote; it never says that this report has the line; it does not name another
+  run; it names another run with no mark; the command does not pass the failed
+  copies on.
+- The folder with no id: it gets no mark of its problem line; each folder gets
+  that mark.
+
+An eleventh mutation passed, and it changes nothing that a report shows: the
+mark of the problem line comes also when another run showed the words. That run
+writes the same mark. A twelfth mutation passed because a check for a link could
+not matter there. That check is gone.
+
+This round ran the touched test files, Ledger, FactoryWords and SourceHygiene.
+It did not run the full suite.

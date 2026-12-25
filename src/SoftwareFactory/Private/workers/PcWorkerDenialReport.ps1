@@ -241,7 +241,7 @@ function Get-SfPcStatusDenials {
             if ($null -eq $read) {
                 if (Test-SfPcOwnFolder -Path $one.Folder) { $names = Read-SfPcDenialWorkerNames -Root $Root -Folder $one.Folder }
                 $ofRecord = if ($names) { $names['startRecord'] } elseif (Test-SfPcOwnFolder -Path $one.Folder) { Get-SfPcLogRecordId -Folder $one.Folder }
-                $folderMark = if ($null -eq $ofRecord -and (Test-SfPcOwnFolder -Path $one.Folder)) { "$($one.Folder).0" }
+                $folderMark = if ($null -eq $ofRecord) { "$($one.Folder).0" }
                 if ($null -eq $ofRecord) { $ofRecord = $one.StartRecordId }
                 if (-not $isLate) { $isLate = (Get-SfCoordinatorClock) -ge $Until }
                 if ($isLate) {
