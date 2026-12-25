@@ -196,7 +196,7 @@ Describe 'app snapshot: the status comment' {
         @{ What = 'another account wrote it'; Comments = { @((New-SfComment -Body (New-SfStatusBody) -Login 'someone-else')) }; Sources = 'coordinator'; Want = '*no status comment comes from a coordinator account*' }
         @{ What = 'the trusted login wrote it with no GitHub App'; Comments = { @((New-SfComment -Body (New-SfStatusBody) -App $null)) }; Sources = 'coordinator'; Want = '*no status comment comes from a coordinator account*' }
         @{ What = 'the coordinator wrote two'; Comments = { @((New-SfComment -Body (New-SfStatusBody) -Id 1), (New-SfComment -Body (New-SfStatusBody) -Id 2)) }; Sources = 'coordinator'; Want = '*2 status comments*' }
-        @{ What = 'the settings file was not read'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'none'; Want = '*settings file was not read*' }
+        @{ What = 'the settings file was not read'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'none'; Want = '*did not read the settings file*' }
         @{ What = 'the settings file trusts no coordinator'; Comments = { @((New-SfComment -Body (New-SfStatusBody))) }; Sources = 'empty'; Want = '*no status comment comes from a coordinator account*' }
         @{ What = 'the block is broken'; Comments = { @((New-SfComment -Body (New-SfStatusBody -Json '{ broken'))) }; Sources = 'coordinator'; Want = '*not valid JSON*' }
         @{ What = 'the block names another issue'; Comments = { @((New-SfComment -Body (New-SfStatusBody -Json ($script:jobStatusText -replace '"issue": 42', '"issue": 43')))) }; Sources = 'coordinator'; Want = '*names issue #43*' }
@@ -342,7 +342,7 @@ Describe 'app snapshot: one repository from the reads' {
         $reads.settings.text = '{ "schemaVersion": 9 }'
         $entry = ConvertTo-SfEntry $reads
         $entry.settings.result | Should -Be 'not-known'
-        $entry.settings.reason | Should -BeLike 'The settings file is refused.*'
+        $entry.settings.reason | Should -BeLike 'The factory refuses the settings file.*'
         $entry.jobs[0].status.result | Should -Be 'not-known'
     }
 

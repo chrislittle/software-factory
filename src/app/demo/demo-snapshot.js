@@ -1254,7 +1254,7 @@ window.SF_DEMO_SNAPSHOT = {
               "roles": [
                 "builder"
               ],
-              "product": "Copilot cloud agent, started by assigning the issue",
+              "product": "Copilot cloud agent, which starts from an issue assignment",
               "model": "GPT-6.1 Sol",
               "runsOn": "github-hosted-runner",
               "canDo": [],

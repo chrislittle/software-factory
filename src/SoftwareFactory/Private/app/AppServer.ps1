@@ -120,7 +120,7 @@ function Use-SfAppLaunchToken {
         # SF-APP-STALL-1 (review finding SR-10): another program can read the
         # address and spend the token first. That program then holds this
         # run's session, so the owner stops this run before a new one.
-        return [pscustomobject]@{ Ok = $false; Reason = 'The address of Start-SfApp works once, and it is used. Another program can have taken the session. Stop Start-SfApp and start it again.' }
+        return [pscustomobject]@{ Ok = $false; Reason = 'The address of Start-SfApp works once, and a program used it before. Another program can have taken the session. Stop Start-SfApp and start it again.' }
     }
     if (-not (Test-SfAppSessionToken -Given $Given -Token $Session['LaunchToken'])) {
         return [pscustomobject]@{ Ok = $false; Reason = 'The launch token is wrong.' }
