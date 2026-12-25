@@ -430,6 +430,11 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 
 - Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).
 - At Ready, routing chooses the work type. Then the coordinator starts the builder when the builder has room.
+- You can set the `worker:` label yourself. If that work type cannot start the job, the job waits. The reason on the job ticket says why, and what to do.
+  - If the work type is only off, set it on. The job then goes on by itself.
+  - If the work type is not built, replace the label with the label of another builder. The job then goes on by itself.
+  - For each other cause, the job waits for you. Do what the reason says, then remove the label `factory:needs-owner`.
+- If you set the label of a builder in the cloud or on a runner, the job needs an item file that the factory can read. Write its path in the job ticket text. The item file needs a Paths line and a Needs line.
 
 ### Watch the jobs
 
