@@ -1745,6 +1745,8 @@ Describe 'a clear that stops partway (SF-PC-WORKER-FOLDER-MOVE-1, review of 2026
         # The two proofs of the earlier worker go first, then the wrapper.
         $read.State | Should -BeExactly $(if ($After -ge 3) { 'not-started' } else { 'began' })
         $read.OldOwner | Should -Be ($After -lt 2)
+        # SF-PC-OWN-END-DENIALS-1: start-record.json says whose log it was, so it goes last.
+        [System.IO.File]::Exists((Join-Path $folder 'start-record.json')) | Should -Be ($After -lt 7)
     }
 }
 
@@ -2087,6 +2089,17 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
 
         # The proof of the claim is in the folder at every point after the claim file.
         @([System.IO.Directory]::GetFiles($folder, 'claim-*') | Where-Object { $_ -notlike '*claim-oooo*' }).Count | Should -Be 1
+        # The proof that the log is kept reads start-record.json (Test-SfPcLogKept). So the clear
+        # deletes that file last: it is there at each stop in the copy or the clear, and the
+        # proof holds at each delete.
+        if ($Kill -eq 0) { [System.IO.File]::Exists((Join-Path $folder 'start-record.json')) | Should -BeTrue }
+        if ($Deletes -lt 99) {
+            InModuleScope SoftwareFactory -Parameters @{ f = $folder } {
+                param($f)
+                Test-SfPcLogKept -Root $env:SF_PC_WORKER_ROOT -Folder $f -RecordId (Get-SfPcLogRecordId -Folder $f)
+            } | Should -BeTrue
+        }
+        if ($Deletes -eq 7) { @(Get-ChildItem -LiteralPath $folder -Force | Where-Object { $_.Name -notlike 'claim-*' }).Name | Should -Be 'start-record.json' }
         # No copy has the name worker.log before it is whole.
         if ($Part) { @(Get-ChildItem -LiteralPath $env:SF_PC_WORKER_ROOT -Recurse -File -Filter 'worker.log').Count | Should -Be 1 }
         $script:h.dead = $false
