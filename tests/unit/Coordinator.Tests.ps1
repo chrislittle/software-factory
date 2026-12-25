@@ -6649,8 +6649,9 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             # SF-INTAKE-READY-1 this was a failed read for ever, which
             # SF-RISK-ACCEPT-FAILED-READ-1 names as a defect. A removal by an
             # account that is not known AFTER the owner's still accepts nothing.
-            # With a known account's removal as the newest, the label rules see
-            # nothing wrong: only the risk check can report the failed read.
+            # With a known account's removal as the newest, the label rules know
+            # who changed the label, so they report no failed read: only the
+            # risk check can report it.
             It 'a removal by an account that is not known, <When>: <Then>' -ForEach @(
                 @{ When = 'before the owner''s'; After = $false; Other = $false; Then = 'the owner''s newest removal accepts the risk, and the job goes to Ready' }
                 @{ When = 'after the owner''s'; After = $true; Other = $false; Cause = 'who changed the labels'; Then = 'a failed read, and nothing moves' }
