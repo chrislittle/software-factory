@@ -132,14 +132,22 @@ removal in place of the last.
    newest event of an owner and by what came later. A test reads the rows from
    the design and holds them to the code for each of the 4681 sequences, with
    the label on and off. Mutations of the round: 10 applied, 10 caught (8 in
-   the table: each answer changed, two orders, a row deleted, the old words of
-   a row; 2 in the code).
+   the table: the answers of 4 of the 7 rows, two orders, a row deleted, the
+   old words of a row; 2 in the code).
 2. The design said "never on" and "an old removal" of one issue. Corrected.
 3. The test of a target that was never paused also passes with the old code.
    Said above.
 4. The guard's words for a Not known pause and release stop say "could not
    read", also when the read worked. Filed as SF-GUARD-PAUSE-WORDS-1.
 5. The new trap kind is in the review-traps skill.
+
+**Review** (commit c25adff6): 1 to fix. The table test never compared the
+answer of the first row (a failed read): it counted that row as unused. The
+answer could change to false, and all tests passed. The test now compares it
+with the code, for events and for labels that were not read, and it names each
+row that nothing compared. The case that `controlIssue` is null does not go
+through this function: `tests/unit/MergeProof.Tests.ps1` holds it. The design
+and the text above now say what the test does. MUT3
 
 **Left, each as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with
 a Not known author leaves the owner no way out by the label.

@@ -1107,8 +1107,10 @@ no owner made one.
 | not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account | false |
 | not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account | Not known |
 
-`tests/unit/JobLabelRules.Tests.ps1` reads this table. It holds each row to
-the code for every sequence of up to 4 events.
+`tests/unit/JobLabelRules.Tests.ps1` reads this table. It compares the answer
+of each row with the code: the first row for labels or events that were not
+read, and the other rows for every sequence of up to 4 events. The case that
+`controlIssue` is null has its own test in `tests/unit/MergeProof.Tests.ps1`.
 
 A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
