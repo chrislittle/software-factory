@@ -125,3 +125,52 @@ Describe 'the words of a read wait never accept a risk (SF-READ-WAIT-TIME-1, SF-
         foreach ($words in $found) { foreach ($one in $read) { $words.Contains($one) | Should -BeFalse } }
     }
 }
+
+Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME-1, design section 14.1)' {
+    BeforeAll {
+        function Get-SfResetOf {
+            param([hashtable]$Change = @{}, [string[]]$Labels = @('factory:needs-owner'), [string[]]$Failed = @(), [switch]$NoComment, [switch]$Broken, [switch]$Ends)
+            $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+            $doc.failedReadRuns = 2; $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = $null; $doc.needsOwner = $false
+            foreach ($k in $Change.Keys) { $doc[$k] = $Change[$k] }
+            $script:was = $doc
+            InModuleScope SoftwareFactory -Parameters @{ d = $doc; l = $Labels; f = $Failed; none = [bool]$NoComment; broken = [bool]$Broken; ends = [bool]$Ends } {
+                param($d, $l, $f, $none, $broken, $ends)
+                $body = ConvertTo-SfStatusComment -Status $d
+                if ($broken) { $body = $body.Replace('"schemaVersion": 4', '"schemaVersion": 99') }
+                if ($none) { $body = $null }
+                Get-SfReadCountReset -Job @{ item = $null; labels = $l; failedReads = $f; statusComment = $body } -Words 'The reason of the step.' -EndsOwnerWait:$ends
+            }
+        }
+    }
+
+    It 'the count goes, and every other field stays; the reason is <Want> (needsOwner <Shown>, the step ends the owner wait: <Ends>)' -ForEach @(
+        @{ Shown = $false; Ends = $false; Want = 'The reason of the step.'; After = $false }
+        @{ Shown = $true; Ends = $false; Want = 'The old wait.'; After = $true }
+        @{ Shown = $true; Ends = $true; Want = 'The reason of the step.'; After = $false }
+    ) {
+        $out = Get-SfResetOf @{ needsOwner = $Shown; reason = 'The old wait.' } -Ends:$Ends
+        $out.failedReadRuns | Should -Be 0
+        $out.failedReadSince | Should -BeNullOrEmpty
+        $out.readWaitAt | Should -BeNullOrEmpty
+        $out.needsOwner | Should -Be $After
+        $out.reason | Should -BeExactly $Want
+        foreach ($k in $script:was.Keys | Where-Object { $_ -cnotin 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'needsOwner', 'reason' }) {
+            ConvertTo-Json $out[$k] -Compress -Depth 5 | Should -BeExactly (ConvertTo-Json $script:was[$k] -Compress -Depth 5) -Because $k
+        }
+    }
+
+    It 'the mark goes too' {
+        (Get-SfResetOf @{ failedReadRuns = 3; readWaitAt = '2026-12-24T12:00:00Z' }).readWaitAt | Should -BeNullOrEmpty
+    }
+
+    It 'nothing to write: <What>' -ForEach @(
+        @{ What = 'no count'; Give = @{ Change = @{ failedReadRuns = 0; failedReadSince = $null } } }
+        @{ What = 'a read of this run failed'; Give = @{ Failed = @('the branch') } }
+        @{ What = 'no status comment'; Give = @{ NoComment = $true } }
+        @{ What = 'a status comment that the reader refuses'; Give = @{ Broken = $true } }
+        @{ What = 'the comment shows the wait for the owner, and the label is off'; Give = @{ Change = @{ needsOwner = $true }; Labels = @('factory:ready') } }
+    ) {
+        Get-SfResetOf @Give | Should -BeNullOrEmpty
+    }
+}

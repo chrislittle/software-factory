@@ -2340,6 +2340,35 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         (Get-SfStatusDoc $gh).reason | Should -BeLike "The guard allowed the merge at commit $('d' * 40).*"
     }
 
+    It 'a head that moved after good reads, with an old count in the status comment, -Lock <Lock>: one status write takes the count away, and the decision is not recorded' -ForEach @(@{ Lock = 'comments' }, @{ Lock = 'none' }) {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+        Use-SfCiJobRead
+        $script:proofHead = 'd' * 40
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head $script:proofHead }
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock $Lock
+        $status = @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })[0]
+        $status.body = InModuleScope SoftwareFactory -Parameters @{ b = [string]$status.body } {
+            param($b)
+            $s = (ConvertFrom-SfStatusComment -Body $b).Status
+            $s['failedReadRuns'] = 2; $s['failedReadSince'] = '2026-11-29T09:00:00Z'; $s['reason'] = 'Not known: a read failed.'
+            ConvertTo-SfStatusComment -Status $s
+        }
+        $script:proofHead = 'e' * 40
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock $Lock
+        $doc = Get-SfStatusDoc $gh
+        $doc.failedReadRuns | Should -Be 0
+        $doc.failedReadSince | Should -BeNullOrEmpty
+        $doc.needsOwner | Should -BeFalse
+        $doc.state | Should -BeExactly 'ci'
+        $doc.reason | Should -BeExactly 'The head commit moved while the coordinator asked the guard. The next run asks the guard again.'
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        $writes = $gh.writes
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock $Lock
+        $gh.writes | Should -Be $writes
+    }
+
     It 'a head that moves between the claim and the guard after the claim: nothing is written, and the claim is released' {
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
@@ -4209,7 +4238,7 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
 
         # The join with SF-STATUS-NO-ITEM-1: the title comes first, and the
         # status comment does not change while the title has no item ID.
-        It 'the title loses its item ID during the read wait, and the reads <Then>: the title gives the reason, the mark stays as it was, and the corrected title goes on' -ForEach @(
+        It 'the title loses its item ID during the read wait, and the reads <Then>: the title gives the reason, the mark stays only while a read fails, and the corrected title goes on' -ForEach @(
             @{ Then = 'work again'; Fails = $false }
             @{ Then = 'fail until after the title is correct'; Fails = $true }
         ) {
@@ -4219,7 +4248,9 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             $gh.issues['7'].title = 'a demo item'
             foreach ($n in 1..2) { foreach ($issue in '7', 'none') { $r = Invoke-SfHostRun $Lock $issue; Assert-SfOwnerWaits $gh; $gh.clock = $gh.clock.AddMinutes(61) } }
             (Invoke-SfHostRun $Lock '7').Summary | Should -Match 'names no backlog item'
-            Get-SfStatusBody $gh | Should -BeExactly $before
+            # Changed on purpose: good reads take the mark away in this wait too.
+            if ($Fails) { Get-SfStatusBody $gh | Should -BeExactly $before }
+            else { (Get-SfStatusDoc $gh).readWaitAt | Should -BeNullOrEmpty; (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0 }
             @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:no-item -->') }).Count | Should -Be 1
             # The owner corrects the title only: the label still holds the job.
             $gh.issues['7'].title = 'SF-DEMO-1: a demo item'
@@ -4238,6 +4269,139 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             }
             $null = Invoke-SfHostRun $Lock
             Assert-SfWentOn $gh
+        }
+
+        # Review of a4b2f179: good reads in a wait for the title left the old
+        # count, so one later failed read said that each run since then failed.
+        It 'a wait for the title with good reads takes the old count away (<What>, the first run with the bad title <First>), and a later failed read is number 1' -ForEach @(
+            foreach ($f in $false, $true) {
+                @{ What = 'two failed runs before it'; Mark = $false; Fail = $f; First = $(if ($f) { 'has a failed read' } else { 'has good reads' }) }
+                @{ What = 'the mark before it'; Mark = $true; Fail = $f; First = $(if ($f) { 'has a failed read' } else { 'has good reads' }) }
+            }
+        ) {
+            if ($Mark) { $gh = New-SfReadWait $Lock }
+            else {
+                $gh = New-SfFakeGitHub
+                Set-SfReadsFail $gh
+                Use-SfFakeGitHub $gh
+                foreach ($n in 1..2) { $null = Invoke-SfHostRun $Lock; $gh.clock = $gh.clock.AddMinutes(61) }
+                Set-SfReadsFail $gh -Off
+            }
+            $was = Get-SfStatusDoc $gh
+            $was.failedReadRuns | Should -Be $(if ($Mark) { 3 } else { 2 })
+            $gh.issues['7'].title = 'a demo item'
+            if ($Fail) {
+                Set-SfReadsFail $gh
+                $before = Get-SfStatusBody $gh
+                $null = Invoke-SfHostRun $Lock '7'
+                Get-SfStatusBody $gh | Should -BeExactly $before -Because 'a failed read is no good read'
+                Set-SfReadsFail $gh -Off
+            }
+            $null = Invoke-SfHostRun $Lock '7'
+            $now = Get-SfStatusDoc $gh
+            $now.failedReadRuns | Should -Be 0
+            $now.failedReadSince | Should -BeNullOrEmpty
+            $now.readWaitAt | Should -BeNullOrEmpty
+            $now.needsOwner | Should -BeFalse
+            $now.reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+            foreach ($same in 'item', 'state', 'round', 'workType') { $now[$same] | Should -Be $was[$same] }
+            ($now.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($was.doneMeans | ConvertTo-Json -Compress)
+            @($gh.issues['7'].comments).Count | Should -Be 2 -Because 'the status comment and the comment about the title'
+            # The next runs write nothing more, and no lock comment either.
+            $writes = $gh.writes
+            foreach ($n in 1..3) { $gh.clock = $gh.clock.AddMinutes(720); $null = Invoke-SfHostRun $Lock '7'; Assert-SfOwnerWaits $gh }
+            $gh.writes | Should -Be $writes
+            $gh.issues['7'].title = 'SF-DEMO-1: a demo item'
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name $script:ownerLabel -Kind unlabeled
+            Set-SfReadsFail $gh
+            $null = Invoke-SfHostRun $Lock '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 1
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            # The reader of the test gives the text as a time.
+            ([datetime]$doc.failedReadSince).ToUniversalTime() | Should -Be $gh.clock.UtcDateTime
+            $doc.reason | Should -Not -Match 'each run since|2026-11-29'
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.issues['7'].labels | Should -Not -Contain $script:ownerLabel
+            Set-SfReadsFail $gh -Off
+            $null = Invoke-SfHostRun $Lock
+            Assert-SfWentOn $gh
+        }
+
+        It 'a wait for the title that stops before each of its writes, and then runs again: one end state, and the count is away' {
+            $k = 0
+            do {
+                $k++
+                ($k -le 10) | Should -BeTrue -Because 'the run has fewer writes than that'
+                $gh = New-SfReadWait $Lock
+                $gh.issues['7'].title = 'a demo item'
+                $gh.writes = 0
+                $gh.killAt = $k
+                $null = Invoke-SfHostRun $Lock '7'
+                $stopped = $gh.dead
+                $gh.dead = $false; $gh.killAt = 0
+                foreach ($n in 1..2) { $gh.clock = $gh.clock.AddMinutes(61); $null = Invoke-SfHostRun $Lock '7' }
+                Assert-SfOwnerWaits $gh
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0 -Because "the stop was before write $k"
+                (Get-SfStatusDoc $gh).readWaitAt | Should -BeNullOrEmpty
+                @($gh.issues['7'].comments).Count | Should -Be 2
+            } while ($stopped)
+            $k | Should -Be $(if ($Lock -ceq 'none') { 4 } else { 6 }) -Because 'the comment, the label and the status, with a claim and a release when there is a lock'
+        }
+
+        It 'a wait for the owner that the status comment shows keeps its reason, and good reads take an old count away' {
+            $gh = New-SfReadWait $Lock
+            $status = @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })[0]
+            $status.body = InModuleScope SoftwareFactory -Parameters @{ b = [string]$status.body } {
+                param($b)
+                $s = (ConvertFrom-SfStatusComment -Body $b).Status
+                $s['needsOwner'] = $true; $s['reason'] = 'The builder stopped with an error.'
+                ConvertTo-SfStatusComment -Status $s
+            }
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name $script:ownerLabel
+            Set-SfReadsFail $gh
+            $before = Get-SfStatusBody $gh
+            $null = Invoke-SfHostRun $Lock '7'
+            Get-SfStatusBody $gh | Should -BeExactly $before
+            Set-SfReadsFail $gh -Off
+            $null = Invoke-SfHostRun $Lock '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 0
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeExactly 'The builder stopped with an error.'
+            $writes = $gh.writes
+            $null = Invoke-SfHostRun $Lock '7'
+            $gh.writes | Should -Be $writes
+            Assert-SfOnlyTheOwnerEnds $gh $Lock
+        }
+
+        It 'good reads, a label repair, and then the time limit of the run: the old count goes away' {
+            $gh = New-SfReadWait $Lock
+            $gh.issues['7'].labels.Add('factory:building')
+            $gh.writes = 0
+            $gh.afterWrite[$(if ($Lock -ceq 'none') { 1 } else { 2 })] = { $script:gh.clock = $script:gh.clock.AddSeconds(500) }
+            $r = Invoke-SfHostRun $Lock '7'
+            $r.Summary | Should -Match 'The run reached its time limit after 1 steps'
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
+            (Get-SfStatusDoc $gh).readWaitAt | Should -BeNullOrEmpty
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'All reads of this job work again.'
+            $gh.issues['7'].labels | Should -Not -Contain $script:ownerLabel
+            @(Get-SfStarts $gh).Count | Should -Be 0
+        }
+
+        It 'the write that takes the count away fails: no stop and no other reason, and the next run does it' {
+            $gh = New-SfReadWait $Lock
+            $gh.issues['7'].title = 'a demo item'
+            $gh.failOn = { param($m, $p) $m -eq 'PATCH' }
+            $before = Get-SfStatusBody $gh
+            $r = Invoke-SfHostRun $Lock '7'
+            $r.Summary | Should -Match 'names no backlog item.*The coordinator could not take the old count of failed reads away\. A later run tries again\.'
+            Get-SfStatusBody $gh | Should -BeExactly $before
+            $gh.failOn = $null
+            $null = Invoke-SfHostRun $Lock '7'
+            (Get-SfStatusDoc $gh).readWaitAt | Should -BeNullOrEmpty
+            Assert-SfOwnerWaits $gh
         }
 
         It 'the title and the labels are both wrong during the read wait, and GitHub refuses the comment: the status comment does not change' {
@@ -9175,10 +9339,14 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             & $after 1
             $script:failed | Should -BeTrue
             @(Get-SfFakeQuestions $gh).Count | Should -Be 1
-            & $after 1
+            # Changed on purpose by SF-READ-WAIT-TIME-1: the run itself starts
+            # the count again, and not only the run after it.
             (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0 -Because 'the reads of this run all worked'
             (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
-            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: GitHub lists no run*'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: GitHub did not confirm the question*'
+            $body = Get-SfStatusBody $gh
+            & $after 1
+            Get-SfStatusBody $gh | Should -BeExactly $body
             if ($FailNext) {
                 $whole = $gh.failOn
                 $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }

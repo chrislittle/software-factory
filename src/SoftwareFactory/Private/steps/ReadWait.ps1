@@ -151,6 +151,49 @@ function Copy-SfStatusWithReadWait {
     $doc
 }
 
+function Get-SfReadCountReset {
+    <#
+    .SYNOPSIS
+        The status document that takes an old count of failed reads and the
+        read wait mark away after a run whose reads all worked, or $null when
+        there is nothing to write (design section 14.1; SF-READ-WAIT-TIME-1).
+    .DESCRIPTION
+        For a run whose step wrote no status: without this write, a later
+        failed read would continue the old count, and its reason would say
+        that each run since then failed.
+
+        -Job is the document of the step table. The status comment stays as it
+        was: its item, state, round and what "done" means. A wait for the
+        owner that it shows keeps its reason. Else the reason is the one of a
+        failed read, and -Words, the reason of the step, takes its place.
+        -EndsOwnerWait: the step ended the old wait for the owner (a new
+        question to the decider), so the status does not show it again.
+
+        $null too when the comment shows a wait for the owner and the label
+        is off: the owner can have removed it, and a new time on the comment
+        would make that removal look older than the wait (Get-SfDeciderSeries).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Job, [Parameter(Mandatory)][string]$Words, [Parameter()][switch]$EndsOwnerWait)
+    if (@($Job['failedReads'] | Where-Object { $_ }).Count) { return $null }
+    $read = ConvertFrom-SfStatusComment -Body $Job['statusComment']
+    if ($read.Result -cne 'ok') { return $null }
+    if ((Get-SfStatusFailedReadRuns -Status $read.Status) -eq 0) { return $null }
+    $ownerWait = ($read.Status['needsOwner'] -eq $true -and -not $EndsOwnerWait)
+    if ($ownerWait -and @($Job['labels']) -cnotcontains 'factory:needs-owner') { return $null }
+    # This write is not about the item, so what "done" means stays as it was,
+    # also when the title has no item ID.
+    $doc = Copy-SfStatusAsVersion4 -Status $read.Status -Item $Job['item'] -TitleNotRead
+    $doc['failedReadRuns'] = 0
+    $doc['failedReadSince'] = $null
+    $doc['readWaitAt'] = $null
+    if (-not $ownerWait) {
+        $doc['needsOwner'] = $false
+        $doc['reason'] = $Words
+    }
+    $doc
+}
+
 function Test-SfReadWaitShown {
     <# True when a status document that the reader accepted has the read wait mark. #>
     [CmdletBinding()]

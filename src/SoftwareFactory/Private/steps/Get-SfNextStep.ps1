@@ -696,7 +696,8 @@ function Get-SfNextStep {
     # the owner keeps its state and its round and writes the new reason: else
     # the comment keeps an old one, such as a read wait that ended
     # (SF-READ-WAIT-TIME-1).
-    # With no item ID in the title, no step writes the status comment.
+    # With no item ID in the title, no step writes the status comment. The run
+    # only takes an old count of failed reads away (Get-SfReadCountReset).
     $base = if ($read.Result -eq 'ok' -and -not $noItem) { $read.Status } else { $null }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why -BaseStatus $base }
 
@@ -710,7 +711,8 @@ function Get-SfNextStep {
 
     # The job already waits for the owner: nothing moves.
     # - If the status comment shows the wait (needsOwner true), nothing is
-    #   written: it keeps the reason the owner was asked for, even when that
+    #   written here (the run takes an old count of failed reads away,
+    #   Get-SfReadCountReset): it keeps the reason the owner was asked for, even when that
     #   cause is gone on a later run (a guard Not known, a read error).
     # - If it does not show the wait (a run stopped after the label and before
     #   the status write, found by review), the status is written: with the

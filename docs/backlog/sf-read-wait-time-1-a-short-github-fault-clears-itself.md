@@ -205,11 +205,10 @@ was not read taken as another item, and sentences stored while a read fails.
 
 **Merge with SF-STATUS-NO-ITEM-1 and SF-CI-CALLED-FILES-1** (2026-12-25).
 
-- The title comes first. While the title has no item ID, no run writes the
-  status comment, also when a step fails beside labels that do not fit. A mark
-  that is there stays, and so does an old count. After the owner corrects the
-  title and removes the label, the first run whose reads all work takes the
-  mark away, and the job goes on from its own state.
+- The title comes first. While the title has no item ID, no step writes the
+  status comment, also when a step fails beside labels that do not fit. A run
+  whose reads all work only takes an old count and a mark away (the review
+  below).
 - The app does not show an old read wait while a job waits for its title. The
   reason of the title shows in Your actions.
 - A title that GitHub did not give is a failed read. The status comment that is
@@ -233,3 +232,32 @@ has a title with an item ID now.
 
 Mutation checks of the merge: 6 applied, 6 caught. One survived at first (the
 failed read before the title), and a test of the step table now holds it.
+
+**Review of a4b2f179** (2026-12-25, FIX FIRST, one finding).
+
+- **The finding.** A wait for the title whose reads all work wrote no status, so
+  the old count stayed. After that wait, one failed read made the mark at once,
+  and the reason said that each run since the first day failed.
+- **The rule** (design section 14.1). A run whose reads all work never leaves a
+  count. When its step writes no status, the run takes the count, the first
+  time and the mark away in one last status write (`Get-SfReadCountReset`). The
+  item, the state, the round, what "done" means, and a shown wait for the owner
+  stay. The reason of a failed read becomes the reason of the step.
+- **The same fault in other places.** Each of these left the count, and the one
+  rule now corrects them: a question to the decider that GitHub did not
+  confirm, a guard decision on a head commit that moved, and a wait for the
+  owner that the status comment shows beside an old count.
+- **Where a count can stay.** A run that could not read the comments, or that
+  did not see its own comment in the list, did not read all of the job. A run
+  that lost the lock writes nothing: the run that holds the lock reads the job
+  itself. A status write that failed leaves the count, and a later run tries
+  again. When the comment shows a wait for the owner and the label is off, the
+  write waits for the next step, so the removal by the owner still counts.
+
+Tests: whole runs with the lock and with no lock: two failed runs or the mark
+before the title wait, with good or failed reads in its first run, a stop before
+each write, no second write, the owner wait, the failed write and the moved
+head. One test of the decider and one of the title wait held the old rule. Both
+have the new rule, with a comment.
+
+@@MUT2@@

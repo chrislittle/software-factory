@@ -1355,10 +1355,9 @@ still removes the old state label of a move that stopped halfway.
 - **Spaces** before the item ID do not count, in the module and in the app.
 - **Another failed read does not hide it.** The title was read, so this comes
   before the count of failed reads. A new status comment for that count needs
-  an item ID. One that is there from an earlier title does not change, so a
-  read wait mark in it stays (section 14.1; SF-READ-WAIT-TIME-1). The mark is
-  no answer of the owner. The first run after the wait whose reads all work
-  takes it away.
+  an item ID. One that is there from an earlier title gets one kind of write:
+  a run whose reads all work takes an old count and a read wait mark away
+  (section 14.1; SF-READ-WAIT-TIME-1).
 - **Merged and Stopped.** A job there gets no comment and no label. One case is
   different: the label says Merged and the status comment does not show the
   merge. The merge record needs the item ID, so the owner gets the reason. The
@@ -7611,7 +7610,7 @@ reason, and Problems does not show the read wait. If not, the reason is not
 found yet (section 5, A wait whose reason needs the guard), and Problems shows
 the read that fails. A closed, merged or stopped job shows no read wait. A job
 that waits because its title has no item ID (section 4) shows none too: the
-coordinator does not write the status comment then, so the mark can be old.
+hourly run does not look at that job, so the mark can be old.
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
@@ -8573,27 +8572,43 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   writes the count 0 on the status comment as it was.
 - A run with a failed read repairs no label that a stopped run left half
   done. The status comment is its only write.
-- While the status comment shows a wait for the owner (`needsOwner` true), the
-  count, its time and the mark do not change. After the owner removes `factory:needs-owner`, the next run goes on
-  from that count: a failed read adds 1, and a run whose reads all work writes
-  0. Runs that did not look at the job do not count as good reads. A run that
-  writes no status leaves the count as it is, and the next run whose reads all
-  work writes 0 (for example: GitHub did not confirm the question to the
-  decider, section 6).
+- While the status comment shows a wait for the owner (`needsOwner` true), a
+  failed read does not change the count, its time or the mark. Runs that did
+  not look at the job do not count as good reads.
+- **A run whose reads all work never leaves a count** (SF-READ-WAIT-TIME-1).
+  Some steps write no status: a wait for the owner that the status comment
+  shows, a title with no item ID, a question to the decider that GitHub did
+  not confirm (section 6), and a guard decision on a head commit that moved
+  (section 5). If a count or a mark is there after such a step, the run takes
+  it away in one more status write, on the status comment as it was
+  (`Get-SfReadCountReset`). Else a later failed read would continue the old
+  count, and the reason would say that each run since then failed. The rules
+  of that write:
+  - The item, the state, the round and what "done" means stay. A wait for the
+    owner that the comment shows keeps its reason and `needsOwner`. Else the
+    reason was the one of a failed read, and it becomes the reason of the step.
+  - A question that GitHub did not confirm ends the old wait for the owner in
+    the status comment. The next run does the same (section 6).
+  - It is the last write of the run, after the comment and the label of the
+    step. A run that stops before it leaves it to the next run that looks at
+    the job. If the write fails, the run writes nothing more, and a later run
+    tries again.
+  - With no count and no mark, or with no status comment that can be read,
+    nothing is written, and the run posts no claim for it.
+  - If the comment shows a wait for the owner and the label is off, the write
+    waits for the job's next step: a new time on that wait would make the
+    removal by the owner look old.
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
   and starts nothing. It does not add `factory:needs-owner`. The next run
   reads the count as it is. So a long outage never moves a job, and the count
   goes on when GitHub answers again.
-- If the title of the job ticket has no item ID, the count is not used. The
-  job waits for the owner at once, also in a run with a failed read (section 4,
-  A title with no item ID; SF-STATUS-NO-ITEM-1). The status comment does not
-  change in that time: a count, its time and a mark that are there stay. They
-  answer nothing. After the owner corrects the title and removes
-  `factory:needs-owner`, the next run goes on from them, as after each wait for
-  the owner. When all reads work, that run ends the read wait first, and the
-  job then goes its own way.
+- If the title of the job ticket has no item ID, the job waits for the owner at
+  once, also in a run with a failed read (section 4, A title with no item ID;
+  SF-STATUS-NO-ITEM-1). Such a failed read adds nothing to the count. A run
+  whose reads all work takes away a count and a mark that are there, as above.
+  Neither is an answer of the owner.
 - A title that GitHub did not give is a failed read. The status comment holds
   the count then, with the item that it had. With no status comment, the run
   writes nothing.

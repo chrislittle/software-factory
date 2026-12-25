@@ -959,8 +959,8 @@ function isRiskLabel(label) {
  * the owner gives that reason, and a merged or stopped job waits for nothing
  * (SF-READ-WAIT-TIME-1). Beside the owner label alone, the reason in the status
  * comment is still the one of the failed read (SF-OWNER-WAIT-REASON-1). With
- * no item ID in the title, the coordinator does not write the status comment,
- * so nobody can say that the reads still fail (ownerReasonOf gives the reason). */
+ * no item ID in the title, the hourly run does not look at the job, so nobody
+ * can say that the reads still fail (ownerReasonOf gives the reason). */
 function readWaitOf(job, st, doc) {
   if (!doc || typeof doc.readWaitAt !== 'string' || doc.needsOwner) { return null; }
   if (st.needsOwner && typeof job.title === 'string' && !itemOfTitle(job.title)) { return null; }

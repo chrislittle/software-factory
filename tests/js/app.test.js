@@ -667,8 +667,8 @@ test('a job with the owner label and the read wait mark is in Your actions and i
   ok(html.includes('Your action') && html.includes('<b>The reads of this job fail</b>'), 'the job panel has both');
 });
 
-// The join with SF-STATUS-NO-ITEM-1: with no item ID in the title the
-// coordinator does not write the status comment, so the mark can be old.
+// The join with SF-STATUS-NO-ITEM-1: the hourly run does not look at a job that
+// waits for its title, so the mark can be old.
 test('a job that waits for its title does not show an old read wait', () => {
   const change = title => j => { j.labels.push('factory:needs-owner'); j.title = title; };
   for (const [title, shown] of [['a demo item', false], ['SF-DEMO-1: a demo item', true]]) {
