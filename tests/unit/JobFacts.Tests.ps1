@@ -26,7 +26,7 @@ BeforeAll {
     # SF-INTAKE-READY-1: the reason of the move to Ready, and what the owner
     # reads when the intake answer is not eligible.
     $script:complete = 'The decider says that the factory can do the job. The job facts are known. The job is at Ready.'
-    $script:guide = 'To build the job, the owner writes its missing scope and complexity labels and changes its state label to Ready. Then the owner removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
+    $script:guide = 'To build the job, the owner writes each scope or complexity label that the job does not have. The owner changes its state label to Ready. Then the owner removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
     $script:acceptRisk = 'To accept a normal risk, the owner removes the label that makes the job wait.'
 
     function New-SfAnswer {

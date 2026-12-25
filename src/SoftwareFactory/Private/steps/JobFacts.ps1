@@ -122,7 +122,7 @@ function Get-SfIntakeOwnerWords {
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    'To build the job, the owner writes its missing scope and complexity labels and changes its state label to Ready. Then the owner removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
+    'To build the job, the owner writes each scope or complexity label that the job does not have. The owner changes its state label to Ready. Then the owner removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
 }
 
 function Get-SfRiskAccepted {

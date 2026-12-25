@@ -209,3 +209,8 @@ follow:
   worker process that runs."
 - "The worker process was not running." of the stop script is "The script found
   no worker process that runs."
+
+**With SF-INTAKE-READY-1 merged in** (2026-12-25), the module's gate refused one
+new sentence: "the owner writes its missing scope and complexity labels and
+changes its state label to Ready." It is two sentences now, and the two tests
+that quote it follow.
