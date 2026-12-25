@@ -67,7 +67,8 @@ templates.
 about 50 in the module. No check, refusal or outcome changed, only words. No
 word of the guard changed: its two releaseStop reasons break the -ing rule, and
 the words of a guard refusal change only with the owner's scan. The fixture
-names those two exact texts, in that one file, with SF-GUARD-WORDS-1. The gate
+names those two exact texts, in that one file, with SF-GUARD-WORDS-1 (five texts
+in two files since the merge of SF-CI-RESULT-STEP-1, see below). The gate
 still refuses each other sentence of the guard that breaks a rule. The
 tests, `docs/design.md`, the user guide, the samples, the starter registry and
 the demo data that hold a changed sentence follow it. The page now says

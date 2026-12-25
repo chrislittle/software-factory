@@ -20,8 +20,9 @@ use: "Merges stopped for a release. They start again after the Release press."
 and "The guard could not read if the merges stopped for a release."
 
 SF-CI-RESULT-STEP-1 brought three more to `GuardHelpers.ps1` (2026-12-25). Each
-has a sentence that is too long. The owner's scan of that branch read the words
-as they are, so `exactTexts` names them too. The words to use:
+has a sentence that is too long. The pull request of that item says that the owner's scan read commit 39d61a29.
+That commit holds these exact words, so `exactTexts` names them too. The words
+to use:
 
 - "Write each one in a form that the factory reads. The section The CI result
   job of the factory's docs/agent-guide.md shows these forms."
