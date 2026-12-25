@@ -3789,6 +3789,21 @@ Describe 'the step table: a worker past its time limit (SF-WORKER-TIME-LIMIT-1, 
         Assert-SfOwnerWait (Get-SfStep $job) $w['why']
     }
 
+    # SF-RUNNING-WORKER-NO-END-1: at Building the worker start reads the time
+    # too, but the risk label comes before it. The wait comes first.
+    It 'Building: a builder whose time is Not known holds the job before the risk label is written' {
+        $w = New-SfWorker -StartCommit $script:A -State 'not-known'
+        $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }
+            workers = @((New-SfWorker), $w); branchRisk = [ordered]@{ result = 'risky' } }
+        $out = Get-SfStep $job
+        Assert-SfOwnerWait $out $w['why']
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        # The same job with that builder ended writes the risk label.
+        $w['state'] = 'finished'
+        (Get-SfStep $job).Step | Should -BeExactly 'write-risk'
+    }
+
     It 'Review: the ways on that the reason names are true: a verdict, or a new commit, moves the job; the label alone does not (<Kind>)' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {
         $other = @('reviewer', 'security-reviewer') | Where-Object { $_ -ne $Kind }
         $words = @{ 'reviewer' = 'ship'; 'security-reviewer' = 'pass' }

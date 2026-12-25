@@ -25,6 +25,11 @@ On the cloud scheduled task host, the hourly run sees it.
 SF-DECIDER-NO-ANSWER-RUN-1 is the same gap for the decider. One answer can
 close both.
 
+Two waits at Ready also need a run that no event of the job starts: "No
+builder of this work type has room.", and a work type that is off or not
+built. On the GitHub Actions host they end at the next run with no issue, for
+example after a CI run of the target. Not verified in the sandbox.
+
 ## What to build
 
 Decide in the design first. SF-DECIDER-NO-ANSWER-RUN-1 lists a schedule in the
