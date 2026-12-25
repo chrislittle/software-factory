@@ -25,6 +25,17 @@ suite once, mutation checks). This skill holds the traps.
 - A very heavy file runs in parts, one or more top-level `Describe` blocks in
   each (SF-CI-BALANCE-1). Give each its name first, as plain text, and put no
   loop, `if` or function at the top level: such a file cannot be cut.
+- **A missing mandatory parameter asks for a value; it does not throw.**
+  `{ Get-SfX } | Should -Throw` waited for the keyboard with no end
+  (SF-TEST-ONE-FILE-PROMPT-1). The runner now gives every test
+  `-NonInteractive`, where the same call throws. Read the rule from
+  `(Get-Command Get-SfX).ParameterSets` instead of calling.
+- **A test that matches which line follows which in a tool's output can pass
+  here and fail in CI.** Pester writes `::group::Message` between a test's name
+  and its error when `GITHUB_ACTIONS` is `true`, and a child process inherits
+  that variable (SF-TEST-ONE-FILE-PROMPT-1). Start the child without
+  that variable. Run each test that reads the output of a
+  child Pester once with `GITHUB_ACTIONS=true`.
 
 ## The external-call guard
 

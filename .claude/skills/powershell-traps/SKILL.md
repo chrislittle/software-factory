@@ -71,3 +71,10 @@ character.
 - A native command's failure does not throw. Check `$LASTEXITCODE` after
   every `gh`, `git` or `az` call, and never end a call with `2>&1 | Out-Null`
   without checking it.
+- **In a session with `$PSNativeCommandUseErrorActionPreference = $true`, a
+  non-zero exit code DOES throw** when `$ErrorActionPreference` is `Stop`. The
+  caller's setting reaches your script, so a line that gives an exit code a
+  meaning never runs: a green run of one test file failed so
+  (SF-TEST-ONE-FILE-PROMPT-1). Make the call inside
+  `& { $PSNativeCommandUseErrorActionPreference = $false; & tool }`. The
+  caller keeps its setting, and `$LASTEXITCODE` is still set.
