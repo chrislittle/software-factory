@@ -22,8 +22,8 @@
 #   worker only when the settings file lets that account end a worker of that
 #   kind (Test-SfWorkerEndAuthor). Otherwise its claims and its end records
 #   would count for nothing, and each run would claim again.
-# - One PC for each target. The status script reads this PC only: a worker
-#   on another PC reads as not running here (SF-PC-WORKER-TWO-PCS-1).
+# - One PC for each target. The command knows this PC only: a worker whose
+#   claim another PC won is Not known here (SF-PC-WORKER-TWO-PCS-1).
 #
 # Pure: no call leaves the process.
 
