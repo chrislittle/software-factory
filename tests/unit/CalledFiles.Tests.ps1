@@ -758,7 +758,7 @@ Describe 'the called files: a .gitattributes file that can change an action' {
             $files = [hashtable]::new([System.StringComparer]::Ordinal)
             foreach ($i in 1..20) { $files["ci/a$i/action.yml"] = 'x' }
             $files['ci/.gitattributes'] = '* text'
-            $paths = @($files.Keys) + @(foreach ($i in 1..3000) { "src/f$($i % 50)/$i.txt" }) + 'ci/a3/ACTION.yml' + 'ci/a4/action.yaml' + "ci/a5/action.y$([char]0x200B)ml" + 'ci/a6/.gitattributes/x' + 'CI/A21/action.yml'
+            $paths = @($files.Keys) + @(foreach ($i in 1..3000) { "src/f$($i % 50)/$i.txt" }) + 'ci/a3/ACTION.yml' + 'ci/a4/action.yaml' + "ci/a5/action.y$([char]0x200B)ml" + 'ci/a6/.gitattributes/x' + 'CI/A21/action.yml' + 'ci/a11/.gitattributes/x/y' + 'ci/a12/.GITATTRIBUTES'
             $links = @('ci/a7', 'ci/a8/action.yml', 'ci/a9/.gitattributes', 'ci/a10/.gitattributes/x')
             $new = { [pscustomobject]@{ From = 'target'; Until = $null; Paths = $paths; Links = $links; Files = $files } }
             $answer = { param($source, $path) $one = Get-SfTargetCalledText -Source $source -Kind action -Path $path; "$path $($one.State) $($one.Called)" }
@@ -766,7 +766,7 @@ Describe 'the called files: a .gitattributes file that can change an action' {
             & $answer $source 'ci/a1' | Should -BeExactly 'ci/a1 read '
             $source.Paths = @(); $source.Links = @()
             $got = @(foreach ($i in 2..22) { & $answer $source "ci/a$i" })
-            $got[0..9] | Should -BeExactly @('ci/a2 read ', 'ci/a3 twoFiles ', 'ci/a4 twoFiles ', 'ci/a5 twoFiles ', 'ci/a6 attributesNotRead ci/a6/.gitattributes', 'ci/a7 link ci/a7', 'ci/a8 link ci/a8/action.yml', 'ci/a9 link ci/a9/.gitattributes', 'ci/a10 attributesNotRead ci/a10/.gitattributes', 'ci/a11 read ')
+            $got[0..10] | Should -BeExactly @('ci/a2 read ', 'ci/a3 twoFiles ', 'ci/a4 twoFiles ', 'ci/a5 twoFiles ', 'ci/a6 attributesNotRead ci/a6/.gitattributes', 'ci/a7 link ci/a7', 'ci/a8 link ci/a8/action.yml', 'ci/a9 link ci/a9/.gitattributes', 'ci/a10 attributesNotRead ci/a10/.gitattributes', 'ci/a11 attributesNotRead ci/a11/.gitattributes', 'ci/a12 read ')
             $got[-2..-1] | Should -BeExactly @('ci/a21 notThere ', 'ci/a22 notThere ')
             $got | Should -BeExactly @(foreach ($i in 2..22) { & $answer (& $new) "ci/a$i" })
         }
