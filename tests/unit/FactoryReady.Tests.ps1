@@ -296,7 +296,7 @@ Describe 'Test-SfFactoryReady' {
     It 'says the decider identity is Missing when the settings file has no decider source, which the bootstrap writes' {
         $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($script:coordinatorSource, $script:appReviewer, $script:appSecurity))) 'Decider identity'
         $line.Result | Should -Be 'Missing'
-        $line.Detail | Should -BeExactly ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for the owner. ' + $script:deciderGo)
+        $line.Detail | Should -BeExactly ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job waits for the owner, also when all its job facts are on labels. ' + $script:deciderGo)
     }
 
     It 'says the decider identity is Missing when the decider source posts as <What>, in any case' -ForEach @(
