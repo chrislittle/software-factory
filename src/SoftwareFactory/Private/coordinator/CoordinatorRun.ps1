@@ -281,17 +281,19 @@ function Get-SfShownOwnerWait {
     [pscustomobject]@{ At = $(if ($null -eq $at) { $Now } else { $at }); Reason = $shown.Status['reason'] }
 }
 
-function Read-SfRiskAccepted {
+function Get-SfRiskAcceptedState {
     <#
         For a job at To sort: whether the owner accepted a normal risk that
         the decider was not sure of (Get-SfRiskAccepted; design section 4, The
-        intake step; SF-INTAKE-READY-1). It reads the issue events only when
-        the answer is eligible with a risk that is not sure, the job ticket has
+        intake step; SF-INTAKE-READY-1). -LabelEvents: the issue events that
+        the reader read for the label rules (SF-OWNER-LABEL-RULE-1), so one run
+        never decides on two lists. It reads them only when the answer is
+        eligible with a risk that is not sure, the job ticket has
         no risk: label and no factory:needs-owner, and the status comment
         shows a wait for the owner that names this doubt. In any other case
         nothing was accepted.
-        Returns Accepted and Failed (the read failed, or its events are Not
-        known: a failed read, never a yes).
+        Returns Accepted and Failed (the events are Not known: a failed read,
+        never a yes).
     #>
     [CmdletBinding()]
     param(
@@ -300,7 +302,8 @@ function Read-SfRiskAccepted {
         [Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels,
         [Parameter(Mandatory)][object]$Answer,
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Item,
-        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments
+        [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments,
+        [Parameter()][AllowNull()][object]$LabelEvents
     )
     $out = { param($accepted, $failed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed } }
     if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or @($Labels | Where-Object { $_ -clike 'risk:*' }).Count) { return (& $out $false $false) }
@@ -308,10 +311,7 @@ function Read-SfRiskAccepted {
     if ($said.Intake -cne 'eligible' -or $said.Risk -cne 'not-sure') { return (& $out $false $false) }
     $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
     if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false) }
-    # A plain assignment keeps the list a list.
-    try { $labelEvents = Read-SfJobIssueEvents -Repository $Context.Repository -Issue $Job }
-    catch { return (& $out $false $true) }
-    $series = Get-SfDeciderSeries -LabelEvents $labelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
+    $series = Get-SfDeciderSeries -LabelEvents $LabelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
     if ($series.State -ceq 'not-known') { return (& $out $false $true) }
     & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At) $false
 }
@@ -455,6 +455,14 @@ function Read-SfCoordinatorJob {
             }
             catch { $read['mergedInError'] = $true }
         }
+        # Who changed the labels that gate a step (design section 4;
+        # SF-OWNER-LABEL-RULE-1).
+        if (Test-SfLabelRuleNeed -Labels $labels -StatusBody $statusBody) {
+            # The list comes as one object: a plain assignment keeps it a list.
+            try { $read['labelEvents'] = Read-SfJobIssueEvents -Repository $repo -Issue $Job }
+            catch { $read['labelEventsError'] = $true }
+            $read['ownLabels'] = @(if ($Context.Contains('OwnLabels') -and $Context.OwnLabels.ContainsKey($Job)) { $Context.OwnLabels[$Job] })
+        }
         # The branch risk step (design section 5; SF-ROUTE-RISK-LABEL-1):
         # the changed files of the head commit, by the compare of the default
         # branch's head with it, the compare that "main merged in" reads. The
@@ -509,7 +517,7 @@ function Read-SfCoordinatorJob {
             # wait (SF-DECIDER-FIRE-1). Before it: whether the owner accepted
             # a risk that the answer is not sure of (SF-INTAKE-READY-1).
             if (-not $read['factsAnswerError']) {
-                $accepted = Read-SfRiskAccepted -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -Comments @($read['comments'])
+                $accepted = Get-SfRiskAcceptedState -LabelEvents $read['labelEvents'] -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -Comments @($read['comments'])
                 $read['riskAccepted'] = $accepted.Accepted
                 $read['riskAcceptedError'] = $accepted.Failed
                 $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Comments @($read['comments'])
@@ -605,6 +613,14 @@ function Invoke-SfCoordinatorAction {
                 if (-not $Context.Contains('Labeled')) { $Context['Labeled'] = @{} }
                 if (-not $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] = [System.Collections.Generic.List[string]]::new() }
                 $Context.Labeled[$Job].Add([string]$added)
+            }
+            # The round and work type labels this run set count as the
+            # coordinator's before GitHub lists their events
+            # (SF-OWNER-LABEL-RULE-1).
+            foreach ($own in @($Action['add'] | Where-Object { [string]$_ -clike 'worker:*' -or [string]$_ -clike 'round:*' })) {
+                if (-not $Context.Contains('OwnLabels')) { $Context['OwnLabels'] = @{} }
+                if (-not $Context.OwnLabels.ContainsKey($Job)) { $Context.OwnLabels[$Job] = [System.Collections.Generic.List[string]]::new() }
+                $Context.OwnLabels[$Job].Add([string]$own)
             }
         }
         'write-status' {
@@ -1371,8 +1387,9 @@ function Invoke-SfCoordinatorJob {
         request numbers the run opened, by job; SF-COORDINATOR-2), ControlIssue and
         Owners (for the pause, design section 14.2), Counted (the jobs this
         run counted a failed read for, design section 14.1), Settings (the
-        risky paths for routing) and Labeled (the work type labels the run
-        set, by job; SF-ROUTE-1).
+        risky paths for routing), Labeled (the work type labels the run
+        set, by job; SF-ROUTE-1) and OwnLabels (the round and work type labels
+        the run set, by job; SF-OWNER-LABEL-RULE-1).
 
         An event that comes while a run holds the lock is not lost (design
         section 5): its run posts a claim and does nothing. After the winner

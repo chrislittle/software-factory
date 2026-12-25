@@ -112,6 +112,12 @@ with a missing job fact waits now say each new job. A failed read makes the
 owner accept the risk again: SF-RISK-ACCEPT-FAILED-READ-1. Seven mutations of
 this fix, seven caught. Then SHIP.
 
+**Joined with SF-OWNER-LABEL-RULE-1.** Its owner-only rule holds at To sort
+too, and it comes before the job facts and the move. So a removal of
+`factory:needs-owner` by another account accepts no risk, and the reason says
+who must remove it. The risk check now uses the one list of issue events that
+the label rules read.
+
 **Not measured.** No model gave an intake answer, and no sandbox run moved a
 job. SF-DECIDER-SANDBOX-1 now names both.
 
