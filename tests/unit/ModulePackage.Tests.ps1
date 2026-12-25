@@ -61,8 +61,21 @@ BeforeAll {
         param([string]$OutputFolder, [string]$Tool = $script:tool)
         $command = "try { & '{0}' -OutputFolder '{1}' } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }"
         $command = $command.Replace('{0}', $Tool.Replace("'", "''")).Replace('{1}', $OutputFolder.Replace("'", "''"))
-        $out = @(& pwsh -NoProfile -NonInteractive -Command $command 2>&1 | ForEach-Object { [string]$_ })
-        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
+        # With a limit: a git that waits for more input would hold the tool with no end.
+        $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
+        foreach ($word in '-NoProfile', '-NonInteractive', '-Command', $command) { $start.ArgumentList.Add($word) }
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $process = [System.Diagnostics.Process]::Start($start)
+        try {
+            $out = $process.StandardOutput.ReadToEndAsync()
+            $err = $process.StandardError.ReadToEndAsync()
+            if (-not $process.WaitForExit(120000)) { $process.Kill($true); throw 'The package tool did not end in 120 s.' }
+            [pscustomobject]@{ ExitCode = $process.ExitCode; Text = ($out.Result + $err.Result).Replace("`r`n", "`n").TrimEnd("`n") }
+        }
+        finally { $process.Dispose() }
     }
     function Get-SfRelFiles {
         param([string]$Folder)

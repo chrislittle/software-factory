@@ -24,6 +24,14 @@
     for a file, or it ended the run in silence. Only an error that the
     analyzer found in the code is called one.
 
+    SF-CI-FAST-1: with a FOLDER of tests, the analyzer runs in a process of its
+    own BESIDE the tests, because it uses one processor and the tests waited
+    for it. Its output is written after the tests, whole, and also when a test
+    failed. The run passes only when the analyzer said that it passed: a
+    process that ends with no verdict, or that does not end in its time limit,
+    fails the run, and a share then writes no report. With ONE test file the
+    analyzer runs first, and no test runs after it failed.
+
     SF-TEST-PARALLEL-1: a FOLDER runs as groups of files at once, each group
     in its own pwsh process (tools/Invoke-SfPesterParallel.ps1), balanced on
     the measured seconds in tests/test-timings.json. The run fails when any
@@ -46,9 +54,10 @@
     Run everything except the node tests (CI runs them in their own job).
 
 .PARAMETER Groups
-    For a folder: how many groups run at once. 0 (the default): half the
-    logical processors, at most 6 on a PC. 1 runs every file in one process,
-    one after another.
+    For a folder: how many groups run at once. 0 (the default): one for
+    each logical processor up to 4, and on a larger machine half of them, at
+    most 6 (Get-SfDefaultTestGroups in tools/Invoke-SfPesterParallel.ps1 says
+    why). 1 runs every file in one process, one after another.
 
 .PARAMETER ShowTimings
     For a folder: write the seconds of each test file, for
@@ -83,11 +92,17 @@ param(
     # test file. This script starts itself with it; a person never gives it.
     [Parameter()][int]$OneFileParent = 0,
     # Internal: the file that this process writes its verdict to.
-    [Parameter()][string]$OneFileResult
+    [Parameter()][string]$OneFileResult,
+    # Internal: the process id of the runner that started this one to run the
+    # analyzer alone, beside the tests (SF-CI-FAST-1), and its verdict file.
+    [Parameter()][int]$AnalyzerParent = 0,
+    [Parameter()][string]$AnalyzerResult,
+    # Internal: the time limit of the analyzer beside the tests.
+    [Parameter()][ValidateRange(1, 86400)][int]$AnalyzerSeconds = 3600
 )
 
 $ErrorActionPreference = 'Stop'
-if ($OneFileParent) {
+if ($OneFileParent -or $AnalyzerParent) {
     # A runner that is killed (an agent's time limit) runs no finally, so this
     # process would run on with no limit (AGENTS.md section 8). The groups of
     # tools/Invoke-SfPesterParallel.ps1 have the same rule. A thread of its own
@@ -105,14 +120,19 @@ if ($OneFileParent) {
             }
             catch { $null = $_ }
             [System.Diagnostics.Process]::GetCurrentProcess().Kill()
-        }).AddArgument($OneFileParent)
+        }).AddArgument($OneFileParent ? $OneFileParent : $AnalyzerParent)
     $null = $watcher.BeginInvoke()
 }
 # The gates run once: with no share, or in share 1.
 $runGates = -not $TestsOnly -and $Shard -le 1
+$analyzer = $null
+$work = $null
 $repoRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $repoRoot
 try {
+    # A folder runs in groups of files. Every share option goes there too.
+    $runFolder = $Shard -or $ShardCount -or $ShardReport -or -not (Test-Path -LiteralPath $TestPath -PathType Leaf)
+
     # ---- 0. is the toolchain intact? ------------------------------------
     # Every installed version, not only the pinned one: a damaged newer copy is
     # what a bare Invoke-Pester picks up next.
@@ -147,8 +167,19 @@ try {
     }
     Import-Module Pester -RequiredVersion $PesterVersion -Force
 
-    if ($runGates) {
-        # ---- 1. analyzer --------------------------------------------------
+    if ($runGates -and $runFolder -and -not $AnalyzerParent) {
+        # ---- 1. the analyzer, beside the tests (SF-CI-FAST-1) -------------
+        # This script again, for stage 1 only. Its output goes to files, so it
+        # is not mixed with the output of the tests.
+        Write-Host 'PSScriptAnalyzer runs beside the tests. Its result comes after them.' -ForegroundColor Cyan
+        $work = Join-Path ([System.IO.Path]::GetTempPath()) "sf-analyzer-$([guid]::NewGuid().ToString('N'))"
+        $null = New-Item -ItemType Directory -Path $work
+        $analyzer = Start-Process -FilePath ([System.Environment]::ProcessPath) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'out.txt') -RedirectStandardError (Join-Path $work 'err.txt') -ArgumentList @(
+            '-NoProfile', '-NonInteractive', '-File', "`"$PSCommandPath`"", '-PesterVersion', $PesterVersion, '-AnalyzerVersion', $AnalyzerVersion, '-AnalyzerParent', $PID, '-AnalyzerResult', "`"$(Join-Path $work 'verdict.txt')`"")
+        $analyzerDeadline = [DateTime]::UtcNow.AddSeconds($AnalyzerSeconds)
+    }
+    elseif ($runGates) {
+        # ---- 1. the analyzer, before the test of one file -----------------
         Write-Host 'PSScriptAnalyzer...' -ForegroundColor Cyan
         if (-not (Get-Module PSScriptAnalyzer -ListAvailable | Where-Object { $_.Version -eq [version]$AnalyzerVersion })) {
             throw "PSScriptAnalyzer $AnalyzerVersion is not installed. Install it with: Install-Module PSScriptAnalyzer -RequiredVersion $AnalyzerVersion -Force -Scope CurrentUser"
@@ -232,21 +263,51 @@ try {
             throw "$($analyzerErrors.Count) PSScriptAnalyzer error(s)."
         }
         Write-Host ('  clean ({0} warning(s))' -f $found.Count) -ForegroundColor Green
+        if ($AnalyzerParent) {
+            [System.IO.File]::WriteAllText($AnalyzerResult, 'passed')
+            exit 0
+        }
     }
 
     # ---- 2. the Pester suite, on the pinned version ---------------------
     # SF-TEST-PARALLEL-1: a folder runs as groups of files at once. The tool
     # gives the verdict: it fails on a failed group, a group with no result,
     # a file missing from the merged result, and a run where no test passed.
-    # Every share option goes to the tool, which refuses a wrong one.
-    if ($Shard -or $ShardCount -or $ShardReport -or -not (Test-Path -LiteralPath $TestPath -PathType Leaf)) {
+    # The tool refuses a wrong share option.
+    if ($runFolder) {
         # Cleared first: the tool sets it to 1 on a failure, and a native
         # command that failed earlier in the caller's session must not
         # make a green run exit 1.
         $global:LASTEXITCODE = 0
+        # The analyzer has no verdict yet, so the report of a share with one
+        # waits in a file of its own (CI result counts a report as a pass).
+        $toolReport = if ($analyzer -and $ShardReport) { Join-Path $work 'report.txt' } else { $ShardReport }
         & (Join-Path $PSScriptRoot 'Invoke-SfPesterParallel.ps1') -TestPath $TestPath -PesterVersion $PesterVersion -Groups $Groups -ShowTimings:$ShowTimings `
-            -Shard $Shard -ShardCount $ShardCount -ShardReport $ShardReport -GatesRan:$runGates
-        if ($LASTEXITCODE) { exit 1 }
+            -Shard $Shard -ShardCount $ShardCount -ShardReport $toolReport -GatesRan:$runGates
+        $testsFailed = [bool]$LASTEXITCODE
+        if ($analyzer) {
+            # Short waits, so a stop of this script lands between them, and the
+            # finally below then stops the analyzer.
+            while (-not $analyzer.WaitForExit(500) -and [DateTime]::UtcNow -lt $analyzerDeadline) { $null = $null }
+            $inTime = $analyzer.HasExited
+            if (-not $inTime) { $analyzer.Kill($true); $null = $analyzer.WaitForExit(10000) }
+            foreach ($name in 'out.txt', 'err.txt') {
+                $text = [System.IO.File]::ReadAllText((Join-Path $work $name)).TrimEnd()
+                if ($text) { Write-Host $text }
+            }
+            $verdictFile = Join-Path $work 'verdict.txt'
+            $verdict = if (Test-Path -LiteralPath $verdictFile) { [System.IO.File]::ReadAllText($verdictFile) }
+            if (-not $inTime) { Write-Host "  PSScriptAnalyzer did not end in $AnalyzerSeconds s and was stopped. The code is not checked." -ForegroundColor Red }
+            if (-not $inTime -or $verdict -cne 'passed') {
+                Write-Host '  The analyzer did not pass, so this run fails.' -ForegroundColor Red
+                exit 1
+            }
+        }
+        if ($testsFailed) { exit 1 }
+        if ($toolReport -cne $ShardReport) {
+            $reportFile = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ShardReport)
+            [System.IO.File]::AppendAllText($reportFile, [System.IO.File]::ReadAllText($toolReport))
+        }
     }
     elseif (-not $OneFileParent) {
         # SF-TEST-ONE-FILE-PROMPT-1: in the caller's own process, a call with a
@@ -309,5 +370,9 @@ try {
     $global:LASTEXITCODE = 0
 }
 finally {
+    if ($analyzer -and -not $analyzer.HasExited) {
+        try { $analyzer.Kill($true); $null = $analyzer.WaitForExit(10000) } catch { Write-Warning "The analyzer could not be stopped: $($_.Exception.Message)" }
+    }
+    if ($work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     Pop-Location
 }

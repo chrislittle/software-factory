@@ -51,17 +51,34 @@ BeforeAll {
     $script:failing = "Describe 'b' { It 'fails' { 1 | Should -Be 2 } }"
 }
 
-Describe 'Get-SfDefaultTestGroups: half the processors, at least 1, at most 6 on a PC' {
-    It '<Processors> processors, CI <OnCi>: <Want> groups' -ForEach @(
-        @{ Processors = 16; OnCi = $false; Want = 6 }
-        @{ Processors = 8; OnCi = $false; Want = 4 }
-        @{ Processors = 3; OnCi = $false; Want = 1 }
-        @{ Processors = 1; OnCi = $false; Want = 1 }
-        @{ Processors = 16; OnCi = $true; Want = 8 }
-        @{ Processors = 4; OnCi = $true; Want = 2 }
-        @{ Processors = 128; OnCi = $true; Want = 32 }
+# SF-CI-FAST-1 changed this rule on purpose: it was half the processors, with a
+# limit of 6 on a PC and of 32 on CI. Now CI and a PC have one rule.
+Describe 'Get-SfDefaultTestGroups: each processor up to 4, then half of them, at most 6' {
+    It '<Processors> processors: <Want> groups' -ForEach @(
+        @{ Processors = 1; Want = 1 }
+        @{ Processors = 2; Want = 2 }
+        @{ Processors = 3; Want = 3 }
+        @{ Processors = 4; Want = 4 }
+        @{ Processors = 6; Want = 4 }
+        @{ Processors = 8; Want = 4 }
+        @{ Processors = 10; Want = 5 }
+        @{ Processors = 16; Want = 6 }
+        @{ Processors = 32; Want = 6 }
     ) {
-        Get-SfDefaultTestGroups -Processors $Processors -OnCi $OnCi | Should -Be $Want
+        Get-SfDefaultTestGroups -Processors $Processors | Should -Be $Want
+    }
+
+    It 'takes the count of this machine for a run with no -Groups, in GitHub Actions too' {
+        $files = @{}
+        foreach ($n in 1..7) { $files["F$n.Tests.ps1"] = $script:passing }
+        $was = $env:GITHUB_ACTIONS
+        try {
+            $env:GITHUB_ACTIONS = 'true'
+            $r = Invoke-SfTestTool -Path $script:tool -Arguments @('-TestPath', (New-SfTestSuite $files), '-PesterVersion', $script:pesterVersion, '-TimingsFile', (Join-Path $TestDrive 'none.json'))
+        }
+        finally { $env:GITHUB_ACTIONS = $was }
+        $r.ExitCode | Should -Be 0 -Because $r.Text
+        $r.Text | Should -Match "7 passed, 0 failed, 0 skipped \($(Get-SfDefaultTestGroups -Processors ([Environment]::ProcessorCount)) groups"
     }
 }
 

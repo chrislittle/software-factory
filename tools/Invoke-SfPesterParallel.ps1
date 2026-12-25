@@ -60,9 +60,9 @@
     A folder of *.Tests.ps1 files, or one file. Default tests/unit.
 
 .PARAMETER Groups
-    How many groups run at once. 0 (the default): half the logical
-    processors, at least 1, at most 6 on a PC so that the PC keeps free cores
-    for other work, at most 32 on CI.
+    How many groups run at once. 0 (the default): one for each
+    logical processor up to 4, and on a larger machine half of them, at most
+    6. Get-SfDefaultTestGroups says why.
 
 .PARAMETER PesterVersion
     The Pester version each group loads. tools/Invoke-SfTests.ps1 gives the
@@ -140,13 +140,20 @@ $ErrorActionPreference = 'Stop'
 function Get-SfDefaultTestGroups {
     <#
     .SYNOPSIS
-        How many groups run at once when -Groups is not given: half the
-        logical processors, at least 1. At most 6 on a PC, so that the PC
-        stays usable and other sessions keep cores; at most 32 on CI.
+        How many groups run at once when -Groups is not given. The one rule
+        for CI, a cloud session, WSL and a PC (SF-CI-FAST-1): one group for
+        each logical processor up to 4, and on a larger machine half of them,
+        at least 4 and at most 6.
+    .DESCRIPTION
+        MEASUREMENT
+        No larger machine is measured, so there the rule gives no more than 4,
+        which is measured, or what a PC got before: half of the processors, at
+        most 6. To change the count for CI and for every full run, change this
+        function. -Groups overrides it for one run.
     #>
-    param([Parameter(Mandatory)][int]$Processors, [Parameter(Mandatory)][bool]$OnCi)
-    $most = if ($OnCi) { 32 } else { 6 }
-    [int][Math]::Max(1, [Math]::Min($most, [Math]::Floor($Processors / 2)))
+    param([Parameter(Mandatory)][int]$Processors)
+    $most = [Math]::Max(4, [Math]::Min(6, [Math]::Floor($Processors / 2)))
+    [int][Math]::Max(1, [Math]::Min($Processors, $most))
 }
 
 function Get-SfTestFileSize {
@@ -999,7 +1006,7 @@ if ([bool]$Shard -ne [bool]$ShardCount) { throw 'Give -Shard and -ShardCount tog
 if ($Shard -gt $ShardCount) { throw "There is no share $Shard of $ShardCount." }
 if ($ShardReport -and -not $Shard) { throw 'Give -ShardReport only with -Shard: a run of every file is no share.' }
 if ($Shard -and (Test-Path -LiteralPath $TestPath -PathType Leaf)) { throw 'Give a folder with -Shard: one file has no shares.' }
-if ($Groups -lt 1) { $Groups = Get-SfDefaultTestGroups -Processors ([Environment]::ProcessorCount) -OnCi ([bool]$env:GITHUB_ACTIONS) }
+if ($Groups -lt 1) { $Groups = Get-SfDefaultTestGroups -Processors ([Environment]::ProcessorCount) }
 $isFile = Test-Path -LiteralPath $TestPath -PathType Leaf
 $testRoot = if ($isFile) { Split-Path (Resolve-Path -LiteralPath $TestPath).Path -Parent } else { (Resolve-Path -LiteralPath $TestPath).Path }
 $allFiles = if ($isFile) { @((Resolve-Path -LiteralPath $TestPath).Path) }

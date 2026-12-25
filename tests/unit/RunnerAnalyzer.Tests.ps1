@@ -16,7 +16,10 @@
 # - an analyzer error in the code keeps its own message, and a syntax error is
 #   one (SF-ANALYZER-PARSE-1);
 # - an error of the runner itself is never called a stop of the analyzer;
-# - no Pester test runs after any of them, and the exit code is 1.
+# - with one test file, no Pester test runs after any of them, and the exit
+#   code is 1;
+# - with a folder of tests, the analyzer runs beside them, and the run fails
+#   for either one, and says both (SF-CI-FAST-1).
 BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     $script:runner = Join-Path $script:repoRoot 'tools' 'Invoke-SfTests.ps1'
@@ -45,9 +48,9 @@ BeforeAll {
     }
 
     function Invoke-SfRunner {
-        <# Runs the copy of the runner in a child pwsh. With -Body, a stand-in Invoke-ScriptAnalyzer has that body. -Before runs first in the same process. #>
-        param([Parameter(Mandatory)][string]$Repo, [string]$Body, [string]$Before)
-        $arguments = @('-TestPath', 'tests/unit/A.Tests.ps1', '-NoJs')
+        <# Runs the copy of the runner in a child pwsh. With -Body, a stand-in Invoke-ScriptAnalyzer has that body. -Before runs first in the same process. -More are more words for the runner. #>
+        param([Parameter(Mandatory)][string]$Repo, [string]$Body, [string]$Before, [string]$TestPath = 'tests/unit/A.Tests.ps1', [string[]]$More = @())
+        $arguments = @('-TestPath', $TestPath, '-NoJs') + $More
         $oldPath = $env:PSModulePath
         try {
             if ($PSBoundParameters.ContainsKey('Body')) {
@@ -258,6 +261,112 @@ Describe 'the analyzer stage of tools/Invoke-SfTests.ps1' {
         $run.ExitCode | Should -Be 0 -Because $run.Text
         $run.Text | Should -Match '  clean \('
         $run.Text | Should -Match '1 passed'
+    }
+}
+
+Describe 'the analyzer beside a folder of tests (SF-CI-FAST-1)' {
+    BeforeAll {
+        function New-SfBesideRepo {
+            <# A repository whose tests/unit folder holds -Test, with the tool that runs a folder too. #>
+            param([string]$Test = "Describe 'a' { It 'passes' { 1 | Should -Be 1 } }")
+            $dir = New-SfRunnerRepo
+            [System.IO.File]::WriteAllText((Join-Path $dir 'tests' 'unit' 'A.Tests.ps1'), $Test)
+            [System.IO.File]::Copy((Join-Path $script:repoRoot 'tools' 'Invoke-SfPesterParallel.ps1'), (Join-Path $dir 'tools' 'Invoke-SfPesterParallel.ps1'))
+            $dir
+        }
+        function Get-SfWaitText {
+            <# A line of script that says it is there, and waits for the other side for at most 60 s. #>
+            param([string]$Mine, [string]$Other)
+            "[System.IO.File]::WriteAllText('$Mine', 'x'); `$until = [DateTime]::UtcNow.AddSeconds(60); while (-not [System.IO.File]::Exists('$Other')) { if ([DateTime]::UtcNow -gt `$until) { throw 'the other side never came' }; Start-Sleep -Milliseconds 100 }"
+        }
+        $script:notPassed = 'The analyzer did not pass, so this run fails'
+    }
+
+    It 'runs at the same time as the tests, writes its result after theirs, and a share then reports' {
+        # Each side waits for the other, so neither can end before the other starts.
+        $a = Join-Path $TestDrive 'beside-analyzer'
+        $t = Join-Path $TestDrive 'beside-test'
+        $repo = New-SfBesideRepo -Test "Describe 'a' { It 'passes' { $(Get-SfWaitText -Mine $t -Other $a) } }"
+        $report = Join-Path $repo 'report.txt'
+        [System.IO.File]::WriteAllText($report, "kept=1`n")
+        # A temporary folder of its own, to see what the runner leaves in it.
+        $temp = Join-Path $repo 'temp'
+        $null = [System.IO.Directory]::CreateDirectory($temp)
+        $was = @{}
+        foreach ($name in 'TMP', 'TEMP', 'TMPDIR') { $was[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $temp) }
+        try {
+            $run = Invoke-SfRunner -Repo $repo -Body ("        $(Get-SfWaitText -Mine $a -Other $t)`n" + $script:readsAll) -TestPath 'tests/unit' -More @('-Shard', '1', '-ShardCount', '1', '-ShardReport', $report)
+        }
+        finally { foreach ($name in $was.Keys) { [Environment]::SetEnvironmentVariable($name, $was[$name]) } }
+        $run.ExitCode | Should -Be 0 -Because $run.Text
+        $run.Text | Should -Match '(?s)1 passed, 0 failed.*  clean \(0 warning\(s\)\)'
+        $run.Text | Should -Not -Match 'Analyzing file'
+        [System.IO.File]::ReadAllText($report) | Should -Match '\Akept=1\nshare_1=share 1 of 1, split [0-9a-f]{12}, files 1 of 1\n\z'
+        [System.IO.Directory]::Exists((Join-Path $temp 'sf-tests')) | Should -BeTrue -Because 'the run must use this folder, or the next line proves nothing'
+        @(Get-ChildItem -LiteralPath $temp -Filter 'sf-analyzer-*') | Should -BeNullOrEmpty
+    }
+
+    It 'fails the run, writes no report, and still says the result of the tests, when the analyzer <What>' -ForEach @(
+        @{ What = 'finds an error in the code'; Body = "        [pscustomobject]@{ Severity = 'Error'; RuleName = 'PSMade'; Message = 'made error' }"; Want = 'PSScriptAnalyzer error\(s\)\.' }
+        @{ What = 'ends its process with exit code 0'; Body = '        [System.Environment]::Exit(0)'; Want = 'The analyzer did not pass' }
+    ) {
+        $repo = New-SfBesideRepo
+        $report = Join-Path $repo 'report.txt'
+        $run = Invoke-SfRunner -Repo $repo -Body ($script:readsAll + "`n" + $Body) -TestPath 'tests/unit' -More @('-Shard', '1', '-ShardCount', '1', '-ShardReport', $report)
+        $run.ExitCode | Should -Be 1 -Because $run.Text
+        $run.Text | Should -Match $Want
+        $run.Text | Should -Match $script:notPassed
+        $run.Text | Should -Match '1 passed, 0 failed'
+        $run.Text | Should -Not -Match '  clean \('
+        [System.IO.File]::Exists($report) | Should -BeFalse
+    }
+
+    It 'fails the run when a test fails, and still says the result of the analyzer' {
+        $run = Invoke-SfRunner -Repo (New-SfBesideRepo -Test "Describe 'a' { It 'fails' { 1 | Should -Be 2 } }") -Body $script:readsAll -TestPath 'tests/unit'
+        $run.ExitCode | Should -Be 1 -Because $run.Text
+        $run.Text | Should -Match 'FAIL a\.fails'
+        $run.Text | Should -Match '  clean \('
+        $run.Text | Should -Not -Match $script:notPassed
+    }
+
+    It '<What>: the analyzer process ends' -ForEach @(
+        @{ What = 'an analyzer that does not end in its time limit'; More = @('-AnalyzerSeconds', '8'); Want = 'PSScriptAnalyzer did not end in 8 s and was stopped'; Code = 1 }
+        @{ What = 'a run that stops on a wrong share'; More = @('-Shard', '3', '-ShardCount', '2'); Want = 'There is no share 3 of 2'; Code = 1 }
+    ) {
+        $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
+        $run = Invoke-SfRunner -Repo (New-SfBesideRepo) -Body "        [System.IO.File]::WriteAllText('$marker', [string]`$PID); Start-Sleep -Seconds 120" -TestPath 'tests/unit' -More $More
+        $run.ExitCode | Should -Be $Code -Because $run.Text
+        $run.Text | Should -Match $Want
+        # A run that stops at once can end the analyzer before it writes its id.
+        if ([System.IO.File]::Exists($marker)) { Get-Process -Id ([int][System.IO.File]::ReadAllText($marker)) -ErrorAction SilentlyContinue | Should -BeNullOrEmpty }
+    }
+
+    It 'the analyzer process ends when the runner is killed (AGENTS.md section 8)' {
+        $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
+        $repo = New-SfBesideRepo
+        $null = Invoke-SfRunner -Repo $repo -Body "        [System.IO.File]::WriteAllText('$marker.new', [string]`$PID); [System.IO.File]::Move('$marker.new', '$marker'); Start-Sleep -Seconds 120" -TestPath 'tests/unit/none.Tests.ps1' -More @('-TestsOnly')
+        $was = $env:PSModulePath
+        $env:PSModulePath = (Join-Path $repo 'stand-in') + [System.IO.Path]::PathSeparator + $was
+        try {
+            $runner = Start-Process -FilePath ([System.Environment]::ProcessPath) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $repo 'out.txt') -RedirectStandardError (Join-Path $repo 'err.txt') -ArgumentList @(
+                '-NoProfile', '-NonInteractive', '-File', "`"$(Join-Path $repo 'tools' 'Invoke-SfTests.ps1')`"", '-NoJs', '-AnalyzerVersion', $script:standInVersion)
+        }
+        finally { $env:PSModulePath = $was }
+        $analyzerId = 0
+        try {
+            $until = [DateTime]::UtcNow.AddSeconds(60)
+            while (-not [System.IO.File]::Exists($marker) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
+            $analyzerId = [int][System.IO.File]::ReadAllText($marker)
+            $analyzerId | Should -Not -Be $runner.Id
+            $runner.Kill()
+            $until = [DateTime]::UtcNow.AddSeconds(30)
+            while ((Get-Process -Id $analyzerId -ErrorAction SilentlyContinue) -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
+            Get-Process -Id $analyzerId -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        }
+        finally {
+            if (-not $runner.HasExited) { $runner.Kill($true) }
+            if ($analyzerId) { Stop-Process -Id $analyzerId -Force -ErrorAction SilentlyContinue }
+        }
     }
 }
 
