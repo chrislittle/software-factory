@@ -689,6 +689,33 @@ function Get-SfNextStep {
     #   the status write, found by review), the status is written: with the
     #   reason of the owner wait the step table works out without the label,
     #   else "The job waits for the owner." (the owner set the label by hand).
+    #   When that reason needs the guard's answer, the step asks the guard,
+    #   and the coordinator runs this step again with it
+    #   (SF-OWNER-WAIT-REASON-1). Only the status is ever written here, so no
+    #   answer of the guard merges, starts or clears anything.
+    # needsOwner true in the status ends the search for the reason. So a
+    # status that a later run can correct says false. What each answer
+    # without the label (the inner answer) writes:
+    #   wait-for-owner        its reason, needsOwner true.
+    #   read-wait             the count of failed reads, as without the label:
+    #                         needsOwner false in runs 1 and 2, true in run 3.
+    #   ask-guard             nothing: the coordinator asks the guard. After a
+    #                         refusal only for this label or for its removal
+    #                         (Test-SfGuardRefusalIsOwnerFlag): the general
+    #                         sentence, needsOwner true.
+    #   ask-scripts           nothing: the coordinator reads the scripts. After
+    #                         the guard's answer: the general sentence,
+    #                         needsOwner true (SF-OWNER-WAIT-ALLOW-1).
+    #   wait                  the general sentence. needsOwner false at Ready,
+    #                         Building, Review and CI. True at To sort and
+    #                         Stopped. True after the guard's answer, when it
+    #                         allows, or refuses only for the pause, a release
+    #                         stop or a later version: those can last for
+    #                         days, and no run may ask the guard all that time.
+    #   a start, a move, another ask, record-merge, merge
+    #                         the general sentence, needsOwner true: with this
+    #                         label nothing does that step, so the answer stays.
+    # At Merged the status needs its merge record, so nothing is written.
     if ($hasOwnerLabel) {
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
@@ -696,6 +723,22 @@ function Get-SfNextStep {
         $without = [ordered]@{}
         foreach ($k in $Job.Keys) { $without[$k] = $Job[$k] }
         $without['labels'] = @($labels | Where-Object { $_ -cne $ownerLabel })
+        # The guard refuses a job with this label, and one whose label another
+        # account removed. That refusal is not why the job waits, so it is
+        # left out here. With no other refusal, the guard
+        # gives no reason for the wait.
+        $guardSaid = $Job['guardDecision']
+        $onlyFlagRefused = $false
+        if ($null -ne $guardSaid -and (Test-SfGuardDecisionShape -Decision $guardSaid) -and $guardSaid['decision'] -ceq 'refuse' -and $guardSaid['headCommit'] -ceq $branchHead) {
+            $others = @($guardSaid['reasons'] | Where-Object { -not (Test-SfGuardRefusalIsOwnerFlag -Reason $_) })
+            if ($others.Count -lt @($guardSaid['reasons']).Count) {
+                $onlyFlagRefused = ($others.Count -eq 0)
+                $rest = [ordered]@{}
+                foreach ($k in $guardSaid.Keys) { $rest[$k] = $guardSaid[$k] }
+                $rest['reasons'] = $others
+                $without['guardDecision'] = if ($onlyFlagRefused) { $null } else { $rest }
+            }
+        }
         # Without the label, the wait is not one that another account removed
         # (SF-OWNER-LABEL-RULE-1): the reason is the one behind the wait.
         if ($Job['labelRules'] -is [System.Collections.IDictionary]) {
@@ -705,11 +748,29 @@ function Get-SfNextStep {
             $without['labelRules'] = $innerRules
         }
         $inner = Get-SfNextStep -Job $without
+        # The reason needs the guard's answer (SF-OWNER-WAIT-REASON-1): the
+        # step gives the question only, with no status write.
+        if ($inner.Step -ceq 'ask-guard' -and -not $onlyFlagRefused) {
+            return [pscustomobject]@{
+                Step = 'ask-guard'; Wait = $false; NeedsOwner = $false; Reason = $inner.Reason
+                Actions = @($inner.Actions | Where-Object { $_.do -eq 'ask-guard' }); Status = $null
+            }
+        }
         # The reason may be a scripts check that has no answer yet
         # (SF-WORKTYPE-SCRIPTS-GATE-1): the ask writes nothing, and the
         # coordinator runs this step again with the answer, so the owner
-        # reads why the job waits.
-        if ($inner.Step -ceq 'ask-scripts') { return $inner }
+        # reads why the job waits. After the guard's answer the step does not
+        # ask: the scripts step drops that answer, so the two questions would
+        # follow each other to the step limit (SF-GUARD-SCRIPTS-LOOP-1).
+        if ($inner.Step -ceq 'ask-scripts' -and $null -eq $guardSaid) { return $inner }
+        # A failed read: the coordinator handles it as every read wait (one
+        # count in a run, and nothing more when the write fails).
+        if ($inner.Step -ceq 'read-wait') {
+            return [pscustomobject]@{
+                Step = 'read-wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
+                Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
+            }
+        }
         if ($inner.NeedsOwner) {
             return [pscustomobject]@{
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $inner.Reason
@@ -719,7 +780,11 @@ function Get-SfNextStep {
         if (-not $ctx.canWriteStatus) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
         }
-        $byHand = Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The job waits for the owner.'
+        $guardLeft = $without['guardDecision']
+        $longChecks = @('factoryPaused', 'releaseStop', 'version')
+        $canChange = ($inner.Step -ceq 'wait' -and $state -cin 'ready', 'building', 'review', 'ci' -and
+            ($null -eq $guardLeft -or @($guardLeft['reasons'] | Where-Object { $_['check'] -cnotin $longChecks }).Count))
+        $byHand = Build-SfNextStepResult -Context $ctx -Step $(if ($canChange) { 'wait' } else { 'wait-for-owner' }) -Reason 'The job waits for the owner.'
         return [pscustomobject]@{
             Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = $byHand.Reason
             Actions = @($byHand.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $byHand.Status
@@ -763,6 +828,18 @@ function Get-SfNextStep {
     # table moves. The label goes on first, then the status (hard rule 3).
     if ($state -cin (Get-SfLabelRuleStates)) {
         $shownReason = if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { [string]$read.Status['reason'] } else { $null }
+        # Another account removed the label before a status comment showed the
+        # wait: the reason is found as for a job with the label (above), so
+        # the guard or the scripts are asked first (SF-OWNER-WAIT-REASON-1).
+        # A status comment that shows the wait gives its own reason there.
+        if ($Job['labelRules'] -is [System.Collections.IDictionary] -and $Job['labelRules']['ownerWait'] -is [bool] -and $Job['labelRules']['ownerWait']) {
+            $flagged = [ordered]@{}
+            foreach ($k in $Job.Keys) { $flagged[$k] = $Job[$k] }
+            $flagged['labels'] = $labels + $ownerLabel
+            $found = Get-SfNextStep -Job $flagged
+            if ($found.Step -cin 'ask-guard', 'ask-scripts') { return $found }
+            if ($found.Reason -cne 'The job waits for the owner.') { $shownReason = $found.Reason }
+        }
         $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
         if ($labelStop) {
             return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
