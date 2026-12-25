@@ -5940,7 +5940,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   a folder of its own for each worker, and runs the start script there
   with the script contract above. The worker folders are under
   LocalApplicationData/SoftwareFactory/pc-workers, or under the full path
-  in the environment variable `SF_PC_WORKER_ROOT`.
+  in the environment variable `SF_PC_WORKER_ROOT`. The command writes that
+  path in one form: single separators, none at the end, and no step up.
 - The worker folder has a short name of a fixed length
   (SF-PC-WORKER-PATH-1): `<root>/<job folder>/<kind>-<round>-<worker>`.
   The job folder is 12 characters of the SHA-256 hash of the repository
@@ -6010,9 +6011,12 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   the older names. The refusal also covers a name that nobody listed, a
   changed `SF_PC_WORKER_ROOT`, a deleted folder and a second PC.
   - Before the claim, the command writes the file `claim-<token>` into the
-    worker folder, with the token of the claim. After the claim won, it
-    clears the rest of the folder and writes `worker-folder.json`, with the
-    id of the start record.
+    worker folder, with the token of the claim in its name. The file holds
+    the names of `worker-folder.json`, so the clean-up can read a folder that
+    holds nothing else. After the claim won, the command moves the other
+    entries of the folder aside and writes `worker-folder.json`, with the id
+    of the start record. The claim file never moves, so there is no point
+    where a stop loses it.
   - For a claimed worker, the folder counts only with the claim file of the
     lowest claim, or with `worker-folder.json` for the same start record.
     A worker of an older module has only the second file.
@@ -6023,7 +6027,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     past its time limit, the line also says that the command stopped nothing.
   - A link (a symbolic link or a junction). When the worker folder, the job
     folder, the worker root or a folder above it is a link, the command
-    posts no claim. A clear, a claim file or a clone would act where the
+    posts no claim. A move, a claim file or a clone would act where the
     link points. The line says to set `SF_PC_WORKER_ROOT` to the full path
     with no link, or to remove a link that is the worker folder itself.
     A path that the command cannot read is refused in the same way, and the
@@ -6031,15 +6035,18 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     worker folder by its last two names, never by the full path.
     This is the rule of SF-PC-WORKER-FOLDERS-1 for a delete, also for a
     root that the owner made a link. The command checks before it writes
-    the claim file, and again just before the clear. The check and the list
-    of the files are two steps: a change between them is a limit.
+    the claim file, and again before the move aside and before each entry
+    moves. The check and the call are two steps: a change between them is a
+    limit.
     `worker-folder.json`, the start record file and the clone come only
     after the second check. The status and the stop script read through a
     link: they delete nothing, and the files still prove the worker. So a
     worker that runs under a linked root is still read and stopped.
-  - The clear deletes first what proves the folder for an earlier claim,
-    then `run-worker.ps1`, then the rest, with `start-record.json` last. So a clear that stops partway
-    never says that an earlier worker did not start.
+  - The move aside takes first what proves the folder for an earlier claim.
+    So a move that stops partway never says that an earlier worker did not
+    start. Then it deletes `run-worker.ps1`, and then it moves `worker.json`
+    and the rest. So a move that stops partway never says that a process of
+    the new worker began.
   - The start writes `run-worker.ps1` before the process begins, and
     removes it when no process began. So a folder with no `worker.json`
     has three answers. With no `run-worker.ps1`, no worker started: the
@@ -6053,12 +6060,13 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     |---|---|
     | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
     | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner ends the wait. |
-    | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
+    | The run stopped while it moved the files of an earlier start aside | Known: that earlier worker ended, and no new one started. A later run writes the end record `failed` for the new one. The report line can give the exit code and the denied calls of the earlier worker. |
     | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
     | The folder has another name, or another root | Not known |
     | The owner deleted the folder | Not known |
     | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
-    | The factory deleted the folder of an ended worker (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record. |
+    | The clean-up deleted the clone of an ended worker, or its whole folder (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record, and its job ticket is closed. |
+    | A new start moved the files of an ended worker aside | Not read when that worker has its end record. Without one, Not known: the folder is the new worker's. |
 
   - What ends the wait: the end record of the worker, or the owner. Up to
     the time limit of the work type (section 14.3), the coordinator reads a
@@ -6211,35 +6219,61 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     writes a mark, the command checks the path again. The check and the read
     are two steps, so a process that changes the folder between them is a
     limit.
-  - A start into the folder of an earlier worker, whose denials no finished
-    run showed, first copies its names and its log to a new folder beside it
-    (`<name>-old-<8 characters>`). That comes after the claim and the second
-    check for a link, and before the clear deletes anything. It is a copy: the
-    folder keeps its name and the file `claim-<token>` at every point where a
-    run can stop. The log gets its name in the new folder when it is whole. A
-    log over 8 MB gives an empty file of that size, which reads as too large.
-  - A start that stops before the clear is complete leaves files of the earlier
+  - A start into the folder of an earlier worker moves its files into a new
+    folder beside it (`<name>-old-<8 characters>`), so its log stays. There is
+    no copy: the log is in one folder at each point. The first folder keeps its
+    name and the file `claim-<token>` at every point where a run can stop.
+    The order is part of the proof. `worker-folder.json` moves first,
+    `worker.log` moves after the other files, and `start-record.json` moves
+    last. So a run that stops in between leaves the log in the first folder,
+    with the id of its start record. The names are in the new folder, with the
+    same id. The next run reads both and names the denials.
+  - A start that stops before the move is complete leaves files of the earlier
     worker in the folder. The status script of the new worker reads them. The
     denials in that log are not of the new worker, so its line leaves them
     out, and the line of the earlier worker names them.
+    When no file gives the names of the earlier worker, it has no such line. Its
+    denials then stay in the line of the new worker, until a report showed them.
   - A folder with no `worker-folder.json` that the command can read gets the
     line Not known, one time. A claim file proves nothing here: the folder of
-    each started worker has one. The folder gets no line only when a mark or a
-    whole copy is there for the start record id in its `start-record.json`.
-    The clear deletes that file last. When that file is gone too, and the line
-    of a status script names the denials, that line counts for the folder. No
-    line Not known follows it, unless the time of the status logs is over: then
-    no mark is written, and that line can still come.
-  - A copy that fails does not stop the start. One line says so. It also says
-    where the denials of the earlier worker are: in this report, in the report
-    of another run, or Not known. The command decides that after it writes the
-    marks, because another run can show them first.
-  - An earlier worker that still runs at that start is a limit. The copy has
-    its log as it was, so its denials are Not known, also when it runs on. A
-    copy with no `worker.log` gives no line.
-  - Each part that deletes a worker folder must keep this true: the log of a
-    Claude Code worker goes only when a mark of an earlier run is there. The
-    marks go with the folder, after it.
+    each started worker has one. When the file is not there at all, two things
+    still say whose log it is. One is a mark for the start record id in its
+    `start-record.json`: then the folder gets no line. The other is an `-old-`
+    folder beside it with the names of that id: then the denials get their
+    line. When `start-record.json` is gone too, and the line of a status script
+    names the denials, that line counts for the folder. No line Not known
+    follows it, unless the time of the status logs is over: then no mark is
+    written, and that line can still come.
+  - The mark of such a folder is `<worker folder>.0.denials-not-known`. It is
+    for what is in the folder, not for one start record. So the mark goes
+    where the files go, and a later worker in the same folder gets its own
+    line:
+    - A mark that is there before the start moves with the files. The new
+      folder gets the mark first, and the old mark goes when all files have
+      moved. A start that stops between the two leaves both marks, until the
+      next start into that folder.
+    - A mark that this run still holds back is written after the starts and
+      the clean-up. By then this run or another one can have moved the files.
+      The command keeps the size and the write time of the log that it read.
+      At the end, it holds the lock of the worker folders, finds the folder
+      that has that log now, and writes the mark for that folder. With no log,
+      it uses `exit.json` or `worker.json`.
+    - When no folder has that log, or the lock is not free, the command writes
+      no mark. A later run then says the line again. The same holds for a run
+      that stops before its marks.
+    - The mark of a start record needs none of this. The id is in its name, and
+      no step moves it.
+  - A file that does not move stops the start, and the report says so. The log
+    then stays in one of the two folders, and it is still named one time.
+  - An earlier worker that still runs at that start keeps its folder: the
+    command posts no claim. An `-old-` folder with no `worker.log` gives no
+    line.
+  - Two runs at once are a limit. One run can read a folder while the other
+    moves the log out of it. Its line can then say Not known. A later run still
+    names the denials.
+  - The clean-up of the folders runs after this step, and before the marks of
+    the run. So a mark that it finds is one of an earlier run. It deletes a log
+    only with that mark. How a worker folder goes away, below, has the rule.
   - The step has three parts: the logs of the lines of the status scripts, the
     list of the folders, and the logs of those folders. Each part has its own
     10 seconds, and begins no read after them, or after the first 510 seconds
@@ -6292,10 +6326,156 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
   only. A worker whose claim another PC won is Not known here
-  (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
-  folder (SF-PC-WORKER-FOLDERS-1).
+  (SF-PC-WORKER-TWO-PCS-1).
 - A test reads the files of the PC part for calls that only one operating
   system has.
+
+**How a worker folder goes away** (built, SF-PC-WORKER-FOLDERS-1). Each
+worker leaves a full clone of the target on the PC. The last step of each
+run of the PC command deletes what the ended workers left. A wrong delete is
+the worst result, so doubt keeps the folder.
+
+- Three conditions, each read fresh: the job ticket is closed, it has the
+  end record of the worker, and no process of the worker runs. When one is
+  Not known, the folder stays, and the report says so.
+  - The start record id in `worker-folder.json`, or in the newest claim file,
+    names the worker. The end record is read as the start reads it
+    (`Get-SfJobWorkers`).
+  - `worker.json` names the process, with its id and its start time. The
+    worker does not run when no process has that id. While a process has that
+    id with another start time, the folder stays, unless `exit.json` holds an
+    exit code: the wrapper writes that file as its last step. Why: on Linux,
+    .NET gave a different start time for one process to each process that
+    asked (measured on 2026-12-24). So a worker that runs can look like
+    another process. Windows and macOS are not measured. The status and stop
+    scripts compare only the start time (SF-PC-WORKER-START-TIME-1).
+  - A folder with no `worker.json` has no worker that runs in two cases. It
+    has no `run-worker.ps1`, which the start script writes before it begins
+    the process. Or `exit.json` holds an exit code. In each other case the
+    process is Not known, and the folder stays
+    (SF-PC-WORKER-FOLDER-NO-PROCESS-1).
+  - The process is the wrapper of the worker. A process that the tool started
+    and left is not known to the command (SF-PC-WORKER-CHILD-PROCESS-1).
+- What goes, and when. The clone goes in the first run that finds the three
+  conditions. The other files of the folder, with `worker.log`, stay for 14
+  days. This is the same for a worker that failed and one that finished.
+  - Why 14 days: an owner who looks once a week can miss one week and still
+    read the log. The files without the clone are small.
+  - The 14 days begin at the later of two times that GitHub gives: the close
+    of the job ticket, and the end record. The clock of the PC says when they
+    end. A time that cannot be read, or that is after that clock, keeps the
+    log and is Not known. A PC clock that is wrong and too early keeps the log
+    longer. One that is too late deletes it sooner.
+- No log goes before a report showed it. The log of a Claude Code worker holds
+  the commands that Claude Code denied. The clean-up deletes the folder only
+  when a mark of the denial report is there (`Test-SfPcDenialsWait`). A mark
+  that says Not known counts too: a report said it.
+  - The command writes its marks after the clean-up. So the report of one run
+    names the denials, and a later run deletes the folder. The 14 days are
+    the shortest time, and not the longest.
+  - The clone goes at any time. With no log, or with a tool that names no
+    denials, no mark is needed.
+  - A folder that holds only the names of a log in the first folder also
+    stays, until that log has its mark.
+  - A log that never gets a mark stays, and never in silence. Each run that
+    takes the folder says that the log stays and why, and that the command
+    perhaps cannot write its marks. When the marks can be written, each folder gets its
+    line in some run (A denied tool call names itself, above).
+  - The marks go after the first folder and each of its `-old-` folders, and
+    then the job folder goes. A mark whose folders are gone goes in the next
+    run, for at most 100 folders in a run. A mark that cannot be deleted
+    gives a line.
+- One place gives and reads the names of the worker folders, with and without
+  `-old-<8 characters>` (`Get-SfPcAsidePath`, `Get-SfPcFirstFolder`,
+  `Test-SfPcWorkerFolderName`). The denial report, the clean-up and the start
+  all use it. They compare paths as text, so `Get-SfPcWorkerRoot` gives the
+  worker root in one form.
+- The time. The denial report has three parts of 10 seconds before the starts.
+  It begins no read after the first 510 seconds. The clean-up runs after the
+  starts, with the same 510 seconds for a new folder and 570 for a delete. The
+  marks and the report come last. So a slow denial report takes at most its own
+  time, and one read, from the starts and the clean-up.
+- Only a folder that the factory made. The names in `worker-folder.json` or in
+  a claim file must give the name that the folder has
+  (`Get-SfPcWorkerFolder`). When the files name more than one start record,
+  the folder is that of the newest one. So a folder with only a claim file is
+  known, and a folder that a new start has claimed stays until that worker
+  ends. A folder of
+  another repository stays with no line: the task of that target reads it.
+  Each other folder in the worker root is Not known, and stays. One line
+  gives their count (SF-PC-WORKER-FOLDER-NO-NAMES-1).
+- No link that is there is followed. When the worker root, a folder above it,
+  the job folder or the worker folder is a link, nothing goes. A link inside the
+  clone goes, and its target stays. Each delete call deletes one entry and
+  never recurses, so a link that is read wrong ends in a refusal or in the
+  delete of the link. The code reads every folder above the entry again just
+  before each call that lists or changes something: a delete, a move aside, a
+  change of the read-only mark, a new worker folder and the lock file. The
+  last four also read the entry itself, because the call would act on the
+  target of a link. At the first link, the command stops with Not known.
+  - The limit: that read and the call are two steps. A process that puts a
+    link in the path between them sends that one call through the link. That
+    call can be a delete, a move aside, a change of the read-only mark or a
+    new file. The next read stops the command.
+  - The move aside, below, makes that harder and does not close it. Measured
+    on Linux on 2026-12-24: a process that wrote to the old full path no
+    longer reached the folder. One with its working folder inside still did.
+    A process that lists the job folder can also read the new name.
+  - The read-only mark goes only from a file with one name. The mark belongs
+    to the file, so it would also go from a hard link outside the root. A
+    read-only file with more names stays when the system refuses its delete.
+- First aside, then the delete. The command gives the clone, or the folder, a
+  new name in the same place (`<name>-old-<8 characters>`), and then deletes
+  that. So a start into the same folder never meets a delete that runs. The
+  check, the move and the making of a folder hold one lock file in the worker
+  root (`.folders.lock`), so two runs never do them at one time.
+- A start into the folder of an earlier start uses the same rule. The
+  entries of the old folder move into a new folder beside it, all but the
+  claim file of the new start, and `run-worker.ps1` is deleted. The clean-up
+  deletes that folder when the three conditions hold. The command checks
+  before the claim and again after it. When the old process runs or is Not
+  known, or a link is in the path, the command posts no claim. After its
+  claim, it then moves nothing and starts nothing.
+  - A start is refused too while any process has the id of the old worker and
+    the folder has no exit code: that process can be another program. The
+    status script answers `not-running` for that folder. It deletes nothing,
+    so it needs less proof.
+  - When the files do not say which process the worker had, the start, the
+    clean-up and the status script all say Not known. The start and the
+    clean-up say it too when the PC does not answer the read of the process.
+  - In each of these cases the report line names the folder by its last two
+    names. The owner can delete it by hand when the worker does not run.
+- A file that cannot be deleted is Not known, and never ends the run. The
+  rest goes, and the next run tries again. The files that a check reads go
+  last, one by one, and only when the rest is gone: `start-record.json`,
+  `worker.json`, `exit.json`, the claim files and then `worker-folder.json`. So a delete that
+  stops after any file leaves a folder that the next run can delete.
+- An empty folder with a name that a move aside gives goes too. A start that
+  stopped just after it made the folder leaves one, and so does a delete that
+  stopped before its last step. It holds nothing, so no job ticket is read.
+  Under the lock file the command reads it again and deletes it with the call
+  that does not recurse. A start makes such a folder and moves the files under
+  the same lock, so no start can be about to use it. One run deletes at most
+  10. The report gives the count. Another empty folder stays
+  (SF-PC-WORKER-FOLDER-NO-NAMES-1).
+- The reads. The list of open issues, which the run has already, takes out
+  each open job with no read. A folder with no clone that is younger than 14
+  days costs no read. Each other folder costs one read of the issue, and one
+  of its comments when it is closed. One run reads at most 10 folders, in a
+  new random order each time. So folders that stay never block the others for
+  good, whatever the time between the runs. The clean-up runs after the
+  starts. It begins a folder only in the first 510 seconds of a run, and it stops a
+  delete after 570 seconds. It also runs while the factory is paused: it
+  starts nothing and writes nothing on GitHub.
+- Measured on Linux only, with symbolic links. What Windows does with a
+  junction, a hard link, a read-only Git object, a locked file and the start
+  time of a process that runs is not measured
+  (SF-PC-WORKER-FOLDERS-WINDOWS-1).
+- **No real PC run has proven the clean-up.** CI runs the unit tests on
+  Windows, and that is no run of the PC command with a real worker. The
+  clean-up has no switch: it is on in the first PC run with this version. So
+  SF-PC-WORKER-FOLDERS-WINDOWS-1 comes before the first real PC run, and its
+  steps use a temporary worker root and `factory-sandbox` only.
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
 (https://code.claude.com/docs/en/routines.md, read 2026-12-04):
