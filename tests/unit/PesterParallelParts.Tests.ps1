@@ -347,6 +347,29 @@ Describe 'the run of a file in parts' {
         $r.ExitCode | Should -Be 1
     }
 
+    It 'leaves no variable of a group that a test file can take for its own' {
+        # PowerShell looks a name up through the callers, so a test that reads
+        # its own unset $Job got the $job of a loop here, and 4 tests failed.
+        $names = 'job', 'jobs', 'part', 'parts', 'run', 'runs', 'work', 'config', 'result', 'json', 'files', 'step', 'item'
+        $probe = "Describe '{0}' { It 'x' { @(foreach (`$n in '$($names -join "', '")') { if (Get-Variable -Name `$n -ErrorAction Ignore) { `$n } }) | Should -BeNullOrEmpty } }"
+        $suite = New-SfHeavySuite -Heavy ($probe.Replace('{0}', 'a') + "`n" + $probe.Replace('{0}', 'b'))
+        [System.IO.File]::WriteAllText((Join-Path $suite.Dir 'A.Tests.ps1'), $probe.Replace('{0}', 'whole'))
+        $r = Invoke-SfPartTool -Path $script:tool -Arguments ($suite.Args + @('-Groups', '1'))
+        $r.Text | Should -Match 'H\.Tests\.ps1 runs in 2 parts'
+        $r.Text | Should -Match '5 passed, 0 failed'
+        # And no other name: each variable that the group sets from the work on.
+        $text = [System.IO.File]::ReadAllText($script:tool)
+        $from = $text.IndexOf('$sfGroupWork = ')
+        $from | Should -BeGreaterThan 0
+        $body = [System.Management.Automation.Language.Parser]::ParseInput($text.Substring($from, $text.IndexOf("`n    exit 0`n}", $from) - $from), [ref]$null, [ref]$null)
+        $set = @($body.FindAll({ $args[0] -is [System.Management.Automation.Language.AssignmentStatementAst] -or $args[0] -is [System.Management.Automation.Language.ForEachStatementAst] }, $true) | ForEach-Object {
+                $left = if ($_ -is [System.Management.Automation.Language.ForEachStatementAst]) { $_.Variable } else { $_.Left }
+                if ($left -is [System.Management.Automation.Language.VariableExpressionAst]) { $left.VariablePath.UserPath }
+            })
+        $set.Count | Should -BeGreaterOrEqual 7
+        @($set | Where-Object { $_ -cnotlike 'sfGroup*' }) | Should -BeNullOrEmpty
+    }
+
     It 'never cuts one file that runs alone' {
         $suite = New-SfHeavySuite
         $r = Invoke-SfPartTool -Path $script:tool -Arguments (@('-TestPath', (Join-Path $suite.Dir 'H.Tests.ps1')) + $suite.Args[2..5])
@@ -499,12 +522,19 @@ Describe 'Get-SfTimingWarnings: an uneven split is said, and never fails a run' 
         $script:ran['U5'] = 40.0
     }
 
-    It 'would have named the file that made share 1 of CI slow' {
-        # The times of the timings file of 2026-12-24, and a run on CI's scale.
+    It 'names AppSnapshot.Tests.ps1 at the speed of CI, where it made share 1 slow, and not on a fast machine' {
+        # Planned: the timings file of 2026-12-24. Measured: a run of
+        # 2026-12-25 on the build machine. Share 1 took 5.4 times as long in CI
+        # as there (1200 s and 221 s), and the times of one file in CI are not
+        # known, so the test takes that factor for each file.
         $units = @((New-SfUnit 'AppSnapshot.Tests.ps1' 21.2), (New-SfUnit 'StepTable.Tests.ps1' 42.6), (New-SfUnit 'AppServerStall.Tests.ps1' 38.3))
-        $w = @(Get-SfTimingWarnings -Units $units -Ran @{ 'AppSnapshot.Tests.ps1' = 320; 'StepTable.Tests.ps1' = 85; 'AppServerStall.Tests.ps1' = 60 } -Groups 1)
+        $here = @{ 'AppSnapshot.Tests.ps1' = 80.36; 'StepTable.Tests.ps1' = 39.91; 'AppServerStall.Tests.ps1' = 40.02 }
+        @(Get-SfTimingWarnings -Units $units -Ran $here -Groups 1) | Should -BeNullOrEmpty
+        $ci = @{}
+        foreach ($key in $here.Keys) { $ci[$key] = 5.4 * $here[$key] }
+        $w = @(Get-SfTimingWarnings -Units $units -Ran $ci -Groups 1)
         $w.Count | Should -Be 1
-        $w[0] | Should -Match 'planned: AppSnapshot\.Tests\.ps1 \(320 s, planned 42 s\)\.'
+        $w[0] | Should -Match 'planned: AppSnapshot\.Tests\.ps1 \(434 s, planned 1\d\d s\)\. '
     }
 
     It 'does not use a unit with <What> for the scale' -ForEach @(

@@ -926,31 +926,35 @@ if ($GroupFile) {
         $null = $watcher.BeginInvoke()
     }
     Import-Module Pester -RequiredVersion $PesterVersion -Force
+    # A test file sees every variable of this script, because PowerShell looks
+    # a name up through the callers. A test that read its own unset $Job got
+    # this script's $job (SF-CI-BALANCE-1). So each variable that is set here
+    # from now on starts with $sfGroup.
     # The whole files run in one Pester run. Each part of a file runs in one
     # of its own, because the line filter holds for a whole run
     # (SF-CI-BALANCE-1).
-    $work = [System.IO.File]::ReadAllText($GroupFile) | ConvertFrom-Json
-    $jobs = @(
-        if (@($work.files).Count) { [pscustomobject]@{ Paths = [string[]]@($work.files); Part = $null } }
-        foreach ($part in @($work.parts)) { [pscustomobject]@{ Paths = [string[]]@([string]$part.file); Part = $part } }
+    $sfGroupWork = [System.IO.File]::ReadAllText($GroupFile) | ConvertFrom-Json
+    $sfGroupRuns = @(
+        if (@($sfGroupWork.files).Count) { [pscustomobject]@{ Paths = [string[]]@($sfGroupWork.files); Part = $null } }
+        foreach ($sfGroupPart in @($sfGroupWork.parts)) { [pscustomobject]@{ Paths = [string[]]@([string]$sfGroupPart.file); Part = $sfGroupPart } }
     )
     # Pester makes and deletes a key under HKCU\Software\Pester for every
     # test file. In the other project, several Pester processes that wrote
     # that one key at once made each call take 0.4 to 1.5 s, and the suite
     # took 3 to 6 times longer. No test here uses TestRegistry, so turning
     # it off removes no coverage.
-    $runs = @(foreach ($job in $jobs) {
-            $config = New-PesterConfiguration
-            $config.Run.Path = $job.Paths
-            $config.Run.PassThru = $true
-            $config.Output.Verbosity = 'None'
-            $config.TestRegistry.Enabled = $false
-            if ($job.Part) { $config.Filter.Line = [string[]]@($job.Part.lines | ForEach-Object { '{0}:{1}' -f $job.Part.file, $_ }) }
-            $result = Invoke-Pester -Configuration $config
-            ConvertTo-SfGroupResult -Result $result -Part $job.Part
+    $sfGroupResults = @(foreach ($sfGroupRun in $sfGroupRuns) {
+            $sfGroupConfig = New-PesterConfiguration
+            $sfGroupConfig.Run.Path = $sfGroupRun.Paths
+            $sfGroupConfig.Run.PassThru = $true
+            $sfGroupConfig.Output.Verbosity = 'None'
+            $sfGroupConfig.TestRegistry.Enabled = $false
+            if ($sfGroupRun.Part) { $sfGroupConfig.Filter.Line = [string[]]@($sfGroupRun.Part.lines | ForEach-Object { '{0}:{1}' -f $sfGroupRun.Part.file, $_ }) }
+            $sfGroupResult = Invoke-Pester -Configuration $sfGroupConfig
+            ConvertTo-SfGroupResult -Result $sfGroupResult -Part $sfGroupRun.Part
         })
-    $json = [ordered]@{ runs = $runs } | ConvertTo-Json -Depth 10
-    [System.IO.File]::WriteAllText($ResultFile, $json, [System.Text.UTF8Encoding]::new($false))
+    $sfGroupJson = [ordered]@{ runs = $sfGroupResults } | ConvertTo-Json -Depth 10
+    [System.IO.File]::WriteAllText($ResultFile, $sfGroupJson, [System.Text.UTF8Encoding]::new($false))
     exit 0
 }
 
