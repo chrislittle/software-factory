@@ -243,17 +243,16 @@ Describe 'what "done" means: the answer is stored one time (CLAUDE.md hard rule 
         }
     }
 
-    It 'the answer <Answer> on a status comment with a read wait mark: the mark goes, so a later label is never the read wait''s own (SF-READ-WAIT-TIME-1)' -ForEach @(@{ Answer = 'written' }, @{ Answer = 'not sure' }) {
+    It 'the answer <Answer> on a status comment with a read wait mark keeps the mark: only the end of the read wait removes it (SF-READ-WAIT-TIME-1)' -ForEach @(@{ Answer = 'written' }, @{ Answer = 'not sure' }) {
         $marked = Get-SfSample
         $marked.doneMeans = [ordered]@{ answer = 'none'; sentences = @() }
-        $marked.needsOwner = $true; $marked.failedReadRuns = 3
+        $marked.failedReadRuns = 3
         $marked.failedReadSince = '2026-12-24T09:30:00Z'; $marked.readWaitAt = '2026-12-24T12:00:00Z'
         $before = (Read-SfStatus (Write-SfStatus $marked)).Status
         InModuleScope SoftwareFactory -Parameters @{ s = $before } { param($s) Test-SfReadWaitShown -Status $s } | Should -BeTrue
         $out = Set-SfTestDoneMeans $before $Answer $script:first
         $out.Changed | Should -BeTrue
-        $out.Status.readWaitAt | Should -BeNullOrEmpty
-        $out.Status.needsOwner | Should -BeTrue -Because 'the label is still on'
+        $out.Status.readWaitAt | Should -BeExactly '2026-12-24T12:00:00Z'
         (Read-SfStatus (Write-SfStatus $out.Status)).Result | Should -Be 'ok'
     }
 

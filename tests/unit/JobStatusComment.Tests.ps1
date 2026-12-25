@@ -76,8 +76,8 @@ Describe 'job status comment: the writer' {
         @{ What = 'no time field';        Change = { param($d) $d.Remove('failedReadSince') } }
         @{ What = 'no read wait mark field'; Change = { param($d) $d.Remove('readWaitAt') } }
         @{ What = 'a time with an offset'; Change = { param($d) $d.failedReadRuns = 1; $d.failedReadSince = '2026-12-24T10:00:00+01:00' } }
-        @{ What = 'a read wait mark with no owner flag'; Change = { param($d) $d.failedReadRuns = 3; $d.failedReadSince = '2026-12-24T10:00:00Z'; $d.readWaitAt = '2026-12-24T12:00:00Z' } }
-        @{ What = 'a read wait mark with no first time'; Change = { param($d) $d.needsOwner = $true; $d.readWaitAt = '2026-12-24T12:00:00Z' } }
+        @{ What = 'a read wait mark with the count 2'; Change = { param($d) $d.failedReadRuns = 2; $d.failedReadSince = '2026-12-24T10:00:00Z'; $d.readWaitAt = '2026-12-24T12:00:00Z' } }
+        @{ What = 'a read wait mark with no first time'; Change = { param($d) $d.failedReadRuns = 3; $d.readWaitAt = '2026-12-24T12:00:00Z' } }
         @{ What = 'no failed read count'; Change = { param($d) $d.Remove('failedReadRuns') } }
         @{ What = 'a count of 4';         Change = { param($d) $d.failedReadRuns = 4 } }
         @{ What = 'a count below 0';      Change = { param($d) $d.failedReadRuns = -1 } }
@@ -238,7 +238,7 @@ Describe 'job status comment: version 3 comments and the two times (SF-READ-WAIT
 
     It 'the two times come back as the text that was written, and a copy keeps them' {
         $doc = Get-SfSample
-        $doc.needsOwner = $true; $doc.failedReadRuns = 3
+        $doc.failedReadRuns = 3
         $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T12:00:05Z'
         $status = (Read-SfStatus (Write-SfStatus $doc)).Status
         $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion4 -Status $s }
