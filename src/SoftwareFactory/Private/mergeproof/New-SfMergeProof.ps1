@@ -1,7 +1,7 @@
 # The merge proof writer (SF-MERGE-PROOF-1; design section 5, How the
 # coordinator builds the merge proof). Pure: it takes the answers the boundary
 # read (Read-SfMergeProofAnswer) and gives the document in the shape of
-# schemas/merge-proof.schema.json (version 7). No external call (CLAUDE.md
+# schemas/merge-proof.schema.json (version 8). No external call (CLAUDE.md
 # hard rule 2).
 #
 # It writes facts, never decisions: which CI result runs count, and whether a
@@ -96,10 +96,10 @@ function Get-SfCiResultJobList {
             if ($job -isnot [System.Collections.IDictionary]) { return $null }
             $jobRun = $job['run_id']; $jobAttempt = $job['run_attempt']
             if (-not (Test-SfMergeProofWholeNumber $jobRun) -or $jobRun -ne $runId) { return $null }
-            if ($job['head_sha'] -isnot [string] -or $job['head_sha'] -cne $runCommit) { return $null }
+            if (-not (Test-SfSameText $job['head_sha'] $runCommit)) { return $null }
             if (-not (Test-SfMergeProofWholeNumber $jobAttempt) -or $jobAttempt -ne $attempt) { return $null }
             # A job with another name is left out, never read as CI result.
-            if ($job['name'] -cne 'CI result') { continue }
+            if (-not (Test-SfSameText $job['name'] 'CI result')) { continue }
             $status = $job['status']
             $conclusion = $job['conclusion']
             if ($status -isnot [string] -or -not $status) { return $null }
@@ -128,71 +128,59 @@ function ConvertTo-SfMergeProofCiRun {
     $runs = @(foreach ($run in $read.runs) { [ordered]@{ commit = $run.commit; status = $run.status; conclusion = $run.conclusion; workflowPath = $run.workflowPath } })
     [ordered]@{ runs = $runs; workflowRuns = $read.workflowRuns }
 }
-function Get-SfMergeProofCiResultJobInFile {
-    <#
-        The jobs named CI result in one workflow text: Readable (false when
-        the factory's workflow reader does not know a shape of the text),
-        Read (the reader's answer) and Jobs (each job whose name is exactly
-        CI result: the name GitHub gives its check run).
-    #>
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-    $read = Read-SfWorkflowJobs -Text $Text
-    [pscustomobject]@{
-        Readable = [bool]$read.Readable
-        Read     = $read
-        Jobs     = @($read.Jobs | Where-Object { $_.Name -ceq 'CI result' })
-    }
-}
 
-function Get-SfMergeProofCiWorkflowPath {
+function Get-SfMergeProofCiWorkflow {
     <#
-        The CI workflow: the one workflow file on main that has a job named CI
-        result. $null when the files are not readable, when a file has a shape
-        the reader does not know (it could hold the job), or when no file or
-        more than one file has the job.
+        The CI workflow on main, from one read of each file (its tree,
+        Get-SfCiResultJobState): Path and NotRead.
+        - Path: the one workflow file that has a job named CI result. $null
+          when the files are not readable, when a file has a shape the reader
+          does not know (it could hold the job), or when no file or more than
+          one file has the job.
+        - NotRead: the path of each file that the factory cannot read, so
+          that it could hold the job unseen. The guard's reason names them
+          (SF-CI-RESULT-STEP-1). $null when GitHub did not give the files.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$WorkflowFiles)
-    if ($WorkflowFiles -isnot [System.Collections.IList]) { return $null }
+    $answer = { param($path, $notRead) [pscustomobject]@{ Path = $path; NotRead = $notRead } }
+    if ($WorkflowFiles -isnot [System.Collections.IList]) { return (& $answer $null $null) }
     $withJob = [System.Collections.Generic.List[string]]::new()
+    $notRead = [System.Collections.Generic.List[string]]::new()
     foreach ($file in $WorkflowFiles) {
-        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return $null }
-        $found = Get-SfMergeProofCiResultJobInFile -Text $file['text']
-        if (-not $found.Readable) { return $null }
-        if ($found.Jobs.Count) { $withJob.Add($file['path']) }
+        if ($file -isnot [System.Collections.IDictionary] -or $file['path'] -isnot [string] -or $file['text'] -isnot [string]) { return (& $answer $null $null) }
+        $found = Find-SfCiResultJob -Tree (Read-SfWorkflowTree -Read (Read-SfWorkflowJobs -Text $file['text']))
+        if (-not $found.Known) { $notRead.Add($file['path']) }
+        elseif ($found.Jobs.Count) { $withJob.Add($file['path']) }
     }
-    if ($withJob.Count -ne 1) { return $null }
-    $withJob[0]
+    $path = if ($withJob.Count -eq 1 -and -not $notRead.Count) { $withJob[0] } else { $null }
+    & $answer $path $notRead.ToArray()
 }
 
 function Get-SfMergeProofCiResultJob {
     <#
-        The CI result job of the CI workflow as the head commit holds it
-        (SF-CI-RESULT-NEEDS-1): @{ found = $false } when the file or the job
-        is not there; otherwise found, missingNeeds (each other job it does
-        not need), hasAlways and continueOnError (each job of the workflow
-        that has continue-on-error, or $null when the factory cannot read
-        that; SF-CI-CONTINUE-ON-ERROR-1), by the bootstrap's own rule
-        (Get-SfCiResultJobState). $null when it is not readable, or when the
-        file has two jobs named CI result.
+        The CI result job of the CI workflow as the head commit holds it, by
+        the bootstrap's own rule (Get-SfCiResultJobState):
+        - $null when the file was not read;
+        - found $null when the file is there and its text is not clear: a
+          shape the reader does not know, a key two times, or two jobs named
+          CI result (SF-CI-RESULT-STEP-1);
+        - found $false when the file or the job is not there;
+        - otherwise found $true, with missingNeeds (each other job it does not
+          need; SF-CI-RESULT-NEEDS-1), hasAlways, continueOnError (each job of
+          the workflow that has it, or $null when that is not known;
+          SF-CI-CONTINUE-ON-ERROR-1) and differences (what differs from the
+          factory's own job; SF-CI-RESULT-STEP-1).
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$File, [Parameter(Mandatory)][string]$Path)
     if ($File -isnot [System.Collections.IDictionary] -or $File['found'] -isnot [bool]) { return $null }
     if (-not $File['found']) { return [ordered]@{ found = $false } }
     if ($File['text'] -isnot [string]) { return $null }
-    $inFile = Get-SfMergeProofCiResultJobInFile -Text $File['text']
-    if (-not $inFile.Readable) { return $null }
-    if ($inFile.Jobs.Count -eq 0) {
-        # The line reader reads no job with that name. A text that is not YAML
-        # to the tree reader can hide the job, so then it is not known.
-        if (-not (Get-SfWorkflowContinueOnError -Path $Path -Read $inFile.Read).Known) { return $null }
-        return [ordered]@{ found = $false }
-    }
-    if ($inFile.Jobs.Count -gt 1) { return $null }
-    $state = Get-SfCiResultJobState -Path $Path -Read $inFile.Read -Job $inFile.Jobs[0]
-    [ordered]@{ found = $true; missingNeeds = @($state.Missing); hasAlways = [bool]$state.HasAlways; continueOnError = $state.ContinueOnError }
+    $state = Get-SfCiResultJobState -Path $Path -Read (Read-SfWorkflowJobs -Text $File['text'])
+    if (-not $state.Known -or $state.Count -gt 1) { return [ordered]@{ found = $null } }
+    if ($state.Count -eq 0) { return [ordered]@{ found = $false } }
+    [ordered]@{ found = $true; missingNeeds = @($state.Missing); hasAlways = [bool]$state.HasAlways; continueOnError = $state.ContinueOnError; differences = @($state.Differences) }
 }
 
 function ConvertTo-SfMergeProofChangedFile {
@@ -411,7 +399,7 @@ function Get-SfJobRecord {
 function New-SfMergeProof {
     <#
     .SYNOPSIS
-        The merge proof (schemas/merge-proof.schema.json, version 7) from the
+        The merge proof (schemas/merge-proof.schema.json, version 8) from the
         answers Read-SfMergeProofAnswer read, as an ordered hashtable.
     .DESCRIPTION
         Each field is a fact GitHub gave, or null when the read it needs
@@ -438,7 +426,7 @@ function New-SfMergeProof {
     $head = if (Test-SfMergeProofCommit $headSha) { $headSha } else { $null }
     $baseRef = Get-SfMergeProofValue -Object $pull -Keys 'base', 'ref'
     $defaultBranch = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'default_branch'
-    $toMain = ($baseRef -is [string]) -and ($defaultBranch -is [string]) -and $baseRef -and ($baseRef -ceq $defaultBranch)
+    $toMain = ($baseRef -is [string]) -and ($defaultBranch -is [string]) -and $baseRef -and (Test-SfSameText $baseRef $defaultBranch)
 
     # ---- main: its head, the merge base, its CI result runs ----
     $mainHead = $null
@@ -480,10 +468,14 @@ function New-SfMergeProof {
     }
 
     # ---- the CI workflow on main, and its CI result job at the head ----
-    $ciWorkflowPath = if ($mainHead) { Get-SfMergeProofCiWorkflowPath -WorkflowFiles $Answers['mainWorkflowFiles'] } else { $null }
+    $ciWorkflow = Get-SfMergeProofCiWorkflow -WorkflowFiles $(if ($mainHead) { , $Answers['mainWorkflowFiles'] } else { $null })
+    $ciWorkflowPath = $ciWorkflow.Path
+    $ciWorkflowsNotRead = $ciWorkflow.NotRead
     $ciResultJob = $null
-    if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IDictionary]) {
-        $ciResultJob = Get-SfMergeProofCiResultJob -File $Answers['headWorkflowFiles'][$ciWorkflowPath] -Path $ciWorkflowPath
+    if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IList]) {
+        # The one entry with the exact path. No entry, or two, is Not known.
+        $atHead = @($Answers['headWorkflowFiles'] | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-SfSameText $_['path'] $ciWorkflowPath) })
+        if ($atHead.Count -eq 1) { $ciResultJob = Get-SfMergeProofCiResultJob -File $atHead[0]['file'] -Path $ciWorkflowPath }
     }
 
     # ---- the records on the job ticket ----
@@ -527,7 +519,7 @@ function New-SfMergeProof {
     if ($null -ne $changedFiles) { $pullFiles = $Answers['files'] }
 
     [ordered]@{
-        schemaVersion            = 7
+        schemaVersion            = 8
         pullRequest              = $pullRequest
         headCommit               = $head
         ciResult                 = $(if ($head) { ConvertTo-SfMergeProofCiRun -WorkflowRuns $Answers['headWorkflowRuns'] -RunJobs $Answers['headRunJobs'] } else { $null })
@@ -542,6 +534,7 @@ function New-SfMergeProof {
         mergeBaseCommit          = $mergeBase
         mainCiResult             = $(if ($mainHead) { ConvertTo-SfMergeProofCiRun -WorkflowRuns $Answers['mainWorkflowRuns'] -RunJobs $Answers['mainRunJobs'] } else { $null })
         ciWorkflowPath           = $ciWorkflowPath
+        ciWorkflowsNotRead       = $ciWorkflowsNotRead
         ciResultJob              = $ciResultJob
         labels                   = $labels
         ownerWait                = $ownerWait

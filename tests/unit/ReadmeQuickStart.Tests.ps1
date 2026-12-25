@@ -1478,7 +1478,11 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
     }
 
     It 'the agent guide runs only what the prompts allow: tools of the factory, gh for a read, git in the factory folder' {
-        $lines = @(Get-SfFencedCodeLine -Text $script:agentGuide | Where-Object { $_.Trim() })
+        # The one yaml block is the CI result job, which nobody runs as a
+        # command: CiResultJob.Tests.ps1 holds each character of it.
+        $yamlBlock = [regex]::new('(?s)\n```yaml\r?\n.*?\n```')
+        $yamlBlock.Matches($script:agentGuide).Count | Should -Be 1
+        $lines = @(Get-SfFencedCodeLine -Text ($yamlBlock.Replace($script:agentGuide, '')) | Where-Object { $_.Trim() })
         $lines.Count | Should -BeGreaterThan 8
         @(Get-SfAgentGuideCommandProblem -Line $lines) | Should -BeNullOrEmpty
         foreach ($want in 'gh repo clone', 'gh auth status', 'gh pr list', 'git pull --ff-only') {
