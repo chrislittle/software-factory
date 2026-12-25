@@ -22,6 +22,10 @@ suite once, mutation checks). This skill holds the traps.
   found no test is a failure.
 - One file: `./tools/Invoke-SfTests.ps1 -TestsOnly -TestPath tests/unit/<File>.Tests.ps1`.
   The node tests: `./tools/Invoke-SfJsTests.ps1`.
+- A very heavy file runs in parts, one or more top-level `Describe` blocks in
+  each (SF-CI-BALANCE-1). Give each its name first, as plain text, and put no
+  loop, `if` or function at the top level: such a file cannot be cut. A
+  `Describe` that makes no test (`-ForEach @()`) passes whole and fails cut.
 - **A missing mandatory parameter asks for a value; it does not throw.**
   `{ Get-SfX } | Should -Throw` waited for the keyboard with no end
   (SF-TEST-ONE-FILE-PROMPT-1). The runner now gives every test
