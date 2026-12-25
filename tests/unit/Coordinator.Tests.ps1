@@ -164,7 +164,7 @@ BeforeAll {
             an owner's own change has performed_via_github_app null; a change
             through a GitHub App names the app.
         #>
-        param($Gh, [long]$Issue = 1, [string]$Name = 'factory:paused', [ValidateSet('labeled', 'unlabeled')][string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null)
+        param($Gh, [long]$Issue = 1, [string]$Name = 'factory:paused', [ValidateSet('labeled', 'unlabeled')][string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null, [switch]$NoAppField)
         $i = $Gh.issues[[string]$Issue]
         if ($Kind -eq 'labeled') { if (-not $i.labels.Contains($Name)) { $i.labels.Add($Name) } } else { [void]$i.labels.Remove($Name) }
         $Gh.nextId++
@@ -176,6 +176,8 @@ BeforeAll {
                 performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
                 created_at               = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
             })
+        # An event whose author is Not known (design section 4).
+        if ($NoAppField) { $i.events[$i.events.Count - 1].Remove('performed_via_github_app') }
     }
     function Add-SfFakeComment {
         <# A comment posted on the model, by the coordinator unless another author is given. #>
@@ -3010,6 +3012,38 @@ Describe 'Invoke-SfCoordinatorRun: the pause stops new workers (SF-PAUSE-WORKERS
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
     }
 
+    It 'a removal of the pause by another account that no event explains is Not known: no builder starts; after the owner sets and removes the pause, the builder starts once (SF-CONTROL-LABEL-REMOVAL-1)' {
+        $gh = New-SfFakeGitHub
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled -Login 'contoso-visitor'
+        Use-SfFakeGitHub $gh
+        foreach ($i in 1..2) {
+            $null = Invoke-SfRun
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Pause: Not known.*'
+            $gh.clock = $gh.clock.AddMinutes(31)
+        }
+        # The way out of the design: the owner sets the pause and removes it,
+        # and then ends the wait of the job.
+        Add-SfFakeLabelEvent -Gh $gh
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+        Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+        foreach ($i in 1..2) { $gh.clock = $gh.clock.AddMinutes(31); $null = Invoke-SfRun }
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'a target that was never paused starts its builder: old events of other labels, and a pause label that another account set and removed (SF-CONTROL-LABEL-REMOVAL-1)' {
+        $gh = New-SfFakeGitHub
+        Add-SfFakeLabelEvent -Gh $gh -Name 'bug' -Kind unlabeled -Login 'contoso-visitor'
+        Add-SfFakeLabelEvent -Gh $gh -Name 'factory:release-stop' -Kind unlabeled -Login 'contoso-visitor'
+        Add-SfFakeLabelEvent -Gh $gh -Login 'contoso-visitor'
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled -Login 'contoso-visitor'
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRun
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
     It 'a pause that an owner set and then removed is off: the builder starts' {
         $gh = New-SfFakeGitHub
         Add-SfFakeLabelEvent -Gh $gh
@@ -4001,6 +4035,35 @@ Describe 'Invoke-SfCoordinatorRun: a lock read that fails reaches the owner (SF-
             $lines | Should -Not -Match 'Lock: Not known'
             $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
             @(Get-SfStarts $gh).Count | Should -Be 1
+        }
+
+        It 'the run that reports, stopped at its release, then a removal by a Not known author, and an owner''s own removal <When>: <Starts> builder start (SF-CONTROL-LABEL-REMOVAL-1)' -ForEach @(
+            @{ When = 'after it'; OwnerLast = $true; Starts = 1 }
+            @{ When = 'before it'; OwnerLast = $false; Starts = 0 }
+        ) {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            Invoke-SfFailedLockRuns $gh 3
+            $gh.killAt = $gh.writes + 6
+            $gh.clock = $gh.clock.AddMinutes(31)
+            $null = Invoke-SfRun
+            $gh.dead = $false
+            $gh.killAt = 0
+            foreach ($unread in $(if ($OwnerLast) { $true, $false } else { $false, $true })) {
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner'
+                Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -NoAppField:$unread
+            }
+            $lines = @(for ($i = 0; $i -lt 3; $i++) { $gh.clock = $gh.clock.AddMinutes(31); (Invoke-SfRun).Summary })
+            @(Get-SfStarts $gh).Count | Should -Be $Starts
+            if ($OwnerLast) {
+                $lines | Should -Not -Match 'Lock: Not known'
+                $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            }
+            else {
+                $lines[0] | Should -Match ([regex]::Escape((Get-SfLockWords 3 $false)))
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            }
         }
 
         It 'the run that reports, stopped at its release, then a GitHub App removes the label: that is no answer of the owner, so the next run stops the job again' {
@@ -6822,14 +6885,24 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read who changed the labels of the job ticket. *' -Because 'one cause is one failed read'
             }
 
-            # The label rules read the newest event only; the risk check reads
-            # each removal (Get-SfOwnerLabelRemovedTime).
-            It 'an old removal by an account that is not known, before the owner''s: the risk check says that its read failed, and nothing moves' {
+            # Changed by SF-CONTROL-LABEL-REMOVAL-1: the owner's own removal
+            # counts, whatever came before it (Get-SfOwnerLabelRemovedTime). In
+            # SF-INTAKE-READY-1 this was a failed read for ever, which
+            # SF-RISK-ACCEPT-FAILED-READ-1 names as a defect. A removal by an
+            # account that is not known AFTER the owner's still accepts nothing.
+            # With a known account's removal as the newest, the label rules know
+            # who changed the label, so they report no failed read: only the
+            # risk check can report it.
+            It 'a removal by an account that is not known, <When>: <Then>' -ForEach @(
+                @{ When = 'before the owner''s'; After = $false; Other = $false; Then = 'the owner''s newest removal accepts the risk, and the job goes to Ready' }
+                @{ When = 'after the owner''s'; After = $true; Other = $false; Cause = 'who changed the labels'; Then = 'a failed read, and nothing moves' }
+                @{ When = 'after the owner''s, and then one by another known account'; After = $true; Other = $true; Cause = 'the issue events'; Then = 'a failed read that the risk check reports, and nothing moves' }
+            ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
                 Use-SfFakeGitHub $gh
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 Set-SfOwnerWait $gh unlabeled
-                $gh.issues['7'].events[-1].Remove('performed_via_github_app')
+                if (-not $After) { $gh.issues['7'].events[-1].Remove('performed_via_github_app') }
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 Set-SfOwnerWait $gh unlabeled
@@ -6838,9 +6911,24 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh unlabeled
+                if ($After) {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    Set-SfOwnerWait $gh unlabeled
+                    $gh.issues['7'].events[-1].Remove('performed_via_github_app')
+                }
+                if ($Other) {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    Set-SfOwnerWait $gh unlabeled -Login 'contoso-writer'
+                }
                 $null = Invoke-SfIntakeRun $gh
-                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
-                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the issue events of the job ticket. *'
+                if ($After) {
+                    Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                    (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                    (Get-SfStatusDoc $gh).reason | Should -BeLike "Not known: the coordinator could not read $Cause of the job ticket. *"
+                }
+                else { Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady }
             }
 
             It 'the wait label is on the job ticket: the issue events are not read, and the reason stays' {
@@ -7096,6 +7184,38 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
             $null = Invoke-SfRunAfter $gh 5
             @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+        }
+
+        It 'a removal by a Not known author, and then the owner removes the label: one new question and one new dispatch, never a third, and a failed read still counts (SF-CONTROL-LABEL-REMOVAL-1)' {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $null = Invoke-SfRunAfter $gh 31
+            Add-SfOwnerWaitEvent $gh
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -NoAppField
+            # The author of the last removal is Not known: a failed read, and
+            # nothing is asked.
+            $null = Invoke-SfRunAfter $gh 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner'
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Remove-SfOwnerWait $gh
+            # Another read fails now: the count goes on, and nothing is asked.
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/factory-decider.yml/runs' }
+            $null = Invoke-SfRunAfter $gh 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 2
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*could not read the runs of the decider workflow*'
+            $gh.deciderDispatches.Count | Should -Be 1
+            $gh.failOn = $null
+            foreach ($i in 1..3) { $null = Invoke-SfRunAfter $gh 5 }
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+            $gh.deciderDispatches.Count | Should -Be 2
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $script:askWords
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
         }
 
         It 'the answer comes: the job facts are written, and nothing is asked again' {
@@ -8397,6 +8517,29 @@ Describe 'the coordinator: the merge workflow run (SF-MERGE-WORKFLOW-1)' {
         $out.Threw | Should -BeNullOrEmpty
         $out.MergeAsk | Should -BeExactly 'asked'
         @($out.Calls) | Should -Be @('branch', 'head trunk', "list $script:mwMain", 'events 7', "dispatch trunk 7 16 $script:mwHead")
+    }
+
+    It 'a removal by a Not known author, and the owner''s own removal after it: one new dispatch, and the run of that dispatch is never asked for again (SF-CONTROL-LABEL-REMOVAL-1)' {
+        $unread = New-SfMwLabelEvent -At '2026-12-15T10:20:00Z' -Id 4999
+        $unread.Remove('performed_via_github_app')
+        $events = @($unread, (New-SfMwLabelEvent))
+        $old = New-SfMwRun -Status 'completed'
+        $out = Invoke-SfAskMergeRun -Runs @($old) -Events $events
+        $out.Threw | Should -BeNullOrEmpty
+        $out.MergeAsk | Should -BeExactly 'asked'
+        @($out.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 1
+        # The new run is open: the job waits. It ended: the step stops.
+        $open = Invoke-SfAskMergeRun -Runs @($old, (New-SfMwRun -Made '2026-12-15T11:05:00Z')) -Events $events
+        $open.MergeAsk | Should -BeExactly 'waits'
+        $ended = Invoke-SfAskMergeRun -Runs @($old, (New-SfMwRun -Status 'completed' -Made '2026-12-15T11:05:00Z')) -Events $events
+        $ended.Threw | Should -BeLike 'The merge workflow ran for the head commit*'
+        @(@($open.Calls) + @($ended.Calls) | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
+        # A removal by a Not known author after the owner's: Not known.
+        $late = New-SfMwLabelEvent -At '2026-12-15T11:30:00Z' -Id 5002
+        $late.Remove('performed_via_github_app')
+        $stop = Invoke-SfAskMergeRun -Runs @($old) -Events (@($events) + $late)
+        $stop.Threw | Should -BeExactly 'Not known: the coordinator could not read who removed factory:needs-owner from the job ticket.'
+        @($stop.Calls | Where-Object { $_ -like 'dispatch *' }).Count | Should -Be 0
     }
 
     It 'a run that ended, and no owner removed the label after it (<What>): the step stops, and no dispatch goes' -ForEach @(

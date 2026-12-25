@@ -1168,21 +1168,59 @@ does not have to be: an Azure Functions coordinator has no lock issue.
 Anybody with write access can set a label, so a label counts only when an
 owner set it. The owners are the GitHub accounts in `owners` in the settings
 file. The merge proof reads the issue's labels and every page of its issue
-events, and gives for each label:
+events, and gives an answer for each label. The first row that fits gives the
+answer. "Later" means after the newest event of an owner, or each event when
+no owner made one.
 
-| The label is | The events say | The proof says |
+| The label is | The events of the label say | The proof says |
 |---|---|---|
-| on the issue | an owner made the newest `labeled` event | true |
-| on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
-| not on the issue | nobody removed it after an owner set it | false |
-| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
-| not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
+| either | an event has a Not known author | Not known |
+| on the issue | the newest event is an owner's `labeled` event | true |
+| on the issue | anything else, or no event | Not known |
+| not on the issue | the newest event of an owner is `labeled` | Not known |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account | false |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account | Not known |
+
+`tests/unit/JobLabelRules.Tests.ps1` reads this table. It compares the answer
+of each row with the code: the first row for labels or events that were not
+read, and the other rows for every sequence of up to 4 events. The case that
+`controlIssue` is null has its own test in `tests/unit/MergeProof.Tests.ps1`.
 
 A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
 Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
+This clears each Not known of the table, except the first two rows: a read
+that failed, and an event with a Not known author.
+
+**A removal that no event explains** (SF-CONTROL-LABEL-REMOVAL-1). A removal
+proves that the label was on. If no event before it shows that, an event is
+missing, and nobody can say who set the label. It is not verified that GitHub
+can give such a list. Each case, while the label is off:
+
+- **An owner's own removal** is an answer, also with no event before it: the
+  owner wanted the label off.
+- **A removal by another account** is Not known when no event shows that the
+  label was on. This is also so after an older removal: the label cannot be
+  removed two times with no event between them. It stays Not known until an
+  owner's own event, whatever other accounts do after it.
+- **A removal by another account after another account set the label** is
+  false. Only an owner's label counts, so there was no pause. This is not the
+  rule of the owner wait (below), where the label counts whoever set it.
+- **An event with a Not known author** is Not known, also when an owner's own
+  removal comes after it. The owner then has no way out by the label. No
+  recorded event has such an author (SF-CONTROL-LABEL-AUTHOR-1).
+- **An event that GitHub lists late.** If an owner set the label and no
+  removal is listed, the answer is Not known. If only another account set it
+  and no removal is listed, the answer is false: that label never counted. If
+  GitHub lists none of the events yet, nothing shows that one is missing, and
+  the answer is false.
+
+An issue whose label was never on has no event of it, so the answer is false.
+If an issue has an old removal that no event explains, the owner sets the
+label and removes it, one time. Then the answer is false.
+
 A label event counts as the owner's only when its login is in `owners` and
 it has no `performed_via_github_app`: the owner made it directly, not
 through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
@@ -1256,8 +1294,8 @@ Merged and Stopped are not checked: the step table moves nothing there.
   the status comment, before the reason that the comment had. The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
-  runs. The guard refuses the merge in the same case (merge proof version 7,
-  the field `ownerWait`). To go on, an owner removes the label on the GitHub
+  runs. The guard refuses the merge in the same case (the field `ownerWait`,
+  since merge proof version 7). To go on, an owner removes the label on the GitHub
   page of the job ticket. While the label is off, the newest event of the
   label gives the answer, whatever came before it:
   - no event: nobody set the wait, and the job does not wait;
@@ -1886,16 +1924,141 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   `CI result` through the Checks API with the workflow's own token. Whether
   the jobs list of a workflow run can show such a check run is not measured
   (SF-CI-CHECKRUN-PROBE-1).
+- Each text that ties a run to the commit, the workflow file or its result is
+  compared character by character, and case counts, so a file whose name only
+  looks like the CI workflow's is another file (SF-CI-RESULT-STEP-1).
 - The guard also reads the `CI result` job of the CI workflow as the head
   commit holds it. It refuses the merge when that job does not need every
-  other job of the workflow, or has no `if: always()`. A job added to the CI
-  after the bootstrap then cannot fail outside `CI result`
-  (SF-CI-RESULT-NEEDS-1).
+  other job of the workflow, or when its `if` is not exactly `always()` or
+  `${{ always() }}`. A job added to the CI after the bootstrap then cannot
+  fail outside `CI result` (SF-CI-RESULT-NEEDS-1). The guard's proof takes the
+  name, `needs` and `if` from the tree of the file (How the factory reads a
+  workflow for the guard, below), never from its lines: a line inside a value
+  can look like a key (SF-CI-RESULT-READ-TREE-1).
+- **The `CI result` job is the factory's own** (SF-CI-RESULT-STEP-1). A
+  branch can change the job's script to `exit 0`. `CI result` then passes when
+  a job it needs fails. So the guard compares the job at the head commit with
+  the factory's, and refuses the merge when they differ. The script is
+  `Templates/bootstrap/ci-result-step.txt`.
+  - **Why this, and not the security pass.** The other option was: the
+    security pass is necessary when the CI workflow differs from main. It
+    adds nothing. The floor of risky paths holds `.github/**`, and no setting
+    can remove it (SF-RISKY-FLOOR-1), so such a branch already needs the
+    pass. That pass is the judgement of a model. Hard rule 12 asks for a rule.
+  - **The check step** is the first step. It has `shell: pwsh`, one variable
+    in `env` with the value `${{ toJSON(needs) }}`, the factory's script as a
+    block text (`|`), and a free `name`. It has no other key. So it has no
+    `if`, `continue-on-error`, `working-directory`, `background`, `wait` or
+    `parallel`. The indent and the line endings of the file do not count.
+    `|-` and `|+` pass, because the lines are the same. A folded text (`>`)
+    and a text in quotes refuse.
+  - **The name of the variable** can be `SF_NEEDS`, or another name in the
+    form `^[A-Z][A-Z0-9]*_NEEDS$`, the same in `env` and in the script. The
+    workflow recorded from the sandbox has `SB_NEEDS`. The name changes
+    nothing in the result, because the value is exact.
+  - **A later step** can only have `name`, `run`, `shell` and `env`, and it
+    must have `run`. The factory's own CI has one. It cannot hide a failure:
+    "A default status check of `success()` is applied unless you include one
+    of these functions", and `success` "Returns `true` when all previous steps
+    have succeeded" (Expressions, Status check functions). So a step with no
+    `if` does not run after the check failed. `continue-on-error` "Prevents a
+    job from failing when a step fails" (Workflow syntax): without it, the
+    failed check fails the job. A step with `uses` is refused, because an
+    action can have a `pre` part, which runs "at the start of a job, before
+    the `main:` action begins" (Metadata syntax, `runs.pre`). No step can come
+    before the check.
+  - **The keys of the job** are on a list: `name`, `needs`, `if`, `runs-on`,
+    `permissions`, `timeout-minutes` and `steps`. Any other key refuses:
+
+    | Key | Answer | Why |
+    |---|---|---|
+    | `runs-on` | only `ubuntu-latest` | On a self-hosted runner, or one that an expression names, the factory does not know what `pwsh` is. |
+    | `timeout-minutes` | a whole number, 1 to 999 | GitHub cancels a job that takes too long, and cancelled is not success. |
+    | `permissions` | free | The check uses no token, and a later step runs only after the check passed. |
+    | `env`, `defaults` | refuse | They reach the check step. |
+    | `container`, `services` | refuse | The check then runs in, or beside, an image that the branch chose. |
+    | `strategy` | refuse | A matrix can make many jobs, or none. |
+    | `outputs`, `concurrency`, `environment`, `uses`, and each other key | refuse | The factory's job has none, and a new key of GitHub is not known to be harmless. |
+
+  - **The keys of the workflow** outside `jobs` are on a list too: `name`,
+    `run-name`, `on`, `permissions`, `concurrency`, `cache-mode` and
+    `defaults`. `concurrency` can only cancel a run, and a cancelled run does
+    not pass the guard. `defaults` can hold only `run` with `shell`: "GitHub
+    uses the most specific default setting", and the check step names its own
+    shell. A default `working-directory` reaches the check, so it refuses.
+  - **`env` at the top of the workflow refuses.** It gives its variables to
+    "the steps of all jobs in the workflow" (Workflow syntax, `env`), and the
+    factory does not know that each name is harmless for the check. **The
+    cost:** many ordinary workflows have it. Such a target gets no merge until
+    the owner moves each variable to the jobs that use it. The bootstrap and
+    the readiness check say so before the first merge. This is a choice of the
+    factory, and the owner can reverse it.
+  - **Which job.** The job whose `name` is exactly `CI result`, plain or in
+    quotes. Two such jobs are Not known. A name as a block text, over
+    more than one line or with an escape in quotes is read as the text that
+    YAML gives. The file is Not known when that text differs from `CI result`
+    only in its spaces and line breaks. It is also Not known when a block text
+    or an escape gives exactly `CI result`, and when a `name` is empty: GitHub's documentation does not say what it shows
+    for an empty name (Workflow syntax, `jobs.<job_id>.name`,
+    https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
+    read 2026-12-24 from the page source). A name with an expression
+    is another name. GitHub can show such a job as `CI result` too: the guard
+    then needs both to pass, because every job with that name in the runs
+    counts.
+  - **A key two times** makes the file Not known, in every mapping of it. YAML
+    asks for unique keys (YAML 1.2.2, section 3.2.1.1), and which one GitHub
+    takes is not known. A job id is such a key: a second `ci-result:` block
+    can hide the first. At the top of the workflow, in `jobs`, in the job and
+    in its steps, two keys that differ only in case count as one key.
+  - **A workflow file on main that the factory cannot read** can hold the job,
+    so the CI workflow is Not known and the guard refuses each merge. The
+    merge proof names each such file (`ciWorkflowsNotRead`), and the guard's
+    reason names it too. The bootstrap says it in each state of the CI, and
+    the readiness check says Not known. Both give the cause, with the line or
+    the job. The guard's reason names three files at most, and counts the
+    others and each file name that it does not write. The reason for `CI
+    result` on main has the same cause, so it is one short sentence with no
+    file names. The agent guide lists
+    the forms, and one test holds the list and the reader together. The owner
+    merges the correction, because the guard refuses each merge until then.
+  - **Not known in the proof.** When the file is there and its text does not
+    show one clear `CI result` job, `ciResultJob.found` is null. The guard's
+    reason then says how to write the file.
+  - **A target with its own `CI result` job**, with its own script, gets no
+    merge. The bootstrap never changes that job. The bootstrap, the readiness
+    check and the guard's reason name what differs and what to do. The text
+    of the job is in the agent guide (`docs/agent-guide.md`, The CI result
+    job). The guard's reason names the first differences, and counts the
+    others.
+  - **One kind of fault at a time.** The guard gives one reason for the job,
+    in this order: no such job, a job that it does not need, its `if`,
+    `continue-on-error`, then what differs from the factory's job. After the
+    owner corrects one, the guard names the next.
+  - **A new factory release can change the script.** The guard accepts only
+    the script of its own factory version. A target with the older script gets
+    a refusal that names the older version as a possible cause, and the same
+    fix. The pull request that brings the new script passes this check,
+    because the guard reads the job at the head commit.
+  - **What the guard does not see.** The jobs that `CI result` needs can have
+    tests that prove nothing. Another job of the run can have a token that
+    writes to GitHub: whether it can change the result of the `CI result` job
+    is not verified (SF-CI-CHECKRUN-PROBE-1). A self-hosted runner can have
+    the label `ubuntu-latest`: which runner GitHub then takes is not verified.
+    The factory trusts the image of the GitHub-hosted runner.
+  - **The sources.** Workflow syntax and Contexts (the pages below),
+    Expressions
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/expressions)
+    and Metadata syntax
+    (https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax),
+    read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`. No sandbox run has shown the
+    refusal yet (SF-CI-RESULT-STEP-SANDBOX-1).
 - **No job of the CI workflow has `continue-on-error`**
   (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
   CI workflow at the head commit has the key on the job or on a step, and
-  names each job. The `CI result` job counts too. Only the plain word `false`
-  passes. `true`, an expression, a text in quotes, an alias and an empty
+  names the first jobs and counts the others. The `CI result` job counts too. Only the plain word `false`
+  passes, and on the `CI result` job even that refuses, because the factory's
+  own job does not have the key (above). `true`, an expression, a text in quotes, an alias and an empty
   value each refuse, because only `false` is known to change nothing.
   - **Why, on a step.** The key "Prevents a job from failing when a step
     fails" (Workflow syntax, `jobs.<job_id>.steps[*].continue-on-error`).
@@ -1943,7 +2106,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     written with `?`, a tag, a tab outside a block text, an unusual line break, a number after `|` or `>`, an anchor
     name used two times, and a second document. The proof then says null, and
     the guard refuses as Not known. The guard's reason says how to write the
-    workflow. The bootstrap names the line.
+    workflow. The bootstrap names the line or the job.
   - **It ends in a short time.** The coordinator holds its lock while it
     reads. A file with more than 200000 characters, or with a line of more
     than 20000, is Not known. So is a tree that is more than 40 levels deep,
@@ -1954,8 +2117,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   - **The words are exact.** `-ceq` in PowerShell does not see some
     characters, for example U+200B: it says that `false` with U+200B in it is
     `false`. So the reader compares each word that lets a job pass with
-    `-cmatch` and `\z`. The other exact comparisons of the proof and the
-    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+    `-cmatch` and `\z`. The fields of a run are compared exactly too (above).
+    The other comparisons of the proof and the guard, for example those of a
+    review record, do not do this yet (SF-ORDINAL-COMPARE-2).
   - The key counts at any depth in a job, so a step in a `parallel` group
     counts. It does not count where GitHub lets the workflow's writer choose
     the names (the page Workflow syntax, above): under `env`, `with`,
@@ -1963,9 +2127,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     step, under `env` of a container or a service, and as the id of a service.
     The rule is the place, not the word: `env` at another place leaves
     nothing out. The value of each service is read.
-  - If the older line reader finds no job named `CI result`, the proof says
-    so only when the tree reader reads the file too. If not, it is Not known:
-    a broken name can hide the job.
+  - The proof takes the `CI result` job from the tree, on main and at the
+    head commit. If the tree reader does not read a workflow file on main,
+    the CI workflow is Not known, because that file could hold the job.
   - The tree and the older line reader (`Read-SfWorkflowJobs`) must give the
     same jobs. If they do not, the answer is Not known.
 - **The test record** (SF-FAIL-BEFORE-PASS-AFTER-1). A test that passes on
@@ -2297,7 +2461,8 @@ needs it, never an empty answer.
   run (How the factory reads CI result, below). Every workflow run of each
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
-  job, and each job with `continue-on-error` (merge proof version 6).
+  job, what differs from the factory's own (since merge proof version 8), and
+  each job with `continue-on-error` (since version 6).
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -2338,7 +2503,7 @@ needs it, never an empty answer.
 - The pause (`factoryPaused`) and the release stop
   (`mergingStoppedForRelease`) come from the labels of the control issue and
   their issue events (section 4, The control issue). The owner sets them.
-- The owner wait (`ownerWait`, version 7) comes from the labels of the job
+- The owner wait (`ownerWait`, since version 7) comes from the labels of the job
   ticket and its issue events (section 4, The labels of a job ticket that
   gate a step): true while the job waits for the owner, also when an account
   that is not an owner removed the label.
@@ -2944,7 +3109,12 @@ module copy in `.factory/module/`:
 - The owner's removal of `factory:needs-owner` answers that stop. The
   coordinator reads the events of the job ticket (`Read-SfJobIssueEvents`)
   and the time an owner last removed the label
-  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). A
+  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). An
+  owner's own removal counts, whatever came before it. If a removal by a Not
+  known author comes after it, or no owner removed the label and such a
+  removal is there, the time is Not known, and the step stops
+  (SF-CONTROL-LABEL-REMOVAL-1). The decider's series (section 6) and the
+  count of the lock notes read the same time. A
   run that ended stops the step only when GitHub made it after that time.
   So the job asks once more, and a new run that ends with no merge stops
   it again. A read of the events that fails is Not known, and the step
@@ -3649,6 +3819,10 @@ the head commit.
   order. A reason that is Not known stays Not known. The reason field holds
   at most 1000 characters: when the texts do not fit, the status comment
   keeps the whole reasons that fit, then says how many more the guard gave.
+  So a reason of the guard that lists places of any count has its own limit:
+  it gives the whole first ones, then how many more there are, and it never
+  cuts one (`Join-SfGuardPart`, SF-CI-RESULT-STEP-1). The version in a reason
+  has no limit yet (SF-GUARD-REASON-LENGTH-1).
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
@@ -6906,11 +7080,15 @@ The steps:
      request or not run on some: a job with its own `if:` condition, a
      `pull_request` trigger with a branch, path or type filter, or a working
      directory in the workflow's top-level defaults. It names each one, and
-     the owner adds the job by hand or changes the workflow. A job added
-     later is the guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
+     the owner changes the workflow. The bootstrap names the job by hand as a
+     way out only where the guard then accepts that job, and it names the
+     section of the agent guide that shows the job. A job added later is the
+     guard's to check (SF-CI-RESULT-NEEDS-1). If a job of that
      CI has `continue-on-error`, the bootstrap still adds the job, and Your
      actions names each such job, because the guard refuses each merge until
-     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1).
+     the owner removes it (SF-CI-CONTINUE-ON-ERROR-1). It does the same for
+     `env` and other keys at the top of that workflow that the guard refuses
+     (SF-CI-RESULT-STEP-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
      target's own: its workflow `.github/workflows/factory-coordinator.yml`
      and the module copy in `.factory/module/` (section 14.5, The bootstrap
@@ -7095,9 +7273,10 @@ and makes no second issue.
 
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
-bootstrap reads it and says whether it needs every other job, and which jobs
-have `continue-on-error`. The readiness check says Not known when the factory
-cannot read that.
+bootstrap reads it and says whether it needs every other job, which jobs
+have `continue-on-error`, and what differs from the factory's own job. The
+guard refuses each merge until the owner puts in the factory's job (section 5,
+Merging). The readiness check says Not known when the factory cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory
 labels. The owner approves both. The target's own files stay as they are.

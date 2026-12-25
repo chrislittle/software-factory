@@ -146,7 +146,8 @@ function Read-SfMergeProofAnswer {
         The settings file and the workflow files of main are read at the head
         commit of the default branch, never at the pull request's branch. The
         same workflow files are read again at the head commit, for the CI
-        result job the runs on the head ran.
+        result job the runs on the head ran: headWorkflowFiles is a list of
+        @{ path; file }, one for each file of main.
     #>
     [CmdletBinding()]
     param(
@@ -235,9 +236,10 @@ function Read-SfMergeProofAnswer {
 
     if ($headSha -and $null -ne $answers.mainWorkflowFiles) {
         $answers.headWorkflowFiles = & $try {
-            $atHead = @{}
-            foreach ($file in $answers.mainWorkflowFiles) { $atHead[$file.path] = Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha }
-            $atHead
+            # A list, never a table keyed by the path: @{} ignores case, so the
+            # text of ci.yml took the place of CI.yml (SF-CI-RESULT-STEP-1).
+            $atHead = @(foreach ($file in $answers.mainWorkflowFiles) { @{ path = $file.path; file = (Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha) } })
+            , $atHead
         }
     }
     $answers
