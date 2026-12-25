@@ -141,6 +141,8 @@ Describe 'Get-SfTestBlocks: the blocks of a file, from the parser' {
         @{ What = 'a splat on the line of a Describe, for a test that starts before'; Text = "Describe 'c' {`n It 'x' ```n @more { } }; Describe 'd' {`n}"; Want = 'line 4 has a -Skip or a splat' }
         @{ What = 'a test of another block on the line of a Describe'; Text = "Describe 'c' {`n It 'x' { } }; Describe 'd' {`n}"; Want = 'another command starts on line 3, where a Describe starts' }
         @{ What = 'a set-up on the line of a Describe'; Text = "BeforeAll { }; Describe 'd' { }"; Want = 'another command starts on line 2, where a Describe starts' }
+        @{ What = 'a clean-up after the Describe on its line'; Text = "Describe 'd' { }; AfterAll { }"; Want = 'another command starts on line 2, where a Describe starts' }
+        @{ What = 'a Describe with -Skip on its second line'; Text = "Describe 'd' ```n -Skip { }"; Want = 'line 2 has a -Skip or a splat' }
         @{ What = 'a syntax error'; Text = "Describe 'd' { "; Want = 'the parser finds an error in it' }
     ) {
         $found = Get-SfTestBlocks -Path (New-SfPartFile -Text "Describe 'first' { }`n$Text")
