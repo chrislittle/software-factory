@@ -151,4 +151,4 @@ Tests: whole runs with the lock and with no lock. A stop comes before the
 status write, then failed reads past the limit, then good reads: the true
 reason, and the label still on. The same with a removal of the label by a
 worker. Also a late worker beside failed reads of the branch and of the
-comments. Four tests that held the old rules changed, each with a comment.
+comments. Each test that held an old rule changed, with a comment.

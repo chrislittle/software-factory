@@ -7316,14 +7316,28 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             }
 
             # Changed on purpose by SF-READ-WAIT-TIME-1: failed reads make no
-            # wait for the owner, so the other wait is a label on the ticket.
-            It 'the owner ended another wait before the coordinator could say the doubt: the job waits with the doubt' {
+            # wait for the owner, so the other wait is a label on the ticket
+            # (the status comment then does not show it), or a step that failed.
+            It 'the owner ended another wait before the coordinator could say the doubt (<Other>): the job waits with the doubt' -ForEach @(
+                @{ Other = 'a label beside failed reads'; Shown = $false }
+                @{ Other = 'a step that failed'; Shown = $true }
+            ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
-                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/contents/docs/backlog/*' }
                 Use-SfFakeGitHub $gh
-                Set-SfOwnerWait $gh labeled -App 'claude'
-                1..3 | ForEach-Object { $null = Invoke-SfIntakeRun $gh }
-                (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+                if ($Shown) {
+                    $script:tableThrows = $true
+                    Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $script:tableThrows -and -not $Job.Contains('stopReason') } { throw 'PLANTED-TEXT-OF-A-JOB-TICKET' }
+                    $null = Invoke-SfIntakeRun $gh
+                    $script:tableThrows = $false
+                }
+                else {
+                    $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/contents/docs/backlog/*' }
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    1..3 | ForEach-Object { $null = Invoke-SfIntakeRun $gh }
+                }
+                (Get-SfStatusDoc $gh).needsOwner | Should -Be $Shown
+                (Get-SfStatusDoc $gh).reason | Should -Not -BeLike '*Risk: Not known*'
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh unlabeled
                 $gh.failOn = $null
