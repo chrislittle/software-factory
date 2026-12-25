@@ -131,7 +131,9 @@ removal in place of the last.
    A row for a label that is on had the same defect. The rows now go by the
    newest event of an owner and by what came later. A test reads the rows from
    the design and holds them to the code for each of the 4681 sequences, with
-   the label on and off. It failed on the old table. MUTATIONS
+   the label on and off. Mutations of the round: 10 applied, 10 caught (8 in
+   the table: each answer changed, two orders, a row deleted, the old words of
+   a row; 2 in the code).
 2. The design said "never on" and "an old removal" of one issue. Corrected.
 3. The test of a target that was never paused also passes with the old code.
    Said above.
