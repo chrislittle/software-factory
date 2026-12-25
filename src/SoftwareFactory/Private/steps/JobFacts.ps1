@@ -152,6 +152,10 @@ function Get-SfRiskAccepted {
         (Get-SfTitleChangedTime), or $null. The owner may then have ended the
         wait of a title with no item ID, which the status comment cannot show
         (SF-STATUS-NO-ITEM-1). So the shown reason must name that change.
+        The reason must also say that the removal accepts the risk
+        (Get-SfRiskAcceptWords). A reason with a second doubt, about the
+        intake or what "done" means, says another act: set Ready by hand. A
+        new answer can end that doubt before the owner removes the label.
         An owner who ended another wait (a failed read, a step that stopped)
         accepted nothing. Everything else is false: the job waits for the
         owner with the reason.
@@ -165,6 +169,7 @@ function Get-SfRiskAccepted {
         [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$TitleChangedAt
     )
     if ($ShownReason -isnot [string] -or -not $ShownReason.Contains((Get-SfRiskNotSureWords)) -or $null -eq $Series) { return $false }
+    if (-not $ShownReason.Contains((Get-SfRiskAcceptWords))) { return $false }
     if ($null -ne $TitleChangedAt -and -not $ShownReason.Contains((Get-SfTitleChangedWords -At $TitleChangedAt))) { return $false }
     $Series.State -ceq 'open' -and $null -ne $Series.After -and $null -ne $AnswerAt -and $Series.After -gt $AnswerAt
 }
@@ -175,6 +180,14 @@ function Get-SfRiskNotSureWords {
     [OutputType([string])]
     param()
     'Risk: Not known. The decider is not sure.'
+}
+
+function Get-SfRiskAcceptWords {
+    <# The sentence that says what accepts a normal risk. Get-SfRiskAccepted finds it again in the status comment. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'To accept a normal risk, the owner removes the label that makes the job wait.'
 }
 
 function Get-SfTitleChangedWords {
@@ -236,15 +249,11 @@ function Get-SfJobFactsWrite {
         gives the facts document the key ask, for the step ask-decider
         (SF-DECIDER-FIRE-1).
         -RiskAccepted: the owner accepted a normal risk that the decider was
-<<<<<<< ours
         not sure of (Get-SfRiskAccepted). -TitleChangedAt: the newest change of
         the title, which the reason of the risk doubt must name (Get-SfRiskAcceptedState),
         or $null.
-=======
-        not sure of (Get-SfRiskAccepted).
         -StoredDoneMeans: the field doneMeans that the status comment holds,
         or $null when there is no status comment (SF-DONE-MEANS-INTAKE-1).
->>>>>>> theirs
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).
         One key more, ready ($true), only when the decider says eligible,
@@ -280,11 +289,8 @@ function Get-SfJobFactsWrite {
         [Parameter()][AllowNull()][AllowEmptyString()][object]$Answer,
         [Parameter()][AllowNull()][object]$DeciderRead,
         [Parameter()][bool]$RiskAccepted = $false,
-<<<<<<< ours
-        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$TitleChangedAt
-=======
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$TitleChangedAt,
         [Parameter()][AllowNull()][object]$StoredDoneMeans
->>>>>>> theirs
     )
     $notKnown = { param($why) [ordered]@{ add = [string[]]@(); needsOwner = $true; reason = $why } }
     $labels = @()
@@ -430,15 +436,14 @@ function Get-SfJobFactsWrite {
         if ($unknown.Count -and $add.Count) { $why.Add('The coordinator wrote the other job facts.') }
         if ($doneWhy) { $why.Add($doneWhy) }
         if ($intakeWhy) { $why.Add($intakeWhy) }
-<<<<<<< ours
-        elseif ($acceptRisk) {
-            if ($null -ne $TitleChangedAt) { $why.Add((Get-SfTitleChangedWords -At $TitleChangedAt)) }
-            $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.')
-        }
-        return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = ($why -join ' ') }
-=======
         if ($intakeWhy -or $doneWhy) { $why.Add((Get-SfIntakeOwnerWords)) }
-        elseif ($acceptRisk) { $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.') }
+        elseif ($acceptRisk) {
+            # Only with the sentence that says what the removal does. A wait
+            # for the intake or for "done" says another thing, so its end must
+            # not count for the title change.
+            if ($null -ne $TitleChangedAt) { $why.Add((Get-SfTitleChangedWords -At $TitleChangedAt)) }
+            $why.Add((Get-SfRiskAcceptWords))
+        }
         $waits = [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = ($why -join ' ') }
         if ($store) { $waits['doneMeans'] = $store }
         return $waits
@@ -447,7 +452,6 @@ function Get-SfJobFactsWrite {
         $facts = [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $false; reason = 'The coordinator wrote the job facts. ' + ($words -join ' ') }
         if ($store) { $facts['doneMeans'] = $store }
         return $facts
->>>>>>> theirs
     }
     # A run stopped between the labels and the status: the sentences first.
     if ($store) { return [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = 'The coordinator stored what "done" means for the job. The job facts are known.'; doneMeans = $store } }

@@ -479,16 +479,19 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
     }
 
     It 'the owner accepted the risk only when the wait shown named this doubt and an owner ended it: <What> is <Want>' -ForEach @(
-        @{ What = 'the reason with an owner''s removal'; Reason = 'Risk: Not known. The decider is not sure. To accept x.'; State = 'open'; After = $true; Want = $true }
-        @{ What = 'another reason'; Reason = 'Risk: Not known. The decider gave no answer.'; State = 'open'; After = $true; Want = $false }
+        @{ What = 'the reason with an owner''s removal'; Reason = 'Risk: Not known. The decider is not sure. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'open'; After = $true; Want = $true }
+        # The join with SF-DONE-MEANS-INTAKE-1: a reason that tells the owner
+        # to set Ready by hand does not say that the removal accepts the risk.
+        @{ What = 'a reason that does not say what accepts it'; Reason = 'Risk: Not known. The decider is not sure. Intake: Not known.'; State = 'open'; After = $true; Want = $false }
+        @{ What = 'another reason'; Reason = 'Risk: Not known. The decider gave no answer. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'open'; After = $true; Want = $false }
         @{ What = 'no wait shown'; Reason = $null; State = 'open'; After = $true; Want = $false }
-        @{ What = 'a wait that no owner ended'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'none'; After = $true; Want = $false }
-        @{ What = 'no removal at all'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $false; Want = $false }
+        @{ What = 'a wait that no owner ended'; Reason = 'Risk: Not known. The decider is not sure. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'none'; After = $true; Want = $false }
+        @{ What = 'no removal at all'; Reason = 'Risk: Not known. The decider is not sure. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'open'; After = $false; Want = $false }
         # The removal must come after the answer that the job has now (review
         # of SF-INTAKE-READY-1).
-        @{ What = 'an answer from after the removal'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $true; AnswerAt = 1; Want = $false }
-        @{ What = 'an answer from the second of the removal'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $true; AnswerAt = 0; Want = $false }
-        @{ What = 'an answer with no time'; Reason = 'Risk: Not known. The decider is not sure.'; State = 'open'; After = $true; AnswerAt = $null; Want = $false }
+        @{ What = 'an answer from after the removal'; Reason = 'Risk: Not known. The decider is not sure. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'open'; After = $true; AnswerAt = 1; Want = $false }
+        @{ What = 'an answer from the second of the removal'; Reason = 'Risk: Not known. The decider is not sure. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'open'; After = $true; AnswerAt = 0; Want = $false }
+        @{ What = 'an answer with no time'; Reason = 'Risk: Not known. The decider is not sure. To accept a normal risk, the owner removes the label that makes the job wait.'; State = 'open'; After = $true; AnswerAt = $null; Want = $false }
     ) {
         $series = [pscustomobject]@{ State = $State; After = $(if ($After) { [DateTimeOffset]::UnixEpoch } else { $null }); Cause = $null }
         $seconds = if ($_.ContainsKey('AnswerAt')) { $_.AnswerAt } else { -1 }
@@ -496,7 +499,6 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         InModuleScope SoftwareFactory -Parameters @{ r = $Reason; s = $series; a = $answerAt } { param($r, $s, $a) Get-SfRiskAccepted -ShownReason $r -Series $s -AnswerAt $a } | Should -Be $Want
     }
 
-<<<<<<< ours
     # Review of SF-STATUS-NO-ITEM-1: the reason must name the newest change.
     It 'a changed title: the owner accepted the risk only when the reason names it: <What> is <Want>' -ForEach @(
         @{ What = 'no word of it'; Add = ''; Want = $false }
@@ -506,7 +508,7 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         InModuleScope SoftwareFactory -Parameters @{ add = $Add } {
             param($add)
             $series = [pscustomobject]@{ State = 'open'; After = [DateTimeOffset]::UnixEpoch; Cause = $null }
-            Get-SfRiskAccepted -ShownReason ((Get-SfRiskNotSureWords) + $add) -Series $series -AnswerAt ([DateTimeOffset]::UnixEpoch.AddSeconds(-1)) -TitleChangedAt ([DateTimeOffset]::new(2026, 12, 25, 10, 0, 1, [TimeSpan]::Zero))
+            Get-SfRiskAccepted -ShownReason ((Get-SfRiskNotSureWords) + $add + ' ' + (Get-SfRiskAcceptWords)) -Series $series -AnswerAt ([DateTimeOffset]::UnixEpoch.AddSeconds(-1)) -TitleChangedAt ([DateTimeOffset]::new(2026, 12, 25, 10, 0, 1, [TimeSpan]::Zero))
         } | Should -Be $Want
     }
 
@@ -520,7 +522,8 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         $got = InModuleScope SoftwareFactory -Parameters @{ e = $Events } { param($e) Get-SfTitleChangedTime -Events $e }
         $got.Known | Should -Be $Known
         if ($null -eq $Second) { $got.Time | Should -BeNullOrEmpty } else { $got.Time.UtcDateTime.ToString('HH:mm:ss') | Should -BeExactly "10:00:0$Second" }
-=======
+    }
+
     # SF-DONE-MEANS-INTAKE-1 (design section 4, What "done" means, The step at intake).
     Context 'what "done" means (SF-DONE-MEANS-INTAKE-1)' {
         BeforeAll {
@@ -661,7 +664,6 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
             $w.Contains('doneMeans') | Should -BeFalse
             $w.reason | Should -BeLike '*Intake: Not known. The answer of the decider has the schema version 2.*'
         }
->>>>>>> theirs
     }
 
     It 'the longest reasons fit in the status comment (1000 characters)' {

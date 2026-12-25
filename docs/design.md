@@ -1013,8 +1013,12 @@ each run that steps the job:
   so the owner accepts a normal risk when an owner ends that wait. The
   coordinator reads it from the issue events, as the question to the decider
   does (section 6). The status comment must show a wait for the owner whose
-  reason names this doubt, and an owner must have removed
-  `factory:needs-owner` after that status. So an owner who ended another wait
+  reason names this doubt and says that the removal of the label accepts a
+  normal risk. An owner must have removed `factory:needs-owner` after that
+  status. A reason with a second doubt, about the intake or what "done" means,
+  does not say it: that reason tells the owner to set Ready by hand. So if a
+  new answer ends the second doubt, the removal still accepts nothing, and the
+  job waits again with the reason that says it. So an owner who ended another wait
   (a failed read, a step that stopped) accepted nothing. The removal must also
   come after the comment of the answer that the job has now. The status can
   still show the wait of an older answer, when the run that asked the decider
@@ -1238,8 +1242,9 @@ version 3). The field has an answer and a list of sentences.
     in each run. The end of the wait does not accept the risk while the
     sentences are not sure, as with an intake answer that is not eligible.
     The reason then does not say that the removal accepts the risk, because
-    the removal alone does not help. When the sentences are written, the
-    removal accepts the risk as before. If the status comment shows the
+    the removal alone does not help. It also does not name a changed title
+    (section 4, The decider is not sure of the risk). When the sentences are
+    written, the removal accepts the risk as before. If the status comment shows the
     risk doubt and holds no sentences, the step stores the sentences first
     and replaces that reason. The owner must then accept the risk one time
     more, as after a failed read (SF-RISK-ACCEPT-FAILED-READ-1). The

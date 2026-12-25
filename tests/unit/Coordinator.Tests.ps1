@@ -7602,6 +7602,87 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
             }
 
+            # The join with SF-STATUS-NO-ITEM-1: a wait for "done" or for the
+            # intake, a changed title, and the owner who accepts a risk.
+            It 'the item changes and the decider doubts the risk of the new one, <Lock> lock: the end of the wait for the old item accepts no risk, and the next end does' -ForEach @(
+                @{ Lock = 'comment' }, @{ Lock = 'none' }
+            ) {
+                $gh = New-SfIntakeGitHub -Lock $Lock -Json (Get-SfDoneAnswer 'written' -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfFakeTitle $gh 'SF-DEMO-2: another item'
+                Set-SfSecondItem $gh
+                Remove-SfDeciderAnswer $gh
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' $script:doneOther -Change @{ item = 'SF-DEMO-2'; risk = 'not-sure' })
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Assert-SfRiskNotAccepted $gh
+                (Get-SfStatusDoc $gh).item | Should -BeExactly 'SF-DEMO-2'
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneOther
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+            }
+
+            It 'not sure what "done" means, not sure of the risk, and a changed title, <Lock> lock: no end of the wait accepts the risk, and the reason does not say that it does' -ForEach @(
+                @{ Lock = 'comment' }, @{ Lock = 'none' }
+            ) {
+                $gh = New-SfIntakeGitHub -Lock $Lock -NotPaused -Json (Get-SfDoneAnswer 'not-sure' @() -Change @{ risk = 'not-sure' })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                foreach ($title in 'a demo item', 'SF-DEMO-1: a demo item') {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfFakeTitle $gh $title
+                    $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                }
+                foreach ($turn in 1..3) {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh unlabeled
+                    $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                    Get-SfLabelsSorted $gh | Should -BeExactly $script:doneSorted
+                    $why = (Get-SfStatusDoc $gh).reason
+                    $why | Should -BeLike 'Risk: Not known. The decider is not sure.*What "done" means: Not known.*To build the job*'
+                    $why | Should -Not -Match 'To accept a normal risk|The title of the job ticket changed'
+                }
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'not-sure'
+                @(Get-SfStarts $gh).Count | Should -Be 0
+            }
+
+            It 'the reason names the risk doubt and another doubt (<Other>), then a new answer keeps only the risk doubt, <Lock> lock, title changed: <Renamed>: the end of that wait accepts no risk, and the next end does' -ForEach @(
+                foreach ($l in 'comment', 'none') {
+                    foreach ($r in $true, $false) {
+                        @{ Lock = $l; Renamed = $r; Other = 'the intake, with the sentences stored'; Change = @{ intake = 'not-sure' }; Done = 'written' }
+                        @{ Lock = $l; Renamed = $r; Other = 'the intake and the sentences'; Change = @{ intake = 'not-sure' }; Done = 'not-sure' }
+                    }
+                }
+            ) {
+                $c = $Change.Clone(); $c.risk = 'not-sure'
+                $gh = New-SfIntakeGitHub -Lock $Lock -Json (Get-SfDoneAnswer $Done -Change $c)
+                Use-SfFakeGitHub $gh
+                if ($Renamed) { Set-SfFakeTitle $gh 'SF-DEMO-1: a demo item, new words' }
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                # This reason tells the owner to set Ready by hand. It does not
+                # say that the removal of the label accepts the risk.
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*To build the job*'
+                (Get-SfStatusDoc $gh).reason | Should -Not -Match 'To accept a normal risk'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Remove-SfDeciderAnswer $gh
+                Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' -Change @{ risk = 'not-sure' })
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*To accept a normal risk, the owner removes the label*'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
+            }
+
             It 'the item changes after To sort: the job does not go back, and the builder gets Not known with no old sentence' {
                 $gh = New-SfIntakeGitHub
                 Use-SfFakeGitHub $gh

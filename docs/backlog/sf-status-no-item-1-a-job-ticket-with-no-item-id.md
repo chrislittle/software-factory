@@ -215,3 +215,25 @@ and that accepted the risk.
 - **Tests.** One whole-run test with both lock choices, seen to fail first.
 
 **Mutation checks of round 6.** 1 applied, 1 caught.
+
+### The join with SF-DONE-MEANS-INTAKE-1 (2026-12-25)
+
+SF-DONE-MEANS-INTAKE-1 stores what "done" means at To sort, and a job can wait
+for that. The two were traced together.
+
+- **One fault, corrected.** The reason named the doubt about the risk and a
+  second doubt, about the intake. It told the owner to set Ready by hand. Then
+  a new answer ended the second doubt, and the owner removed the label. That
+  accepted the risk, when the sentences were stored already and the title never
+  changed. A removal now accepts a risk only when the shown reason says that it
+  does. This is stricter than before. The rule came from SF-INTAKE-READY-1.
+- **The reason for "done" or for the intake names no changed title.** Only the
+  reason that says what accepts the risk names it. So the end of another wait
+  never counts for the title.
+- **Not sure what "done" means is never accepted by a removal,** with a changed
+  title too. A test holds it.
+- **The risk of another item** (SF-RISK-ACCEPT-ITEM-1). A new item needs a
+  changed title, so the title rule stops this case now. A test holds it. That
+  item stays open for an event that GitHub lists late.
+- **Tests.** Three whole-run tests, 12 cases. The two cases of the fault were
+  seen to fail first. The other ten passed with the joined code.
