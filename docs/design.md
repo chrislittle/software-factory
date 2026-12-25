@@ -1168,21 +1168,59 @@ does not have to be: an Azure Functions coordinator has no lock issue.
 Anybody with write access can set a label, so a label counts only when an
 owner set it. The owners are the GitHub accounts in `owners` in the settings
 file. The merge proof reads the issue's labels and every page of its issue
-events, and gives for each label:
+events, and gives an answer for each label. The first row that fits gives the
+answer. "Later" means after the newest event of an owner, or each event when
+no owner made one.
 
-| The label is | The events say | The proof says |
+| The label is | The events of the label say | The proof says |
 |---|---|---|
-| on the issue | an owner made the newest `labeled` event | true |
-| on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
-| not on the issue | nobody removed it after an owner set it | false |
-| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
-| not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
+| either | an event has a Not known author | Not known |
+| on the issue | the newest event is an owner's `labeled` event | true |
+| on the issue | anything else, or no event | Not known |
+| not on the issue | the newest event of an owner is `labeled` | Not known |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account | false |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account | Not known |
+
+`tests/unit/JobLabelRules.Tests.ps1` reads this table. It compares the answer
+of each row with the code: the first row for labels or events that were not
+read, and the other rows for every sequence of up to 4 events. The case that
+`controlIssue` is null has its own test in `tests/unit/MergeProof.Tests.ps1`.
 
 A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
 Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
+This clears each Not known of the table, except the first two rows: a read
+that failed, and an event with a Not known author.
+
+**A removal that no event explains** (SF-CONTROL-LABEL-REMOVAL-1). A removal
+proves that the label was on. If no event before it shows that, an event is
+missing, and nobody can say who set the label. It is not verified that GitHub
+can give such a list. Each case, while the label is off:
+
+- **An owner's own removal** is an answer, also with no event before it: the
+  owner wanted the label off.
+- **A removal by another account** is Not known when no event shows that the
+  label was on. This is also so after an older removal: the label cannot be
+  removed two times with no event between them. It stays Not known until an
+  owner's own event, whatever other accounts do after it.
+- **A removal by another account after another account set the label** is
+  false. Only an owner's label counts, so there was no pause. This is not the
+  rule of the owner wait (below), where the label counts whoever set it.
+- **An event with a Not known author** is Not known, also when an owner's own
+  removal comes after it. The owner then has no way out by the label. No
+  recorded event has such an author (SF-CONTROL-LABEL-AUTHOR-1).
+- **An event that GitHub lists late.** If an owner set the label and no
+  removal is listed, the answer is Not known. If only another account set it
+  and no removal is listed, the answer is false: that label never counted. If
+  GitHub lists none of the events yet, nothing shows that one is missing, and
+  the answer is false.
+
+An issue whose label was never on has no event of it, so the answer is false.
+If an issue has an old removal that no event explains, the owner sets the
+label and removes it, one time. Then the answer is false.
+
 A label event counts as the owner's only when its login is in `owners` and
 it has no `performed_via_github_app`: the owner made it directly, not
 through a GitHub App (SF-OWNER-LABEL-APP-1, decided 2026-11-29). An event
@@ -3006,7 +3044,12 @@ module copy in `.factory/module/`:
 - The owner's removal of `factory:needs-owner` answers that stop. The
   coordinator reads the events of the job ticket (`Read-SfJobIssueEvents`)
   and the time an owner last removed the label
-  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). A
+  (`Get-SfOwnerLabelRemovedTime`, the owner rules of the pause label). An
+  owner's own removal counts, whatever came before it. If a removal by a Not
+  known author comes after it, or no owner removed the label and such a
+  removal is there, the time is Not known, and the step stops
+  (SF-CONTROL-LABEL-REMOVAL-1). The decider's series (section 6) and the
+  count of the lock notes read the same time. A
   run that ended stops the step only when GitHub made it after that time.
   So the job asks once more, and a new run that ends with no merge stops
   it again. A read of the events that fails is Not known, and the step

@@ -1153,6 +1153,14 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
                 @{ Case = 'off, set by O, removed by S, set by O, removed by O (the owner clears it)'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
                 @{ Case = 'off, set by O, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner')); Want = $null }
                 @{ Case = 'off, set by S, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger')); Want = $false }
+                # SF-CONTROL-LABEL-REMOVAL-1: a removal that no event explains.
+                @{ Case = 'off, the only event is a removal by S'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, the only event is a removal by an account with no login (a deleted account)'; On = $false; Ev = @(@('unlabeled', $l, '')); Want = $null }
+                @{ Case = 'off, the only event is a removal by O'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'off, set and removed by O, then removed by S with no event that set it'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, removed by S with no event that set it, then set and removed by S (it stays Not known)'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, removed by S with no event that set it, then set and removed by O (the way out)'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'on, removed by S with no event that set it, then set by O'; On = $true; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Want = $true }
                 @{ Case = 'off, removed by S, then set and removed by O'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
                 @{ Case = 'off, set by O and removed by S, listed in the other order'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T03:00:00Z', '2026-11-29T02:00:00Z'); Want = $null }
                 @{ Case = 'off, set by O and removed by S in one second, in the order of their ids'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T02:00:00Z'); Ids = @(2, 1); Want = $null }
@@ -1191,6 +1199,40 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
         (Get-SfTestReasonKey $decision) -join ', ' | Should -BeExactly $Want
         @($decision.reasons).text | Should -BeExactly $Text
+    }
+
+    # SF-CONTROL-LABEL-REMOVAL-1: whole guard answers, for both labels. S is
+    # an account that is not an owner, U an event with no
+    # performed_via_github_app (the author is Not known).
+    It 'the guard on a <Label> that is off, <Case>: <Want>' -ForEach @(
+        foreach ($pair in @(@{ Label = 'factory:paused'; Check = 'factoryPaused' }, @{ Label = 'factory:release-stop'; Check = 'releaseStop' })) {
+            $refuse = "refuse $($pair.Check):notKnown"
+            @(
+                @{ Case = 'no event of it'; Ev = @(); Want = 'allow ' }
+                @{ Case = 'S set and removed it, and no owner touched it'; Ev = @('S labeled', 'S unlabeled'); Want = 'allow ' }
+                @{ Case = 'only a removal by S'; Ev = @('S unlabeled'); Want = $refuse }
+                @{ Case = 'a removal by S, and then S set and removed it'; Ev = @('S unlabeled', 'S labeled', 'S unlabeled'); Want = $refuse }
+                @{ Case = 'the owner set and removed it, and then only a removal by S'; Ev = @('O labeled', 'O unlabeled', 'S unlabeled'); Want = $refuse }
+                @{ Case = 'only a removal by the owner'; Ev = @('O unlabeled'); Want = 'allow ' }
+                @{ Case = 'a removal by S, and then the owner set and removed it'; Ev = @('S unlabeled', 'O labeled', 'O unlabeled'); Want = 'allow ' }
+                @{ Case = 'only a removal by U'; Ev = @('U unlabeled'); Want = $refuse }
+                # Less strict here is the owner's decision (SF-CONTROL-LABEL-AUTHOR-1).
+                @{ Case = 'a removal by U, and then the owner set and removed it'; Ev = @('U unlabeled', 'O labeled', 'O unlabeled'); Want = $refuse }
+            ) | ForEach-Object { $_.Label = $pair.Label; $_ }
+        }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        $n = 0
+        $events = @(foreach ($line in $Ev) {
+                $n++
+                $by, $kind = $line.Split(' ')
+                $e = New-SfTestEvent -Kind $kind -Label $Label -Id (50000000000 + $n) -Login $(if ($by -ceq 'S') { 'contoso-stranger' } else { 'contoso-owner' }) -At ('2026-11-29T02:0{0}:00Z' -f $n)
+                if ($by -ceq 'U') { $e.Remove('performed_via_github_app') }
+                $e
+            })
+        Set-SfTestControl -Answers $answers -Labels @() -Events $events
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        "$($decision.decision) $((Get-SfTestReasonKey $decision) -join ', ')" | Should -BeExactly $Want
     }
 
     It 'counts only the owners that main''s settings name' {
