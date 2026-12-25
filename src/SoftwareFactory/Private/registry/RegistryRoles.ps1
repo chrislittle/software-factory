@@ -21,8 +21,8 @@ function Get-SfRegistryRole {
         # The decider waits, and does not stop the install
         # (SF-WORKTYPE-STARTER-SET-1): the decider workflow of the starter
         # set is not built (SF-DECIDER-WORKFLOW-1), and the coordinator counts
-        # no answer from any other place. So each job with a missing job fact
-        # waits for the owner, as the decider line of Your actions says.
+        # no answer from any other place. So each new job, also with all its
+        # job facts on labels (SF-INTAKE-READY-1), waits for the owner, as the decider line of Your actions says.
         # Design section 3a: only an answer of the decider workflow counts, so
         # the reason names that one place (Place) and no other decider.
         [pscustomobject]@{ Role = 'decider'; Words = 'the decider'; Required = $false; Place = 'decider-workflow' }
@@ -123,7 +123,7 @@ function Compare-SfWorkTypeRegistry {
     )
 
     if (-not (Test-SfWorkTypeRegistryMark -Registry $Before) -or -not (Test-SfWorkTypeRegistryMark -Registry $After)) {
-        throw 'Not known: a work-type registry did not come through its reader. The change was not compared.'
+        throw 'Not known: a work-type registry did not come through its reader. The factory did not compare the change.'
     }
 
     $afterByKey = @{}
@@ -138,10 +138,10 @@ function Compare-SfWorkTypeRegistry {
         $oldName = $oldName.Substring(0, 1).ToUpperInvariant() + $oldName.Substring(1)
         $first = if ($new) { "$oldName is off. It gets no new job." } else { "$oldName is no longer in the registry. It gets no new job." }
         $count = if ($Running.Contains($old['key'])) { $Running[$old['key']] } else { 0 }
-        $tail = if ($null -eq $count) { 'Its running jobs finish. How many run is not known.' }
-        elseif ($count -eq 0) { 'It has no running job.' }
-        elseif ($count -eq 1) { 'Its 1 running job finishes.' }
-        else { "Its $count running jobs finish." }
+        $tail = if ($null -eq $count) { 'The jobs that run on it finish. How many run is not known.' }
+        elseif ($count -eq 0) { 'No job runs on it.' }
+        elseif ($count -eq 1) { 'The 1 job that runs on it finishes.' }
+        else { "The $count jobs that run on it finish." }
 
         [pscustomobject]@{ WorkType = $old['key']; Running = $count; Stop = $false; Reason = "$first $tail" }
     }

@@ -53,7 +53,8 @@ function Invoke-SfPcWorkerRun {
         fails gives git's reason in the line of the worker.
     .OUTPUTS
         An object with Report (the lines for the session of the task), and
-        Started, Running, Ended and Stopped (the counts of the run).
+        Started, Running, Ended and Stopped (the counts of the run). Running
+        also counts a worker whose state is Not known (SF-PC-RUN-COUNT-1).
     .EXAMPLE
         (Invoke-SfPcWorkerRun -Repository contoso/target).Report
     #>
@@ -156,7 +157,7 @@ function Invoke-SfPcWorkerRun {
         # folder here: an empty one reads as "no worker started"
         # (SF-PC-WORKER-FOLDER-MOVE-1).
         if (-not (Test-SfPcWorkerFolderOwner -Folder $folder -StartRecordId ([long]$worker['id']) -Claim $item.Claim)) {
-            $words = 'Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: the folder was moved or deleted, the command cannot read it, another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
+            $words = 'Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: something moved or deleted the folder, or the command cannot read it. Or another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
             $did = 'The command wrote no end record.'
             if ($name -ceq 'stop') { $words = "the job is stopped. $words"; $did = 'The command stopped nothing and wrote no end record.' }
             return [pscustomobject]@{ Answer = $null; Reason = "$words $did $(Get-SfPcWorkerEndByHandWords -Job $job -Worker $worker)" }
@@ -228,7 +229,7 @@ function Invoke-SfPcWorkerRun {
         if ($item.Action -ceq 'status' -and $ran.Reason) { $said = " The status script said: $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)" }
         switch ($done) {
             'written' {
-                if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. $(if ($ran.Answer -ceq 'stopped') { 'The command stopped the worker and wrote' } else { 'The worker was not running. The command wrote' }) the end record with failed.") }
+                if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. $(if ($ran.Answer -ceq 'stopped') { 'The command stopped the worker and wrote' } else { 'The command found no worker process that runs. It wrote' }) the end record with failed.") }
                 else { $count.Ended++; $lines.Add("${head}: the worker ended with no end record. The command wrote the end record with failed.$said") }
                 if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
             }
@@ -383,7 +384,7 @@ function Invoke-SfPcWorkerRun {
         try { Copy-SfPcRepository -Repository $Repository -Branch $branch -Destination (Join-Path $folder 'clone') -TimeoutSeconds $limits.CloneSeconds }
         catch {
             # The text of git is shown, never obeyed (Get-SfPcCloneFailureWords).
-            $lines.Add("${head}: Not known: the command could not clone the default branch. $(Get-SfPcCloneFailureWords -Data $_.Exception.Data) It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not clone the default branch. $(Get-SfPcCloneFailureWords -Data $_.Exception.Data) It wrote no end record. The next run reads that the worker does not run.")
             continue
         }
         # The id of the start record that this run checked by its author: the
@@ -391,14 +392,14 @@ function Invoke-SfPcWorkerRun {
         # it is a file).
         try { Write-SfPcStartRecordFile -Folder $folder -Job $job -StartRecordId ([long]$worker['id']) }
         catch {
-            $lines.Add("${head}: Not known: the command could not write the start record file. It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not write the start record file. It wrote no end record. The next run reads that the worker does not run.")
             continue
         }
         # The clone can take minutes: read the labels again just before the
         # start, so that a job stopped meanwhile starts no worker.
         $labelsNow = $null
         try { $labelsNow = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { $labelsNow = $null }
-        if ($labelsNow -isnot [System.Collections.IDictionary]) { $lines.Add("${head}: Not known: the command could not read the job ticket before the start. It wrote no end record. The next run reads the worker as not running."); continue }
+        if ($labelsNow -isnot [System.Collections.IDictionary]) { $lines.Add("${head}: Not known: the command could not read the job ticket before the start. It wrote no end record. The next run reads that the worker does not run."); continue }
         if ([string[]](Get-SfAppLabelName -Issue $labelsNow) -ccontains 'factory:stopped') { $lines.Add("${head}: The job is stopped. The command starts no worker."); continue }
         if ([string]$worker['kind'] -ceq 'builder') { $runningOf[[string]$entry['key']] = 1 + $(if ($runningOf.ContainsKey([string]$entry['key'])) { $runningOf[[string]$entry['key']] } else { 0 }) }
 

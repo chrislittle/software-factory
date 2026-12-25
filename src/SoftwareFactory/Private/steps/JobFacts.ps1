@@ -17,6 +17,11 @@
 #   - Anything but a good answer for this job ticket and item is "not sure"
 #     for each fact: no label for that fact, and the job waits for the owner
 #     (CLAUDE.md hard rule 13).
+#   - The decider is read for every job at To sort: only it gives the intake
+#     answer. Only the answer eligible, with every fact there and nothing left
+#     to write, says ready, and only that moves the job to Ready
+#     (SF-INTAKE-READY-1). Anything else is a wait for the owner, whose
+#     reason says what the owner can do.
 #   - The step adds labels and never removes one, so a run that stops after
 #     the label call adds nothing in the next run (hard rule 3).
 #
@@ -38,10 +43,11 @@ function ConvertFrom-SfJobFactsAnswer {
     .DESCRIPTION
         -Json is the document as text (schema job-facts-answer), or $null when
         the decider gave no answer. -Issue and -Item are the job ticket's
-        number and item ID. Returns Scope (one-job, feature or not-sure),
+        number and item ID. Returns Intake (eligible, not-for-the-factory or
+        not-sure), Scope (one-job, feature or not-sure),
         Complexity (simple, complex or not-sure), Risk (normal, risky or
         not-sure) and Cause: $null for a document that the reader accepts, or
-        one plain sentence that says why each fact is not sure:
+        one plain sentence that says why each answer is not sure:
         - no answer, or an answer that is not text;
         - text that is not one JSON object, or that the schema refuses (an
           answer outside the fixed set or in other case, a field the schema
@@ -57,7 +63,7 @@ function ConvertFrom-SfJobFactsAnswer {
         [Parameter(Mandatory)][long]$Issue,
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Item
     )
-    $none = { param($cause) [pscustomobject]@{ Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $cause } }
+    $none = { param($cause) [pscustomobject]@{ Intake = 'not-sure'; Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $cause } }
     $badForm = 'The answer of the decider does not have the form of its schema.'
     if ($Json -isnot [string] -or -not $Json.Trim()) { return (& $none 'The decider gave no answer.') }
     try { $doc = $Json | ConvertFrom-Json -AsHashtable -NoEnumerate -ErrorAction Stop }
@@ -65,9 +71,10 @@ function ConvertFrom-SfJobFactsAnswer {
     if ($doc -isnot [System.Collections.IDictionary]) { return (& $none $badForm) }
     # A version the reader does not know is refused by its number (the
     # schemas-and-contracts skill). Only a whole number goes into the words.
+    # Version 1 had no intake answer (SF-INTAKE-READY-1).
     $version = $doc['schemaVersion']
-    if (($version -is [int] -or $version -is [long]) -and $version -ne 1) {
-        return (& $none "The answer of the decider has the schema version $version. The coordinator reads only version 1.")
+    if (($version -is [int] -or $version -is [long]) -and $version -ne 2) {
+        return (& $none "The answer of the decider has the schema version $version. The coordinator reads only version 2.")
     }
     # Test-Json's answer alone is not enough: it can answer True and still
     # write an error (measured in tests/unit/Schemas.Tests.ps1), so every
@@ -77,6 +84,7 @@ function ConvertFrom-SfJobFactsAnswer {
     if (-not $ok -or @($tjErrors).Count) { return (& $none $badForm) }
     if ([long]$doc['issue'] -ne $Issue -or -not $Item -or [string]$doc['item'] -cne $Item) { return (& $none 'The answer of the decider is for another job ticket or item.') }
     [pscustomobject]@{
+        Intake     = [string]$doc['intake']['answer']
         Scope      = [string]$doc['scope']['answer']
         Complexity = [string]$doc['complexity']['answer']
         Risk       = [string]$doc['risk']['answer']
@@ -86,19 +94,73 @@ function ConvertFrom-SfJobFactsAnswer {
 
 function Test-SfJobFactsNeedDecider {
     <#
-        True when a job at To sort has a fact that only the decider gives
-        (design section 4, The intake step): no scope label, or the scope one
-        job and no complexity label. A label outside the fixed words is Not
-        known before the decider is read (Get-SfJobFactsWrite), so it is
-        false here: the coordinator then asks nothing.
+        True when a job at To sort needs an answer of the decider (design
+        section 4, The intake step): every job does, also with each fact on a
+        label, because only the decider gives the intake answer
+        (SF-INTAKE-READY-1). False when a scope or complexity label is Not
+        known: Get-SfJobFactsWrite says so before it reads the decider, so
+        the coordinator then asks nothing. A feature needs no complexity
+        label, so its complexity labels are not read.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels)
     $scopes = @($Labels | Where-Object { $_ -ilike 'scope:*' })
+    if ($scopes.Count -gt 1 -or ($scopes.Count -eq 1 -and $scopes[0] -cnotin 'scope:one-job', 'scope:feature')) { return $false }
+    if ($scopes -ccontains 'scope:feature') { return $true }
     $levels = @($Labels | Where-Object { $_ -ilike 'complexity:*' })
-    if (-not $scopes.Count) { return ($levels.Count -eq 0 -or ($levels.Count -eq 1 -and $levels[0] -cin 'complexity:simple', 'complexity:complex')) }
-    $scopes.Count -eq 1 -and $scopes[0] -ceq 'scope:one-job' -and -not $levels.Count
+    $levels.Count -eq 0 -or ($levels.Count -eq 1 -and $levels[0] -cin 'complexity:simple', 'complexity:complex')
+}
+
+function Get-SfIntakeOwnerWords {
+    <#
+        What the owner can do for a job that the decider did not call
+        eligible (design section 4, What the owner can do for such a job).
+        Each reason of such a wait ends with it: with only the wait label
+        removed, the job waits again with the same reason.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'To build the job, the owner writes the scope and complexity labels that the job still needs. Then the owner changes its state label to Ready, and removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
+}
+
+function Get-SfRiskAccepted {
+    <#
+    .SYNOPSIS
+        Whether the owner accepted a normal risk that the decider was not
+        sure of (design section 4, The intake step; SF-INTAKE-READY-1).
+    .DESCRIPTION
+        No label says normal, so the owner accepts it by ending the wait.
+        -ShownReason: the reason of the wait for the owner that the status
+        comment shows, or $null when it shows none. -Series:
+        Get-SfDeciderSeries for that wait. True only when the reason names
+        this doubt, so the owner could read it, and an owner ended the wait
+        after the answer that the job has now came (-AnswerAt, its time or
+        $null). The status can still show the wait of an older answer: a run
+        that asked the decider again can stop before it writes the status.
+        So the end of that wait accepts nothing for the new answer.
+        An owner who ended another wait (a failed read, a step that stopped)
+        accepted nothing. Everything else is false: the job waits for the
+        owner with the reason.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param(
+        [Parameter()][AllowNull()][object]$ShownReason,
+        [Parameter()][AllowNull()][object]$Series,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$AnswerAt
+    )
+    if ($ShownReason -isnot [string] -or -not $ShownReason.Contains((Get-SfRiskNotSureWords)) -or $null -eq $Series) { return $false }
+    $Series.State -ceq 'open' -and $null -ne $Series.After -and $null -ne $AnswerAt -and $Series.After -gt $AnswerAt
+}
+
+function Get-SfRiskNotSureWords {
+    <# The sentences for a risk that the decider is not sure of. Get-SfRiskAccepted finds them again in the status comment. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    'Risk: Not known. The decider is not sure.'
 }
 
 function Get-SfJobFactsWrite {
@@ -120,17 +182,23 @@ function Get-SfJobFactsWrite {
         too. A waits with the property Ask (do, question, branch; Read-SfDeciderAsk)
         gives the facts document the key ask, for the step ask-decider
         (SF-DECIDER-FIRE-1).
+        -RiskAccepted: the owner accepted a normal risk that the decider was
+        not sure of (Get-SfRiskAccepted).
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).
-        - A scope or complexity label on the job ticket stays, and the
-          decider is not read for it. Two of one kind, or a value outside the
-          fixed words, is Not known: nothing is added.
-        - The decider is read only when the scope label is missing, or the
-          complexity label of one job is missing.
+        One key more, ready ($true), only when the decider says eligible,
+        every fact is there, nothing is to add and nothing needs the owner:
+        the step table then moves the job to Ready (SF-INTAKE-READY-1).
+        - A scope or complexity label on the job ticket stays, whatever the
+          decider says. Two of one kind, or a value outside the fixed words,
+          is Not known: nothing is added.
+        - The decider is read for each job: only it gives the intake answer.
+          An answer other than eligible makes the job wait for the owner.
         - A feature gets only its scope label.
         - Risk: a risk: label stays. Else the rules: a risky Paths entry
-          adds risk:risky. Else the decider, when it was read: risky adds the
-          label, normal adds none. Rules that cannot be read are Not known,
+          adds risk:risky. Else the decider: risky adds the label,
+          normal adds none, and not sure waits for the owner until
+          -RiskAccepted. Rules that cannot be read are Not known,
           unless the decider says risky.
         - Each fact with no label and no answer is Not known: the job waits
           for the owner, and the reason names the fact.
@@ -141,7 +209,8 @@ function Get-SfJobFactsWrite {
         [Parameter()][AllowNull()][object]$ItemFile,
         [Parameter()][AllowNull()][object]$Settings,
         [Parameter()][AllowNull()][AllowEmptyString()][object]$Answer,
-        [Parameter()][AllowNull()][object]$DeciderRead
+        [Parameter()][AllowNull()][object]$DeciderRead,
+        [Parameter()][bool]$RiskAccepted = $false
     )
     $notKnown = { param($why) [ordered]@{ add = [string[]]@(); needsOwner = $true; reason = $why } }
     $labels = @()
@@ -171,38 +240,36 @@ function Get-SfJobFactsWrite {
         }
     }
 
-    # ---- the decider: read only for a missing scope or complexity ----
-    $decider = $null
-    if (-not $scope -or ($scope -ceq 'one-job' -and -not $complexity)) {
-        # The read of the decider's comments (Get-SfJobFactsAnswer;
-        # SF-DECIDER-1), when the caller gives one: an answer is read as
-        # its text; while the decider runs, the job waits at To sort and no
-        # label is written; anything else is not sure, with its cause.
-        $readCause = $null
-        if ($PSBoundParameters.ContainsKey('DeciderRead')) {
-            $Answer = $null
-            $result = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Result']) { [string]$DeciderRead.Result } else { $null }
-            $said = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Cause'] -and $DeciderRead.Cause -is [string] -and $DeciderRead.Cause) { $DeciderRead.Cause } else { $null }
-            switch -CaseSensitive ($result) {
-                'answer' { $Answer = $DeciderRead.Text }
-                'waits' {
-                    if ($said) {
-                        $waits = [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = $said }
-                        if ($null -ne $DeciderRead.PSObject.Properties['Ask']) { $waits['ask'] = $DeciderRead.Ask }
-                        return $waits
-                    }
+    # ---- the decider: read for each job, for the intake answer ----
+    # The read of the decider's comments (Get-SfJobFactsAnswer;
+    # SF-DECIDER-1), when the caller gives one: an answer is read as
+    # its text; while the decider runs, the job waits at To sort and no
+    # label is written; anything else is not sure, with its cause.
+    $readCause = $null
+    if ($PSBoundParameters.ContainsKey('DeciderRead')) {
+        $Answer = $null
+        $result = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Result']) { [string]$DeciderRead.Result } else { $null }
+        $said = if ($null -ne $DeciderRead -and $null -ne $DeciderRead.PSObject.Properties['Cause'] -and $DeciderRead.Cause -is [string] -and $DeciderRead.Cause) { $DeciderRead.Cause } else { $null }
+        switch -CaseSensitive ($result) {
+            'answer' { $Answer = $DeciderRead.Text }
+            'waits' {
+                if ($said) {
+                    $waits = [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = $said }
+                    if ($null -ne $DeciderRead.PSObject.Properties['Ask']) { $waits['ask'] = $DeciderRead.Ask }
+                    return $waits
                 }
-                { $_ -cin 'none', 'not-known' } { $readCause = $said }
             }
-            if ($result -cne 'answer' -and -not $readCause) { $readCause = 'The coordinator could not read the answer of the decider.' }
+            { $_ -cin 'none', 'not-known' } { $readCause = $said }
         }
-        $decider = if ($readCause) { [pscustomobject]@{ Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $readCause } }
-        else { ConvertFrom-SfJobFactsAnswer -Json $Answer -Issue $number -Item (Get-SfJobItemId -Title $title) }
+        if ($result -cne 'answer' -and -not $readCause) { $readCause = 'The coordinator could not read the answer of the decider.' }
     }
-    $cause = if ($null -ne $decider -and $decider.Cause) { $decider.Cause } else { 'The decider is not sure.' }
+    $decider = if ($readCause) { [pscustomobject]@{ Intake = 'not-sure'; Scope = 'not-sure'; Complexity = 'not-sure'; Risk = 'not-sure'; Cause = $readCause } }
+    else { ConvertFrom-SfJobFactsAnswer -Json $Answer -Issue $number -Item (Get-SfJobItemId -Title $title) }
+    $cause = if ($decider.Cause) { $decider.Cause } else { 'The decider is not sure.' }
     $add = [System.Collections.Generic.List[string]]::new()
     $words = [System.Collections.Generic.List[string]]::new()
     $unknown = [System.Collections.Generic.List[string]]::new()
+    $acceptRisk = $false
 
     if (-not $scope) {
         if ($decider.Scope -cin 'one-job', 'feature') {
@@ -223,12 +290,11 @@ function Get-SfJobFactsWrite {
             else { $unknown.Add("Complexity: Not known. $cause") }
         }
         # Any risk: label makes the job risky, and the coordinator never
-        # lowers it. With its case, as routing and the step table read it.
-        if (-not @($labels | Where-Object { $_ -clike 'risk:*' }).Count) {
+        # lowers it. In any case, as routing and the step table read it.
+        if (-not (Test-SfRiskLabel -Labels $labels)) {
             $item = Get-SfJobItemText -Issue $Issue -ItemFile $ItemFile
             $rules = if ($null -ne $item.Why) { [pscustomobject]@{ Risky = $null; Why = $item.Why } } else { Get-SfItemPathsRisk -Text $item.Text -Settings $Settings }
-            $deciderRisk = if ($null -ne $decider) { $decider.Risk } else { $null }
-            if ($rules.Risky -eq $true -or $deciderRisk -ceq 'risky') {
+            if ($rules.Risky -eq $true -or $decider.Risk -ceq 'risky') {
                 $add.Add('risk:risky')
                 $words.Add('Risk: risky.')
             }
@@ -238,15 +304,33 @@ function Get-SfJobFactsWrite {
                 $rest = ([string]$rules.Why) -replace '^Not known: ', ''
                 $unknown.Add('Risk: Not known. ' + $rest.Substring(0, 1).ToUpperInvariant() + $rest.Substring(1))
             }
-            elseif ($null -ne $decider -and $deciderRisk -cne 'normal') { $unknown.Add("Risk: Not known. $cause") }
+            elseif ($decider.Risk -cne 'normal' -and ($decider.Cause -or -not $RiskAccepted)) {
+                $unknown.Add($(if ($decider.Cause) { "Risk: Not known. $cause" } else { Get-SfRiskNotSureWords }))
+                $acceptRisk = (-not $decider.Cause)
+            }
         }
     }
 
-    if ($unknown.Count) {
-        $why = $unknown -join ' '
-        if ($add.Count) { $why += ' The coordinator wrote the other job facts.' }
-        return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = $why }
+    # The intake answer (design section 4, The intake answer;
+    # SF-INTAKE-READY-1). The decider's reason is never copied: anybody with
+    # write access can change the item file that the decider reads.
+    $intakeWhy = $null
+    if ($decider.Intake -cne 'eligible') {
+        $said = 'Its answer on the job ticket says why.'
+        $intakeWhy = if ($decider.Intake -ceq 'not-for-the-factory') { "Intake: the decider says that the job is not for the factory. $said" }
+        elseif ($decider.Cause) { "Intake: Not known. $cause" }
+        else { "Intake: Not known. $cause $said" }
+        $intakeWhy += " $(Get-SfIntakeOwnerWords)"
+    }
+
+    if ($unknown.Count -or $intakeWhy) {
+        $why = [System.Collections.Generic.List[string]]::new()
+        foreach ($u in $unknown) { $why.Add($u) }
+        if ($unknown.Count -and $add.Count) { $why.Add('The coordinator wrote the other job facts.') }
+        if ($intakeWhy) { $why.Add($intakeWhy) }
+        elseif ($acceptRisk) { $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.') }
+        return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = ($why -join ' ') }
     }
     if ($add.Count) { return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $false; reason = 'The coordinator wrote the job facts. ' + ($words -join ' ') } }
-    [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' }
+    [ordered]@{ add = [string[]]@(); needsOwner = $false; reason = 'The decider says that the factory can do the job. The job facts are known. The job is at Ready.'; ready = $true }
 }

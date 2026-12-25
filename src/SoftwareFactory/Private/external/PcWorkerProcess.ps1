@@ -201,7 +201,7 @@ function Select-SfPcWorkerProcess {
         $Process.Dispose()
         if ($exited) { return $null }
         if ($null -ne $readError) { throw $readError }
-        throw "The start time of process $processId cannot be read."
+        throw "The factory cannot read the start time of process $processId."
     }
     if ([long]$startTime.ToUniversalTime().Ticks -ne $StartTicks) { $Process.Dispose(); return $null }
     $Process

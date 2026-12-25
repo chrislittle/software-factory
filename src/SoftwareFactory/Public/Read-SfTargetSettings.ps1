@@ -78,7 +78,7 @@ function Read-SfTargetSettings {
 
     $refuse = {
         param([string[]]$Sentences)
-        throw ('The settings file is refused. ' + ($Sentences -join ' '))
+        throw ('The factory refuses the settings file. ' + ($Sentences -join ' '))
     }
 
     if ([string]::IsNullOrWhiteSpace($Json)) { & $refuse 'The settings file is empty.' }

@@ -402,6 +402,164 @@ Describe 'every short sequence of label events' {
         @($out.Bad | Select-Object -First 5) | Should -BeNullOrEmpty
     }
 
+    # SF-CONTROL-LABEL-REMOVAL-1. The wanted answer is written from the design
+    # (section 4, The control issue) as a pattern on one letter for each
+    # event, not as a walk: the code walks the events.
+    It 'the pause: a removal by another account that no event explains is never off, and only an owner''s own label is on' {
+        $out = Invoke-SfAllSequences -Labels @('factory:paused') -Longest 4 -Do {
+            param($all, $letters)
+            $bad = [System.Collections.Generic.List[string]]::new()
+            $counts = @{ total = 0; on = 0; off = 0; notKnown = 0 }
+            $byKey = @{}
+            foreach ($l in $letters) { $byKey[$l.Key] = $l }
+            $ownerSets = $byKey['owner labeled factory:paused']
+            $ownerRemoves = $byKey['owner unlabeled factory:paused']
+            $ask = { param($sequence, $labels) $script:sfSequence = $sequence; Get-SfControlLabelState -Labels $labels -Events @() -Owners @('contoso-owner') -Name 'factory:paused' }
+            $isSame = { param($got, $want) if ($null -eq $want) { $null -eq $got } else { $got -is [bool] -and $got -eq $want } }
+            foreach ($s in $all) {
+                $counts.total++
+                # S and R: an owner sets and removes. s and r: another account.
+                $text = -join @($s | ForEach-Object { if ($_.By -ceq 'owner') { if ($_.Kind -ceq 'labeled') { 'S' } else { 'R' } } elseif ($_.Kind -ceq 'labeled') { 's' } else { 'r' } })
+                $unread = [bool]@($s | Where-Object { $_.By -ceq 'unknown' }).Count
+                # What came after the owner's newest event.
+                $tail = $text.Substring($text.LastIndexOfAny([char[]]'SR') + 1)
+                $ownerLeftItOn = $text -cmatch 'S[sr]*$'
+                $wantOff = if ($unread -or $ownerLeftItOn -or $tail -cmatch '^r' -or $tail -cmatch 'rr') { $null } else { $false }
+                $wantOn = if (-not $unread -and $text -cmatch 'S$') { $true } else { $null }
+                $off = & $ask $s @(@{ name = 'factory:ci' })
+                $on = & $ask $s @(@{ name = 'factory:paused' })
+                if (-not (& $isSame $off $wantOff)) { $bad.Add("off, $(@($s.Key) -join '; '): '$off', not '$wantOff'") }
+                if (-not (& $isSame $on $wantOn)) { $bad.Add("on, $(@($s.Key) -join '; '): '$on', not '$wantOn'") }
+                if ($null -eq $off) { $counts.notKnown++ } else { $counts.off++ }
+                if ($on -eq $true) { $counts.on++ }
+                # The way out: an owner's own removal, and the label set and
+                # removed again. An event with a Not known author stays Not
+                # known (SF-CONTROL-LABEL-AUTHOR-1).
+                $wantClear = if ($unread) { $null } else { $false }
+                foreach ($way in @(, @($ownerRemoves)), @(, @($ownerSets, $ownerRemoves))) {
+                    $clear = & $ask (@($s) + @($way[0])) @()
+                    if (-not (& $isSame $clear $wantClear)) { $bad.Add("the owner's way out after $(@($s.Key) -join '; '): '$clear', not '$wantClear'") }
+                }
+            }
+            [pscustomobject]@{ Counts = $counts; Bad = @($bad) }
+        }
+        $out.Counts.total | Should -Be 4681 -Because '1 + 8 + 64 + 512 + 4096 sequences'
+        foreach ($answer in 'on', 'off', 'notKnown') { $out.Counts[$answer] | Should -BeGreaterThan 100 -Because "a rule that never says $answer proves nothing" }
+        @($out.Bad | Select-Object -First 5) | Should -BeNullOrEmpty
+    }
+
+    # Review of cf39e6bc: the code was correct, and the design's table gave a
+    # wrong answer, or none, for ordinary sequences. So the test reads the
+    # rows and their answers from docs/design.md. The model below says what
+    # the words of each row mean, and no row may be in one place only. Every
+    # row is compared with the code (review of c25adff6: the row of a failed
+    # read was only counted as unused, so its answer could be wrong).
+    It 'the table of the control issue in the design gives the answer of the code for every sequence and for a failed read' {
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))
+        $at = $text.IndexOf('| The label is | The events of the label say | The proof says |')
+        $at | Should -BeGreaterThan 0
+        $lines = @($text.Substring($at) -split '\r?\n')
+        $rows = @(for ($i = 2; $lines[$i].StartsWith('|'); $i++) {
+                $cells = @($lines[$i].Trim('|', ' ') -split ' \| ')
+                $cells.Count | Should -Be 3
+                @{ Label = $cells[0]; Events = $cells[1]; Says = $cells[2] }
+            })
+        $out = Invoke-SfAllSequences -Labels @('factory:paused') -Longest 4 -With @{ Rows = $rows } -Do {
+            param($all, $letters, $with)
+            $bad = [System.Collections.Generic.List[string]]::new()
+            $says = @{ 'true' = $true; 'false' = $false; 'Not known' = $null }
+            # What the words of each row mean. $e: the events. $o: the newest
+            # event of an owner. $later: the events after it. $read: the
+            # labels and the events were read.
+            $explained = { param($later) for ($i = 0; $i -lt $later.Count; $i++) { if ($later[$i].Kind -ceq 'unlabeled' -and ($i -eq 0 -or $later[$i - 1].Kind -cne 'labeled')) { return $false } }; $true }
+            $means = @{
+                'a read failed, or `controlIssue` is null' = { param($e, $o, $later, $read) -not $read }
+                'an event has a Not known author' = { param($e, $o, $later) @($e.By) -ccontains 'unknown' }
+                'the newest event is an owner''s `labeled` event' = { param($e, $o, $later) $e.Count -and $e[-1].By -ceq 'owner' -and $e[-1].Kind -ceq 'labeled' }
+                'anything else, or no event' = { param($e, $o, $later) $true }
+                'the newest event of an owner is `labeled`' = { param($e, $o, $later) $null -ne $o -and $o.Kind -ceq 'labeled' }
+                'the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account' = { param($e, $o, $later) ($null -eq $o -or $o.Kind -ceq 'unlabeled') -and (& $explained $later) }
+                'the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account' = { param($e, $o, $later) ($null -eq $o -or $o.Kind -ceq 'unlabeled') -and -not (& $explained $later) }
+            }
+            $compared = @{}
+            foreach ($row in $with.Rows) {
+                if (-not $means.ContainsKey($row.Events)) { $bad.Add("the test has no meaning for the row '$($row.Events)'") }
+                if (-not $says.ContainsKey($row.Says)) { $bad.Add("the test does not know the answer '$($row.Says)'") }
+                if ($row.Label -cnotin 'either', 'on the issue', 'not on the issue') { $bad.Add("the test does not know the label '$($row.Label)'") }
+            }
+            foreach ($words in $means.Keys) { if (@($with.Rows | Where-Object { $_.Events -ceq $words }).Count -ne 1) { $bad.Add("the design does not have the row '$words' one time") } }
+            if ($bad.Count) { return [pscustomobject]@{ Count = @{}; NotCompared = @(); Bad = @($bad) } }
+            $count = @{ 'all' = 0; 'no events' = 0; 'no labels' = 0 }
+            foreach ($s in $all) {
+                $s = @($s)
+                $script:sfSequence = $s
+                $ownerAt = -1
+                for ($i = 0; $i -lt $s.Count; $i++) { if ($s[$i].By -ceq 'owner') { $ownerAt = $i } }
+                $o = if ($ownerAt -ge 0) { $s[$ownerAt] } else { $null }
+                $later = @($s | Select-Object -Skip ($ownerAt + 1))
+                foreach ($place in 'on the issue', 'not on the issue') {
+                    $labels = @(@{ name = $(if ($place -ceq 'on the issue') { 'factory:paused' } else { 'factory:ci' }) })
+                    # A failed read, for each sequence of up to 1 event: the
+                    # parser still gives the sequence, so an answer built on it shows.
+                    foreach ($read in 'all', 'no events', 'no labels') {
+                        if ($read -cne 'all' -and $s.Count -gt 1) { continue }
+                        $count[$read]++
+                        $got = Get-SfControlLabelState -Labels $(if ($read -ceq 'no labels') { $null } else { , $labels }) -Events $(if ($read -ceq 'no events') { $null } else { , @() }) -Owners @('contoso-owner') -Name 'factory:paused'
+                        $row = $null
+                        foreach ($r in $with.Rows) { if ($r.Label -cin 'either', $place -and (& $means[$r.Events] $s $o $later ($read -ceq 'all'))) { $row = $r; break } }
+                        $case = "$place, read: $read, $(@($s.Key) -join '; ')"
+                        if ($null -eq $row) { $bad.Add("no row fits: $case"); continue }
+                        $want = $says[$row.Says]
+                        $same = if ($null -eq $want) { $null -eq $got } else { $got -is [bool] -and $got -eq $want }
+                        if (-not $same) { $bad.Add("${case}: the code says '$got', the row says '$($row.Says)'") }
+                        $compared[$row.Events] = $true
+                    }
+                }
+            }
+            [pscustomobject]@{ Count = $count; NotCompared = @($with.Rows.Events | Where-Object { -not $compared.ContainsKey($_) }); Bad = @($bad) }
+        }
+        @($out.Bad | Select-Object -First 5) | Should -BeNullOrEmpty
+        $out.Count['all'] | Should -Be (2 * 4681) -Because 'each sequence, with the label on and off'
+        foreach ($read in 'no events', 'no labels') { $out.Count[$read] | Should -Be (2 * 9) -Because "$read, for each sequence of up to 1 event, with the label on and off" }
+        $rows.Count | Should -Be 7
+        $out.NotCompared | Should -BeNullOrEmpty -Because 'the answer of each row is compared with the code'
+    }
+
+    It 'the owner''s answer to a stop: an owner''s own removal counts, whatever came before it, and a removal by a Not known author after it is Not known' {
+        $out = Invoke-SfAllSequences -Labels @('factory:needs-owner') -Longest 4 -Do {
+            param($all, $letters)
+            $bad = [System.Collections.Generic.List[string]]::new()
+            $counts = @{ total = 0; time = 0; none = 0; notKnown = 0 }
+            $start = [datetime]::new(2026, 12, 24, 10, 0, 0, [DateTimeKind]::Utc)
+            $ownerRemoves = @($letters | Where-Object Key -CEQ 'owner unlabeled factory:needs-owner')
+            $ask = {
+                param($sequence)
+                $n = 0
+                # Each event gets its own time, so a wrong one shows.
+                $script:sfSequence = @(foreach ($e in $sequence) { [pscustomobject]@{ Kind = $e.Kind; Label = $e.Label; By = $e.By; Time = $start.AddMinutes($n); Id = $n }; $n++ })
+                Get-SfOwnerLabelRemovedTime -Events @() -Owners @('contoso-owner') -Name 'factory:needs-owner'
+            }
+            foreach ($s in $all) {
+                $counts.total++
+                # R: an owner's removal. u: a removal by a Not known author.
+                $text = -join @($s | ForEach-Object { if ($_.Kind -ceq 'labeled') { '-' } elseif ($_.By -ceq 'owner') { 'R' } elseif ($_.By -ceq 'unknown') { 'u' } else { '-' } })
+                $at = $text.LastIndexOf('R')
+                $known = $text -cnotmatch 'u[^R]*$'
+                $time = if ($known -and $at -ge 0) { $start.AddMinutes($at) } else { $null }
+                $got = & $ask $s
+                if ($got.Known -isnot [bool] -or $got.Known -ne $known -or $got.Time -ne $time) { $bad.Add("$(@($s.Key) -join '; '): Known '$($got.Known)' Time '$($got.Time)', not '$known' '$time'") }
+                if (-not $got.Known) { $counts.notKnown++ } elseif ($null -eq $got.Time) { $counts.none++ } else { $counts.time++ }
+                # The way out: an owner's own removal that comes last.
+                $cleared = & $ask (@($s) + $ownerRemoves)
+                if (-not $cleared.Known -or $cleared.Time -ne $start.AddMinutes($s.Count)) { $bad.Add("an owner's removal after $(@($s.Key) -join '; '): Known '$($cleared.Known)' Time '$($cleared.Time)'") }
+            }
+            [pscustomobject]@{ Counts = $counts; Bad = @($bad) }
+        }
+        $out.Counts.total | Should -Be 4681 -Because '1 + 8 + 64 + 512 + 4096 sequences'
+        foreach ($answer in 'time', 'none', 'notKnown') { $out.Counts[$answer] | Should -BeGreaterThan 100 -Because "a rule that never says $answer proves nothing" }
+        @($out.Bad | Select-Object -First 5) | Should -BeNullOrEmpty
+    }
+
     It 'the <Kind>: a sequence that does not fit together, or holds a change that does not count, is never a pass' -ForEach @(
         @{ Kind = 'round'; Low = 'round:1'; High = 'round:2' }, @{ Kind = 'workType'; Low = 'worker:a'; High = 'worker:b' }
     ) {
@@ -547,6 +705,9 @@ Describe 'the step table: the labels that gate a step' {
                 builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'allowed'; paused = $false; failedReads = @()
                 branchRisk = [ordered]@{ result = 'normal'; reason = $null }; builderPlace = 'pc'
                 workerScripts = [ordered]@{ builder = [ordered]@{ result = 'present'; reason = $null } }
+                # A Ready job needs the answer of the work type label check: a missing answer is
+                # Not known and waits (SF-ROUTE-PIN-1).
+                workTypeAnswer = [ordered]@{ result = 'can'; reason = $null }
                 labelRules = $Rules
             }
             foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }

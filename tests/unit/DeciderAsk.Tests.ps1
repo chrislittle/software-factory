@@ -113,6 +113,23 @@ Describe 'which question to the decider counts (Get-SfDeciderSeries, Get-SfDecid
         $r.Question | Should -BeNullOrEmpty
     }
 
+    # SF-CONTROL-LABEL-REMOVAL-1: Id 1 has no performed_via_github_app.
+    It 'a removal by a Not known author, and an owner removed the label <When>: <Do>' -ForEach @(
+        @{ When = 'after it'; OwnerAgo = 10; Do = 'ask' }
+        @{ When = 'before it'; OwnerAgo = 40; Do = 'not-known' }
+        @{ When = 'never'; OwnerAgo = $null; Do = 'not-known' }
+    ) {
+        $unread = New-SfLabelEvent 1 20
+        $unread.Remove('performed_via_github_app')
+        $events = @($unread) + @(if ($null -ne $OwnerAgo) { New-SfLabelEvent 2 $OwnerAgo })
+        (Get-SfState -Questions @((New-SfQ 11 50)) -Events $events).Do | Should -BeExactly $Do
+        if ($Do -ceq 'ask') {
+            # The series starts at the owner's removal: a question or a run
+            # after it counts, so nothing is asked two times.
+            (Get-SfState -Questions @((New-SfQ 11 50), (New-SfQ 12 5)) -Events $events -Runs @((New-SfDRun 5 'Factory decider: job 7, question 12'))).Do | Should -BeExactly 'wait'
+        }
+    }
+
     It 'two events in the same second: the higher id is the newer one' {
         (Get-SfState -Events @((New-SfLabelEvent 2 5), (New-SfLabelEvent 1 5 'labeled'))).Do | Should -BeExactly 'ask'
     }
@@ -221,7 +238,14 @@ Describe 'which job needs the decider (Test-SfJobFactsNeedDecider)' {
         @{ Labels = @('factory:to-sort'); Want = $true }
         @{ Labels = @('complexity:simple'); Want = $true }
         @{ Labels = @('scope:one-job'); Want = $true }
-        @{ Labels = @('scope:one-job', 'complexity:complex'); Want = $false }
+        # SF-INTAKE-READY-1: the intake answer is still missing on these.
+        @{ Labels = @('scope:one-job', 'complexity:complex'); Want = $true }
+        @{ Labels = @('scope:one-job', 'complexity:complex', 'risk:risky'); Want = $true }
+        @{ Labels = @('scope:feature'); Want = $true }
+        @{ Labels = @('scope:feature', 'complexity:other'); Want = $true }
+        @{ Labels = @('Scope:one-job'); Want = $false }
+        @{ Labels = @('scope:one-job', 'complexity:Simple'); Want = $false }
+        @{ Labels = @('scope:one-job', 'complexity:simple', 'complexity:complex'); Want = $false }
         @{ Labels = @('scope:too-big'); Want = $false }
         @{ Labels = @('scope:one-job', 'scope:too-big'); Want = $false }
         @{ Labels = @('scope:other'); Want = $false }
