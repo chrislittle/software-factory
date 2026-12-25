@@ -1372,6 +1372,16 @@ function limitWords(limit, builder) {
   return 'Not known';
 }
 
+/* The time limit of one worker run, in words (design section 14.3;
+ * SF-WORKER-TIME-LIMIT-1). Only an entry that gets a start record has one, and
+ * must have one: with none, or with a value that is no whole number, it is
+ * Not known, never "no limit". */
+function timeLimitWords(minutes, roles) {
+  if (Number.isInteger(minutes) && minutes > 0) { return minutes + (minutes === 1 ? ' minute' : ' minutes') + ' for one run'; }
+  const starts = !Array.isArray(roles) || roles.some(r => ['builder', 'reviewer', 'security-reviewer'].includes(r));
+  return minutes === undefined && !starts ? 'None: it gets no start record' : 'Not known';
+}
+
 /* True for a work type with the role builder. */
 function isBuilder(t) {
   return Array.isArray(t.roles) && t.roles.includes('builder');
@@ -1388,6 +1398,7 @@ function workTypeRows(entry, board) {
     key: String(t.key), name: String(t.name || t.key), product: textWord(t.product), model: textWord(t.model),
     runsOn: wordOf(RUNS_ON_WORDS, t.runsOn), ci: listWords(t.ciRunners),
     running: running(t.key), limit: limitWords(t.limit, isBuilder(t)), limitReason: t.limit && typeof t.limit.reason === 'string' ? t.limit.reason : null,
+    timeLimit: timeLimitWords(t.timeLimitMinutes, t.roles),
     state: onWords(t.on), proof: wordOf(proofWords, t.proof),
     paidBy: textWord(t.paidBy), canDo: canDoWords(t.canDo, Array.isArray(t.roles) && t.roles.includes('builder'), t.runsOn),
     roles: Array.isArray(t.roles) ? t.roles.slice() : [],
@@ -2297,7 +2308,7 @@ function typeDrawerBody(r) {
   return '<div class="scroll"><div class="blk"><h3>Facts</h3><dl class="kv">' +
     row('Name', 'name', esc(r.name)) + row('Key', 'key', '<span class="mono">' + esc(r.key) + '</span>') + row('Group', 'roles', esc(roles)) + row('Product', 'product', esc(r.product)) +
     row('Model', 'model', esc(r.model) + modelNoteHTML(r.roles)) + row('Runs on', 'runsOn', esc(r.runsOn)) + row('CI runners', 'ciRunners', esc(r.ci)) +
-    row('Can take', 'canDo', r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + row('Order', 'order', esc(r.order)) +
+    row('Can take', 'canDo', r.canDo.map(c => '<span class="tag">' + esc(c) + '</span>').join(' ') || 'Not a builder. Routing gives it no job.') + row('Order', 'order', esc(r.order)) + row('Time limit', 'timeLimitMinutes', esc(r.timeLimit)) +
     row('What you need', 'needs', esc(r.needs)) + row('Paid by', 'paidBy', esc(r.paidBy)) + row('State', 'on', esc(r.state)) + row('Proof', 'proof', esc(r.proof)) +
     row('Probes', 'measuredBy', esc(r.measuredBy)) + row('You accept it with no proof', 'ownerAcceptsUnproven', esc(r.accepted)) +
     row('Agent file', 'agentFile', '<span class="mono">' + esc(r.agentFile) + '</span>') + row('Scripts', 'scripts', r.scripts.map(([k, x]) => esc(k) + ': <span class="mono">' + esc(x) + '</span>').join('<br>')) +
