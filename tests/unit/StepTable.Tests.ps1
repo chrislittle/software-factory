@@ -1311,6 +1311,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
             @{ What = 'written with a bad sentence and no wait'; Done = [ordered]@{ answer = 'written'; sentences = @('One sentence.', 'Tell @contoso.') }; More = @{} }
             @{ What = 'another word'; Done = [ordered]@{ answer = 'maybe'; sentences = @() }; More = @{ needsOwner = $true } }
             @{ What = 'no object'; Done = 'written'; More = @{} }
+            @{ What = 'the sentences beside a question to the decider'; Done = [ordered]@{ answer = 'written'; sentences = @('One sentence.', 'Two sentences.') }; More = @{ ask = [ordered]@{ do = 'ask'; question = $null; branch = 'main' } } }
             @{ What = 'the sentences beside ready'; Done = [ordered]@{ answer = 'written'; sentences = @('One sentence.', 'Two sentences.') }; More = @{ ready = $true } }
         ) {
             $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; doneMeans = $Done }
