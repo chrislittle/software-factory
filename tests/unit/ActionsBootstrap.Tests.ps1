@@ -71,7 +71,8 @@ BeforeAll {
 
     function New-SfTestTarget {
         param([hashtable]$Files = @{ 'README.md' = "# App`n" }, [string[]]$Labels = @(), $OpenPullRequest = $null)
-        $blobs = @{}
+        # As the boundary reader makes them: tables that see case.
+        $blobs = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $Files.Keys) { if ($k.StartsWith('.factory/module/')) { $blobs[$k] = Get-SfBlob $Files[$k] } }
         @{
             repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @($Files.Keys); files = $Files; blobs = $blobs
@@ -101,7 +102,7 @@ BeforeAll {
     function Invoke-SfApplyPlan {
         <# The target after the bootstrap pull request is merged: adds, changes and deletes. #>
         param($Target, $Plan)
-        $files = @{}
+        $files = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $Target.files.Keys) { $files[$k] = $Target.files[$k] }
         foreach ($f in $Plan.Files) {
             if ($f.change -eq 'delete') { $files.Remove($f.path) } else { $files[$f.path] = $f.text }
@@ -511,6 +512,8 @@ Describe 'a second run, and a newer factory commit' {
         @{ Case = 'a file changed'; Edit = { param($f) $f['.factory/module/src/SoftwareFactory/Private/steps/Step.ps1'] = "function Get-SfStep { 'owner' }`n" } }
         @{ Case = 'a file added'; Edit = { param($f) $f['.factory/module/src/SoftwareFactory/Private/steps/Mine.ps1'] = "# mine`n" } }
         @{ Case = 'a file removed'; Edit = { param($f) $f.Remove('.factory/module/schemas/target-settings.schema.json') } }
+        # The same text, so only the name shows that it is one more file.
+        @{ Case = 'a file added whose name differs only in case'; Edit = { param($f) $f['.factory/module/src/SoftwareFactory/Private/steps/STEP.ps1'] = $f['.factory/module/src/SoftwareFactory/Private/steps/Step.ps1'] } }
     ) {
         $target = New-SfTestTarget
         $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
@@ -562,6 +565,35 @@ Describe 'a second run, and a newer factory commit' {
         Get-SfPlanFile $plan $script:workflowPath | Should -Not -BeNullOrEmpty
         (Get-SfPlanFile $plan $script:commitPath).text | Should -BeExactly "$($script:commitB)`n"
         @($plan.YourActions | Where-Object { $_ -match 'hourly backstop' }).Count | Should -Be 1
+    }
+
+    It 'with the same factory commit, one more file whose name differs only in case is a change (SF-CI-CALLED-FILES-1)' {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $files = $after.files.Clone(); $files['.factory/module/src/SoftwareFactory/Private/steps/STEP.ps1'] = $files['.factory/module/src/SoftwareFactory/Private/steps/Step.ps1']
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source (New-SfFakeSource -RecordedCommit $script:commitA -RecordedFiles $script:filesA)
+        ($plan.YourActions -join "`n") | Should -Match 'is not the copy of factory commit aaaaaaa: 1 file differs'
+    }
+
+    It 'an update removes an old file, and keeps the two names apart when they differ only in case (SF-CI-CALLED-FILES-1)' {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        # The new commit has Step.ps1 with another case of its name.
+        $new = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
+        foreach ($k in $script:filesA.Keys) { $new[$(if ($k -clike '*/Step.ps1') { $k.Replace('Step.ps1', 'step.ps1') } else { $k })] = $script:filesA[$k] }
+        $plan = Get-SfCopilotPlan -Target $after -Source (New-SfFakeSource -Commit $script:commitB -Files $new -RecordedCommit $script:commitA -RecordedFiles $script:filesA)
+        $steps = @(Get-SfModuleFiles $plan | Where-Object { $_.path -like '*/Step.ps1' } | ForEach-Object { "$($_.change) $($_.path.Split('/')[-1])" })
+        ($steps | Sort-Object) -join ', ' | Should -BeExactly 'add step.ps1, delete Step.ps1'
+    }
+
+    It 'the coordinator workflow with other capital letters is not that workflow, and the plan writes nothing beside it (SF-CI-CALLED-FILES-1)' {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfCopilotPlan -Target $target)
+        $other = '.github/workflows/Factory-Coordinator.yml'
+        $files = $after.files.Clone(); $files[$other] = $files[$script:workflowPath]; $files.Remove($script:workflowPath)
+        $plan = Get-SfCopilotPlan -Target (New-SfTestTarget -Files $files -Labels $after.labels) -Source (New-SfFakeSource -RecordedCommit $script:commitA -RecordedFiles $script:filesA)
+        Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
+        @($plan.YourActions) | Should -Contain "The target has no $script:workflowPath. It has $other, and the factory reads only the exact name. Change the name of that file to $script:workflowPath."
     }
 
     It 'with the same factory commit, says a changed copy differs and plans nothing' {

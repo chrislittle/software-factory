@@ -56,44 +56,22 @@ fourth sandbox run. It failed on the old code with no line.
   mark is local, and which gap is left.
 - A line of a status script uses the same mark. A status that stayed Not
   known gave the denied command in each run. Now it gives it one time.
-- A start into the folder of an earlier worker deletes its log. When no
-  finished run showed the denials, the start first copies the names and the
-  log to a folder beside it (`-old-` and 8 characters). The copy stays on the
-  PC until the clean-up of SF-PC-WORKER-FOLDERS-1 deletes it.
+- A start into the folder of an earlier worker keeps its log. This branch
+  copied the names and the log to a folder beside it. Since the join with
+  SF-PC-WORKER-FOLDERS-1 the files move there, and nothing is copied.
 - The first run after this change gives one line for each older worker folder
   on the PC.
 
-**What the merge with SF-PC-WORKER-FOLDERS-1 must keep true** (it merges after
-this branch; SF-PC-WORKER-FOLDER-MOVE-1 is merged in, see below)
-
-- The step of the denials comes before the clean-up in a run. The marks come
-  after every other step.
-- The clean-up deletes a log only when a mark of an earlier run is there
-  (`Get-SfPcDenialMark` is not `none`), or when the worker is no Claude Code
-  worker. The marks of the same run come after the delete, so they do not
-  count. The clone can go at any time.
-- The marks beside a worker folder go after the folder and each of its
-  `-old-` folders, or the job folder never becomes empty. The files are
-  `<folder>.<start record id>.denials-shown` and `.denials-not-known`.
-- `New-SfPcWorkerFolder` moves the files of the earlier worker one by one, the
-  names first. A run that stops there leaves the log in the first folder, with
-  a claim file and no names. This branch gives such a folder no line, because
-  its own copy was whole before the first delete (`Test-SfPcLogKept`). That
-  proof reads the start record id in `start-record.json`, so that file must
-  leave the first folder last. `Copy-SfPcUnshownLog` must stay before the
-  first move. If the move replaces
-  it, the log must reach the `-old-` folder before the names leave the first
-  folder. The kill tests of the joined start must pass with the new function.
-- When both the copy and the moved files stay, the same worker has two `-old-`
-  folders. They have one mark, so one line shows.
-- A copy that stopped partway is an `-old-` folder with `worker-folder.json`
-  alone, or with `worker.log.part`. It has no claim file, and it gives no line.
-  The clean-up must delete it as an `-old-` folder.
-- One copy of `Test-SfPcLink`, `Get-SfPcFolderLinkProblem` and
-  `Get-SfPcFolderLinkWords`. `PcWorkerFolder.ps1` here is the file of
-  SF-PC-WORKER-FOLDER-MOVE-1: take the longer file of that name.
-- One reader of the names is enough: `Read-SfPcDenialWorkerNames` here,
-  `Read-SfPcWorkerFolderFile` there. It must open no link and no named pipe.
+**The join with SF-PC-WORKER-FOLDERS-1** (2026-12-25) keeps what this item
+needs, and that item records it (The join with SF-PC-OWN-END-DENIALS-1). The
+move aside replaces `Copy-SfPcUnshownLog` and `Clear-SfPcWorkerFolder`. The
+clean-up deletes a log only after a mark of an earlier run. The parts below
+that name the copy, the clear or the line of a failed copy are the record of
+the rounds before the join.
+After the join `PcWorkerStart.Tests.ps1` has 309 tests, and all passed on
+Linux. The tests of the copy became tests of the move. The mutation checks of
+this item ran again on the join: SF-PC-WORKER-FOLDERS-1 has the result, and the
+rules that are gone.
 
 **Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
 that ended": the item's case, a ticket in another state or closed, the pause,
@@ -316,7 +294,9 @@ suite passed.
    line Not known in the run after its status line. Now the status line also
    writes the mark of that problem line, so no second line follows.
 
-**A limit of the folder mark.** The mark `<folder>.0.denials-not-known` belongs
+**A limit of the folder mark** (closed by SF-PC-WORKER-FOLDERS-1:
+the mark goes where the files go, also when the same run says the line and then
+starts a worker in that folder; tests read both). The mark `<folder>.0.denials-not-known` belongs
 to the folder and not to one worker. A later worker in the same folder that also
 loses both files, and posts its own end record, gets no line. Two files must go,
 two times, in one folder. The review traced this, and no test reads it.

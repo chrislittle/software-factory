@@ -40,8 +40,9 @@ function Get-SfCoordinatorLimits {
           jobs one hourly run means to reach. A job that the run claims
           takes the 10 second wait and a few reads. A job at CI with a
           passed CI result and a SHIP also takes the guard's question:
-          the merge proof is 19 GitHub reads with one workflow file
-          (MergeProof.Tests.ps1), before the claim, and again after a
+          the merge proof is 20 GitHub reads with one workflow file
+          (MergeProof.Tests.ps1), and at most 121 more for the files that
+          the CI workflow calls, before the claim, and again after a
           claim (SF-COORDINATOR-GUARD-1). The time of one read from a
           cloud scheduled task is not measured, so it is not known that 10
           such jobs fit inside RunBudgetSeconds (SF-GUARD-READ-COST-1). A
@@ -1094,7 +1095,11 @@ function ConvertTo-SfCoordinatorJob {
             # read that -Read does not hold is not sure for each fact that
             # the decider gives, never "no answer".
             $deciderRead = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
-            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true)
+            # What "done" means as the status comment holds it
+            # (SF-DONE-MEANS-INTAKE-1). The step table stops before the facts
+            # when it cannot read that comment.
+            $storedDone = Get-SfStatusDoneMeansField -Status (ConvertFrom-SfStatusComment -Body $statusBody).Status -Item $item
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true) -StoredDoneMeans $storedDone
         }
     }
 

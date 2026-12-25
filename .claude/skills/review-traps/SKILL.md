@@ -99,6 +99,12 @@ reviewer reports it under NEW TRAP KINDS).
   grows on each pass. Spot: for each writer that adds words to a field, find
   every reader that gives the field back to it. Test the written document,
   not the returned value, over at least two passes.
+- A loop reads until the thing it needs is in its table. The table `@{}`
+  ignores case, and the check that ends the loop does not. A name that differs
+  only in case then takes the place of the other one: the loop has no end, or
+  one file has the text of the other. Spot: compare how the table and the
+  check compare names, plant two names that differ only in case, and ask for a
+  fixed limit of turns that ends in Not known.
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.
@@ -233,6 +239,13 @@ reviewer reports it under NEW TRAP KINDS).
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
   list again from the head, and compare the skip counts of the head's CI run.
+- A merge of `main` with no text conflict that is still red: the branch changed
+  the rule of a shared function, and `main` brings a new caller with a test of
+  the old rule. Spot: after each merge of `main`, list every caller of each
+  function that the branch changed, and run the test files of those callers.
+- A test rewritten to a new rule, whose old assertion was the only one on a
+  second line of code. Spot: break each line that the old test held, and check
+  that a test still fails.
 - A limit, or a "once", counted from comments that others can delete or edit:
   removing the record resets the limit. Spot: delete one record, run again,
   and count the starts.
@@ -244,6 +257,15 @@ reviewer reports it under NEW TRAP KINDS).
   approved. A new document with the same doubt then inherits the approval of
   the old one. Spot: for each "the owner accepted X", replace X after the
   approval, and stop the run before it writes the new state.
+- A value that is written one time and then kept ("the first answer stays") is
+  stored with no key for its subject. When the subject changes (the title of a
+  job ticket names another item), the old value counts for the new subject, or
+  blocks its value. Spot: change the subject after the store, then run each
+  reader and each writer that copies the value.
+- A compare key comes from a read that can fail. The empty key then means
+  "different", and the write deletes good data. Spot: for each caller of the
+  compare, make the read of the key fail. "Not read" needs its own answer,
+  apart from "read, and different".
 - The test model repairs the fault that the test puts in: a removed event comes
   back, or a delay ends on a read of something else. The test passes and proves
   nothing. Spot: check that the fault is still there when the code reads it.
@@ -338,8 +360,15 @@ The plain-language rules do not read a string the code builds at run time.
   that worked before, and compare the results.
 - A reason that lists several places with no length limit, while its reader
   keeps only whole reasons, so one long reason hides all of them. Spot: give
-  the list 200 entries, and one entry of 900 characters, with a second reason
-  beside it. Then read the words through the real reader.
+  the list 200 entries, and one entry with the longest name that the code
+  accepts, with a second reason beside it. Then read the words through the
+  real reader.
+- A sample or a fixture made shorter until a length test passes. The test is
+  green, and the defect that it found stays in the product. Spot: read each
+  removal from a sample in the diff, and ask which failure it took away.
+- A text sends the reader to a second check for the full answer, and that check
+  reads another commit (`main`, not the head). Spot: for each such pointer,
+  compare the commit that each side reads.
 - A guide names a button by its name in the code, not by its text on the
   screen. Spot: search the page for the exact words of each button that a
   guide names.

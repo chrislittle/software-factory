@@ -839,7 +839,7 @@ function Get-SfBacklogImport {
         [long[]]$ExcludeIssues = @()
     )
     $paths = @($Target['paths'] | Where-Object { $_ -match '^docs/backlog/[^/]+\.md$' -and $_ -ine 'docs/backlog/README.md' } | Sort-Object)
-    $imported = @{}
+    $imported = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
     $others = [System.Collections.Generic.List[string]]::new()
     foreach ($path in $paths) {
         $text = [string]$Target['files'][$path]
@@ -898,6 +898,49 @@ function Get-SfAgentFilePlan {
     }
 }
 
+function Find-SfTargetPath {
+    <#
+        Whether a target has one file of the factory at exactly its path:
+        Found, and OtherCase, a sentence for the owner when it has only a file
+        whose name differs in capital letters. Git holds such a file as
+        another file, so the factory does not read it, and the bootstrap
+        writes no second file beside it (SF-CI-CALLED-FILES-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowNull()][AllowEmptyCollection()][object[]]$Paths, [Parameter(Mandatory)][string]$Path)
+    $like = @($Paths | Where-Object { [string]::Equals([string]$_, $Path, [System.StringComparison]::OrdinalIgnoreCase) })
+    if (-not $like.Count) { return [pscustomobject]@{ Found = $false; OtherCase = $null } }
+    if (@($like | Where-Object { Test-SfSameText $_ $Path }).Count) { return [pscustomobject]@{ Found = $true; OtherCase = $null } }
+    [pscustomobject]@{ Found = $false; OtherCase = "The target has no $Path. It has $($like[0]), and the factory reads only the exact name. Change the name of that file to $Path." }
+}
+
+function Get-SfCiCaller {
+    <#
+        The workflows of a target whose calls count for the guard, each as
+        Path and Tree: each one with a CI result job, or, when none has it,
+        each one that runs on pull requests, because the bootstrap can add
+        the job there. The bootstrap reads the actions that these call
+        (SF-CI-CALLED-FILES-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target)
+    $all = @(foreach ($path in @($Target['paths'] | Where-Object { $_ -match '^\.github/workflows/[^/]+\.ya?ml$' } | Sort-Object)) {
+            $text = Read-SfWorkflowText -Text ([string]$Target['files'][$path])
+            [pscustomobject]@{ Path = $path; Tree = $text.Tree; OnPullRequest = $text.Read.OnPullRequest; HasJob = [bool](Find-SfCiResultJob -Tree $text.Tree).Jobs.Count }
+        })
+    $withJob = @($all | Where-Object HasJob)
+    if ($withJob.Count) { $withJob } else { @($all | Where-Object { $_.OnPullRequest -and $_.Tree.Known }) }
+}
+
+function Get-SfCiTargetState {
+    <# Get-SfCiResultJobState for one workflow text of a target, with the files that it calls when it has the job. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Target, [Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read)
+    $tree = Read-SfWorkflowTree -Read $Read
+    $called = if ((Find-SfCiResultJob -Tree $tree).Jobs.Count) { Read-SfTargetCalledFile -Target $Target -Path $Path -Tree $tree } else { $null }
+    Get-SfCiResultJobState -Path $Path -Read $Read -Tree $tree -Called $called
+}
+
 function Get-SfCiPlan {
     <#
         What the bootstrap does to the target's CI. State is one of:
@@ -927,7 +970,7 @@ function Get-SfCiPlan {
     # The CI result job of each workflow, by the guard's own rule. A file that
     # the factory cannot read could hold the job, so the guard then does not
     # know which workflow is the CI (Get-SfMergeProofCiWorkflow).
-    $states = @(foreach ($r in $reads) { [pscustomobject]@{ Path = $r.Path; Read = $r.Read; State = (Get-SfCiResultJobState -Path $r.Path -Read $r.Read) } })
+    $states = @(foreach ($r in $reads) { [pscustomobject]@{ Path = $r.Path; Read = $r.Read; State = (Get-SfCiTargetState -Target $Target -Path $r.Path -Read $r.Read) } })
     $unclear = @($states | Where-Object { -not $_.State.Known })
     $unclearText = if ($unclear.Count) { @($unclear | ForEach-Object { $_.State.Sentence }) -join ' ' } else { $null }
     # The guard accepts only the factory's own job, so each advice to add it
@@ -943,7 +986,7 @@ function Get-SfCiPlan {
         $s = $first.State
         # What is known to be wrong comes before what is not known.
         # With two jobs of that name in the file, HasAlways is false.
-        $wrong = $withJob.Count -gt 1 -or ($s.Known -and ($s.Missing.Count -or -not $s.HasAlways -or $s.Differences.Count -or ($null -ne $s.ContinueOnError -and $s.ContinueOnError.Count)))
+        $wrong = $withJob.Count -gt 1 -or ($s.Known -and ($s.Missing.Count -or -not $s.HasAlways -or $s.Differences.Count -or ($null -ne $s.ContinueOnError -and $s.ContinueOnError.Count) -or ($null -ne $s.Called -and $s.Called.continueOnError.Count)))
         $name = if ($wrong) { 'present-incomplete' } elseif ($unclear.Count -or -not $s.Complete) { 'present-not-known' } else { 'present-complete' }
         return (& $result $name $first.Path ($sentences -join ' ') $null)
     }
@@ -986,11 +1029,11 @@ function Get-SfCiPlan {
             return (& $result 'stop' $wf.Path ($why -join ' ') $null)
         }
         $text = Add-SfCiResultJob -Read $onPr[0].Read
-        # The job goes in, and the guard can still refuse each merge: a job has
-        # continue-on-error, or the workflow has env at its top level. The
-        # owner reads it now, not at the first job. The text with the job in it
-        # is what the guard reads, so that text is asked.
-        $after = Get-SfCiResultJobState -Path $onPr[0].Path -Read (Read-SfWorkflowJobs -Text $text)
+        # The job goes in, and the guard can still refuse each merge: a job, or
+        # a file that it calls, has continue-on-error, or the workflow has env
+        # at its top level. The owner reads it now, not at the first job. The
+        # text with the job in it is what the guard reads, so that text is asked.
+        $after = Get-SfCiTargetState -Target $Target -Path $onPr[0].Path -Read (Read-SfWorkflowJobs -Text $text)
         $action = @(if (-not $after.Complete) { $after.Sentence }) + @($unclear | Where-Object { $_.Path -cne $onPr[0].Path } | ForEach-Object { $_.State.Sentence }) -join ' '
         $added = "The bootstrap adds the job CI result to $($onPr[0].Path). It needs every other job."
         return (& $result 'add' $onPr[0].Path "$added $action".TrimEnd() ([pscustomobject]@{ path = $onPr[0].Path; text = $text; change = 'change' }) $(if ($action) { $action } else { $null }))
@@ -1105,7 +1148,12 @@ function New-SfBootstrapPlan {
 
     # The registry: the target's own when it has one, else a new one.
     $registryPath = '.factory/work-types.json'
-    if ($paths -contains $registryPath) {
+    $registryFile = Find-SfTargetPath -Paths $paths -Path $registryPath
+    if ($registryFile.OtherCase) {
+        $stopReasons.Add($registryFile.OtherCase)
+        return (& $stopped $null)
+    }
+    if ($registryFile.Found) {
         $read = ConvertFrom-SfWorkTypeRegistry -Json ([string]$Target['files'][$registryPath])
         if ($read.Result -ne 'ok') {
             $stopReasons.Add("The registry $registryPath of $repo cannot be read. $($read.Reason)")
@@ -1194,6 +1242,7 @@ function New-SfBootstrapPlan {
         $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource -For 'copilot'
         if ($copyPlan.Stop) {
             $copilotCopyStop = $copyPlan.Sentence
+            $copilotCopyWay = if ($copyPlan.State -ceq 'other-case') { 'Then run' } else { 'Correct the factory clone, then run' }
             $copyPlan = $null
             $copilotWorkflowPlan = $null
             $copilotScriptPlan = $null
@@ -1209,7 +1258,12 @@ function New-SfBootstrapPlan {
     # never changes it: the reader reads versions 2 to 10, and the update job of
     # design section 15 runs the moves (SF-FACTORY-UPDATE-JOB-1).
     $settingsPath = '.factory/settings.json'
-    $newSettings = $paths -notcontains $settingsPath
+    $settingsFile = Find-SfTargetPath -Paths $paths -Path $settingsPath
+    if ($settingsFile.OtherCase) {
+        $stopReasons.Add($settingsFile.OtherCase)
+        return (& $stopped $roleCheck)
+    }
+    $newSettings = -not $settingsFile.Found
     $ownerLogin = [string]$Target['ghLogin']
     $proposed = $false
     $settingsChange = 'add'
@@ -1267,11 +1321,20 @@ function New-SfBootstrapPlan {
     $usable = @($entries | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
 
     # The backlog README, when the target has no backlog folder.
-    if (-not @($paths | Where-Object { $_ -like 'docs/backlog/*' }).Count) {
+    # A file that is there with other capital letters gets no second file
+    # beside it. Your actions names it (Find-SfTargetPath).
+    $otherCase = [System.Collections.Generic.List[string]]::new()
+    $backlog = @($paths | Where-Object { $_ -like 'docs/backlog/*' })
+    if ($backlog.Count -and -not @($backlog | Where-Object { $_ -clike 'docs/backlog/*' }).Count) {
+        $otherCase.Add((Find-SfTargetPath -Paths $backlog -Path ('docs/backlog/' + ([string]$backlog[0]).Substring('docs/backlog/'.Length))).OtherCase)
+    }
+    if (-not $backlog.Count) {
         $files.Add([pscustomobject]@{ path = 'docs/backlog/README.md'; text = (Get-SfBootstrapTemplateText -Name 'backlog-README.md'); change = 'add' })
     }
     foreach ($a in @(Get-SfAgentFilePlan -Entries $entries)) {
-        if ($paths -notcontains $a.path) { $files.Add([pscustomobject]@{ path = $a.path; text = $a.text; change = 'add' }) }
+        $there = Find-SfTargetPath -Paths $paths -Path $a.path
+        if ($there.OtherCase) { $otherCase.Add($there.OtherCase) }
+        elseif (-not $there.Found) { $files.Add([pscustomobject]@{ path = $a.path; text = $a.text; change = 'add' }) }
     }
     if ($ci.File) { $files.Add($ci.File) }
     if ($workflowPlan -and $workflowPlan.File) { $files.Add($workflowPlan.File) }
@@ -1336,6 +1399,7 @@ function New-SfBootstrapPlan {
             "To install it: open the App, select Install App, then Only select repositories, then $repo."
             'The bootstrap cannot read whether the App is installed. The factory does not merge until it is.'
         ))
+    foreach ($sentence in $otherCase) { $actions.Add($sentence) }
     # The needs come from the catalogue; an entry of the target's own
     # registry that the catalogue does not have has no need here.
     $catalogNeed = @{}
@@ -1522,7 +1586,7 @@ function New-SfBootstrapPlan {
         # The environment is ready, so the readiness line Copilot start says
         # Passed: this line says only what failed, the module copy, and what
         # the owner does (SF-COPILOT-AGENT-START-BOOTSTRAP-1 review).
-        $actions.Add("$copilotCopyStop The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. Correct the factory clone, then run the bootstrap again.")
+        $actions.Add("$copilotCopyStop The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. $copilotCopyWay the bootstrap again.")
     }
     elseif ($copilotWorkflowPlan) {
         switch ($copilotWorkflowPlan.State) {
@@ -1559,7 +1623,7 @@ function New-SfBootstrapPlan {
             if ($template -and -not (Test-SfBootstrapTemplate -Name $template)) { $noTemplate.Add(@{ key = $problem.WorkType; name = $problem.Name }) }
         }
         $why = if ($noTemplate.Count) { " The factory has no script templates for $(Join-SfWorkTypeName -Entries $noTemplate.ToArray() -Word 'and' -Article) yet. The bootstrap cannot write these scripts." } else { '' }
-        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + $why + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
+        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + $why + (Get-SfWorkTypeScriptCaseSentence -Problems $scriptProblems -Paths $Target['paths']) + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")

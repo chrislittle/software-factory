@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "pullRequest": 43,
   "headCommit": "3f6c1a9e0b7d4c2a8e5f1b3d6a9c0e2f4b7d8a1c",
   "ciResult": {
@@ -25,6 +25,10 @@
   "ciWorkflowPath": ".github/workflows/ci.yml",
   "ciWorkflowsNotRead": [],
   "ciResultJob": { "found": true, "missingNeeds": [ "lint" ], "hasAlways": true, "continueOnError": [], "differences": [ "step" ] },
+  "ciCalledFiles": {
+    "continueOnError": [ { "file": ".github/actions/test/action.yml", "job": null, "step": 2 } ],
+    "notKnown": [ { "why": "notThere", "file": ".github/workflows/ci.yml", "job": "lint", "step": null, "called": ".github/actions/lint" } ]
+  },
   "labels": [ "factory:ci", "factory:needs-owner" ],
   "ownerWait": true,
   "factoryPaused": false,

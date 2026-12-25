@@ -716,12 +716,21 @@ Describe 'the forms that the factory reads: the agent guide and the reader agree
                     # A reason that another reader gave, or no reason.
                     # A throw of another function is not the reader's own.
                     if ($file -cne 'WorkflowYaml' -and $node -is [System.Management.Automation.Language.ThrowStatementAst] -and -not "$($text.Value)".StartsWith('workflow-yaml: ')) { continue }
-                    if ($text.Extent.Text -cmatch '^(\$\w+\.Reason|\$null)$') { continue }
+                    if ($text.Extent.Text -cmatch '^(\$\w+\.Reason|\$null|\$tooLarge)$') { continue }
                     if ($text -isnot [System.Management.Automation.Language.StringConstantExpressionAst] -and $text -isnot [System.Management.Automation.Language.ExpandableStringExpressionAst]) { $odd.Add($node.Extent.Text); continue }
                     if ($node -is [System.Management.Automation.Language.ThrowStatementAst] -and -not $text.Value.StartsWith('workflow-yaml: ')) { $odd.Add($node.Extent.Text); continue }
                     $value = $text.Value -creplace '^workflow-yaml: ', ''
                     foreach ($nested in @($text.NestedExpressions | Where-Object { $_ })) { $value = $value.Replace($nested.Extent.Text, '~') }
                     $reasons.Add('^' + $lead + [regex]::Escape($value).Replace('~', '.+') + '\z')
+                }
+                # $tooLarge is what Get-SfWorkflowSizeProblem gives: each text it returns.
+                foreach ($size in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -ceq 'Get-SfWorkflowSizeProblem' }, $true)) {
+                    foreach ($back in $size.FindAll({ param($n) $n -is [System.Management.Automation.Language.ReturnStatementAst] }, $true)) {
+                        $text = $back.Pipeline.PipelineElements[0].Expression
+                        $value = $text.Value
+                        foreach ($nested in @($text.NestedExpressions | Where-Object { $_ })) { $value = $value.Replace($nested.Extent.Text, '~') }
+                        $reasons.Add('^' + [regex]::Escape($value).Replace('~', '.+') + '\z')
+                    }
                 }
                 # A reason that goes into $why or into a Reason field with no
                 # call: the catch block of the tree reader (review of round 2).
@@ -734,7 +743,7 @@ Describe 'the forms that the factory reads: the agent guide and the reader agree
                     $ends = if ($value -is [System.Management.Automation.Language.IfStatementAst]) { @($value.Clauses | ForEach-Object { $_.Item2.Statements }) + @($value.ElseClause.Statements | Where-Object { $_ }) } else { @($value) }
                     foreach ($end in $ends) {
                         # Taken from another reader or the reader's own mark, or no reason.
-                        if ($end.Extent.Text -cmatch '^(\$why|\$null|\$Matches\[1\])\z') { continue }
+                        if ($end.Extent.Text -cmatch '^(\$why|\$null|\$Matches\[1\]|\$\w+\.Reason)\z') { continue }
                         $text = $end.Find({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)
                         if ($null -eq $text -or $text.Extent.Text -cne $end.Extent.Text) { $odd.Add($end.Extent.Text); continue }
                         $reasons.Add('^' + [regex]::Escape($text.Value) + '\z')

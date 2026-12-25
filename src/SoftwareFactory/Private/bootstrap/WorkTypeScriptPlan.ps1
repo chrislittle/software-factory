@@ -77,7 +77,11 @@ function Get-SfWorkTypeScriptPlan {
             $template = Get-SfWorkTypeScriptTemplateName -Path $path
             if (-not $template -or -not (Test-SfBootstrapTemplate -Name $template)) { continue }
             $text = (Get-SfBootstrapTemplateText -Name $template) -replace "`r`n", "`n"
-            if ($have -ccontains $path) {
+            $there = Find-SfTargetPath -Paths $have -Path $path
+            # The plan names it, with each other missing script
+            # (Get-SfWorkTypeScriptCaseSentence).
+            if ($there.OtherCase) { continue }
+            if ($there.Found) {
                 if ([string]$Target['files'][$path] -cne $text) {
                     $sentences.Add("$path is not the factory's $scriptName script of $([string]$entry['name']). The bootstrap does not change it. Compare it with the template of the factory.")
                 }
