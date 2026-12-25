@@ -1013,13 +1013,39 @@ each run that steps the job:
   so the owner accepts a normal risk when an owner ends that wait. The
   coordinator reads it from the issue events, as the question to the decider
   does (section 6). The status comment must show a wait for the owner whose
-  reason names this doubt, and an owner must have removed
-  `factory:needs-owner` after that status. So an owner who ended another wait
+  reason names this doubt and says that the removal of the label accepts a
+  normal risk. An owner must have removed `factory:needs-owner` after that
+  status. A reason with a second doubt, about the intake or what "done" means,
+  does not say it: that reason tells the owner to set Ready by hand. So if a
+  new answer ends the second doubt, the removal still accepts nothing, and the
+  job waits again with the reason that says it. So an owner who ended another wait
   (a failed read, a step that stopped) accepted nothing. The removal must also
   come after the comment of the answer that the job has now. The status can
   still show the wait of an older answer, when the run that asked the decider
   again stopped before it wrote the status. So an owner accepts the doubt of
-  one answer, never of a later one. A removal by another
+  one answer, never of a later one. A changed title can hide the doubt: a title
+  with no item ID has a reason of its own, and the status comment cannot hold
+  it (A title with no item ID, below). So the owner may have ended that wait.
+  A change of the title is an issue event `renamed` (GitHub's page "Issue event
+  types", in the REST API for issue events; its source in the repository
+  `github/docs` was read 2026-12-25). Each change counts, whoever made it and
+  whatever the titles were. It also counts whenever it was made: the rule
+  compares the newest change with the reason that the owner was shown, never
+  with a time. The status comment and the answer can both be newer than the
+  change, because the coordinator writes the status again after a removal by
+  another account, and the decider can answer again. If the title ever changed,
+  the owner accepted nothing, unless the reason in the status comment names the
+  time of the newest change. The job then waits again, and the reason names that
+  time. So the text of the status comment is new and the coordinator writes it.
+  The next removal by an owner accepts the risk. The first reason of the doubt
+  already names a change from before it, so such a job needs one removal. A run
+  that finds the label on does not name the change: the owner can remove that
+  label for the title. The same is true of a run that sets the label again
+  after another account removed it. So if the first run stopped between the
+  label and the status, the owner removes the label one time more
+  (SF-RISK-ACCEPT-STOPPED-RUN-1). A `renamed` event with no time that can be
+  read is a failed read. Not verified: how late GitHub can list such an event.
+  A removal by another
   account does not count: the job waits again, and the reason says so (The
   labels of a job ticket that gate a step, below). The coordinator uses the
   one list of issue events that it read for that rule. If that read fails, it
@@ -1216,8 +1242,9 @@ version 3). The field has an answer and a list of sentences.
     in each run. The end of the wait does not accept the risk while the
     sentences are not sure, as with an intake answer that is not eligible.
     The reason then does not say that the removal accepts the risk, because
-    the removal alone does not help. When the sentences are written, the
-    removal accepts the risk as before. If the status comment shows the
+    the removal alone does not help. It also does not name a changed title
+    (section 4, The decider is not sure of the risk). When the sentences are
+    written, the removal accepts the risk as before. If the status comment shows the
     risk doubt and holds no sentences, the step stores the sentences first
     and replaces that reason. The owner must then accept the risk one time
     more, as after a failed read (SF-RISK-ACCEPT-FAILED-READ-1). The
@@ -1267,6 +1294,79 @@ version 3). The field has an answer and a list of sentences.
   sentence never changes a rule, a check or a verdict.
 - **Not built.** The owner's choice in the app when the decider is not sure
   (SF-DONE-MEANS-OWNER-1). No sandbox run is done (SF-DECIDER-SANDBOX-1).
+
+**A title with no item ID** (SF-STATUS-NO-ITEM-1; decided 2026-12-24, and
+the owner can reverse it). The title of a job ticket starts with
+`<ITEM-ID>:`. If GitHub gave the title and it does not start in that form, the
+job ticket names no backlog item. The coordinator then starts no worker, asks
+no decider and moves the job to no other state. The job waits for the owner.
+One write of a state label is the exception: the label repair (section 5)
+still removes the old state label of a move that stopped halfway.
+
+- **The reason.** The owner reads "Not known: the job ticket names no backlog
+  item." The status document needs an item ID (schema `job-status`), so there
+  is no status comment to hold it. The coordinator writes one plain comment on
+  the job ticket (`New-SfNoItemComment`). The text is fixed. It holds no text
+  from the title or from the job ticket. It also gives the two steps of the
+  owner: correct the title, and remove `factory:needs-owner`.
+- **Why a comment.** A status document with no item needs a new version of the
+  schema, and every reader of the item ID gets a case with no item. A comment
+  needs neither.
+- **One comment.** The comment holds the line
+  `<!-- software-factory:no-item -->`. The coordinator finds it by that line,
+  from a coordinator source only. A comment of another account counts for
+  nothing. If the comment is there, no run writes a second one.
+- **The order.** The comment comes first, and then the label
+  `factory:needs-owner`. The run with no issue steps no job that has the
+  label. So a run that stops between the two leaves a job that the next run
+  still steps, and that run adds only the label. A job that has the label and
+  no comment gets the comment at the next run for that job ticket.
+- **An answer that is lost.** The run sends the comment one time. If GitHub
+  answers with a 4xx status, the comment is refused: the job waits for the
+  owner with the label only, and the app still gives the reason. After any
+  other failure the run reads the comments again. If the comment is there, the
+  run adds the label. If it is not there, the run writes nothing more for the
+  job, and a later run reads the comments before it writes.
+- **A comment that is not listed yet.** GitHub gives the count of comments with
+  the issue. If the count is higher than the list, and the issue changed in
+  the last 10 minutes, the run writes nothing. A later run reads again. After
+  10 minutes a higher count does not hold the reason back. Not verified: that
+  GitHub lists a comment late, and that the count then holds it. If neither
+  shows the comment, a second comment is possible (SF-NO-ITEM-SANDBOX-1).
+- **After the owner corrects the title** and removes the label, the job goes
+  on, and the coordinator writes the status comment. The old comment stays, and
+  no part changes it. Its text says that it no longer applies when the title
+  starts with an item ID, and that the status comment gives the state. If a
+  later title has no item ID again, the same comment applies again, and only
+  the label is written.
+- **An older reason in the status comment** (review round 1). With no item ID
+  the coordinator cannot write the status comment, so it can still show an
+  older wait for the owner. The owner can have solved that wait. So the reason
+  of the title comes first, in the step table and in the app. The text of the
+  comment says that the status comment can show an older reason. When the title
+  has an item ID again and the label is still there, the reason of the status
+  comment shows again. When the label is gone, the next step writes the
+  current reason.
+- **Not read is not "no item"** (hard rule 13). A job ticket, or a title, that
+  GitHub did not give is a failed read (section 14.1). An empty title that
+  GitHub gave names no backlog item: as a failed read it would never reach the
+  owner, because no status document can hold its count. The same is true of a
+  title that is only a time, which PowerShell reads as a time and not as text.
+- **Spaces** before the item ID do not count, in the module and in the app.
+- **Another failed read does not hide it.** The title was read, so this comes
+  before the count of failed reads. That count needs a status comment, which a
+  job ticket with no item ID does not have.
+- **Merged and Stopped.** A job there gets no comment and no label. One case is
+  different: the label says Merged and the status comment does not show the
+  merge. The merge record needs the item ID, so the owner gets the reason. The
+  app gives it when the status comment is not there, or shows another state
+  and no wait. The app does not read the proof of the merge, as the
+  coordinator does.
+- **The app** gives the same reason in Your actions and in the job panel. It
+  reads the title: the snapshot holds no plain comment. The rule for the title
+  is in the module (`Get-SfJobItemId`) and in the app (`itemOfTitle`), and
+  `tests/fixtures/job-ticket-titles.json` holds both to the same cases. It
+  holds the order of the reasons too (`Get-SfNextStep` and `ownerReasonOf`).
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -1410,8 +1510,10 @@ Merged and Stopped are not checked: the step table moves nothing there.
   wait whose reason needs the guard). The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
-  runs. The guard refuses the merge in the same case (the field `ownerWait`,
-  since merge proof version 7). To go on, an owner removes the label on the GitHub
+  runs. For a title with no item ID there is no status write, and the owner
+  reads the reason of the title (A title with no item ID, above). The guard
+  refuses the merge in the same case (the field `ownerWait`, since merge proof
+  version 7). To go on, an owner removes the label on the GitHub
   page of the job ticket. While the label is off, the newest event of the
   label gives the answer, whatever came before it:
   - no event: nobody set the wait, and the job does not wait;
@@ -1636,6 +1738,7 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
+| each state but Merged and Stopped, also when the state labels cannot be read | the title of the job ticket has no item ID | writes one comment that gives the reason: Waits for the owner. This row comes before every other row (section 4, A title with no item ID; SF-STATUS-NO-ITEM-1) |
 | To sort | no trusted answer of the decider is there, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
 | To sort | the trusted answer says eligible, every job fact is known, and a label is missing | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
 | To sort | the trusted answer says eligible, and every job fact is on the job ticket or not needed | → Ready (section 4, The intake answer; SF-INTAKE-READY-1) |
@@ -8430,7 +8533,7 @@ it, as `failedReadRuns` (schema `job-status`, from version 2): the runs in a row
 with a failed read for the job, from 0 to 3.
 
 - A failed read is a read of the job that GitHub did not answer after the
-  retries: the job ticket, its comments, its branch, the open job tickets
+  retries: the job ticket (or its title), its comments, its branch, the open job tickets
   (the count of running builders), the pause on the control issue, the pull
   requests of the branch, the `CI result` runs of the head commit (its
   workflow runs and their jobs), and
@@ -8466,6 +8569,9 @@ with a failed read for the job, from 0 to 3.
   goes on when GitHub answers again.
 - If the count is written and the needs-owner label after it fails, the run
   writes nothing more, and its line says that the label failed.
+- If the title of the job ticket has no item ID, no status document can hold
+  the count. The job waits for the owner at once, also in a run with a failed
+  read (section 4, A title with no item ID; SF-STATUS-NO-ITEM-1).
 - If the comments of the job ticket could not be read, the run cannot read
   the count. A new status comment would be a second one, so the run writes
   nothing for the job. SF-COORDINATOR-HEARTBEAT-1 tells the owner that the

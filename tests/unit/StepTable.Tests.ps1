@@ -1657,6 +1657,91 @@ Describe 'the step table: the coordinator''s stop reason (SF-COORDINATOR-1)' {
     }
 }
 
+Describe 'the step table: a job ticket that names no backlog item (SF-STATUS-NO-ITEM-1)' {
+
+    It 'at <State>: the comment first, then the needs-owner label, and no worker starts' -ForEach @(
+        @{ State = 'to-sort' }, @{ State = 'ready' }, @{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }
+    ) {
+        $out = Get-SfStep (New-SfJob @{ item = $null; noItemNote = 'missing'; labels = @("factory:$State", 'worker:pc-claude', 'round:1') })
+        $out.Step | Should -Be 'wait-for-owner'
+        $out.Wait | Should -BeTrue
+        $out.Reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+        Get-SfDoOrder $out | Should -Be 'say-no-item,labels'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        $out.Status | Should -BeNullOrEmpty
+    }
+
+    It 'note <Note>, needs-owner label <Labeled>: the actions are "<Want>"' -ForEach @(
+        @{ Note = 'posted'; Labeled = $false; Want = 'labels' }
+        @{ Note = 'posted'; Labeled = $true; Want = '' }
+        @{ Note = 'missing'; Labeled = $true; Want = 'say-no-item' }
+        @{ Note = 'late'; Labeled = $false; Want = '' }
+        @{ Note = 'late'; Labeled = $true; Want = '' }
+        @{ Note = 'another word'; Labeled = $false; Want = '' }
+    ) {
+        $labels = @('factory:ready', 'worker:pc-claude') + @(if ($Labeled) { 'factory:needs-owner' })
+        $out = Get-SfStep (New-SfJob @{ item = $null; noItemNote = $Note; labels = $labels })
+        Get-SfDoOrder $out | Should -Be $Want
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -Be ($Labeled -or $Note -in 'posted', 'missing')
+    }
+
+    # Changed on purpose in review round 1: the stored reason came first, so a
+    # job whose owner had solved it never gave the title as the reason.
+    It 'the reason of a job that waits for the owner, one rule with the app: <name>' -ForEach @(
+        ([System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'fixtures' 'job-ticket-titles.json'))) | ConvertFrom-Json -AsHashtable)['reasons']
+    ) {
+        # A case with no status key has a status comment that shows the wait.
+        $words = [System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'fixtures' 'job-ticket-titles.json'))) | ConvertFrom-Json -AsHashtable
+        $kind = [string]$_['status']
+        $old = (Get-SfStep (New-SfJob @{ stopReason = $(if ($statusReason) { $statusReason } else { 'x' }) })).Status
+        $old.state = $(if ($kind -cin 'merged', 'ci') { $kind } else { $state })
+        if ($kind) { $old.needsOwner = [bool]$_['waits'] }
+        if ($old.state -ceq 'merged') { $old.merge = @{ commit = ('3' * 40); reviewLink = 'https://github.com/contoso/target/issues/42#issuecomment-1003'; ciRunLink = 'https://github.com/contoso/target/actions/runs/9001' } }
+        if ($statusReason) { $old.reason | Should -BeExactly $statusReason }
+        $change = @{ labels = @("factory:$state", 'worker:pc-claude', 'round:1', 'factory:needs-owner'); statusComment = (Write-SfBody $old) }
+        $change['item'] = InModuleScope SoftwareFactory -Parameters @{ t = $title } { param($t) Get-SfJobItemId -Title $t }
+        if (-not $change['item']) { $change['noItemNote'] = 'posted' }
+        if ($kind -ceq 'none') { $change['statusComment'] = $null }
+        if ($kind -ceq 'not-known') { $change['statusComment'] = ([string]$change['statusComment']).Replace('"schemaVersion"', '"other"') }
+        if ($state -ceq 'merged') {
+            $change['pullRequest'] = @{ number = 11; state = 'merged'; head = $script:C; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' }
+        }
+        $out = Get-SfStep $(if ($state -ceq 'merged') { New-SfCiJob $change } else { New-SfJob $change })
+        @($out.Actions).Count | Should -Be 0
+        # The exact reason of a label set by hand is SF-MERGED-HAND-LABEL-1.
+        if ($null -eq $reason) { $out.Reason | Should -Not -BeNullOrEmpty; $out.Reason | Should -Not -BeExactly $words.words }
+        else { $out.Reason | Should -BeExactly $reason }
+    }
+
+    It 'a stop reason writes only the label: a comment that failed is not sent again in the run' {
+        $out = Get-SfStep (New-SfJob @{ item = $null; noItemNote = 'missing'; stopReason = 'The step stopped.' })
+        Get-SfDoOrder $out | Should -Be 'labels'
+    }
+
+    It 'a run that does not hold the lock writes nothing' {
+        @((Get-SfStep (New-SfJob @{ item = $null; noItemNote = 'missing'; lock = 'not-held' })).Actions).Count | Should -Be 0
+    }
+
+    It 'a merge that the status comment does not show yet gives the owner the reason too' {
+        $out = Get-SfStep (New-SfCiJob @{
+                item = $null; noItemNote = 'missing'; labels = @('factory:merged', 'worker:pc-claude', 'round:2')
+                pullRequest = @{ number = 11; state = 'merged'; head = $script:C; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' }
+            })
+        Get-SfDoOrder $out | Should -Be 'say-no-item,labels'
+    }
+
+    It 'the item ID of a title, one rule with the app: <name>' -ForEach @(
+        ([System.IO.File]::ReadAllText([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'fixtures' 'job-ticket-titles.json'))) | ConvertFrom-Json -AsHashtable)['cases']
+    ) {
+        $got = InModuleScope SoftwareFactory -Parameters @{ t = $title } { param($t) Get-SfJobItemId -Title $t }
+        if ($null -eq $item) { $got | Should -BeNullOrEmpty } else { $got | Should -BeExactly $item }
+        # The app reads the title as the snapshot gives it: the same answer.
+        $shown = InModuleScope SoftwareFactory -Parameters @{ t = $title } { param($t) Get-SfJobItemId -Title (Get-SfAppShortText -Text $t -Max 300) }
+        if ($null -eq $item) { $shown | Should -BeNullOrEmpty } else { $shown | Should -BeExactly $item }
+    }
+}
+
 Describe 'the step table: the status write' {
 
     It 'a wait whose status is already written writes nothing' {

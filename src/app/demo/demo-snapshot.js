@@ -38,7 +38,7 @@ window.SF_DEMO_SNAPSHOT = {
       "jobs": [
         {
           "issue": 112,
-          "title": "Split the export item into three parts",
+          "title": "EX-EXPORT-4: Split the export item into three parts",
           "link": "https://github.com/contoso/example-app/issues/112",
           "open": true,
           "labels": [
@@ -110,7 +110,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 110,
-          "title": "The import step skips a blank line",
+          "title": "EX-IMPORT-2: The import step skips a blank line",
           "link": "https://github.com/contoso/example-app/issues/110",
           "open": true,
           "labels": [
@@ -162,7 +162,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 109,
-          "title": "The sample script checks its input file",
+          "title": "EX-SAMPLE-1: The sample script checks its input file",
           "link": "https://github.com/contoso/example-app/issues/109",
           "open": true,
           "labels": [
@@ -214,7 +214,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 108,
-          "title": "The release workflow pins each action by its commit",
+          "title": "EX-RELEASE-2: The release workflow pins each action by its commit",
           "link": "https://github.com/contoso/example-app/issues/108",
           "open": true,
           "labels": [
@@ -267,7 +267,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 107,
-          "title": "The test file covers an empty input",
+          "title": "EX-TEST-3: The test file covers an empty input",
           "link": "https://github.com/contoso/example-app/issues/107",
           "open": true,
           "labels": [
@@ -318,7 +318,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 106,
-          "title": "The output folder is made when it is missing",
+          "title": "EX-OUTPUT-1: The output folder is made when it is missing",
           "link": "https://github.com/contoso/example-app/issues/106",
           "open": true,
           "labels": [
@@ -370,7 +370,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 105,
-          "title": "The settings reader refuses an empty file",
+          "title": "EX-SETTINGS-2: The settings reader refuses an empty file",
           "link": "https://github.com/contoso/example-app/issues/105",
           "open": true,
           "labels": [
@@ -421,7 +421,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 104,
-          "title": "The help text lists every parameter",
+          "title": "EX-HELP-1: The help text lists every parameter",
           "link": "https://github.com/contoso/example-app/issues/104",
           "open": true,
           "labels": [
@@ -472,7 +472,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 103,
-          "title": "The report tool writes one summary line",
+          "title": "EX-REPORT-1: The report tool writes one summary line",
           "link": "https://github.com/contoso/example-app/issues/103",
           "open": true,
           "labels": [
@@ -525,7 +525,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 102,
-          "title": "The log file names the day it was written",
+          "title": "EX-LOG-1: The log file names the day it was written",
           "link": "https://github.com/contoso/example-app/issues/102",
           "open": true,
           "labels": [
@@ -593,7 +593,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 99,
-          "title": "The archive step keeps the newest ten files",
+          "title": "EX-ARCHIVE-1: The archive step keeps the newest ten files",
           "link": "https://github.com/contoso/example-app/issues/99",
           "open": false,
           "labels": [
@@ -644,7 +644,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 98,
-          "title": "The config file has a schema",
+          "title": "EX-CONFIG-1: The config file has a schema",
           "link": "https://github.com/contoso/example-app/issues/98",
           "open": false,
           "labels": [
@@ -699,7 +699,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 97,
-          "title": "The old export step is removed",
+          "title": "EX-EXPORT-1: The old export step is removed",
           "link": "https://github.com/contoso/example-app/issues/97",
           "open": false,
           "labels": [
@@ -748,7 +748,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 96,
-          "title": "The readme names each command",
+          "title": "EX-README-1: The readme names each command",
           "link": "https://github.com/contoso/example-app/issues/96",
           "open": false,
           "labels": [
@@ -803,7 +803,7 @@ window.SF_DEMO_SNAPSHOT = {
         },
         {
           "issue": 95,
-          "title": "The date parser reads a time zone",
+          "title": "EX-DATE-1: The date parser reads a time zone",
           "link": "https://github.com/contoso/example-app/issues/95",
           "open": false,
           "labels": [

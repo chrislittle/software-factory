@@ -247,11 +247,16 @@ function Test-SfOpenedPullRequestsListed {
 }
 
 function Get-SfJobItemId {
-    <# The backlog item ID from a job ticket title "<ITEM-ID>: <words>", or $null. #>
+    <#
+        The backlog item ID from a job ticket title "<ITEM-ID>: <words>", or
+        $null. Spaces around the title do not count: the app snapshot removes
+        them (Get-SfAppShortText), and the app reads the same item ID
+        (itemOfTitle; tests/fixtures/job-ticket-titles.json).
+    #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Title)
-    if ($Title -cmatch '^([A-Z][A-Z0-9-]*-[0-9]+):') { return $Matches[1] }
+    if (([string]$Title).Trim() -cmatch '^([A-Z][A-Z0-9-]*-[0-9]+):') { return $Matches[1] }
     $null
 }
 
@@ -992,9 +997,19 @@ function ConvertTo-SfCoordinatorJob {
     }
 
     # A title with no item ID gives no item: the job-status schema then
-    # refuses the status document, and the step table makes the job wait for
-    # the owner (SF-STATUS-NO-ITEM-1 says why the owner reads no reason).
+    # refuses the status document, so the owner reads the reason in one plain
+    # comment (Get-SfNoItemStep; SF-STATUS-NO-ITEM-1). A title that GitHub did
+    # not give is a failed read, never "no item" (hard rule 13). An empty
+    # title that GitHub gave names no item. So does a title that is only an ISO
+    # time, which ConvertFrom-Json gives as a [datetime] (review round 2).
     $item = Get-SfJobItemId -Title $title
+    $noItemNote = $null
+    if ($issue -is [System.Collections.IDictionary]) {
+        if ($issue['title'] -isnot [string] -and $issue['title'] -isnot [datetime]) { $failedReads.Add('the title of the job ticket') }
+        elseif (-not $item -and $null -ne $Read['comments']) {
+            $noItemNote = Get-SfNoItemNote -Issue $issue -Comments $Read['comments'] -Sources $Read['sources'] -Now $Read['now']
+        }
+    }
 
     $labelState = Get-SfJobLabelState -Labels $labels
     $state = $labelState.State
@@ -1099,7 +1114,7 @@ function ConvertTo-SfCoordinatorJob {
             # (SF-DONE-MEANS-INTAKE-1). The step table stops before the facts
             # when it cannot read that comment.
             $storedDone = Get-SfStatusDoneMeansField -Status (ConvertFrom-SfStatusComment -Body $statusBody).Status -Item $item
-            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true) -StoredDoneMeans $storedDone
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true) -TitleChangedAt $Read['titleChangedAt'] -StoredDoneMeans $storedDone
         }
     }
 
@@ -1160,6 +1175,7 @@ function ConvertTo-SfCoordinatorJob {
         testRecord    = $testRecord
         labelRules    = $labelRules
     }
+    if ($noItemNote) { $job['noItemNote'] = $noItemNote }
     if ($null -ne $workTypeAnswer) { $job['workTypeAnswer'] = $workTypeAnswer }
     if ($state -eq 'to-sort') { $job['facts'] = $facts }
     if ($riskNeeded -and $null -ne $branchRisk) { $job['branchRisk'] = $branchRisk }

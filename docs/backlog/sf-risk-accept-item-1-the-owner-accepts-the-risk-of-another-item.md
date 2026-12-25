@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-25 by SF-DONE-MEANS-INTAKE-1. Kind: code.
 
-> **Open board** | Open work | 153 | **SF-RISK-ACCEPT-ITEM-1** | **No code compares the item when the owner accepts a risk, and only a side effect stops the acceptance of another item's risk** |
+> **Open board** | Open work | 153 | **SF-RISK-ACCEPT-ITEM-1** | **No code compares the item when the owner accepts a risk, and GitHub can list the change of the title late** |
 
 ## What is wrong
 
@@ -28,16 +28,21 @@ with the doubt for item B, and no worker starts. The reviewer of
 SF-DONE-MEANS-INTAKE-1 ran the four steps in the model of GitHub on 2026-12-25
 and saw this.
 
-**Impact: Low.** Only that side effect protects the job. No rule says it, and
-no test holds it. A change to the step that stores the sentences can remove it.
+**Impact: Low.** SF-STATUS-NO-ITEM-1 now protects the job with a rule. Each
+change of the title is an issue event, and a removal accepts nothing until the
+shown reason names the newest change. A test in the model of GitHub holds the
+four steps with that event. What stays: GitHub can list the event late, and
+how late is not verified. A run in that time sees no change of the title. Then
+only the side effect above protects the job.
 
 ## What it must prove
 
 - `Get-SfShownOwnerWait` also gives the item of the status comment, and a wait
   for another item accepts nothing. `Test-SfStatusForItem` in
   `src/SoftwareFactory/Private/steps/DoneMeans.ps1` compares the two today.
-- A Pester test in the model of GitHub with the four steps above: the job waits
-  for the owner again, with the doubt for item B.
+- A Pester test in the model of GitHub with the four steps above, and no event
+  for the changed title yet: the job waits for the owner again, with the doubt
+  for item B.
 - A Pester test: with the same item ID and other words in the title, the
-  acceptance counts.
+  acceptance counts when the shown reason names the change.
 - A mutation of the compare, caught.
