@@ -192,7 +192,7 @@ On a wider window, Your actions, Problems and Activity are in a side panel besid
 ![The Your actions tab of the Live view. Three jobs wait for the owner. Each row shows the job, its stage, its title and the reason.](images/guide/your-actions.png)
 
 - **Your actions** lists each job that waits for you, with its reason. Click "Open job" to open the job panel.
-- **Problems** lists each thing that the page could not read, for example a job ticket with two state labels.
+- **Problems** lists each thing that the page could not read, for example a job ticket with two state labels. It also lists each job whose reads failed for 2 hours.
 - **Activity** lists the newest status comments and merges.
 
 ![The Problems tab of the Live view. Two problems: one job has a status block that is not valid JSON, and one job has two state labels.](images/guide/problems.png)
@@ -460,16 +460,33 @@ Some frequent reasons:
 | Reason | What to do |
 |---|---|
 | The reviewer asked for a fix in round 3. | Round 4 never starts. Read the findings. Then stop the job, or write a new item for the rest. |
-| GitHub did not answer for 2 hours. | Look at Connections. When the reads work again, the coordinator removes the label itself on its next run. If the label stays, remove it. If you remove it while GitHub still fails, the job waits again. |
 | The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
 | An account that is not an owner removed the label "Waits for the owner". | Read the reason after that sentence, and do its task. Then remove the label yourself on the GitHub page of the job ticket. |
 | A change of the round label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `round:` label, and close the list of labels. Then open the list again, and add the correct one. If no builder has started, add `round:1`. Then remove the label `factory:needs-owner`. |
 | A change of the work type label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `worker:` label, and close the list of labels. Then open the list again, and add the correct one. Then remove the label `factory:needs-owner`. |
-| The coordinator could not read who changed the labels of the job ticket, 3 runs in a row. | Do the two tasks above, for the `round:` labels and for the `worker:` labels. Add one label of each kind, also if the job ticket has none now. Then remove the label `factory:needs-owner`. If the job waits again for this reason, add an item, and close the job ticket. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 
 The page cannot act on a job yet. Act on GitHub.
+
+### Read a job that waits for GitHub
+
+GitHub sometimes does not answer the coordinator. After 2 hours of failed reads, the job is in **Problems**.
+It is not in Your actions, because the job goes on by itself when GitHub answers.
+Until then, the factory starts no worker and merges nothing for the job.
+
+1. Read the reason. It says which read failed, and since when.
+2. Look at Connections.
+
+For one reason you have a task: "the coordinator could not read who changed the labels of the job ticket".
+GitHub can answer, but the factory cannot tell who changed a label. Settle the labels yourself on the GitHub page of the job ticket:
+
+1. Add the label `factory:needs-owner`. On screen, this label is "Waits for the owner".
+2. Remove each `round:` label and each `worker:` label, and close the list of labels.
+3. Open the list again, and add one label of each kind. Do this also if the job ticket had none.
+4. Remove the label `factory:needs-owner`.
+
+If the job is in Problems again for this reason, add an item, and close the job ticket.
 
 ### Merge a job
 
