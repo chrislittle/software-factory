@@ -110,7 +110,8 @@ jobs:
     function Invoke-SfApplyPlan {
         <# The target after the bootstrap pull request is merged and the labels are made. #>
         param($Target, $Plan)
-        $files = @{}
+        # As the boundary reader makes it: a table that sees case.
+        $files = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $Target.files.Keys) { $files[$k] = $Target.files[$k] }
         foreach ($f in $Plan.Files) { $files[$f.path] = $f.text }
         New-SfTestTarget -Files $files -Labels (@($Target.labels) + @($Plan.Labels | ForEach-Object { $_.name })) -Issues $Target.issues
@@ -1333,6 +1334,16 @@ Describe 'the bootstrap plan: an existing backlog of issues' {
         @($plan.Import | ForEach-Object source) | Should -Be @('docs/backlog/other-list.md')
     }
 
+    It 'a backlog file whose name differs only in case from an imported one is still listed (SF-CI-CALLED-FILES-1)' {
+        $files = [hashtable]::new([System.StringComparer]::Ordinal)
+        $files['docs/backlog/List.md'] = "Fix the build`n"
+        $files['docs/backlog/list.md'] = "Make the export faster`n"
+        $files['docs/backlog/app-1-the-export.md'] = "# APP-1: the export`n`n**OPEN.** Filed.`n`n> **Imported from** | docs/backlog/list.md |`n"
+        $plan = Get-SfPlan (New-SfTestTarget -Files $files)
+        @($plan.Import | ForEach-Object source) | Should -BeExactly @('docs/backlog/List.md')
+        $plan.Import[0].title | Should -BeExactly 'Fix the build'
+    }
+
     It 'takes control and format characters out of issue titles and backlog first lines' {
         $esc = [string][char]27
         $rlo = [string][char]0x202E
@@ -1428,6 +1439,33 @@ Describe 'every name from GitHub is printed as plain text (SF-BOOTSTRAP-VOUCH-2)
         $lines = Get-SfReportOf $plan
         @($lines | Where-Object { $_ -match ([regex]::Escape($script:plain)) }).Count | Should -Be 2
         Assert-SfPlain $lines
+    }
+
+    It 'stops when the name of the target''s own file has other capital letters: <Other> (SF-CI-CALLED-FILES-1)' -ForEach @(
+        @{ Name = '.factory/settings.json'; Other = '.factory/Settings.json' }
+        @{ Name = '.factory/work-types.json'; Other = '.factory/Work-Types.json' }
+    ) {
+        $target = New-SfTestTarget
+        $after = Invoke-SfApplyPlan $target (Get-SfPlan $target)
+        $files = $after.files.Clone(); $files[$Other] = $files[$Name]; $files.Remove($Name)
+        $plan = Get-SfPlan (New-SfTestTarget -Files $files -Labels $after.labels)
+        $plan.Stop | Should -BeTrue
+        @($plan.Files).Count | Should -Be 0
+        @($plan.StopReasons) | Should -BeExactly @("The target has no $Name. It has $Other, and the factory reads only the exact name. Change the name of that file to $Name.")
+        # The exact name beside it: the plan uses that file, and does not stop.
+        $files[$Name] = $files[$Other]; $files[$Other] = '{'
+        (Get-SfPlan (New-SfTestTarget -Files $files -Labels $after.labels)).Stop | Should -BeFalse
+    }
+
+    It 'the merge workflow with other capital letters is not the merge workflow, and the plan writes nothing beside it (SF-CI-CALLED-FILES-1)' {
+        $answer = InModuleScope SoftwareFactory {
+            $files = [hashtable]::new([System.StringComparer]::Ordinal)
+            $files['.github/workflows/Factory-Merge.yml'] = Get-SfMergeWorkflowText
+            Get-SfMergeWorkflowPlan -Target @{ paths = @($files.Keys); files = $files }
+        }
+        $answer.State | Should -BeExactly 'differs'
+        $answer.File | Should -BeNullOrEmpty
+        $answer.Sentence | Should -BeExactly 'The target has no .github/workflows/factory-merge.yml. It has .github/workflows/Factory-Merge.yml, and the factory reads only the exact name. Change the name of that file to .github/workflows/factory-merge.yml.'
     }
 
     It 'a stopped plan keeps its actions plain' {

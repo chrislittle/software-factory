@@ -40,8 +40,9 @@ function Get-SfCoordinatorLimits {
           jobs one hourly run means to reach. A job that the run claims
           takes the 10 second wait and a few reads. A job at CI with a
           passed CI result and a SHIP also takes the guard's question:
-          the merge proof is 19 GitHub reads with one workflow file
-          (MergeProof.Tests.ps1), before the claim, and again after a
+          the merge proof is 20 GitHub reads with one workflow file
+          (MergeProof.Tests.ps1), and at most 121 more for the files that
+          the CI workflow calls, before the claim, and again after a
           claim (SF-COORDINATOR-GUARD-1). The time of one read from a
           cloud scheduled task is not measured, so it is not known that 10
           such jobs fit inside RunBudgetSeconds (SF-GUARD-READ-COST-1). A

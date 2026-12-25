@@ -124,6 +124,19 @@ function Get-SfWorkTypeScriptSentence {
     }
 }
 
+function Get-SfWorkTypeScriptCaseSentence {
+    <#
+        For Your actions and the readiness line: one sentence for each
+        missing script of Get-SfWorkTypeScriptProblem that the target has with
+        other capital letters in its name (Find-SfTargetPath). Each starts
+        with a space, and with no such script the text is empty.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Problems, [Parameter(Mandatory)][AllowNull()][AllowEmptyCollection()][object[]]$Paths)
+    -join @(foreach ($one in @($Problems | Where-Object Problem -CEQ 'missing')) { $other = (Find-SfTargetPath -Paths $Paths -Path $one.Path).OtherCase; if ($other) { " $other" } })
+}
+
 function Get-SfWorkTypeScriptEnding {
     <#
         The last sentence after the problems, or '' when there is none to
@@ -156,7 +169,7 @@ function Get-SfWorkTypeScriptLine {
     $problems = @(Get-SfWorkTypeScriptProblem -Registry $Registry -Paths ([string[]]@($Paths | ForEach-Object { [string]$_ })))
     if ($problems.Count) {
         $sentences = @(Get-SfWorkTypeScriptSentence -Problems $problems)
-        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail (($sentences -join ' ') + (Get-SfWorkTypeScriptEnding -Problems $problems)))
+        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail (($sentences -join ' ') + (Get-SfWorkTypeScriptCaseSentence -Problems $problems -Paths $Paths) + (Get-SfWorkTypeScriptEnding -Problems $problems)))
     }
     $kinds = @(Get-SfWorkerScriptKind)
     $asked = @($Registry['workTypes'] | Where-Object { $_['on'] -eq $true -and @(@($_['roles']) | Where-Object { $kinds -ccontains [string]$_ }).Count })

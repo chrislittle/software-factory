@@ -61,9 +61,11 @@ function Get-SfGuardDecision {
         # jobs have continue-on-error (SF-CI-CONTINUE-ON-ERROR-1). Version 6
         # had no owner wait (SF-OWNER-LABEL-RULE-1). Version 7 did
         # not say if the CI result job is the factory's own, or which workflow
-        # files on main were not read (SF-CI-RESULT-STEP-1).
-        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 8)) {
-            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 8.'))
+        # files on main were not read (SF-CI-RESULT-STEP-1). Version 8 did not
+        # say what the files that the CI workflow calls hold
+        # (SF-CI-CALLED-FILES-1).
+        if (-not (($version -is [int] -or $version -is [long]) -and $version -eq 9)) {
+            $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The guard knows only merge proof version 9.'))
             return (New-SfGuardDecisionDocument -HeadCommit $null -PullRequest $prNumber -Reasons $reasons)
         }
 
@@ -82,7 +84,7 @@ function Get-SfGuardDecision {
         # "HeadCommit" beside "headCommit" (measured, PowerShell 7.6.10).
         $known = @('schemaVersion', 'pullRequest', 'headCommit', 'ciResult', 'review', 'changedFiles',
             'securityPass', 'layer2ScanNeeded', 'layer2Scan', 'testRecord', 'gaming', 'mainHeadCommit', 'mergeBaseCommit', 'mainCiResult',
-            'ciWorkflowPath', 'ciWorkflowsNotRead', 'ciResultJob', 'labels', 'ownerWait', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
+            'ciWorkflowPath', 'ciWorkflowsNotRead', 'ciResultJob', 'ciCalledFiles', 'labels', 'ownerWait', 'factoryPaused', 'version', 'mergingStoppedForRelease', 'settings')
         $unknownFields = @($Proof.Keys | Where-Object { $known -cnotcontains $_ })
         if ($unknownFields.Count) {
             $reasons.Add((New-SfGuardReason -Check proof -Outcome notKnown -Text 'Merge proof: Not known. The proof has a field that the guard does not know.'))
@@ -119,6 +121,12 @@ function Get-SfGuardDecision {
         # Read at the head commit: that is the workflow the runs above ran.
         $finding = Get-SfCiResultJobFinding -CiResultJob $Proof['ciResultJob']
         if ($finding) { $reasons.Add($finding) }
+        # ---- 1c. the files that the CI workflow calls (SF-CI-CALLED-FILES-1) ----
+        # The writer gives none beside a CI result job that it did not find:
+        # then the reason above says why, and one more would say nothing.
+        if (-not ($finding -and $null -eq $Proof['ciCalledFiles'])) {
+            foreach ($called in @(Get-SfCalledFileFinding -CalledFiles $Proof['ciCalledFiles'])) { $reasons.Add($called) }
+        }
 
         # ---- the settings: the risky paths and the trusted sources ----
         # The review, the security pass and the layer-2 scan all need them.

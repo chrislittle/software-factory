@@ -21,6 +21,7 @@
     "ciWorkflowPath",
     "ciWorkflowsNotRead",
     "ciResultJob",
+    "ciCalledFiles",
     "labels",
     "ownerWait",
     "factoryPaused",
@@ -30,7 +31,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). Version 6 added continueOnError to ciResultJob (SF-CI-CONTINUE-ON-ERROR-1). Version 7 added ownerWait (SF-OWNER-LABEL-RULE-1). Version 8 added differences to ciResultJob and the field ciWorkflowsNotRead, and found can be null (SF-CI-RESULT-STEP-1). The guard reads only version 8.", "const": 8 },
+    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). Version 6 added continueOnError to ciResultJob (SF-CI-CONTINUE-ON-ERROR-1). Version 7 added ownerWait (SF-OWNER-LABEL-RULE-1). Version 8 added differences to ciResultJob and the field ciWorkflowsNotRead, and found can be null (SF-CI-RESULT-STEP-1). Version 9 added ciCalledFiles (SF-CI-CALLED-FILES-1). The guard reads only version 9.", "const": 9 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -128,6 +129,47 @@
         { "type": "null" }
       ]
     },
+    "ciCalledFiles": {
+      "description": "The files of the repository that the CI workflow calls at the head commit, directly or through another one: each reusable workflow and each action (SF-CI-CALLED-FILES-1). continueOnError: each place in such a file that has continue-on-error with a value other than false. notKnown: each call that the factory could not follow, and why. Both lists are empty when the CI workflow calls no file of its repository. Null when the files were not read, or when ciResultJob.found is not true.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["continueOnError", "notKnown"],
+          "additionalProperties": false,
+          "properties": {
+            "continueOnError": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "job", "step"],
+                "additionalProperties": false,
+                "properties": {
+                  "file": { "$ref": "#/$defs/calledFile" },
+                  "job": { "$ref": "#/$defs/calledJob" },
+                  "step": { "$ref": "#/$defs/calledStep" }
+                }
+              }
+            },
+            "notKnown": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["why", "file", "job", "step", "called"],
+                "additionalProperties": false,
+                "properties": {
+                  "why": { "enum": ["usesNotClear", "thisRepository", "dotAction", "notThere", "twoFiles", "notRead", "notClear", "cycle", "limit", "tooSlow", "attributes", "attributesNotRead", "link"] },
+                  "file": { "$ref": "#/$defs/calledFile" },
+                  "job": { "$ref": "#/$defs/calledJob" },
+                  "step": { "$ref": "#/$defs/calledStep" },
+                  "called": { "description": "The workflow file, or the folder of the action (. for the root), that the place calls. For attributes and attributesNotRead: the .gitattributes file with a line that the factory cannot prove leaves that action unchanged, or that was not read. For link: the symbolic link or the submodule, which is the action file, a folder on its path or a .gitattributes file. Null when the entry is about the place itself.", "type": ["string", "null"], "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
     "labels": {
       "description": "Every label on the job ticket.",
       "type": ["array", "null"],
@@ -173,6 +215,9 @@
     }
   },
   "$defs": {
+    "calledFile": { "description": "The path of the file that holds the place, from the root of the repository.", "type": "string", "minLength": 1 },
+    "calledJob": { "description": "The id of the job in that workflow file. Null in an action, and when the whole file is meant.", "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" },
+    "calledStep": { "description": "The number of the step in the runs of that action, from 1. Null in a workflow, and when the whole file is meant.", "type": ["integer", "null"], "minimum": 1 },
     "commit": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"

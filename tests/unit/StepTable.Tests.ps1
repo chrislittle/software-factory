@@ -509,14 +509,41 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         (Get-SfDo $out 'merge').Count | Should -Be 0
     }
 
-    It 'the guard''s own refuse sample: waits for the owner (it holds a Not known check), and the reason is each reason''s text' {
+    # Changed by SF-CI-CALLED-FILES-1: the sample has 12 reasons, 1489
+    # characters with the first sentence, and the status comment holds 1000. So
+    # the sample as it is gets the rule of design section 5 (the Not known
+    # reasons first, whole reasons only, then a count), and the test after it
+    # still compares each reason of the sample in full.
+    It 'the guard''s own refuse sample: waits for the owner (it holds a Not known check), and the reason is each Not known text, the first other one, and how many more' {
         $refuse = (Get-SfGuardFile 'refuse') | ConvertFrom-Json -AsHashtable
         $refuse.headCommit = $script:C
         $out = Get-SfStep (New-SfCiJob @{ guardDecision = $refuse })
         $out.Step | Should -Be 'wait-for-owner'
-        $out.Reason | Should -Be ('The guard refused the merge. ' + (@($refuse.reasons | ForEach-Object { $_.text }) -join ' '))
+        $texts = @($refuse.reasons | Where-Object { $_.outcome -ceq 'notKnown' } | ForEach-Object { $_.text }) + $refuse.reasons[0].text
+        $refuse.reasons.Count | Should -Be 12
+        $texts.Count | Should -Be 6
+        $out.Reason | Should -BeExactly ('The guard refused the merge. ' + ($texts -join ' ') + ' The guard gave 6 more reasons.')
         $out.Reason | Should -Not -Match 'Hashtable|Dictionary'
         (Get-SfDo $out 'merge').Count | Should -Be 0
+    }
+
+    It 'the guard''s own refuse sample, four reasons at a time: waits for the owner, and the reason is each reason''s text, in the guard''s order' {
+        $refuse = (Get-SfGuardFile 'refuse') | ConvertFrom-Json -AsHashtable
+        $refuse.headCommit = $script:C
+        $all = @($refuse.reasons)
+        $seen = 0
+        for ($i = 0; $i -lt $all.Count; $i += 4) {
+            $refuse.reasons = @($all | Select-Object -Skip $i -First 4)
+            # Each four hold a Not known check, so each one waits for the owner.
+            @($refuse.reasons | Where-Object { $_.outcome -ceq 'notKnown' }).Count | Should -BeGreaterThan 0
+            $out = Get-SfStep (New-SfCiJob @{ guardDecision = $refuse })
+            $out.Step | Should -Be 'wait-for-owner'
+            $out.Reason | Should -Be ('The guard refused the merge. ' + (@($refuse.reasons | ForEach-Object { $_.text }) -join ' '))
+            $out.Reason | Should -Not -Match 'Hashtable|Dictionary'
+            (Get-SfDo $out 'merge').Count | Should -Be 0
+            $seen += $refuse.reasons.Count
+        }
+        $seen | Should -Be 12
     }
 
     It 'the guard''s own allow sample, for the head: merges at the head' {
