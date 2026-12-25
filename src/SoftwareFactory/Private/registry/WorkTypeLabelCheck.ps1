@@ -83,7 +83,7 @@ function Get-SfWorkTypeLabelAnswer {
     if (Test-SfWorkTypeLabelNeedsItem -Registry $Registry -WorkType $WorkType) {
         # A risk: label comes first, as in routing: no rule lowers it.
         $labels = if ($Issue -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $Issue) } else { @() }
-        $risky = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
+        $risky = Test-SfRiskLabel -Labels $labels
         $item = Get-SfJobItemText -Issue $Issue -ItemFile $ItemFile
         if ($null -ne $item.Why) {
             $unknown.Add($item.Why)
