@@ -1109,7 +1109,15 @@ function ConvertTo-SfCoordinatorJob {
             # read that -Read does not hold is not sure for each fact that
             # the decider gives, never "no answer".
             $deciderRead = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
+<<<<<<< ours
             $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true) -TitleChangedAt $Read['titleChangedAt']
+=======
+            # What "done" means as the status comment holds it
+            # (SF-DONE-MEANS-INTAKE-1). The step table stops before the facts
+            # when it cannot read that comment.
+            $storedDone = Get-SfStatusDoneMeansField -Status (ConvertFrom-SfStatusComment -Body $statusBody).Status -Item $item
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true) -StoredDoneMeans $storedDone
+>>>>>>> theirs
         }
     }
 

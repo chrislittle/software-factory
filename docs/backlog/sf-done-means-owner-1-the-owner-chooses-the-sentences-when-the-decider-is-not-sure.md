@@ -1,6 +1,6 @@
 # SF-DONE-MEANS-OWNER-1: the owner cannot choose or change the sentences when the decider is not sure
 
-**OPEN.** Filed 2026-12-04 by SF-DONE-MEANS-1. Kind: design and code. Waits for SF-DONE-MEANS-INTAKE-1 and SF-JUDGEMENT-QUESTIONS-1.
+**OPEN.** Filed 2026-12-04 by SF-DONE-MEANS-1. Kind: design and code. Waits for SF-JUDGEMENT-QUESTIONS-1 (SF-DONE-MEANS-INTAKE-1 is done).
 
 > **Open board** | Open work | 106 | **SF-DONE-MEANS-OWNER-1** | **When the decider is not sure what "done" means, the owner sees a reason but cannot choose or change the sentences in the app** |
 
@@ -17,8 +17,9 @@ Nothing lets the owner answer:
   field `doneMeans`. Your actions shows only the reason.
 - No action writes the owner's sentences. `Set-SfStatusDoneMeans` keeps the
   first answer, so a stored "not sure" answer never changes.
-- If the owner removes the label `factory:needs-owner` by hand, the job
-  goes on. Each start record then says
+- At To sort, the job waits again when the owner removes only the label
+  `factory:needs-owner` (SF-DONE-MEANS-INTAKE-1). The owner must also set
+  Ready by hand. Each start record then says
   `What "done" means: Not known. The decider is not sure.`
 
 ## What to build

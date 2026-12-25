@@ -42,14 +42,16 @@ function New-SfJobFactsAnswerComment {
         document: one plain line, then the block between the two markers.
         It throws when the schema refuses the document. Inside the block each
         angle bracket is written as its JSON escape, so no reason can close a
-        marker. The decider workflow writes this body through
+        marker. So is each @ and each #, so the comment names no account and
+        no issue (SF-DONE-MEANS-INTAKE-1). The decider workflow writes this body through
         New-SfDeciderAnswerComment (SF-DECIDER-PROMPT-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Answer)
     $marker = Get-SfJobFactsAnswerMarker
-    $json = $Answer | ConvertTo-Json -Depth 5 -EscapeHandling EscapeHtml
+    # In JSON, @ and # are only inside a string, so the escape is always good.
+    $json = ($Answer | ConvertTo-Json -Depth 5 -EscapeHandling EscapeHtml).Replace('@', '\u0040').Replace('#', '\u0023')
     $tjErrors = $null
     $ok = Test-Json -Json $json -Schema (Get-SfJobFactsAnswerSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
     if (-not $ok -or @($tjErrors).Count) { throw 'The job-facts-answer schema refuses this answer. The decider writes no answer comment.' }
@@ -122,7 +124,8 @@ function Get-SfJobFactsAnswer {
         trusted sources (the question record counts only from them). A
         question record that was changed after it was made counts for
         nothing. -Now: the time of the run.
-        Returns Result, Text, At, Questions and Cause (one plain sentence for
+        Returns Result, Text, FirstText (the oldest trusted answer, for the
+        sentences of what "done" means; SF-DONE-MEANS-INTAKE-1), At, Questions and Cause (one plain sentence for
         the owner). At is when GitHub got the comment of Text, or $null when
         there is no answer or its time cannot be read. Questions is the list of the question records that count (Id
         and At), only with the results waits and none, else $null. The
@@ -131,7 +134,7 @@ function Get-SfJobFactsAnswer {
         result waits here takes the newest question: the decider workflow
         answers any question that waits (Get-SfDeciderRun).
         - answer: Text is the newest trusted answer, as JSON text. Every
-          trusted answer gives the same job ticket, item and four answers.
+          trusted answer gives the same job ticket, item and five answers.
         - waits: no answer, and the coordinator's newest question for the
           job is less than 30 minutes old. The decider runs.
         - none: no answer, and no question or an older one.
@@ -155,7 +158,7 @@ function Get-SfJobFactsAnswer {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][object]$Now
     )
-    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; Cause = $cause; Questions = $null; At = $null } }
+    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; FirstText = $text; Cause = $cause; Questions = $null; At = $null } }
     $all = @($Comments)
     foreach ($c in $all) { if ($c -isnot [System.Collections.IDictionary]) { throw 'A comment of the job ticket is not a GitHub comment.' } }
     if ($null -eq $TrustedSources -or $null -eq $Owners) { return (& $out 'not-known' 'The coordinator could not read the trusted sources and the owners of the settings file.') }
@@ -200,15 +203,17 @@ function Get-SfJobFactsAnswer {
         catch { return (& $out 'not-known' $badForm) }
         if ($doc -isnot [System.Collections.IDictionary]) { return (& $out 'not-known' $badForm) }
         $part = { param($name) if ($doc[$name] -is [System.Collections.IDictionary]) { $doc[$name]['answer'] } else { $null } }
-        $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'intake'), (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'))
+        $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'intake'), (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'), (& $part 'doneMeans'))
         $answers.Add([pscustomobject]@{ Id = [long]$id; At = (ConvertTo-SfLockTime -Value $made); Json = $json; Key = $key })
     }
     if ($answers.Count) {
         if (@($answers | ForEach-Object { $_.Key } | Sort-Object -CaseSensitive -Unique).Count -gt 1) {
             return (& $out 'not-known' 'The decider gave two answers that do not agree.')
         }
-        $newest = @($answers | Sort-Object Id)[-1]
+        $sorted = @($answers | Sort-Object Id)
+        $newest = $sorted[-1]
         $answered = & $out 'answer' $null $newest.Json
+        $answered.FirstText = $sorted[0].Json
         $answered.At = $newest.At
         return $answered
     }
