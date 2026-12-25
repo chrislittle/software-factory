@@ -213,3 +213,5 @@ and that accepted the risk.
   it does not name the change, as a run that finds the label on. The next
   reason names it, and the removal after that accepts the risk.
 - **Tests.** One whole-run test with both lock choices, seen to fail first.
+
+**Mutation checks of round 6.** 1 applied, 1 caught.
