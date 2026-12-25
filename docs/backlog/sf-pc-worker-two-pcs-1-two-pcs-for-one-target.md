@@ -1,20 +1,26 @@
-# SF-PC-WORKER-TWO-PCS-1: a second PC with the PC task for one target reads the workers of the first as ended
+# SF-PC-WORKER-TWO-PCS-1: a second PC with the PC task for one target cannot read or stop the workers of the first
 
 **OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: code.
 
-> **Open board** | Open work | 66 | **SF-PC-WORKER-TWO-PCS-1** | **With the PC task on two PCs for one target, the second PC reads the first PC's worker as ended and writes the end record failed** |
+> **Open board** | Open work | 66 | **SF-PC-WORKER-TWO-PCS-1** | **With the PC task on two PCs for one target, the second PC reads the first PC's worker as Not known and cannot stop it** |
 
 ## What it is
 
 The PC command (`Invoke-SfPcWorkerRun`, design section 7, How the PC
 command works) supports one PC for each target. The status script reads
-the processes of the PC that runs it. A worker on another PC is not there,
-so after the 15 minutes of the claim, the status script answers
-`not-running`, and the command writes the end record `failed` while that
-worker still runs.
+the processes of the PC that runs it. A worker whose claim another PC won is
+Not known on this PC, so the command writes no end record and stops nothing.
+Before 2026-12-24 it wrote the end record `failed` while that worker still
+ran.
 
 The Your actions line tells the owner to make the task on one PC only.
 Nothing checks it.
+
+## Note from SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-24)
+
+The false end record is gone: the second PC has no folder with the winning
+claim. Its line does not name the other PC. A claim that names its PC is
+still to build.
 
 ## What it must prove
 

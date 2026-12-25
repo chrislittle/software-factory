@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "repositories": [
     {
       "repository": "contoso/example-app",
@@ -854,6 +854,7 @@
           }
         }
       ],
+      "leftOutIssues": [],
       "pullRequests": [
         {
           "number": 130,
