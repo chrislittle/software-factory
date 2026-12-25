@@ -105,7 +105,9 @@ Describe 'continue-on-error: the job that has it is named' {
         @{ Case = 'a space before the colon'; Step = '        continue-on-error : true' }
         @{ Case = 'quotes and spaces before the colon'; Step = '        "continue-on-error"   :   true' }
         @{ Case = 'another case'; Step = '        Continue-On-Error: true' }
-        @{ Case = 'false first and true after it'; Step = "        continue-on-error: false`n        continue-on-error: true" }
+        # The same key two times is Not known (SF-CI-RESULT-STEP-1, review
+        # round 1; CiResultJob.Tests.ps1). A second spelling still counts.
+        @{ Case = 'false first and true after it, in another case'; Step = "        continue-on-error: false`n        Continue-On-Error: true" }
         @{ Case = 'a new step in braces'; Step = '      - { run: ./x.sh, continue-on-error: true }' }
         @{ Case = 'a new step in braces, quoted, no space'; Step = '      - {"run":"./x.sh","continue-on-error":true}' }
         @{ Case = 'braces over more than one line'; Step = "      - {`n          run: ./x.sh, # }`n          continue-on-error:`n            true`n        }" }
@@ -366,11 +368,11 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
     }
 
     It 'gives Not known for two <Case> with the same jobs: which one counts is not known' -ForEach @(
-        @{ Case = 'jobs keys'; Second = 'jobs' }
-        @{ Case = 'jobs keys, one in another case'; Second = 'Jobs' }
+        @{ Case = 'jobs keys'; Second = 'jobs'; Want = 'line 5 has a key that is there two times' }
+        @{ Case = 'jobs keys, one in another case'; Second = 'Jobs'; Want = 'it does not have its jobs in one block' }
     ) {
         $job = "  tests:`n    runs-on: x`n"
-        Get-SfTestContinue "on: pull_request`njobs:`n$job${Second}:`n$job    continue-on-error: true`n" | Should -BeExactly 'not known: it does not have its jobs in one block'
+        Get-SfTestContinue "on: pull_request`njobs:`n$job${Second}:`n$job    continue-on-error: true`n" | Should -BeExactly "not known: $Want"
     }
 
     It 'gives Not known when the reader stops on an error nothing foresaw' {
