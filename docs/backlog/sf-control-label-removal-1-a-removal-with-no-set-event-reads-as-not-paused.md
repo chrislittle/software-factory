@@ -151,6 +151,14 @@ and the text above now say what the test does. Mutations of the round: 9
 applied, 9 caught (the answer of each of the 7 rows; the code answers false
 for events, and for labels, that were not read).
 
+**The merge of main with SF-INTAKE-READY-1.** That item reads
+`Get-SfOwnerLabelRemovedTime` too: it accepts a risk that the decider was not
+sure of when the owner ends the wait. One of its tests held the old answer, a
+failed read for ever after an older removal by an account that is not known.
+SF-RISK-ACCEPT-FAILED-READ-1 names that as a defect. The owner's newest removal
+now accepts the risk. The test follows the new rule, and it has a second case:
+such a removal after the owner's accepts nothing. No product code changed.
+
 **Left, each as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with
 a Not known author leaves the owner no way out by the label.
 SF-GUARD-PAUSE-WORDS-1: the guard's words for a Not known pause.

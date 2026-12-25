@@ -6594,14 +6594,20 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read who changed the labels of the job ticket. *' -Because 'one cause is one failed read'
             }
 
-            # The label rules read the newest event only; the risk check reads
-            # each removal (Get-SfOwnerLabelRemovedTime).
-            It 'an old removal by an account that is not known, before the owner''s: the risk check says that its read failed, and nothing moves' {
+            # Changed by SF-CONTROL-LABEL-REMOVAL-1: the owner's own removal
+            # counts, whatever came before it (Get-SfOwnerLabelRemovedTime). In
+            # SF-INTAKE-READY-1 this was a failed read for ever, which
+            # SF-RISK-ACCEPT-FAILED-READ-1 names as a defect. A removal by an
+            # account that is not known AFTER the owner's still accepts nothing.
+            It 'a removal by an account that is not known, <When>: <Then>' -ForEach @(
+                @{ When = 'before the owner''s'; After = $false; Then = 'the owner''s newest removal accepts the risk, and the job goes to Ready' }
+                @{ When = 'after the owner''s'; After = $true; Then = 'a failed read, and nothing moves' }
+            ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
                 Use-SfFakeGitHub $gh
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 Set-SfOwnerWait $gh unlabeled
-                $gh.issues['7'].events[-1].Remove('performed_via_github_app')
+                if (-not $After) { $gh.issues['7'].events[-1].Remove('performed_via_github_app') }
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 Set-SfOwnerWait $gh unlabeled
@@ -6610,9 +6616,19 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Set-SfOwnerWait $gh labeled -App 'claude'
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh unlabeled
+                if ($After) {
+                    $gh.clock = $gh.clock.AddMinutes(1)
+                    Set-SfOwnerWait $gh labeled -App 'claude'
+                    Set-SfOwnerWait $gh unlabeled
+                    $gh.issues['7'].events[-1].Remove('performed_via_github_app')
+                }
                 $null = Invoke-SfIntakeRun $gh
-                Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
-                (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read the issue events of the job ticket. *'
+                if ($After) {
+                    Get-SfStateLabels $gh | Should -Be @('factory:to-sort')
+                    (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+                    (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: the coordinator could not read who changed the labels of the job ticket. *'
+                }
+                else { Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady }
             }
 
             It 'the wait label is on the job ticket: the issue events are not read, and the reason stays' {
