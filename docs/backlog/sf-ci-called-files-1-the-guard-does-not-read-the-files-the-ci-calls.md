@@ -140,7 +140,8 @@ The verdict was FIX FIRST. The numbers are those of the review.
 8. In the review-traps skill: the two kinds of trap.
 
 Each corrected rule has a test that failed before the change. Mutation checks,
-in copies: 21 applied, 21 caught.
+in copies: 21 applied and 21 caught for findings 2 to 5, and 13 applied and 13
+caught for finding 1. The base branch at `39d61a29` is merged in.
 
 **The next step:** the check of these corrections by the reviewer
 and the security pass, and then the item closes. The branch adds a refusal to the guard, so it also needs the
