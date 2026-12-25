@@ -19,13 +19,19 @@ These facts are not verified, and the design says so (section 5, Merging):
 - which file GitHub takes when a folder has both `action.yml` and
   `action.yaml`;
 - that GitHub runs a `$/` action with no checkout, from the commit of the
-  run.
+  run;
+- that an action of another repository with a step `uses: ./<path>` runs the
+  file of the target from the checked-out files, and what the result of the
+  job is when that file has `continue-on-error`. The guard does not see this
+  call.
 
 ## What it must prove
 
 - In `factory-sandbox`: a pull request moves a test step to an action of the
   repository with `continue-on-error: true`, and the test fails. The guard
   refuses the merge and names the file and the step.
+- A pull request that uses an action with `./` gets Not known. The same
+  action with `$/` gets no refusal from this check.
 - The same with a reusable workflow, named with `./` and with `$/`. The guard
   names the file and the job.
 - A pull request with a called file that has no `continue-on-error` gets no

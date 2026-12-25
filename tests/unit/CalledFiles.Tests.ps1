@@ -72,7 +72,7 @@ BeforeAll {
     function Get-SfTestSoft {
         <# What the guard says for these places with continue-on-error. #>
         param([Parameter(Mandatory)][string]$Places)
-        "refused: CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: $Places. A test can fail there, and CI result still passes."
+        "refused: CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: $Places. A test can fail there, and CI result still passes. Remove continue-on-error, or set it to false."
     }
     function Get-SfTestReads {
         <# The reads of the last proof at the head commit, but for the CI workflow itself. #>
@@ -106,7 +106,7 @@ Describe 'the called files: an ordinary target' {
     }
 
     It 'with actions of other repositories and a Docker image, takes no more reads: <_>' -ForEach @(
-        'actions/checkout@v4', "'actions/setup-node@0123456789abcdef'", 'contoso/actions/sub/dir@main', 'docker://alpine:3.20', 'contoso-other/factory-sandbox@v1'
+        'actions/checkout@v4', "'actions/setup-node@0123456789abcdef'", 'contoso/actions/sub/dir@main', 'docker://alpine:3.20', 'contoso-other/factory-sandbox@v1', 'contoso/other.git@v1', 'contoso/factory-sandbox.github@v1'
     ) {
         Get-SfTestAnswer (New-SfTestCi "      - uses: $_") | Should -BeExactly 'allow'
         $script:calls.Count | Should -Be 20
@@ -150,7 +150,7 @@ Describe 'the called files: an ordinary target' {
     }
 
     It 'reads a file that is called two times one time' {
-        $ci = New-SfTestCi '      - uses: ./a', '      - uses: $/a/'
+        $ci = New-SfTestCi '      - uses: $/a', '      - uses: $/a/'
         Get-SfTestAnswer $ci @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'allow'
         Get-SfTestReads | Should -Be @('a', 'a/action.yml')
     }
@@ -171,21 +171,19 @@ Describe 'the called files: continue-on-error in one is refused as in the CI wor
 
     It 'in an action, and the guard names the file and the step' {
         $action = New-SfTestAction '    - run: ./a.sh', '      shell: bash', '    - run: ./test.sh', '      shell: bash', $script:soft
-        foreach ($uses in './tools/unit', '$/tools/unit', '"./tools\u002Funit"', "'./tools/unit/'") {
+        foreach ($uses in '$/tools/unit', '"$/tools\u002Funit"', "'$/tools/unit/'") {
             Get-SfTestAnswer (New-SfTestCi "      - uses: $uses") @{ 'tools/unit/action.yaml' = $action } | Should -BeExactly (Get-SfTestSoft 'step 2 of tools/unit/action.yaml') -Because $uses
         }
     }
 
     It 'in the action of the root folder' {
-        foreach ($uses in './', '$/') {
-            Get-SfTestAnswer (New-SfTestCi "      - uses: $uses") @{ 'action.yml' = (New-SfTestAction '    - run: ./test.sh', $script:soft) } | Should -BeExactly (Get-SfTestSoft 'step 1 of action.yml')
-        }
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/') @{ 'action.yml' = (New-SfTestAction '    - run: ./test.sh', $script:soft) } | Should -BeExactly (Get-SfTestSoft 'step 1 of action.yml')
     }
 
     It 'three files deep: a workflow, an action, and an action that it uses' {
         $files = @{
             '.github/workflows/t.yml' = New-SfTestCalled '      - uses: $/a'
-            'a/action.yml'            = New-SfTestAction '    - uses: ./b'
+            'a/action.yml'            = New-SfTestAction '    - uses: $/b'
             'b/action.yml'            = New-SfTestAction '    - run: ./test.sh', $script:soft
         }
         Get-SfTestAnswer (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') $files | Should -BeExactly (Get-SfTestSoft 'step 1 of b/action.yml')
@@ -218,7 +216,7 @@ Describe 'the called files: continue-on-error in one is refused as in the CI wor
     It 'gives both reasons when a place has it and another call is not known, and the reason of the CI workflow itself stays' {
         $ci = New-SfTestCi '      - uses: $/a', '      - uses: $/gone', '        continue-on-error: true'
         $said = Get-SfTestAnswer $ci @{ 'a/action.yml' = (New-SfTestAction '    - run: x', $script:soft) }
-        $said | Should -BeExactly ('refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests. Such a job can pass when a test in it fails. | ' + (Get-SfTestSoft 'step 1 of a/action.yml') + " | ${script:lead}The job tests of .github/workflows/ci.yml uses gone, and the repository does not have it: no such workflow file, or no action.yml in that folder.$script:see")
+        $said | Should -BeExactly ('refused: CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests. Such a job can pass when a test in it fails. | ' + (Get-SfTestSoft 'step 1 of a/action.yml') + " | ${script:lead}The job tests of .github/workflows/ci.yml uses gone, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path.$script:see")
     }
 }
 
@@ -235,12 +233,12 @@ Describe 'the called files: what nobody can follow is Not known' {
     }
 
     It 'a uses that an alias, an escape or another case could hide is followed: <Case>' -ForEach @(
-        @{ Case = 'an alias of the value'; Steps = @('      - run: x', '        env:', '          A: &u ./a', '      - uses: *u') }
-        @{ Case = 'an alias of the step'; Steps = @('      - run: x', '        env:', '          A: &s', '            uses: ./a', '      - *s') }
-        @{ Case = 'an escape in the value'; Steps = @('      - uses: "\x2e/a"') }
-        @{ Case = 'braces on one line'; Steps = @('      - { "uses": "./a" }') }
-        @{ Case = 'another case of the key'; Steps = @('      - Uses: ./a') }
-        @{ Case = 'a parallel group'; Steps = @('      - parallel:', '          - uses: ./a') }
+        @{ Case = 'an alias of the value'; Steps = @('      - run: x', '        env:', '          A: &u $/a', '      - uses: *u') }
+        @{ Case = 'an alias of the step'; Steps = @('      - run: x', '        env:', '          A: &s', '            uses: $/a', '      - *s') }
+        @{ Case = 'an escape in the value'; Steps = @('      - uses: "\x24/a"') }
+        @{ Case = 'braces on one line'; Steps = @('      - { "uses": "$/a" }') }
+        @{ Case = 'another case of the key'; Steps = @('      - Uses: $/a') }
+        @{ Case = 'a parallel group'; Steps = @('      - parallel:', '          - uses: $/a') }
     ) {
         $said = Get-SfTestWalk (New-SfTestCi $Steps) @{ 'a/action.yml' = (New-SfTestAction '    - run: x', $script:soft) }
         # What GitHub makes of a step in a group is the guard's not known, never a pass.
@@ -249,10 +247,14 @@ Describe 'the called files: what nobody can follow is Not known' {
     }
 
     It 'a uses under a merge key is not clear' {
-        Get-SfTestWalk (New-SfTestCi '      - run: x', '        env:', '          A: &s', '            uses: ./a', '      - <<: *s') @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'usesNotClear .github/workflows/ci.yml tests  '
+        Get-SfTestWalk (New-SfTestCi '      - run: x', '        env:', '          A: &s', '            uses: $/a', '      - <<: *s') @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'usesNotClear .github/workflows/ci.yml tests  '
     }
 
-    It 'this repository by its name, in any case: <_>' -ForEach @('contoso/factory-sandbox/a@main', 'Contoso/Factory-Sandbox@v1') {
+    It 'this repository by its name, in any case: <_>' -ForEach @(
+        'contoso/factory-sandbox/a@main', 'Contoso/Factory-Sandbox@v1'
+        # GitHub takes a clone URL with .git and without it: the name can mean the same repository.
+        'contoso/factory-sandbox.git/a@main', 'Contoso/Factory-Sandbox.GIT@v1', 'contoso/factory-sandbox.git.git@v1'
+    ) {
         Get-SfTestAnswer (New-SfTestCi "      - uses: $_") @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml names this repository in its uses. Write `$/ and the path in the repository, with no @.$script:see"
         Get-SfTestReads | Should -BeNullOrEmpty
     }
@@ -262,11 +264,11 @@ Describe 'the called files: what nobody can follow is Not known' {
         @{ Case = 'a folder with no action file'; Files = @{ 'a/run.sh' = 'x' } }
         @{ Case = 'the name in another case'; Files = @{ 'a/Action.yml' = 'x' } }
     ) {
-        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') $Files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a, and the repository does not have it: no such workflow file, or no action.yml in that folder.$script:see"
+        Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') $Files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path.$script:see"
     }
 
     It 'a workflow that is not there' {
-        Get-SfTestAnswer (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses .github/workflows/t.yml, and the repository does not have it: no such workflow file, or no action.yml in that folder.$script:see"
+        Get-SfTestAnswer (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses .github/workflows/t.yml, and the repository does not have it: no such workflow file, or no action.yml in that folder. Add the file, or correct the path.$script:see"
     }
 
     It 'a folder with two action files: <_>' -ForEach @('action.yaml', 'Action.yml') {
@@ -286,7 +288,7 @@ Describe 'the called files: what nobody can follow is Not known' {
     ) {
         $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a', '      - uses: $/b') -Files @{ 'a/action.yml' = (New-SfTestAction); 'b/action.yml' = (New-SfTestAction) }
         $answers["$script:repo/contents/${Key}?ref=$script:head"] = $Value
-        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a, and GitHub did not give that file.$script:see"
+        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a, and GitHub did not give that file. Make sure that it is a text file, and then try again.$script:see"
         Get-SfTestReads | Should -Not -Contain 'b'
     }
 
@@ -308,8 +310,8 @@ Describe 'the called files: what nobody can follow is Not known' {
     }
 
     It 'a file that calls itself, directly or through others: <Case>' -ForEach @(
-        @{ Case = 'directly'; A = './a'; B = './a' }
-        @{ Case = 'through another'; A = './b'; B = '$/a' }
+        @{ Case = 'directly'; A = '$/a'; B = '$/a' }
+        @{ Case = 'through another'; A = '$/b'; B = '$/a' }
     ) {
         $files = @{ 'a/action.yml' = (New-SfTestAction "    - uses: $A"); 'b/action.yml' = (New-SfTestAction "    - uses: $B") }
         Get-SfTestAnswer (New-SfTestCi '      - uses: $/a') $files | Should -BeExactly "${script:lead}The file a/action.yml calls itself, directly or through another file. Remove that call.$script:see"
@@ -333,7 +335,7 @@ Describe 'the called files: the fixed limits' {
         $files = @{}; foreach ($i in 1..21) { $files["a$i/action.yml"] = New-SfTestAction }
         Get-SfTestAnswer (New-SfTestCi $steps) $files | Should -BeExactly 'allow'
         @(Get-SfTestReads).Count | Should -Be 40
-        Get-SfTestAnswer (New-SfTestCi ($steps + '      - uses: $/a21')) $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a21, and the factory stopped there. It follows at most 20 files, 10 levels and 200000 characters.$script:see"
+        Get-SfTestAnswer (New-SfTestCi ($steps + '      - uses: $/a21')) $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses a21, and the factory stopped there. It follows at most 20 files, 10 levels and 200000 characters. Call fewer or smaller files.$script:see"
         @(Get-SfTestReads).Count | Should -Be 40
     }
 
@@ -371,11 +373,36 @@ Describe 'the called files: the fixed limits' {
         Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds(@(0, 29, 30)[[Math]::Min($script:asked, 3) - 1]) }
         $script:ends = [System.Collections.Generic.List[object]]::new()
         Mock -ModuleName SoftwareFactory Set-SfGitHubDeadline { $script:ends.Add($Until) }
-        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses b, and the factory stopped before it. The reads took more than 30 seconds.$script:see"
+        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job tests of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
         Get-SfTestReads | Should -Be @('a', 'a/action.yml')
         $script:ends.Count | Should -Be 2
         $script:ends[0] | Should -Be $script:start.AddSeconds(30)
         $script:ends[1] | Should -BeNullOrEmpty
+    }
+
+    It 'stops after 30 seconds also when no read is left to make: <Case>' -ForEach @(
+        @{ Case = 'the same file again'; Again = '$/a' }, @{ Case = 'a uses that is not clear'; Again = '../a' }, @{ Case = 'another repository'; Again = 'contoso/x@v1' }
+    ) {
+        $answers = Get-SfTestAnswers -Ci (New-SfTestCi '      - uses: $/a', "      - uses: $Again") -Files @{ 'a/action.yml' = (New-SfTestAction) }
+        $script:start = [DateTimeOffset]::new(2026, 12, 24, 0, 0, 0, [timespan]::Zero)
+        $script:asked = 0
+        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { $script:asked++; $script:start.AddSeconds(@(0, 29, 30)[[Math]::Min($script:asked, 3) - 1]) }
+        Get-SfTestGuardText $answers | Should -BeExactly "${script:lead}The factory stopped at the job tests of .github/workflows/ci.yml, because the work on the called files took more than 30 seconds. Call fewer files, and then try again.$script:see"
+    }
+
+    It 'the bootstrap holds no lock, so it has no time limit' {
+        Mock -ModuleName SoftwareFactory Get-SfGitHubClock { [DateTimeOffset]::MaxValue }
+        Get-SfTestWalk (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeNullOrEmpty
+    }
+
+    It 'keeps each call of a file one time, so many calls of one file do not walk it again' {
+        $files = @{ 'a/action.yml' = (New-SfTestAction @(foreach ($i in 1..50) { '    - uses: $/b' })); 'b/action.yml' = (New-SfTestAction) }
+        Mock -ModuleName SoftwareFactory Get-SfCalledFileReach { $script:from.Add($From.Count); foreach ($one in $Files) { $script:from.Add($one.Calls.Count) } }
+        $script:from = [System.Collections.Generic.List[int]]::new()
+        Get-SfTestWalk (New-SfTestCi @(foreach ($i in 1..50) { '      - uses: $/a' })) $files | Should -BeNullOrEmpty
+        ($script:from | Measure-Object -Maximum).Maximum | Should -Be 1
+        # One question for each file, and not one for each job.
+        Should -Invoke -ModuleName SoftwareFactory Get-SfCalledFileReach -Times 3 -Exactly
     }
 
     It 'keeps an earlier end that the caller set, and puts it back' {
@@ -393,39 +420,23 @@ Describe 'the called files: the fixed limits' {
     }
 }
 
-Describe 'the called files: a checkout that puts other files in the folder of a ./ action' {
+Describe 'the called files: an action with ./ is always Not known' {
+    # GitHub reads it from the checked-out files, and any step before it can
+    # change them. The guard reads the commit, so it would read another file.
 
-    It 'is Not known with ./, and passes with $/: <Case>' -ForEach @(
-        @{ Case = 'another repository'; Step = '      - { uses: actions/checkout@v4, with: { repository: contoso/other } }' }
-        @{ Case = 'another ref'; Step = '      - { uses: Actions/Checkout@v4, with: { ref: main } }' }
-        @{ Case = 'another folder'; Step = '      - { uses: actions/checkout@v4, with: { PATH: a } }' }
-        @{ Case = 'inputs that are not clear'; Step = '      - { uses: actions/checkout@v4, with: "${{ fromJSON(inputs.w) }}" }' }
-        @{ Case = 'inputs under a merge key'; Step = '      - { uses: actions/checkout@v4, <<: { with: { ref: main } } }' }
-        @{ Case = 'an input under a merge key'; Step = '      - { uses: actions/checkout@v4, with: { <<: { ref: main } } }' }
-    ) {
-        $files = @{ 'a/action.yml' = (New-SfTestAction) }
-        Get-SfTestAnswer (New-SfTestCi $Step, '      - uses: ./a') $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses an action with ./, and it also has actions/checkout with repository, ref or path. So the factory does not know the files of that action. Write `$/ in place of ./ before the path of the action.$script:see"
-        Get-SfTestAnswer (New-SfTestCi $Step, '      - uses: $/a') $files | Should -BeExactly 'allow'
+    It 'in a step of the CI workflow, with no read of the action: <_>' -ForEach @('./a', "'./a/'", './', '"\x2e/a"') {
+        $files = @{ 'a/action.yml' = (New-SfTestAction); 'action.yml' = (New-SfTestAction) }
+        Get-SfTestAnswer (New-SfTestCi "      - uses: $_") $files | Should -BeExactly "${script:lead}The job tests of .github/workflows/ci.yml uses an action with ./, which GitHub reads from files that a step before it can change. Write `$/ in place of ./ before the path of the action.$script:see"
+        Get-SfTestReads | Should -BeNullOrEmpty
     }
 
-    It 'a checkout with no such input passes, and so does one in another job' {
-        $files = @{ 'a/action.yml' = (New-SfTestAction) }
-        Get-SfTestAnswer (New-SfTestCi '      - { uses: actions/checkout@v4, with: { fetch-depth: 0 } }', '      - uses: ./a') $files | Should -BeExactly 'allow'
-        $ci = (New-SfTestCi '      - uses: ./a').Replace('      - run: ./lint.sh', '      - { uses: actions/checkout@v4, with: { ref: main } }')
-        $ci | Should -Match 'ref: main'
-        Get-SfTestAnswer $ci $files | Should -BeExactly 'allow'
+    It 'the way out of the sentence passes: $/ with the same path' {
+        Get-SfTestAnswer (New-SfTestCi '      - { uses: actions/checkout@v4, with: { ref: main, path: a } }', '      - uses: $/a') @{ 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'allow'
     }
 
-    It 'counts a checkout in an action that the job uses, and a ./ in one' {
-        $files = @{ 'a/action.yml' = (New-SfTestAction '    - { uses: actions/checkout@v4, with: { ref: main } }'); 'b/action.yml' = (New-SfTestAction '    - uses: ./c'); 'c/action.yml' = (New-SfTestAction) }
-        Get-SfTestWalk (New-SfTestCi '      - uses: $/a', '      - uses: $/b') $files | Should -BeExactly 'otherCheckout .github/workflows/ci.yml tests  '
-        Get-SfTestWalk (New-SfTestCi '      - uses: $/a') $files | Should -BeNullOrEmpty
-        Get-SfTestWalk (New-SfTestCi '      - uses: $/b') $files | Should -BeNullOrEmpty
-    }
-
-    It 'names the job of a called workflow, and not the job that calls it' {
-        $files = @{ 'a/action.yml' = (New-SfTestAction); '.github/workflows/t.yml' = (New-SfTestCalled '      - { uses: actions/checkout@v4, with: { ref: main } }', '      - uses: ./a') }
-        Get-SfTestWalk (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') $files | Should -BeExactly 'otherCheckout .github/workflows/t.yml unit  '
+    It 'in an action that the CI uses, and in a job of a called workflow, and it names that place' {
+        Get-SfTestWalk (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = (New-SfTestAction '    - uses: ./b'); 'b/action.yml' = (New-SfTestAction) } | Should -BeExactly 'dotAction a/action.yml  1 '
+        Get-SfTestWalk (New-SfTestCi -Job '    uses: ./.github/workflows/t.yml') @{ '.github/workflows/t.yml' = (New-SfTestCalled '      - uses: ./a'); 'a/action.yml' = (New-SfTestAction) } | Should -BeExactly 'dotAction .github/workflows/t.yml unit  '
     }
 }
 
@@ -442,7 +453,7 @@ Describe 'the called files: the proof field and the reasons' {
 
     It 'an answer about another workflow is no answer' {
         Mock -ModuleName SoftwareFactory Read-SfCalledFile { [ordered]@{ path = '.github/workflows/other.yml'; continueOnError = @(); notKnown = @() } }
-        Get-SfTestAnswer (New-SfTestCi) | Should -BeExactly 'notKnown: CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit.'
+        Get-SfTestAnswer (New-SfTestCi) | Should -BeExactly 'notKnown: CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit. Use only letters, digits, ., _, - and / in the names of the called files and their jobs, and then try again.'
     }
 
     It 'the files are read at the head commit, and never on main' {
@@ -477,7 +488,7 @@ Describe 'the called files: the proof field and the reasons' {
         $decision = Invoke-SfTestGuardOn $proof
         @($decision.reasons).Count | Should -Be 1
         $decision.reasons[0].outcome | Should -BeExactly 'notKnown'
-        $decision.reasons[0].text | Should -BeExactly 'CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit.'
+        $decision.reasons[0].text | Should -BeExactly 'CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit. Use only letters, digits, ., _, - and / in the names of the called files and their jobs, and then try again.'
     }
 
     It 'has one sentence for each code of the schema, none for another code, and each needs the owner' {
@@ -489,7 +500,8 @@ Describe 'the called files: the proof field and the reasons' {
             $entry = { param($why) [ordered]@{ why = $why; file = 'a.yml'; job = 'j'; step = $null; called = 'b' } }
             $texts = @($codes | ForEach-Object { Get-SfCalledFileProblemText -Entry (& $entry $_) })
             @($texts | Where-Object { $_ } | Sort-Object -Unique).Count | Should -Be 10
-            foreach ($text in $texts) { $text | Should -Match '\.$'; $text | Should -Not -Match 'did not finish\.' }
+            # The last sentence tells the owner what to do.
+            foreach ($text in $texts) { $text | Should -Match '(?:^|\. )(?:Write|Correct|Remove|Add|Keep|Make sure|Call) [^.]*(?:\.yml|\./|[^.])*\.$'; $text | Should -Not -Match 'did not finish\.' }
             foreach ($bad in 'other', 'Cycle', "cycle$([char]0x200B)", '', $null, 1) { Get-SfCalledFileProblemText -Entry (& $entry $bad) | Should -BeNullOrEmpty }
             # Each code that the code writes is a code of the schema.
             $written = foreach ($name in 'Read-SfCalledFile', 'Find-SfCalledFilePath', 'Get-SfTargetCalledText', 'Read-SfMergeProofCalledText') {
@@ -529,7 +541,12 @@ Describe 'the called files: the owner learns it before the first merge' {
         $plan.State | Should -BeExactly 'present-not-known'
         $plan.Sentence.Contains('The job tests of .github/workflows/ci.yml uses a, and the repository does not have it') | Should -BeTrue -Because $plan.Sentence
         # A file that is there, and that nobody read.
-        (Get-SfTestCiPlan (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = $null }).Sentence.Contains('uses a, and GitHub did not give that file.') | Should -BeTrue
+        (Get-SfTestCiPlan (New-SfTestCi '      - uses: $/a') @{ 'a/action.yml' = $null }).Sentence.Contains('uses a, and GitHub did not give that file. Make sure that it is a text file, and then try again.') | Should -BeTrue
+    }
+
+    It 'the plan says what to do for a job whose name goes into no sentence' {
+        $ci = (New-SfTestCi '      - uses: $/gone').Replace('tests', 't' * 101)
+        (Get-SfTestCiPlan $ci).Sentence.Contains('has a name that the factory does not write. Use only letters, digits, ., _, - and / in the names of the called files and their jobs.') | Should -BeTrue
     }
 
     It 'when the bootstrap adds the job, Your actions names the called file' {
@@ -548,11 +565,11 @@ Describe 'the called files: the owner learns it before the first merge' {
         $ci = New-SfTestCi '      - uses: $/a'
         if ($Bare) { $ci = Get-SfTestBare $ci }
         $script:asked = [System.Collections.Generic.List[string]]::new()
-        $script:texts = @{ 'a/action.yml' = (New-SfTestAction '    - uses: ./b'); 'b/action.yaml' = (New-SfTestAction) }
+        $script:texts = @{ 'a/action.yml' = (New-SfTestAction '    - uses: $/b'); 'b/action.yaml' = (New-SfTestAction) }
         Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:asked.Add("$Path@$Commit"); $script:texts[$Path] }
         $files = InModuleScope SoftwareFactory -Parameters @{ ci = $ci; on = $On } {
             param($ci, $on)
-            $files = @{ '.github/workflows/ci.yml' = $ci; '.github/workflows/other.yml' = "on: $on`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: ./c`n" }
+            $files = @{ '.github/workflows/ci.yml' = $ci; '.github/workflows/other.yml' = "on: $on`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: `$/c`n" }
             Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/ci.yml', '.github/workflows/other.yml', 'a/action.yml', 'b/action.yaml', 'c/action.yml') -Files $files
             $files
         }
@@ -564,7 +581,7 @@ Describe 'the called files: the owner learns it before the first merge' {
         $script:asked = [System.Collections.Generic.List[string]]::new()
         Mock -ModuleName SoftwareFactory Read-SfBootstrapFileText { $script:asked.Add($Path); $null }
         $files = InModuleScope SoftwareFactory {
-            $text = "on: pull_request`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: ./a`n"
+            $text = "on: pull_request`njobs:`n  z:`n    runs-on: x`n    steps:`n      - uses: `$/a`n"
             $files = @{ '.github/workflows/one.yml' = $text; '.github/workflows/two.yml' = $text }
             Read-SfBootstrapCalledFile -Repository 'contoso/x' -Commit 'abc' -Paths @('.github/workflows/one.yml', '.github/workflows/two.yml', 'a/action.yml') -Files $files
             $files
@@ -602,14 +619,14 @@ Describe 'the called files: the agent guide and the code say the same thing' {
         $script:lines = [ordered]@{
             usesNotClear   = 'Write each `uses` as a text in one of these forms'
             thisRepository = 'For a file of the target itself, write `$/`'
-            otherCheckout  = 'Use `$/` for an action, and not `./`'
+            dotAction      = 'Use `$/` for an action, and not `./`'
             notThere       = 'Make sure that each file is in the target'
             twoFiles       = 'Keep one action file in a folder'
             notClear       = 'Write each called file in the forms of the list above'
             cycle          = 'Do not let a file call itself'
             limit          = 'Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together.'
-            notRead        = 'If GitHub did not give a file, or the reads took more than 30 seconds'
-            tooSlow        = 'If GitHub did not give a file, or the reads took more than 30 seconds'
+            notRead        = 'If GitHub did not give a file, or the work took more than 30 seconds'
+            tooSlow        = 'If GitHub did not give a file, or the work took more than 30 seconds'
         }
     }
 
@@ -625,11 +642,11 @@ Describe 'the called files: the agent guide and the code say the same thing' {
         $limits = InModuleScope SoftwareFactory { Get-SfCalledFileLimit }
         "$($limits.Files) $($limits.Levels) $($limits.Characters) $($limits.Nodes) $($limits.Seconds)" | Should -BeExactly '20 10 200000 100000 30'
         $design = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md')) -replace '\s+', ' '
-        $design.Contains('20 files, 10 levels, 200000 characters, 100000 nodes and 30 seconds of reads') | Should -BeTrue
+        $design.Contains('20 files, 10 levels, 200000 characters, 100000 nodes and 30 seconds. Past a limit the answer is Not known') | Should -BeTrue
     }
 
     It 'each form of the guide is one that the code follows: <Uses>' -ForEach @(
-        @{ Uses = '$/a'; Form = '`$/<path>`' }, @{ Uses = './a'; Form = '`./<path>`' }, @{ Uses = 'contoso/x@v1'; Form = '`<owner>/<name>@<ref>`' }
+        @{ Uses = '$/a'; Form = '`$/<path>`' }, @{ Uses = 'contoso/x@v1'; Form = '`<owner>/<name>@<ref>`' }
         @{ Uses = 'contoso/x/a@v1'; Form = '`<owner>/<name>/<path>@<ref>`' }, @{ Uses = 'docker://alpine'; Form = '`docker://<image>`' }
     ) {
         $script:rules[0].Contains($Form) | Should -BeTrue

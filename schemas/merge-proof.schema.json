@@ -157,7 +157,7 @@
                 "required": ["why", "file", "job", "step", "called"],
                 "additionalProperties": false,
                 "properties": {
-                  "why": { "enum": ["usesNotClear", "thisRepository", "otherCheckout", "notThere", "twoFiles", "notRead", "notClear", "cycle", "limit", "tooSlow"] },
+                  "why": { "enum": ["usesNotClear", "thisRepository", "dotAction", "notThere", "twoFiles", "notRead", "notClear", "cycle", "limit", "tooSlow"] },
                   "file": { "$ref": "#/$defs/calledFile" },
                   "job": { "$ref": "#/$defs/calledJob" },
                   "step": { "$ref": "#/$defs/calledStep" },

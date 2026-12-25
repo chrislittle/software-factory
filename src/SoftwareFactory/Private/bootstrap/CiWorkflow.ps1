@@ -413,7 +413,7 @@ function Read-SfYamlStepFact {
             }
             # Insert: the list of open nodes gives the last one first, and this
             # keeps the order of the file.
-            if ($at -cne 'services' -and $pair.Key -eq 'uses') { $calls.Insert(0, [pscustomobject]@{ Value = $pair.Value; Place = $at; Map = $here }) }
+            if ($at -cne 'services' -and $pair.Key -eq 'uses') { $calls.Insert(0, [pscustomobject]@{ Value = $pair.Value; Place = $at }) }
             $valuePlace = Get-SfWorkflowPlace -Place $at -Key $pair.Key
             if ($valuePlace -cne 'free') { $open.Push([pscustomobject]@{ Node = $pair.Value; Place = $valuePlace }) }
         }

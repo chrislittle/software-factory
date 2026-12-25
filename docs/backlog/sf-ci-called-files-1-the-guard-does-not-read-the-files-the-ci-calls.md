@@ -49,15 +49,17 @@ The work stopped before its end, and a correction followed. The branch is
 **The design decisions** (design section 5, Merging, The files that the CI
 workflow calls):
 
-- The merge proof follows `./` and `$/` calls at the head commit. The item
-  names only `./`. GitHub documents `$/` too, and recommends it.
+- The merge proof follows `$/` calls, and the `./` call of a reusable
+  workflow, at the head commit. The item names only `./`. GitHub documents
+  `$/` too, and recommends it.
 - A `uses` in a form that is not on the list is Not known.
 - The limits are 20 files, 10 levels, 200000 characters, 100000 nodes and 30
-  seconds of reads, for all called files together.
-- A `./` action is Not known in a job that has `actions/checkout` with
-  `repository`, `ref` or `path`. The way out is `$/`.
-- The target by its own full name is Not known. This is the stricter choice.
-  The owner has not decided it.
+  seconds, for all called files together.
+- A `./` action is always Not known. GitHub reads it from the checked-out
+  files, which a step before it can change. The way out is `$/`. GitHub
+  Enterprise Server does not have `$/`, so a target there with a `./` action
+  in its CI gets no merges.
+- The target by its own full name is Not known, also with `.git` at its end.
 - Files of another repository stay outside the guard.
 
 **Built:** the reader (`Private/bootstrap/CalledFiles.ps1`), the GitHub reads,
@@ -72,8 +74,7 @@ the samples and the attack cases. A CI workflow with no local call keeps the
   not accept a table by key, a queue and a script block from a parameter. The
   walk now uses lists, `Test-SfSameText` and `Get-SfCalledFileText`, a
   function that names each reader. The gate did not change.
-- `FactoryWords.Tests.ps1` refused a word in the texts. The item for the `./`
-  actions has a new name for the same reason.
+- `FactoryWords.Tests.ps1` refused a word in the texts.
 - `StepTable.Tests.ps1` compares the reason of a job with every reason of the
   refuse sample. A status reason holds 1000 characters at most (design section
   5), and two new reasons made the sample longer. The sample does not have
@@ -83,7 +84,7 @@ The base branch at `e96366d8`, with `main` at `c0bf4bf8`, is merged in.
 
 **Not done:**
 
-- No independent review and no security pass read the branch.
+- No security pass read the branch.
 - FactoryReady has no test of its own for a called file. The tests ask the
   plan that it reads (`Get-SfCiPlan`).
 
@@ -107,9 +108,32 @@ coordinator holds its lock (SF-CI-READ-TIME-1).
 
 **Not verified:** the facts in SF-CI-CALLED-FILES-SANDBOX-1, and that GitHub's
 folder listing stops at 1000 entries (the code takes this from
-`IntakeGitHub.ps1`). The limits of `./` are in
-SF-CI-DOT-ACTION-CHANGED-1.
+`IntakeGitHub.ps1`).
 
-**The next step:** the independent review and the security pass, and then the
-item closes. The branch adds a refusal to the guard, so it also needs the
+## The independent review of `2d47f4a7` (2026-12-25)
+
+The verdict was FIX FIRST. The numbers are those of the review.
+
+1. **Open.** The two reasons of the guard can be longer than the status
+   reason, which drops them whole. The correction uses the shared helper of
+   SF-CI-RESULT-STEP-1. The two reasons then go back into
+   `merge-proof.refuse.json`: their removal hid this defect.
+2. Corrected. A `./` action in a step was read from the commit, while GitHub
+   runs it from the checked-out files. It is now always Not known (`dotAction`
+   in place of `otherCheckout`). The rule on `actions/checkout` is gone,
+   because no followed call reads the checked-out files.
+3. Corrected. Each sentence now ends with what to do.
+4. Corrected. `<owner>/<name>.git` counts as the target.
+5. Corrected. A file keeps each call one time, and no job is walked again. The
+   30 seconds now stop the walk too, before each call. A CI workflow of 171046
+   characters with 9500 calls of one file takes 2.3 seconds (measured one time;
+   the review measured 26.6 seconds on a large file). The work on one file is
+   not cut. The limits of characters and nodes hold it.
+6. In the design. An action of another repository can run a file of the target
+   with `./`, unseen. SF-CI-CALLED-FILES-SANDBOX-1 measures it.
+7. In the design. The target by its own name is Not known.
+8. In the review-traps skill: the two kinds of trap.
+
+**The next step:** finding 1, the check of these corrections by the reviewer
+and the security pass, and then the item closes. The branch adds a refusal to the guard, so it also needs the
 owner's branch scan.

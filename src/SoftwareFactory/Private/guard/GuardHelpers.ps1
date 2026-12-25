@@ -321,7 +321,7 @@ function Get-SfCalledFileFinding {
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$CalledFiles)
-    $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit.'
+    $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit. Use only letters, digits, ., _, - and / in the names of the called files and their jobs, and then try again.'
     if ($CalledFiles -isnot [System.Collections.IDictionary]) { return $notKnown }
     $soft = $CalledFiles['continueOnError']
     $problems = $CalledFiles['notKnown']
@@ -331,7 +331,7 @@ function Get-SfCalledFileFinding {
         $places = @(foreach ($entry in $soft) { Get-SfCalledFilePlace -Entry $entry })
         if (@($places | Where-Object { $_ }).Count -ne $soft.Count) { $notKnown }
         else {
-            New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: {0}{1}. A test can fail there, and CI result still passes.' -f (@($places | Select-Object -First 3) -join ', '), (& $more $places.Count))
+            New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: {0}{1}. A test can fail there, and CI result still passes. Remove continue-on-error, or set it to false.' -f (@($places | Select-Object -First 3) -join ', '), (& $more $places.Count))
         }
     }
     if ($problems.Count) {

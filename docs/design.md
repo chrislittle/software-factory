@@ -1968,9 +1968,10 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   It refuses a merge for `continue-on-error` in such a file by the same rule,
   and names the file and the job or the step.
   - **Which calls it follows.** `$/<path>`, which GitHub resolves to the
-    repository "at the running commit", and `./<path>`. The value must be a
-    plain or quoted text. An alias and an escape are read as the text that
-    YAML gives. A job can call only a file in `.github/workflows`. An action
+    repository "at the running commit". A job can also call a reusable
+    workflow with `./<path>`: GitHub documents that it "is from the same
+    commit as the caller workflow". The value must be a plain or quoted text.
+    An alias and an escape are read as the text that YAML gives. A job can call only a file in `.github/workflows`. An action
     is a folder with `action.yml` or `action.yaml`.
   - **Not known, and so a refusal:** a `uses` with an expression, a `..`, an
     absolute path or another unclear form; a file that is not there, was not
@@ -1978,37 +1979,44 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     files, because the documentation does not say which one GitHub takes; and
     a file that calls itself, directly or through others.
   - **The limits,** for all called files of one CI workflow together: 20
-    files, 10 levels, 200000 characters, 100000 nodes and 30 seconds of
-    reads. Past a limit the answer is Not known. The coordinator holds its
-    lock while it reads, and a builder's branch writes the files. The time
-    limit starts no new read and no new wait after 30 seconds. A read that
-    already runs can end later. The limits are the factory's choice. GitHub's
-    own limits are 10 levels and 50 workflows (Reusing workflow
-    configurations).
+    files, 10 levels, 200000 characters, 100000 nodes and 30 seconds. Past a
+    limit the answer is Not known. The coordinator holds its lock while it
+    works, and a builder's branch writes the files. After 30
+    seconds the guard follows no more calls, starts no read and starts no
+    wait. A read that already runs, and the work on one file, can end later.
+    The bootstrap holds no lock, so it has no time limit. The limits are the
+    factory's choice. GitHub's own limits are 10 levels and 50 workflows
+    (Reusing workflow configurations).
   - **The cost.** A CI workflow that calls no file of its repository takes no
     more reads. A called workflow that is also on main takes none, because
     the proof reads that file already. Another called workflow takes one
     read. An action takes two: its folder and its file.
-  - **`./` and the checked-out files.** GitHub reads a `./` action from "the runner's
-    checked-out workspace", and not from the commit. A step before it can put
-    other files there. So the guard does not know the action when the same
-    job has `actions/checkout` with the input `repository`, `ref` or `path`,
-    also in an action that the job uses. The way out is `$/`, which needs no
-    checkout. The documentation recommends `$/`. GitHub Enterprise Server
-    does not have it.
-  - **This repository by its name.** `<owner>/<name>/<path>@<ref>` with the
-    name of the target itself is Not known. The ref can be another commit,
-    which no review saw. The way out is `$/`. This is the stricter choice,
-    and the owner can reverse it. An old name of a renamed repository is not
-    seen.
+  - **An action with `./` is always Not known.** GitHub reads it from "the
+    runner's checked-out workspace", and not from the commit. A step before
+    it can put other files there: a checkout, a `run` step, a cache or an
+    artifact. The guard reads the commit, so it could read another file than
+    the one that runs. The way out is `$/`, which needs no checkout and which
+    the documentation recommends. **So a target with a `./` action in its CI
+    changes it to `$/` before the factory merges there.** GitHub Enterprise
+    Server does not have `$/` (Workflow syntax, read 2026-12-24). Such a target
+    there gets no merges, unless it moves the steps of the action into a
+    workflow.
+  - **This repository by its name is Not known.** This is decided:
+    `<owner>/<name>/<path>@<ref>` with the name of the target itself, also with
+    `.git` at the end of the name, is never followed. The ref can be another
+    commit, which no review saw. The way out is `$/`. An old name of a renamed
+    repository is not seen, and counts as another repository.
   - **What the guard does not see.** An action or a workflow of another
     repository, and a Docker image, stay outside the guard: the target trusts
-    them by its own choice. The guard also does not see a `run` step, another
-    action, a cache or an artifact that writes into the folder of a `./`
-    action before the action runs (SF-CI-DOT-ACTION-CHANGED-1). It does not read
-    the program of an action, and a program can hide a failure. A called
-    workflow can have a job that did not run, and what `needs.<job_id>.result`
-    then is, is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
+    them by its own choice. An action of another repository can itself have a
+    step with `uses: ./<path>`. GitHub resolves that path in the checked-out
+    files, so it runs a file of the target, and a pull request can change that
+    file. The guard does not read the other repository. So it does not see the
+    call, and it does not see `continue-on-error` in that file. The security
+    reviewer looks for it. The guard also does not read the program of an
+    action, and a program can hide a failure. A called workflow can have a job
+    that did not run, and what `needs.<job_id>.result` then is, is not
+    verified (SF-CI-CALLED-FILES-SANDBOX-1).
   - **Before the first merge.** The bootstrap and the readiness check follow
     the same calls on the default branch and say the same thing. The agent
     guide lists the forms (The files that the CI calls), and one test holds

@@ -222,7 +222,7 @@ function Read-SfBootstrapCalledFile {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][string]$Commit, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Paths, [Parameter(Mandatory)][System.Collections.IDictionary]$Files)
-    $source = [pscustomobject]@{ From = 'bootstrap'; Repository = $Repository; Commit = $Commit; Paths = $Paths; Files = $Files }
+    $source = [pscustomobject]@{ From = 'bootstrap'; Until = $null; Repository = $Repository; Commit = $Commit; Paths = $Paths; Files = $Files }
     foreach ($caller in @(Get-SfCiCaller -Target @{ paths = $Paths; files = $Files })) {
         $null = Read-SfCalledFile -Path $caller.Path -Tree $caller.Tree -Repository $Repository -Source $source
     }

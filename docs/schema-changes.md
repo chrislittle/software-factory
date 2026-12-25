@@ -16,7 +16,7 @@ what the files of the repository that the CI workflow calls hold at the head
 commit. `continueOnError` lists each place in such a file with
 `continue-on-error` (`file`, `job`, `step`). `notKnown` lists each call that
 the factory could not follow (`why`, `file`, `job`, `step`, `called`). `why`
-is one of a fixed list: `usesNotClear`, `thisRepository`, `otherCheckout`,
+is one of a fixed list: `usesNotClear`, `thisRepository`, `dotAction`,
 `notThere`, `twoFiles`, `notRead`, `notClear`, `cycle`, `limit` and `tooSlow`.
 Two empty lists say that nothing is wrong. The field is null when the files
 were not read, or when `ciResultJob.found` is not true. The reader is

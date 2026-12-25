@@ -108,9 +108,9 @@ function Read-SfMergeProofCalledFile {
         one takes one read. An action takes two: its folder, then its file.
         A CI workflow with no such call takes none.
 
-        The coordinator holds its lock during these reads. So no read starts
-        after 30 seconds (Get-SfCalledFileLimit), and no retry waits past
-        that time: the answer is then Not known.
+        The coordinator holds its lock during this work. So no call is
+        followed after 30 seconds (Get-SfCalledFileLimit), and no retry waits
+        past that time: the answer is then Not known.
     #>
     [CmdletBinding()]
     param(
@@ -133,7 +133,6 @@ function Read-SfMergeProofCalledText {
     <# One called file at the head commit (Get-SfCalledFileText). $Source is the one of Read-SfMergeProofCalledFile. #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
-    if ((Get-SfGitHubClock) -ge $Source.Until) { return [pscustomobject]@{ State = 'tooSlow' } }
     try {
         $where = $Path
         $have = @($Source.WorkflowFiles | Where-Object { $Kind -ceq 'workflow' -and (Test-SfSameText $_['path'] $Path) })

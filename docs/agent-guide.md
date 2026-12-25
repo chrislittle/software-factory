@@ -249,17 +249,21 @@ The factory reads each such file at the commit that it merges, and each file tha
 `continue-on-error` in one of them stops each merge, as in the CI workflow itself.
 If the factory cannot follow a call, the guard refuses each merge. The health check names the place. The owner corrects it:
 
-- Write each `uses` as a text in one of these forms: `$/<path>`, `./<path>`, `<owner>/<name>@<ref>`, `<owner>/<name>/<path>@<ref>` or `docker://<image>`. Use no expression and no `..`. In a path of the target, use only letters, digits, `.`, `_`, `-` and `/`.
+- Write each `uses` as a text in one of these forms: `$/<path>`, `<owner>/<name>@<ref>`, `<owner>/<name>/<path>@<ref>` or `docker://<image>`. Use no expression and no `..`. In a path of the target, use only letters, digits, `.`, `_`, `-` and `/`.
 - For a file of the target itself, write `$/` and the path, with no `@`. Do not write the name of the target.
-- Use `$/` for an action, and not `./`, in a job that has `actions/checkout` with `repository`, `ref` or `path`.
+- Use `$/` for an action, and not `./`. GitHub reads a `./` action from the checked-out files, and a step before it can change them. A job can call a reusable workflow with `$/` or with `./.github/workflows/<file>`.
 - Make sure that each file is in the target: a workflow in `.github/workflows`, and an action as a folder with `action.yml`.
 - Keep one action file in a folder: `action.yml` or `action.yaml`, not both.
 - Write each called file in the forms of the list above. An action has one `runs` block.
 - Do not let a file call itself, directly or through another file.
 - Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together.
-- If GitHub did not give a file, or the reads took more than 30 seconds, try again later. If it occurs again, call fewer files.
+- If GitHub did not give a file, or the work took more than 30 seconds, make sure that the file is a text file. Then the owner removes the label `factory:needs-owner` from the job ticket, and the factory tries again. If it occurs again, call fewer files.
+
+Before the factory merges in a target that has a `./` action in its CI, change each such `uses` to `$/`. Do this also in each action and each reusable workflow of the target that the CI calls.
+GitHub Enterprise Server does not have `$/` ([Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), read 2026-12-24). So a target there with an action of its own in the CI gets no merges. To get merges, move the steps of the action into the workflow or into a reusable workflow.
 
 The factory does not read an action or a workflow of another repository. The owner decides to trust it.
+Such an action can itself use `./<path>`, and it then runs a file of the target. The factory does not see that file.
 
 ## Update to the newest release
 
