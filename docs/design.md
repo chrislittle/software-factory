@@ -1013,13 +1013,39 @@ each run that steps the job:
   so the owner accepts a normal risk when an owner ends that wait. The
   coordinator reads it from the issue events, as the question to the decider
   does (section 6). The status comment must show a wait for the owner whose
-  reason names this doubt, and an owner must have removed
-  `factory:needs-owner` after that status. So an owner who ended another wait
+  reason names this doubt and says that the removal of the label accepts a
+  normal risk. An owner must have removed `factory:needs-owner` after that
+  status. A reason with a second doubt, about the intake or what "done" means,
+  does not say it: that reason tells the owner to set Ready by hand. So if a
+  new answer ends the second doubt, the removal still accepts nothing, and the
+  job waits again with the reason that says it. So an owner who ended another wait
   (a failed read, a step that stopped) accepted nothing. The removal must also
   come after the comment of the answer that the job has now. The status can
   still show the wait of an older answer, when the run that asked the decider
   again stopped before it wrote the status. So an owner accepts the doubt of
-  one answer, never of a later one. A removal by another
+  one answer, never of a later one. A changed title can hide the doubt: a title
+  with no item ID has a reason of its own, and the status comment cannot hold
+  it (A title with no item ID, below). So the owner may have ended that wait.
+  A change of the title is an issue event `renamed` (GitHub's page "Issue event
+  types", in the REST API for issue events; its source in the repository
+  `github/docs` was read 2026-12-25). Each change counts, whoever made it and
+  whatever the titles were. It also counts whenever it was made: the rule
+  compares the newest change with the reason that the owner was shown, never
+  with a time. The status comment and the answer can both be newer than the
+  change, because the coordinator writes the status again after a removal by
+  another account, and the decider can answer again. If the title ever changed,
+  the owner accepted nothing, unless the reason in the status comment names the
+  time of the newest change. The job then waits again, and the reason names that
+  time. So the text of the status comment is new and the coordinator writes it.
+  The next removal by an owner accepts the risk. The first reason of the doubt
+  already names a change from before it, so such a job needs one removal. A run
+  that finds the label on does not name the change: the owner can remove that
+  label for the title. The same is true of a run that sets the label again
+  after another account removed it. So if the first run stopped between the
+  label and the status, the owner removes the label one time more
+  (SF-RISK-ACCEPT-STOPPED-RUN-1). A `renamed` event with no time that can be
+  read is a failed read. Not verified: how late GitHub can list such an event.
+  A removal by another
   account does not count: the job waits again, and the reason says so (The
   labels of a job ticket that gate a step, below). The coordinator uses the
   one list of issue events that it read for that rule. If that read fails, it
@@ -1216,8 +1242,9 @@ version 3). The field has an answer and a list of sentences.
     in each run. The end of the wait does not accept the risk while the
     sentences are not sure, as with an intake answer that is not eligible.
     The reason then does not say that the removal accepts the risk, because
-    the removal alone does not help. When the sentences are written, the
-    removal accepts the risk as before. If the status comment shows the
+    the removal alone does not help. It also does not name a changed title
+    (section 4, The decider is not sure of the risk). When the sentences are
+    written, the removal accepts the risk as before. If the status comment shows the
     risk doubt and holds no sentences, the step stores the sentences first
     and replaces that reason. The owner must then accept the risk one time
     more, as after a failed read (SF-RISK-ACCEPT-FAILED-READ-1). The
@@ -1267,6 +1294,82 @@ version 3). The field has an answer and a list of sentences.
   sentence never changes a rule, a check or a verdict.
 - **Not built.** The owner's choice in the app when the decider is not sure
   (SF-DONE-MEANS-OWNER-1). No sandbox run is done (SF-DECIDER-SANDBOX-1).
+
+**A title with no item ID** (SF-STATUS-NO-ITEM-1; decided 2026-12-24, and
+the owner can reverse it). The title of a job ticket starts with
+`<ITEM-ID>:`. If GitHub gave the title and it does not start in that form, the
+job ticket names no backlog item. The coordinator then starts no worker, asks
+no decider and moves the job to no other state. The job waits for the owner.
+One write of a state label is the exception: the label repair (section 5)
+still removes the old state label of a move that stopped halfway.
+
+- **The reason.** The owner reads "Not known: the job ticket names no backlog
+  item." The status document needs an item ID (schema `job-status`), so there
+  is no status comment to hold it. The coordinator writes one plain comment on
+  the job ticket (`New-SfNoItemComment`). The text is fixed. It holds no text
+  from the title or from the job ticket. It also gives the two steps of the
+  owner: correct the title, and remove `factory:needs-owner`.
+- **Why a comment.** A status document with no item needs a new version of the
+  schema, and every reader of the item ID gets a case with no item. A comment
+  needs neither.
+- **One comment.** The comment holds the line
+  `<!-- software-factory:no-item -->`. The coordinator finds it by that line,
+  from a coordinator source only. A comment of another account counts for
+  nothing. If the comment is there, no run writes a second one.
+- **The order.** The comment comes first, and then the label
+  `factory:needs-owner`. The run with no issue steps no job that has the
+  label. So a run that stops between the two leaves a job that the next run
+  still steps, and that run adds only the label. A job that has the label and
+  no comment gets the comment at the next run for that job ticket.
+- **An answer that is lost.** The run sends the comment one time. If GitHub
+  answers with a 4xx status, the comment is refused: the job waits for the
+  owner with the label only, and the app still gives the reason. After any
+  other failure the run reads the comments again. If the comment is there, the
+  run adds the label. If it is not there, the run writes nothing more for the
+  job, and a later run reads the comments before it writes.
+- **A comment that is not listed yet.** GitHub gives the count of comments with
+  the issue. If the count is higher than the list, and the issue changed in
+  the last 10 minutes, the run writes nothing. A later run reads again. After
+  10 minutes a higher count does not hold the reason back. Not verified: that
+  GitHub lists a comment late, and that the count then holds it. If neither
+  shows the comment, a second comment is possible (SF-NO-ITEM-SANDBOX-1).
+- **After the owner corrects the title** and removes the label, the job goes
+  on, and the coordinator writes the status comment. The old comment stays, and
+  no part changes it. Its text says that it no longer applies when the title
+  starts with an item ID, and that the status comment gives the state. If a
+  later title has no item ID again, the same comment applies again, and only
+  the label is written.
+- **An older reason in the status comment** (review round 1). With no item ID
+  the coordinator cannot write the status comment, so it can still show an
+  older wait for the owner. The owner can have solved that wait. So the reason
+  of the title comes first, in the step table and in the app. The text of the
+  comment says that the status comment can show an older reason. When the title
+  has an item ID again and the label is still there, the reason of the status
+  comment shows again. When the label is gone, the next step writes the
+  current reason.
+- **Not read is not "no item"** (hard rule 13). A job ticket, or a title, that
+  GitHub did not give is a failed read (section 14.1). An empty title that
+  GitHub gave names no backlog item: as a failed read it would never reach the
+  owner, because no status document can hold its count. The same is true of a
+  title that is only a time, which PowerShell reads as a time and not as text.
+- **Spaces** before the item ID do not count, in the module and in the app.
+- **Another failed read does not hide it.** The title was read, so this comes
+  before the count of failed reads. A new status comment for that count needs
+  an item ID. One that is there from an earlier title does not change, so a
+  read wait mark in it stays (section 14.1; SF-READ-WAIT-TIME-1). The mark is
+  no answer of the owner. The first run after the wait whose reads all work
+  takes it away.
+- **Merged and Stopped.** A job there gets no comment and no label. One case is
+  different: the label says Merged and the status comment does not show the
+  merge. The merge record needs the item ID, so the owner gets the reason. The
+  app gives it when the status comment is not there, or shows another state
+  and no wait. The app does not read the proof of the merge, as the
+  coordinator does.
+- **The app** gives the same reason in Your actions and in the job panel. It
+  reads the title: the snapshot holds no plain comment. The rule for the title
+  is in the module (`Get-SfJobItemId`) and in the app (`itemOfTitle`), and
+  `tests/fixtures/job-ticket-titles.json` holds both to the same cases. It
+  holds the order of the reasons too (`Get-SfNextStep` and `ownerReasonOf`).
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -1410,8 +1513,10 @@ Merged and Stopped are not checked: the step table moves nothing there.
   wait whose reason needs the guard). The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
-  runs. The guard refuses the merge in the same case (the field `ownerWait`,
-  since merge proof version 7). To go on, an owner removes the label on the GitHub
+  runs. For a title with no item ID there is no status write, and the owner
+  reads the reason of the title (A title with no item ID, above). The guard
+  refuses the merge in the same case (the field `ownerWait`, since merge proof
+  version 7). To go on, an owner removes the label on the GitHub
   page of the job ticket. While the label is off, the newest event of the
   label gives the answer, whatever came before it:
   - no event: nobody set the wait, and the job does not wait;
@@ -1638,6 +1743,7 @@ with its reason, or the owner.
 
 | Job is at | When | It does |
 |---|---|---|
+| each state but Merged and Stopped, also when the state labels cannot be read | the title of the job ticket has no item ID | writes one comment that gives the reason: Waits for the owner. This row comes before every other row (section 4, A title with no item ID; SF-STATUS-NO-ITEM-1) |
 | To sort | no trusted answer of the decider is there, the decider workflow is on, and nothing shows that the coordinator asked already | asks the decider: the question record, one start of the decider workflow, then the status; the job stays at To sort and does not wait for the owner (section 6, How the coordinator asks the decider; SF-DECIDER-FIRE-1) |
 | To sort | the trusted answer says eligible, every job fact is known, and a label is missing | writes the job fact labels; the job stays at To sort (section 4, The intake step) |
 | To sort | the trusted answer says eligible, and every job fact is on the job ticket or not needed | → Ready (section 4, The intake answer; SF-INTAKE-READY-1) |
@@ -2344,10 +2450,8 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     for example an upload, gets no merge until the owner removes it. The
     guard cannot tell which step is a test. The bootstrap names each such
     job at the install (section 13).
-  - **What the guard does not see.** The CI workflow can call a reusable
-    workflow, or use an action of the repository. Each has its own steps in
-    another file, and the guard does not read that file
-    (SF-CI-CALLED-FILES-1). A command that cannot fail (`npm test || true`)
+  - **What the guard does not see.** A step in another file is the subject of
+    the next bullet. A command that cannot fail (`npm test || true`)
     and a test script that runs no test are not a shape of the workflow at
     all. The security reviewer's agent definition names these checks. It
     reads the change when a changed path is risky; `.github/**` always is.
@@ -2356,6 +2460,182 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     and Contexts reference
     (https://docs.github.com/en/actions/reference/workflows-and-actions/contexts),
     read 2026-12-24 from the page source in `github/docs` at commit
+    `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
+- **The files that the CI workflow calls** (SF-CI-CALLED-FILES-1). A job of
+  the CI workflow can call a reusable workflow, and a step can use an action.
+  The steps are then in another file, and `continue-on-error` there "Prevents
+  the action from failing when a step fails" (Metadata syntax,
+  `runs.steps[*].continue-on-error`). So the guard follows each call to a file
+  of the same repository, at the head commit, and from each file to the next.
+  It refuses a merge for `continue-on-error` in such a file by the same rule,
+  and names the file and the job or the step. The status comment holds 1000
+  characters, so the guard cuts a long name in its middle, names the first
+  places and counts the others. The readiness check gives each one in full, but
+  only for the default branch: it does not read the head of a pull request.
+  - **Which calls it follows.** `$/<path>`, which GitHub resolves to the
+    repository "at the running commit". A job can also call a reusable
+    workflow with `./<path>`: GitHub documents that it "is from the same
+    commit as the caller workflow". The value must be a plain or quoted text.
+    An alias and an escape are read as the text that YAML gives. A job can call only a file in `.github/workflows`. An action
+    is a folder with `action.yml` or `action.yaml`.
+  - **Not known, and so a refusal:** a `uses` with an expression, a `..`, an
+    absolute path or another unclear form; a file that is not there, was not
+    read or is not in the forms of the reader; a folder with both action
+    files, because the documentation does not say which one GitHub takes; and
+    a file that calls itself, directly or through others.
+  - **The text of an action must be the text that runs**
+    (`Read-SfMergeProofActionFile`, `Get-SfActionAttributeProblem`). The factory
+    reads the stored text of the file. If GitHub gives the action to the
+    runner from a git archive, a `.gitattributes` file in the repository can
+    change that text or leave the file out. A comment
+    `# $Format:%n      continue-on-error: true$` is then a real
+    `continue-on-error: true`. **That GitHub uses an archive for a `$/` action
+    is not verified** (SF-CI-CALLED-FILES-SANDBOX-1), and the documentation
+    does not say how an action comes to the runner. The guard takes the
+    stricter answer.
+    - **What git does,** measured 2026-12-25 with a local `git archive` of git
+      2.43.0. These change the text or leave the file out: `export-subst` (in
+      the folder of the action, in a folder above it, with a pattern in
+      quotes, through an `[attr]` macro of the root, and in a line that ends
+      in CRLF), `export-ignore` on the file or on a folder (`action.yaml` then
+      takes the place of `action.yml`), `ident`, and
+      `working-tree-encoding`. These do not: `text`, `text=auto`, `crlf`,
+      `binary`, `diff`, `merge`, `linguist-*`, `whitespace` and `-delta`.
+      `eol=crlf` and `eol=lf` change line ends only. A `.gitattributes` file
+      in a folder below the action does nothing.
+    - **Which files count:** the `.gitattributes` file of the root and of each
+      folder on the path of the action, at the head commit.
+    - **The safe attributes** are a list, with exact names: `text`, `crlf`,
+      `eol` (`lf` or `crlf`), `binary`, `diff`, `merge`, `whitespace`,
+      `conflict-marker-size`, `delta` and `linguist-*`, also with `-` or `!`.
+      `export-subst`, `export-ignore`, `ident` and `filter` are safe only with
+      `-` or `!`. Each other attribute counts as one that changes the file.
+    - **A line with another attribute** gives Not known, but not when its
+      pattern provably cannot match the file or a folder on the path. So
+      `*.png filter=lfs`, `/tests export-ignore` and `docs/** export-ignore`
+      do not stop a merge. A pattern with a quote, a backslash, `[` or `?`, or
+      with `!` at its start, proves nothing. For each other pattern, one of
+      two facts is enough. The text after its last `*` or `/` is not the end
+      of a name on the path. Or the pattern has a `/` before its end, and the
+      path does not start with the text before its first `*`. The compare does
+      not see case. `action.yml` and `action.yaml` both count, because
+      `export-ignore` on one of them selects the other. A later line that
+      takes the attribute away changes nothing in this answer. For many
+      such lines the factory only cannot prove that they do not change the
+      file, for example `*.[pP][nN][gG] filter=lfs`. The reason says this, and
+      it names two patterns that the factory can prove.
+    - **An `[attr]` line** with such an attribute gives Not known for each
+      action, because a macro can give a safe name a new meaning. Its `[`
+      proves nothing, so the rule for patterns holds it.
+    - **Not known too:** a folder with the name `.gitattributes`, and a
+      `.gitattributes` file that GitHub did not give, that is not UTF-8, or that has a control character other than a tab, CR
+      and LF. A byte order mark at its start is left out, and the line after
+      it counts.
+    - **Links.** The contents interface gives, for a symbolic link to a file
+      of the repository, "the content of the file" that it points to (Get
+      repository content). So the guard reads each folder on the path as a git
+      tree, one folder at a time, which has the mode of each entry (Get a
+      tree). Not known: a symbolic link (mode 120000) or a submodule (160000)
+      as the action file, as a folder on the path or as `.gitattributes`; a
+      tree with `truncated` that is not false; and an entry with no path, mode
+      or id. What GitHub runs for such a link is not verified.
+    - **The bootstrap plan and the readiness check** use the same rule on what
+      the bootstrap read. A Git tree can hold two files whose names differ
+      only in capital letters, for example `ci.yml` and `CI.yml`. So the
+      tables of texts and of blob ids see case, and each file keeps its own
+      text.
+    - **The name of a factory file is exact.** When the target has only a file
+      whose name, or whose folder, has other capital letters, the bootstrap
+      writes no second file beside it, and the plan names the file. This is
+      true for each file that the bootstrap writes, but for two. A new CI
+      workflow takes a free name. `docs/backlog/README.md` is written only
+      when the target has no folder `docs/backlog`. For the settings file and
+      the registry the plan stops. For a module copy in a folder with other
+      capital letters it stops when the GitHub Actions coordinator is on.
+      Without that coordinator it writes no file of the Copilot start. A file
+      in the module copy with another name counts as a changed copy.
+    - **The readiness check** names such a file for the settings file, the
+      registry, the scripts of the work types, the merge workflow, and the two
+      files of the GitHub Actions coordinator (its workflow and
+      `factory-commit.txt`). The result is then Missing. It does not look at
+      the Copilot start workflow or at the agent files.
+    - **A called reusable workflow** does not get this check. GitHub
+      documents only that it is from the same commit as its caller. That a
+      `.gitattributes` file or a link cannot change what GitHub runs there is
+      not verified (SF-CI-CALLED-FILES-SANDBOX-1). The same is true for the
+      CI workflow itself.
+    - **The sources.** The pages Get a tree
+      (https://docs.github.com/en/rest/git/trees#get-a-tree) and Get
+      repository content
+      (https://docs.github.com/en/rest/repos/contents#get-repository-content),
+      read 2026-12-25 from the data of the pages in `github/docs` at commit
+      `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`. The pages gitattributes
+      (https://git-scm.com/docs/gitattributes) and git-archive
+      (https://git-scm.com/docs/git-archive), read 2026-12-25 from their
+      source in `git/git` at commit
+      `b8df996a24bc06948c56486b388fbc1434fcb18b`: attributes "are by default
+      taken from the `.gitattributes` files in the tree that is being
+      archived".
+  - **The limits,** for all called files of one CI workflow together: 20
+    files, 10 levels, 200000 characters, 100000 nodes and 30 seconds. Past a
+    limit the answer is Not known. The actions can be in 50 folders at most,
+    with the root and each folder on a path. All `.gitattributes` files on
+    these paths together can have 50000 characters. The coordinator holds its lock while it
+    works, and a builder's branch writes the files. After 30
+    seconds the guard follows no more calls, starts no read and starts no
+    wait. A read that already runs, and the work on one file, can end later.
+    The bootstrap holds no lock, so it has no time limit. The limits are the
+    factory's choice. GitHub's own limits are 10 levels and 50 workflows
+    (Reusing workflow configurations).
+  - **The cost.** A CI workflow that calls no file of its repository takes no
+    more reads. A called workflow that is also on main takes none, because
+    the proof reads that file already. Another called workflow takes one
+    read. An action takes one read for its file. Before that, the guard reads
+    the commit, each folder on the path of the action with the root, and each
+    `.gitattributes` file in these folders. It reads each of these one time
+    for all actions of a proof. So an action in `.github/actions/unit`, with
+    one `.gitattributes` file in the root, takes 7 reads, and a second action
+    beside it takes 2 more. The most for one proof is 121: 20 files, 1 commit,
+    50 folders and 50 `.gitattributes` files.
+  - **An action with `./` is always Not known.** GitHub reads it from "the
+    runner's checked-out workspace", and not from the commit. A step before
+    it can put other files there: a checkout, a `run` step, a cache or an
+    artifact. The guard reads the commit, so it could read another file than
+    the one that runs. The way out is `$/`, which needs no checkout and which
+    the documentation recommends. **So a target with a `./` action in its CI
+    changes it to `$/` before the factory merges there.** GitHub Enterprise
+    Server does not have `$/` (Workflow syntax, read 2026-12-24). Such a target
+    there gets no merges, unless it moves the steps of the action into a
+    workflow.
+  - **This repository by its name is Not known.** This is decided:
+    `<owner>/<name>/<path>@<ref>` with the name of the target itself, also with
+    `.git` at the end of the name, is never followed. The ref can be another
+    commit, which no review saw. The way out is `$/`. An old name of a renamed
+    repository is not seen, and counts as another repository.
+  - **What the guard does not see.** An action or a workflow of another
+    repository, and a Docker image, stay outside the guard: the target trusts
+    them by its own choice. An action of another repository can itself have a
+    step with `uses: ./<path>`. GitHub resolves that path in the checked-out
+    files, so it runs a file of the target, and a pull request can change that
+    file. The guard does not read the other repository. So it does not see the
+    call, and it does not see `continue-on-error` in that file. The security
+    reviewer looks for it, but only in a pull request that needs a security
+    pass: such a file alone does not make its path a risky one. The guard also
+    does not read the program of an action, and a program can hide a failure.
+    It also does not check if a `.gitattributes` file changes such a program. A called workflow can have a job
+    that did not run, and what `needs.<job_id>.result` then is, is not
+    verified (SF-CI-CALLED-FILES-SANDBOX-1).
+  - **Before the first merge.** The bootstrap and the readiness check follow
+    the same calls on the default branch and say the same thing. The agent
+    guide lists the forms (The files that the CI calls), and one test holds
+    the list and the code together.
+  - **Not verified:** how `continue-on-error` in a called file reaches
+    `needs.<job_id>.result` of the CI workflow
+    (SF-CI-CALLED-FILES-SANDBOX-1). The refusal does not depend on it.
+  - **The sources.** Workflow syntax (`jobs.<job_id>.uses` and
+    `jobs.<job_id>.steps[*].uses`), Metadata syntax and Reusing workflow
+    configurations (the pages above and below), read 2026-12-24 from the page
+    source in `github/docs` at commit
     `4810584fb4e8cbac9a162cda0bdcad0b35de0dea`.
 - **How the factory reads a workflow for the guard**
   (SF-CI-CONTINUE-ON-ERROR-1, `Read-SfWorkflowYaml`). A builder's branch
@@ -2731,7 +3011,8 @@ needs it, never an empty answer.
   commit goes in too. The guard counts them (above). The workflow files on main
   give the CI workflow; the same file at the head commit gives the `CI result`
   job, what differs from the factory's own (since merge proof version 8), and
-  each job with `continue-on-error` (since version 6).
+  each job with `continue-on-error` (since version 6). The files that this
+  workflow calls, at the same commit, are in the proof since version 9.
 - Each changed file of the pull request gives its path, and for a renamed
   file its old path. If the count of files read is not the count the pull
   request gives, the list is null. GitHub's documentation says the list stops
@@ -4098,8 +4379,9 @@ the head commit.
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
-- The question has a cost. The merge proof is 19 GitHub reads with one
-  workflow file, and 2 more for each workflow file more. A job at CI with a
+- The question has a cost. The merge proof is 20 GitHub reads with one
+  workflow file, and 2 more for each workflow file more. The files that the CI
+  workflow calls can add 121 reads at most (Merging, above). A job at CI with a
   passed `CI result` and a SHIP takes it in every run that reads the job,
   even when nothing changed, and twice in a run that writes. Nothing in the
   status comment proves that the proof is the same as before: the pause, the
@@ -7327,7 +7609,9 @@ that also has the label "Waits for the owner" is in Your actions too. If its
 status comment shows that wait (`needsOwner` true), Your actions gives that
 reason, and Problems does not show the read wait. If not, the reason is not
 found yet (section 5, A wait whose reason needs the guard), and Problems shows
-the read that fails. A closed, merged or stopped job shows no read wait.
+the read that fails. A closed, merged or stopped job shows no read wait. A job
+that waits because its title has no item ID (section 4) shows none too: the
+coordinator does not write the status comment then, so the mark can be old.
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
@@ -7665,6 +7949,8 @@ The steps:
      CI has `continue-on-error`, the bootstrap still adds the job, and Your
      actions names each such job, because the guard refuses each merge until
      the owner removes it (SF-CI-CONTINUE-ON-ERROR-1). It does the same for
+     each file that this CI calls, and for each call that the guard cannot
+     follow (SF-CI-CALLED-FILES-1). It does the same for
      `env` and other keys at the top of that workflow that the guard refuses
      (SF-CI-RESULT-STEP-1).
    - when the GitHub Actions coordinator is on in the registry, new or the
@@ -7852,8 +8138,8 @@ and makes no second issue.
 **An existing CI** keeps its jobs. The bootstrap adds only the `CI result` job
 that needs them all. If the target's CI already has a job by that name, the
 bootstrap reads it and says whether it needs every other job, which jobs
-have `continue-on-error`, and what differs from the factory's own job. The
-guard refuses each merge until the owner puts in the factory's job (section 5,
+have `continue-on-error`, what is wrong in the files that the CI calls, and
+what differs from the factory's own job. The guard refuses each merge until the owner puts in the factory's job (section 5,
 Merging). The readiness check says Not known when the factory cannot read that.
 
 **Removal** is the reverse pull request, and the removal of the factory
@@ -8266,7 +8552,7 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
 `readWaitAt`, the read wait mark (SF-READ-WAIT-TIME-1, below).
 
 - A failed read is a read of the job that GitHub did not answer after the
-  retries: the job ticket, its comments, its branch, the open job tickets
+  retries: the job ticket (or its title), its comments, its branch, the open job tickets
   (the count of running builders), the pause on the control issue, the pull
   requests of the branch, the `CI result` runs of the head commit (its
   workflow runs and their jobs), and
@@ -8300,6 +8586,17 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   and starts nothing. It does not add `factory:needs-owner`. The next run
   reads the count as it is. So a long outage never moves a job, and the count
   goes on when GitHub answers again.
+- If the title of the job ticket has no item ID, the count is not used. The
+  job waits for the owner at once, also in a run with a failed read (section 4,
+  A title with no item ID; SF-STATUS-NO-ITEM-1). The status comment does not
+  change in that time: a count, its time and a mark that are there stay. They
+  answer nothing. After the owner corrects the title and removes
+  `factory:needs-owner`, the next run goes on from them, as after each wait for
+  the owner. When all reads work, that run ends the read wait first, and the
+  job then goes its own way.
+- A title that GitHub did not give is a failed read. The status comment holds
+  the count then, with the item that it had. With no status comment, the run
+  writes nothing.
 - If the comments of the job ticket could not be read, the run cannot read
   the count. A new status comment would be a second one, so the run writes
   nothing for the job. SF-COORDINATOR-HEARTBEAT-1 tells the owner that the

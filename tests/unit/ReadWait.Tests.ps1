@@ -104,3 +104,24 @@ Describe 'the read wait mark, for a part that merges or starts a worker (Get-SfR
         Get-SfStop (& $Make) | Should -BeExactly 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.'
     }
 }
+
+Describe 'the words of a read wait never accept a risk (SF-READ-WAIT-TIME-1, SF-STATUS-NO-ITEM-1)' {
+    It 'no reason of a read wait holds a sentence that a removal of the label reads (over the limit: <Over>)' -ForEach @(@{ Over = $true }, @{ Over = $false }) {
+        $found = InModuleScope SoftwareFactory -Parameters @{ over = $Over } {
+            param($over)
+            $names = 'the job ticket', 'the title of the job ticket', 'the item file', 'the answer of the decider', 'the issue events of the job ticket', 'who changed the labels of the job ticket'
+            foreach ($known in $true, $false) {
+                $counted = [pscustomobject]@{ Count = 3; Since = '2026-12-24T09:30:00Z'; TimeKnown = $known; OverLimit = $over }
+                foreach ($end in $null, 'The job is merged.') {
+                    foreach ($label in $true, $false) {
+                        foreach ($next in $true, $false) { Get-SfReadWaitWords -Names $names -Counted $counted -Limit (Get-SfReadWaitLimit) -Over $end -OwnerLabel:$label -NextNotKnown:$next }
+                    }
+                }
+            }
+        }
+        @($found).Count | Should -Be 16
+        $read = InModuleScope SoftwareFactory { Get-SfRiskNotSureWords; Get-SfRiskAcceptWords; (Get-SfTitleChangedWords -At ([DateTimeOffset]::UnixEpoch)) -replace ' at .*$', '' }
+        $read.Count | Should -Be 3
+        foreach ($words in $found) { foreach ($one in $read) { $words.Contains($one) | Should -BeFalse } }
+    }
+}

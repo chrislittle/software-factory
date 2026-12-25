@@ -68,7 +68,7 @@ function Get-SfFactoryReadiness {
 
     # The settings file and the registry first: the other checks read them.
     $settings = $null
-    $settingsLine = if ($paths -notcontains $settingsPath) { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail "The target has no $settingsPath." }
+    $settingsLine = if (-not ($settingsFile = Find-SfTargetPath -Paths $paths -Path $settingsPath).Found) { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail ($settingsFile.OtherCase ?? "The target has no $settingsPath.") }
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
@@ -92,7 +92,7 @@ function Get-SfFactoryReadiness {
         catch { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail $_.Exception.Message }
     }
     $registry = $null
-    $registryLine = if ($paths -notcontains $registryPath) { New-SfReadyLine -Check 'Work-type registry' -Result 'Missing' -Detail "The target has no $registryPath." }
+    $registryLine = if (-not ($registryFile = Find-SfTargetPath -Paths $paths -Path $registryPath).Found) { New-SfReadyLine -Check 'Work-type registry' -Result 'Missing' -Detail ($registryFile.OtherCase ?? "The target has no $registryPath.") }
     else {
         $read = ConvertFrom-SfWorkTypeRegistry -Json ([string]$Target['files'][$registryPath])
         if ($read.Result -eq 'ok') {
@@ -177,11 +177,12 @@ function Get-SfFactoryReadiness {
                     # runs from its workflow and the module copy.
                     if ($c['key'] -ceq 'github-actions-coordinator') {
                         foreach ($need in @((Get-SfCoordinatorWorkflowPath), ((Get-SfModuleCopyRoot) + 'factory-commit.txt'))) {
-                            if ($paths -cnotcontains $need) { "The target has no $need. The GitHub Actions coordinator needs it." }
+                            $there = Find-SfTargetPath -Paths $paths -Path $need
+                            if (-not $there.Found) { "$($there.OtherCase ?? "The target has no $need.") The GitHub Actions coordinator needs it." }
                         }
                         # SF-STRANGER-RUNS-1: who can start a run. The list
                         # in the workflow is a copy of the settings file.
-                        if ($paths -ccontains (Get-SfCoordinatorWorkflowPath)) {
+                        if ((Find-SfTargetPath -Paths $paths -Path (Get-SfCoordinatorWorkflowPath)).Found) {
                             Get-SfCoordinatorCommentProblem -Text ([string]$Target['files'][(Get-SfCoordinatorWorkflowPath)]) -Settings $settings -Private $Target['private']
                         }
                     }
@@ -217,7 +218,11 @@ function Get-SfFactoryReadiness {
     # The security pass of SF-MERGE-WORKFLOW-1: the key of the merge GitHub
     # App lives only in the environment factory-merge, which allows only the
     # default branch.
-    Get-SfMergeEnvironmentLine -HasWorkflow ($paths -ccontains (Get-SfMergeWorkflowPath)) -State $MergeEnvironment -DefaultBranch $branch -Private $Target['private']
+    # A merge workflow with other capital letters in its name is not that
+    # workflow, and the line is never Passed for it.
+    $mergeWorkflow = Find-SfTargetPath -Paths $paths -Path (Get-SfMergeWorkflowPath)
+    if ($mergeWorkflow.OtherCase) { New-SfReadyLine -Check 'Merge environment' -Result 'Missing' -Detail $mergeWorkflow.OtherCase }
+    else { Get-SfMergeEnvironmentLine -HasWorkflow $mergeWorkflow.Found -State $MergeEnvironment -DefaultBranch $branch -Private $Target['private'] }
 
     # SF-STRANGER-RUNS-1 (design section 13, The comment limit).
     Get-SfCommentLimitLine -Repository ([string]$Target['repository']) -Private $Target['private'] -Answer $CommentLimit -Now $Now

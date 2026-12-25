@@ -469,6 +469,7 @@ Some frequent reasons:
 | A change of the round label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `round:` label, and close the list of labels. Then open the list again, and add the correct one. If no builder has started, add `round:1`. Then remove the label `factory:needs-owner`. |
 | A change of the work type label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `worker:` label, and close the list of labels. Then open the list again, and add the correct one. Then remove the label `factory:needs-owner`. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
+| The job ticket names no backlog item. | Write the title of the job ticket as `<ITEM-ID>: <sentence>`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 
 The page cannot act on a job yet. Act on GitHub.

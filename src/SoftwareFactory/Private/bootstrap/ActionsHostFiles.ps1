@@ -116,7 +116,9 @@ function Get-SfCoordinatorWorkflowPlan {
         $plain = ConvertTo-SfPlainTitle $name
         return (& $result 'stop' "The name of the CI workflow in $ciPath is '$plain'. The coordinator workflow takes only letters, digits, spaces, dots, dashes and underscores in it. Change the name: line of $ciPath." $null)
     }
-    if (@($Target['paths']) -contains $path) {
+    $there = Find-SfTargetPath -Paths $Target['paths'] -Path $path
+    if ($there.OtherCase) { return (& $result 'differs' $there.OtherCase $null) }
+    if ($there.Found) {
         $have = [string]$Target['files'][$path]
         if ($have -ceq $text) { return (& $result 'same' $null $null) }
         $problems = @(Get-SfCoordinatorCommentProblem -Text $have -Settings $Settings -Private $Target['private'])
@@ -216,6 +218,13 @@ function Get-SfModuleCopyPlan {
         param($state, $sentence, $files, [bool]$stop, $commit)
         [pscustomobject]@{ State = $state; Sentence = $sentence; Files = @($files); Stop = $stop; Commit = $commit }
     }
+    # A copy in a folder with other capital letters: no second copy beside it.
+    if (-not $have.Count) {
+        $near = @(@($Target['paths']) | Where-Object { ([string]$_).StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase) })
+        # The commit file says the most, so it is named when it is there.
+        $named = @($near | Where-Object { [string]::Equals([string]$_, $commitPath, [System.StringComparison]::OrdinalIgnoreCase) }) + $near
+        if ($near.Count) { return (& $result 'other-case' (Find-SfTargetPath -Paths $near -Path ($root + ([string]$named[0]).Substring($root.Length))).OtherCase @() $true $null) }
+    }
     $short = { param($c) if ($c -and $c.Length -ge 7) { $c.Substring(0, 7) } else { [string]$c } }
 
     if (-not $Source -or $Source['State'] -ne 'ok') {
@@ -230,7 +239,8 @@ function Get-SfModuleCopyPlan {
         return (& $result 'not-known' "Module copy: Not known. The bootstrap could not read the factory module. $why It does not change $root." @() $false $null)
     }
     $commit = [string]$Source['Commit']
-    $want = [ordered]@{}
+    # The tables of paths see case, as a Git tree does (SF-CI-CALLED-FILES-1).
+    $want = [System.Collections.Specialized.OrderedDictionary]::new([System.StringComparer]::Ordinal)
     # The boundary reads only a commit on the factory's main branch; the
     # plan says which branch (SF-ACTIONS-BOOTSTRAP-1 review).
     $onMain = if ($Source['MainRef']) { " That commit is on $($Source['MainRef'])." } else { '' }
@@ -242,7 +252,9 @@ function Get-SfModuleCopyPlan {
         return (& $result 'add' "The pull request adds the module copy of factory commit $(& $short $commit) in $root.$onMain" $files $false $commit)
     }
 
-    $recorded = if ($have -ccontains $commitPath) { ([string]$Target['files'][$commitPath]).Trim() } else { '' }
+    $commitFile = Find-SfTargetPath -Paths $have -Path $commitPath
+    if ($commitFile.OtherCase) { return (& $result 'not-known' "Module copy: Not known. $($commitFile.OtherCase)" @() $false $null) }
+    $recorded = if ($commitFile.Found) { ([string]$Target['files'][$commitPath]).Trim() } else { '' }
     if ($recorded -cnotmatch '^[0-9a-f]{40}$') {
         return (& $result 'not-known' "Module copy: Not known. $root has files, and factory-commit.txt does not name one factory commit. The bootstrap does not write over the copy." @() $false $null)
     }
@@ -250,11 +262,11 @@ function Get-SfModuleCopyPlan {
     # or the older one the boundary read.
     $named = $null
     if ($recorded -ceq $commit) {
-        $named = @{}
+        $named = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $want.Keys) { $named[$k] = [string]$want[$k]['blob'] }
     }
     elseif ($Source['Recorded'] -is [System.Collections.IDictionary] -and [string]$Source['Recorded']['commit'] -ceq $recorded -and $Source['Recorded']['blobs'] -is [System.Collections.IDictionary]) {
-        $named = @{}
+        $named = [System.Collections.Hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $Source['Recorded']['blobs'].Keys) { $named[$root + [string]$k] = [string]$Source['Recorded']['blobs'][$k] }
     }
     if ($null -eq $named) {

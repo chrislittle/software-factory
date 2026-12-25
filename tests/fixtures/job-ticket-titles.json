@@ -1,0 +1,31 @@
+{
+  "about": "One rule, two readers (AGENTS.md section 1, item 7): the item ID at the start of a job ticket's title (SF-STATUS-NO-ITEM-1). tests/unit/StepTable.Tests.ps1 drives Get-SfJobItemId with each case, and tests/js/app.test.js drives the app's itemOfTitle. item null means the title has no item ID. reasons: the reason of a job that waits for the owner, when the status comment shows such a wait with statusReason. status, when it is there, says what the status comment is instead: merged and ci are its state with no wait (with waits true, it shows the wait), none is no status comment, not-known is one that cannot be read. reason null means that neither the status comment nor the title gives a reason: the app gives none, and the step table never gives words. The merged cases have a merged pull request with its proof; both suites drive the step table and jobView. words is the sentence that both show.",
+  "words": "Not known: the job ticket names no backlog item.",
+  "cases": [
+    { "name": "an item ID and words", "title": "SF-DEMO-1: a demo item", "item": "SF-DEMO-1" },
+    { "name": "no space after the colon", "title": "SF-DEMO-12:x", "item": "SF-DEMO-12" },
+    { "name": "digits inside the ID", "title": "A2-B3-4: words", "item": "A2-B3-4" },
+    { "name": "words only", "title": "a demo item", "item": null },
+    { "name": "no colon", "title": "SF-DEMO-1 a demo item", "item": null },
+    { "name": "no number at the end", "title": "SF-DEMO: a demo item", "item": null },
+    { "name": "lower case", "title": "sf-demo-1: a demo item", "item": null },
+    { "name": "spaces before the ID", "title": "  SF-DEMO-1: a demo item", "item": "SF-DEMO-1" },
+    { "name": "an empty title", "title": "", "item": null },
+    { "name": "a title of spaces", "title": "   ", "item": null },
+    { "name": "the ID after other words", "title": "Fix SF-DEMO-1: a demo item", "item": null },
+    { "name": "the ID on a second line", "title": "words\nSF-DEMO-1: a demo item", "item": null }
+  ],
+  "reasons": [
+    { "name": "no item ID comes before an older reason", "state": "ready", "title": "a demo item", "statusReason": "An older reason.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "at CI too", "state": "ci", "title": "a demo item", "statusReason": "An older reason.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "an empty title", "state": "ready", "title": "", "statusReason": "An older reason.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "a good title shows the stored reason", "state": "ready", "title": "SF-DEMO-1: a demo item", "statusReason": "An older reason.", "reason": "An older reason." },
+    { "name": "a stopped job keeps the stored reason", "state": "stopped", "title": "a demo item", "statusReason": "An older reason.", "reason": "An older reason." },
+    { "name": "a merged job keeps the stored reason", "state": "merged", "title": "a demo item", "statusReason": "An older reason.", "reason": "An older reason." },
+    { "name": "a merged job whose status comment shows the merge, with the label set by hand", "state": "merged", "status": "merged", "title": "a demo item", "statusReason": "The pull request is merged.", "reason": null },
+    { "name": "a merged job whose status comment cannot be read", "state": "merged", "status": "not-known", "title": "a demo item", "statusReason": "", "reason": null },
+    { "name": "a merge that the status comment does not show", "state": "merged", "status": "ci", "title": "a demo item", "statusReason": "The job is at CI.", "reason": "Not known: the job ticket names no backlog item." },
+    { "name": "a merge that the status comment does not show, with a wait in it", "state": "merged", "status": "ci", "waits": true, "title": "a demo item", "statusReason": "An older reason.", "reason": "An older reason." },
+    { "name": "a merged job with no status comment", "state": "merged", "status": "none", "title": "a demo item", "statusReason": "", "reason": "Not known: the job ticket names no backlog item." }
+  ]
+}

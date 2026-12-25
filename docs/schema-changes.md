@@ -34,6 +34,40 @@ is Not known. The next status write is version 4. The fixture
 reads versions 1 to 4. An app from before this change shows Not known for a
 version 4 comment.
 
+## merge-proof v8 -> v9 (2026-12-25, SF-CI-CALLED-FILES-1)
+
+**Change.** `schemaVersion` is 9. `ciCalledFiles` is a new necessary field:
+what the files of the repository that the CI workflow calls hold at the head
+commit. `continueOnError` lists each place in such a file with
+`continue-on-error` (`file`, `job`, `step`). `notKnown` lists each call that
+the factory could not follow (`why`, `file`, `job`, `step`, `called`). `why`
+is one of a fixed list: `usesNotClear`, `thisRepository`, `dotAction`,
+`notThere`, `twoFiles`, `notRead`, `notClear`, `cycle`, `limit`, `tooSlow`,
+`attributes`, `attributesNotRead` and `link`. For the last three, `called` is
+the `.gitattributes` file or the link, and not the action. `attributes`
+says that a line of the file can change the action, or that the factory
+cannot prove the opposite.
+Two empty lists say that nothing is wrong. The field is null when the files
+were not read, or when `ciResultJob.found` is not true. The reader is
+`Read-SfCalledFile`, and the writer is `New-SfMergeProof`.
+
+**Why.** A step in a reusable workflow or in an action of the repository can
+have `continue-on-error`, and a test can fail there while `CI result` passes
+(design section 5, Merging). A version 8 proof did not show it. The guard
+refuses the merge for each such place, and refuses as Not known for each call
+that nobody could follow. A `.gitattributes` file can change the text of an
+action in a git archive, and a link can give the text of another path, so the
+stored text of such an action does not count as read. That GitHub uses an
+archive is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
+
+**Old documents.** The guard refuses a version 8 proof as Not known ("The
+guard knows only merge proof version 9."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/CalledFiles.Tests.ps1`, `tests/unit/Guard.Tests.ps1` (versions 1
+to 8 and 10 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
+`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
 ## job-facts-answer v2 -> v3 (2026-12-25, SF-DONE-MEANS-INTAKE-1)
 
 **Change.** A new required field, `doneMeans`: the answer `written` or

@@ -202,3 +202,34 @@ SF-RUNNING-WORKER-NO-END-1** (2026-12-25).
 
 Mutation checks of the merge: 5 applied, 5 caught. They include: a title that
 was not read taken as another item, and sentences stored while a read fails.
+
+**Merge with SF-STATUS-NO-ITEM-1 and SF-CI-CALLED-FILES-1** (2026-12-25).
+
+- The title comes first. While the title has no item ID, no run writes the
+  status comment, also when a step fails beside labels that do not fit. A mark
+  that is there stays, and so does an old count. After the owner corrects the
+  title and removes the label, the first run whose reads all work takes the
+  mark away, and the job goes on from its own state.
+- The app does not show an old read wait while a job waits for its title. The
+  reason of the title shows in Your actions.
+- A title that GitHub did not give is a failed read. The status comment that is
+  there now holds its count, with its item and what "done" means. Before this,
+  the writer refused the status with no item ID, so the count stayed as it was
+  and the mark never came. With no status comment, nothing is written.
+- A read wait writes over the reason of a risk doubt. The end of the read wait
+  accepts nothing: the job waits with the doubt again, and the next removal by
+  the owner accepts it. After a changed title that reason names the change. No
+  words of a read wait hold a sentence that the acceptance looks for. The
+  second removal stays in SF-RISK-ACCEPT-FAILED-READ-1.
+- A called workflow file that GitHub did not give is a read of the merge proof.
+  The guard refuses it as Not known, and the job waits for the owner. The end
+  of a read wait changes nothing there.
+
+Tests: whole runs with the lock and with no lock for each of these, and tests
+of the step table, of the words and of the app. A test of the step table named
+a failed read of the job ticket beside labels that were read. That cannot be,
+so it names the branch now. The job ticket in the read wait tests of the app
+has a title with an item ID now.
+
+Mutation checks of the merge: 6 applied, 6 caught. One survived at first (the
+failed read before the title), and a test of the step table now holds it.

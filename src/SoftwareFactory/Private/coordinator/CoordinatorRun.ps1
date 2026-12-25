@@ -93,6 +93,7 @@ function Get-SfCoordinatorActionWords {
         'repair' { 'change the labels' }
         'start-worker' { 'start the ' + (@{ 'builder' = 'builder'; 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }[[string]$Action['kind']]) }
         'write-status' { 'write the status comment' }
+        'say-no-item' { 'write the comment that gives the reason' }
         'open-pull-request' { 'open the pull request' }
         'ask-guard' { 'ask the guard' }
         'ask-scripts' { 'check the scripts of the work type' }
@@ -293,8 +294,17 @@ function Get-SfRiskAcceptedState {
         no risk: label and no factory:needs-owner, and the status comment
         shows a wait for the owner that names this doubt. In any other case
         nothing was accepted.
-        Returns Accepted and Failed (the events are Not known: a failed read,
-        never a yes).
+        The newest change of the title accepts nothing until the shown reason
+        names it: the owner may have ended the wait of a title with no item ID
+        (SF-STATUS-NO-ITEM-1). Its age does not matter, and no time can say it:
+        the coordinator writes the status again after another account removed
+        the label, and the decider can answer again, so both can be newer.
+        While factory:needs-owner is on, TitleChangedAt is $null: the owner can
+        remove that label for the title, so the reason must not name it yet.
+        The caller does the same when another account removed that label.
+        Returns Accepted, Failed (the events are Not known: a failed read,
+        never a yes) and TitleChangedAt (the newest change, or $null: the
+        reason of the doubt names it).
     #>
     [CmdletBinding()]
     param(
@@ -306,15 +316,17 @@ function Get-SfRiskAcceptedState {
         [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments,
         [Parameter()][AllowNull()][object]$LabelEvents
     )
-    $out = { param($accepted, $failed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed } }
+    $out = { param($accepted, $failed, $changed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed; TitleChangedAt = $changed } }
     if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or (Test-SfRiskLabel -Labels $Labels)) { return (& $out $false $false) }
     $said = ConvertFrom-SfJobFactsAnswer -Json $Answer.Text -Issue $Job -Item $Item
     if ($said.Intake -cne 'eligible' -or $said.Risk -cne 'not-sure') { return (& $out $false $false) }
     $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
-    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false) }
+    $title = Get-SfTitleChangedTime -Events $LabelEvents
+    if (-not $title.Known) { return (& $out $false $true) }
+    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false $title.Time) }
     $series = Get-SfDeciderSeries -LabelEvents $LabelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
     if ($series.State -ceq 'not-known') { return (& $out $false $true) }
-    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At) $false
+    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At -TitleChangedAt $title.Time) $false $title.Time
 }
 
 function Read-SfDeciderAsk {
@@ -404,12 +416,13 @@ function Read-SfCoordinatorJob {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job)
     $repo = $Context.Repository
+    $now = Get-SfCoordinatorClock
     # A context with no trusted sources or no owners does not say whose
     # records count: $null, which ConvertTo-SfCoordinatorJob reads as Not
     # known, never as "nobody is trusted" (review of SF-STEP-INPUT-1).
     $trusted = if ($Context.Contains('TrustedSources') -and $null -ne $Context.TrustedSources) { @($Context.TrustedSources) } else { $null }
     $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
-    $read = @{ number = $Job; repository = $repo; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
+    $read = @{ number = $Job; repository = $repo; now = $now; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
         branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false
         pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
@@ -528,12 +541,20 @@ function Read-SfCoordinatorJob {
                 $accepted = Get-SfRiskAcceptedState -LabelEvents $read['labelEvents'] -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -Comments @($read['comments'])
                 $read['riskAccepted'] = $accepted.Accepted
                 $read['riskAcceptedError'] = $accepted.Failed
+                $read['titleChangedAt'] = $accepted.TitleChangedAt
                 # Another account removed the owner wait: the job still waits, so
                 # this read sees the label as on. Else its answer is about the
                 # removed label, and the step table gives that to the owner as
                 # the reason (SF-OWNER-WAIT-REASON-1).
                 $waitLabels = @($labels)
-                if ((Get-SfOwnerWaitState -Labels $waitLabels -Events $read['labelEvents'] -Owners $owners) -eq $true) { $waitLabels += 'factory:needs-owner' }
+                if ((Get-SfOwnerWaitState -Labels $waitLabels -Events $read['labelEvents'] -Owners $owners) -eq $true) {
+                    $waitLabels += 'factory:needs-owner'
+                    # The reason must not name a change of the title while the
+                    # job still waits: the owner can end that wait for the
+                    # title, and the next run would read that as the owner who
+                    # accepts the risk (SF-STATUS-NO-ITEM-1).
+                    $read['titleChangedAt'] = $null
+                }
                 $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $waitLabels -Answer $read['factsAnswer'] -Comments @($read['comments'])
                 $read['factsAnswer'] = $asking.Answer
                 $read['deciderAskError'] = $asking.Failed
@@ -657,6 +678,27 @@ function Invoke-SfCoordinatorAction {
             $body = ConvertTo-SfStatusComment -Status $Action['status']
             $made = Set-SfCoordinatorStatusComment -Repository $repo -Issue $Job -CommentId $Read.StatusCommentId -Body $body
             if ($null -ne $made) { Add-SfPostedComment -Context $Context -Job $Job -Comment $made }
+        }
+        'say-no-item' {
+            # SF-STATUS-NO-ITEM-1 (design section 4, A title with no item
+            # ID). The POST is sent at most once for a job in a run, and
+            # never retried (design section 14.1). GitHub's 4xx answer is a
+            # refusal: the step stops, and the job waits for the owner. After
+            # any other failure GitHub can have taken it, so the run reads the
+            # comments again. Context.NoItemSaid tells the run loop if the
+            # comment is there: only then does the label follow.
+            $Context['NoItemSaid'] = $false
+            if (-not $Context.Contains('NoItemSent')) { $Context['NoItemSent'] = [System.Collections.Generic.HashSet[long]]::new() }
+            if (-not $Context.NoItemSent.Add($Job)) { return }
+            try { $made = Add-SfCoordinatorComment -Repository $repo -Issue $Job -Body (New-SfNoItemComment) }
+            catch {
+                if ($_.Exception.Message -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw }
+                try { $again = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { return }
+                $Context['NoItemSaid'] = ((Get-SfNoItemNote -Issue @{} -Comments $again -Sources $Context.Sources) -ceq 'posted')
+                return
+            }
+            Add-SfPostedComment -Context $Context -Job $Job -Comment $made
+            $Context['NoItemSaid'] = $true
         }
         'start-worker' {
             # The job's work type is its worker:<type> label, set at routing:
@@ -1311,6 +1353,7 @@ function Invoke-SfCoordinatorJobRound {
         $failed = $null
         $started = $false
         $asked = $false
+        $unsaid = $false
         $Context['MergeAsk'] = $null
         foreach ($a in @($next.Actions)) {
             if ($a.do -eq 'ask-guard') { continue }
@@ -1325,6 +1368,9 @@ function Invoke-SfCoordinatorJobRound {
                 $asked = Get-SfDeciderAskRunWords -Ask ([string]$Context['DeciderAsk'])
                 if ($Context['DeciderAsk'] -cne 'asked') { break }
             }
+            # No label with no reason: a later run reads the comments first
+            # (SF-STATUS-NO-ITEM-1).
+            if ($a.do -eq 'say-no-item' -and -not $Context['NoItemSaid']) { $unsaid = $true; break }
         }
         if ($failed -and $readWait) {
             # A run that cannot write the count writes nothing more for the
@@ -1341,6 +1387,7 @@ function Invoke-SfCoordinatorJobRound {
         }
         if ($failed) { $outcome = @{ failed = $failed }; break }
         if ($readWait) { $null = $Context.Counted.Add($Job) }
+        if ($unsaid) { $outcome = "$($next.Reason) Not known: GitHub did not confirm the comment that gives the reason. A later run reads the comments before it writes."; break }
         if ($next.Wait) { $outcome = "The job waits: $($next.Reason)"; break }
         $steps++
         if ($started) {

@@ -256,7 +256,7 @@ function Build-SfNextStepResult {
 
     $doc = $null
     if (-not $Context.canWriteStatus -and ($readWait -or $null -ne $BaseStatus)) {
-        if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
+        if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The job ticket has no status comment that can hold the count, so the coordinator wrote nothing.") }
         # The newest version, with what "done" means as the comment had it
         # (SF-DONE-MEANS-1): every status write keeps the first answer. In a
         # run that GitHub gave no job ticket, the title is not read, which is
@@ -532,6 +532,10 @@ function Get-SfNextStep {
                          Not known.
         One key is read only with failedReads: now, the time of this run
         (DateTimeOffset). Without it the read wait writes nothing.
+        One more optional key: noItemNote, only when the title was read and
+        has no item ID: posted, missing or late (Get-SfNoItemNote;
+        SF-STATUS-NO-ITEM-1). The job then waits for the owner, before every
+        other row, except at Merged and Stopped.
         One key may be added: stopReason, a plain sentence from the
         coordinator when it stopped the run (a failed step, the step limit).
         The answer is then wait-for-owner with that reason. Another key may
@@ -594,6 +598,8 @@ function Get-SfNextStep {
         ask-decider (question, branch: the coordinator writes the question
         record when question is $null, and starts the decider workflow;
         SF-DECIDER-FIRE-1);
+        say-no-item (the one comment for a job ticket that names no backlog
+        item; SF-STATUS-NO-ITEM-1);
         merge (commit: the merge call carries it); write-status (status);
         ask-scripts (kinds: the coordinator reads the scripts of the work
         type of each kind and runs this step again; SF-WORKTYPE-SCRIPTS-GATE-1).
@@ -639,14 +645,18 @@ function Get-SfNextStep {
     # read. A run whose reads all work writes 0 with its step.
     $failedReads = @($Job['failedReads'] | Where-Object { $_ })
     $oldCount = if ($read.Result -eq 'ok') { Get-SfStatusFailedReadRuns -Status $read.Status } elseif ($read.Result -eq 'none') { 0 } else { $null }
+    # The reader's own marks of a job ticket, or of its title alone, that
+    # GitHub did not give (ConvertTo-SfCoordinatorJob). An empty item alone is
+    # a title that was read and has no item ID.
+    $titleNotRead = ($failedReads -ccontains 'the job ticket' -or $failedReads -ccontains 'the title of the job ticket')
     $ctx = @{
-        canWriteStatus = (-not $problem -and $read.Result -in 'none', 'ok')
+        # With a title that was not read, no new status document can name the
+        # item: only the one that is there can hold the count
+        # (SF-READ-WAIT-TIME-1).
+        canWriteStatus = (-not $problem -and -not $titleNotRead -and $read.Result -in 'none', 'ok')
         issue          = $Job['issue']
         item           = $Job['item']
-        # The reader's own mark of a job ticket that GitHub did not give
-        # (ConvertTo-SfCoordinatorJob). An empty item alone is a title that
-        # was read and has no item ID.
-        titleNotRead   = ($failedReads -ccontains 'the job ticket')
+        titleNotRead   = $titleNotRead
         state          = $state
         round          = $round
         workType       = $(if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null })
@@ -676,11 +686,18 @@ function Get-SfNextStep {
     # coordinator read the registry (SF-GAMING-REVIEW-1). An optional key:
     # with none, the status says nothing about the family.
     if ($Job.Contains('modelFamilies')) { $ctx['modelFamilies'] = $Job['modelFamilies'] }
+    # A job ticket that names no backlog item (design section 4, A title with
+    # no item ID; SF-STATUS-NO-ITEM-1). The title was read, so this comes
+    # before a failed read of another part: with no item ID no status document
+    # can hold the count of failed reads, and the owner would never hear.
+    $noItem = $Job.Contains('noItemNote') -and $state -notin 'merged', 'stopped'
+
     # The status comment as it is now. With labels that do not fit, a wait for
     # the owner keeps its state and its round and writes the new reason: else
     # the comment keeps an old one, such as a read wait that ended
     # (SF-READ-WAIT-TIME-1).
-    $base = if ($read.Result -eq 'ok') { $read.Status } else { $null }
+    # With no item ID in the title, no step writes the status comment.
+    $base = if ($read.Result -eq 'ok' -and -not $noItem) { $read.Status } else { $null }
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why -BaseStatus $base }
 
     # The coordinator stopped the run (a step failed, or the step limit came
@@ -703,6 +720,9 @@ function Get-SfNextStep {
     #   and the coordinator runs this step again with it
     #   (SF-OWNER-WAIT-REASON-1). Only the status is ever written here, so no
     #   answer of the guard merges, starts or clears anything.
+    # - A title with no item ID comes before both: the status cannot be
+    #   written then, so it could show a reason that the owner has solved
+    #   (SF-STATUS-NO-ITEM-1, review round 1).
     # needsOwner true in the status ends the search for the reason. So a
     # status that a later run can correct says false. What each answer
     # without the label (the inner answer) writes:
@@ -734,6 +754,7 @@ function Get-SfNextStep {
     # it waits or goes on.
     $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
     if ($hasOwnerLabel) {
+        if ($noItem) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $true) }
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
         }
@@ -819,6 +840,8 @@ function Get-SfNextStep {
             Actions = @($byHand.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $byHand.Status
         }
     }
+
+    if ($noItem) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $false) }
 
     # A part the coordinator cannot read (a document it cannot read, such as
     # two status comments, or a part it was not given, SF-STEP-INPUT-1) makes the job
@@ -969,6 +992,8 @@ function Get-SfNextStep {
             $mrv = Get-SfVerdictOnCommit -Verdicts $ctx.verdicts -Kind 'reviewer' -Commit $branchHead
             $mci = Get-SfCiResultOnCommit -Runs $ctx.ciRuns -Commit $branchHead
             if ($mrv.Verdict -eq 'ship' -and $mci.Result -eq 'passed') {
+                # The merge record needs the item ID too.
+                if ($Job.Contains('noItemNote')) { return (Get-SfNoItemStep -Note $Job['noItemNote'] -Labeled $false) }
                 return (Build-SfNextStepResult -Context $ctx -Step 'record-merge' -State 'merged' `
                         -Reason ('The pull request is merged at commit {0}.' -f $branchHead.Substring(0, [Math]::Min(7, $branchHead.Length))) `
                         -Merge ([ordered]@{ commit = $branchHead; reviewLink = $mrv.Link; ciRunLink = $mci.Link }))
