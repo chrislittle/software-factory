@@ -427,3 +427,16 @@ New items: SF-PC-WORKER-FOLDERS-WINDOWS-1, SF-PC-CLOSED-TICKET-END-1,
 SF-PC-WORKER-CHILD-PROCESS-1, SF-PC-WORKER-FOLDER-NO-NAMES-1 and
 SF-PC-WORKER-FOLDER-NO-PROCESS-1. Another branch filed SF-PC-WORKER-START-TIME-1
 on the same day and merged first. Its file stays, with the needs of ours.
+
+### The security pass (2026-12-25, CLEAN at a13aa17a)
+
+The pass had nothing to fix and one low note. A `worker-folder.json` with an
+empty work type, in a folder with the right name for it, ended the walk of the
+worker folders with an error. Each run then said only that it could not read
+every worker folder, and the denials of the other workers stayed hidden. No
+delete, no job and no merge used that value.
+
+`Read-SfPcNamesFile` now refuses an empty work type, so that folder gets its own
+line Not known and the walk goes on. One new test, which failed before the fix
+(1 of 2 lines). With the new line taken out, the test fails: 1 mutation, caught.
+`PcWorkerStart.Tests.ps1` has 310 tests now.

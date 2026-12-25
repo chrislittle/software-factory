@@ -488,6 +488,8 @@ function Read-SfPcNamesFile {
         if ($doc -isnot [System.Collections.IDictionary]) { return $null }
         foreach ($name in 'job', 'round', 'startRecord') { if ($doc[$name] -isnot [int] -and $doc[$name] -isnot [long]) { return $null } }
         foreach ($name in 'repository', 'workType', 'kind') { if ($doc[$name] -isnot [string]) { return $null } }
+        # No registry has an empty key, and the readers of the names refuse one with an error that would end their walk.
+        if ($doc['workType'] -ceq '') { return $null }
         if ($doc['job'] -lt 1 -or $doc['startRecord'] -lt 1) { return $null }
         if ($null -ne $doc['startCommit'] -and $doc['startCommit'] -isnot [string]) { return $null }
         $made = Get-SfPcWorkerFolder -Root $Root -Repository $doc['repository'] -Job $doc['job'] -Worker $doc

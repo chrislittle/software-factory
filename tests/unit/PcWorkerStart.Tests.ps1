@@ -2162,6 +2162,17 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
+    It 'a folder whose names have an empty work type hides no line of another worker' {
+        $folder = New-SfTestWorkerFolder -WorkType ''
+        # The name of the folder is right for these names, so only the work type can refuse them.
+        ([System.IO.File]::ReadAllText((Join-Path $folder 'worker-folder.json')) | ConvertFrom-Json).workType | Should -BeExactly ''
+        $null = New-SfTestWorkerFolder -Job 8
+        $said = @(Get-SfTestDenialLines (Invoke-SfTestRun) | Sort-Object)
+        $said.Count | Should -Be 2
+        $said[0] | Should -BeExactly $script:deniedLine.Replace('Issue 7,', 'Issue 8,')
+        $said[1] | Should -Match '^The worker folder [0-9a-f]{12}/builder-1-[0-9a-f]{8}: Permission denials of Claude Code: Not known\. The command could not read whose worker it was\.$'
+    }
+
     It 'follows no link below the worker root: <Name>' -ForEach @(@{ Name = 'worker.log' }, @{ Name = 'worker folder' }, @{ Name = 'job folder' }) {
         $folder = New-SfTestWorkerFolder
         $outside = Join-Path $script:workerRoots ('outside-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
