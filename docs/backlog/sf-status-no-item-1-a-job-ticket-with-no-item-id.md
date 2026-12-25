@@ -200,3 +200,16 @@ the time window of round 4 hid the change.
 4 again. One test did not hold its rule at first: the case of a title that was
 bad from the start passed when the reason named the change while the label was
 on. The case now starts with the other facts on, and it catches that.
+
+### Review round 6 (2026-12-25)
+
+SF-OWNER-WAIT-REASON-1 came before this branch. Together they had a fault. The
+title was bad before any status showed a wait. The owner corrected it, and a
+stranger removed the label. The run that set the label again named the change
+of the title in the reason. The owner then removed the label for the title,
+and that accepted the risk.
+
+- **The rule.** A run that sets the label again after another account removed
+  it does not name the change, as a run that finds the label on. The next
+  reason names it, and the removal after that accepts the risk.
+- **Tests.** One whole-run test with both lock choices, seen to fail first.

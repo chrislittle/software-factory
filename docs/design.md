@@ -1033,10 +1033,12 @@ each run that steps the job:
   The next removal by an owner accepts the risk. The first reason of the doubt
   already names a change from before it, so such a job needs one removal. A run
   that finds the label on does not name the change: the owner can remove that
-  label for the title. So if the first run stopped between the label and the
-  status, the owner removes the label one time more
-  (SF-RISK-ACCEPT-STOPPED-RUN-1). A `renamed` event with no time that can be read is a failed read. Not
-  verified: how late GitHub can list such an event. A removal by another
+  label for the title. The same is true of a run that sets the label again
+  after another account removed it. So if the first run stopped between the
+  label and the status, the owner removes the label one time more
+  (SF-RISK-ACCEPT-STOPPED-RUN-1). A `renamed` event with no time that can be
+  read is a failed read. Not verified: how late GitHub can list such an event.
+  A removal by another
   account does not count: the job waits again, and the reason says so (The
   labels of a job ticket that gate a step, below). The coordinator uses the
   one list of issue events that it read for that rule. If that read fails, it

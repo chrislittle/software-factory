@@ -300,6 +300,7 @@ function Get-SfRiskAcceptedState {
         the label, and the decider can answer again, so both can be newer.
         While factory:needs-owner is on, TitleChangedAt is $null: the owner can
         remove that label for the title, so the reason must not name it yet.
+        The caller does the same when another account removed that label.
         Returns Accepted, Failed (the events are Not known: a failed read,
         never a yes) and TitleChangedAt (the newest change, or $null: the
         reason of the doubt names it).
@@ -545,7 +546,14 @@ function Read-SfCoordinatorJob {
                 # removed label, and the step table gives that to the owner as
                 # the reason (SF-OWNER-WAIT-REASON-1).
                 $waitLabels = @($labels)
-                if ((Get-SfOwnerWaitState -Labels $waitLabels -Events $read['labelEvents'] -Owners $owners) -eq $true) { $waitLabels += 'factory:needs-owner' }
+                if ((Get-SfOwnerWaitState -Labels $waitLabels -Events $read['labelEvents'] -Owners $owners) -eq $true) {
+                    $waitLabels += 'factory:needs-owner'
+                    # The reason must not name a change of the title while the
+                    # job still waits: the owner can end that wait for the
+                    # title, and the next run would read that as the owner who
+                    # accepts the risk (SF-STATUS-NO-ITEM-1).
+                    $read['titleChangedAt'] = $null
+                }
                 $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $waitLabels -Answer $read['factsAnswer'] -Comments @($read['comments'])
                 $read['factsAnswer'] = $asking.Answer
                 $read['deciderAskError'] = $asking.Failed

@@ -7201,6 +7201,34 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Get-SfStateLabels $gh | Should -Not -Contain 'factory:to-sort'
             }
 
+            It 'the title was bad from the start, and a stranger removes the label after it is corrected, <Lock> lock: the run that sets the label again does not name the change, and the owner''s end of the wait accepts no risk' -ForEach @(
+                @{ Lock = 'comment' }, @{ Lock = 'none' }
+            ) {
+                # With the other facts on, one run can accept the risk and move
+                # the job on (SF-RISK-ACCEPT-STOPPED-RUN-1).
+                $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -Lock $Lock -NotPaused -Labels 'scope:one-job', 'complexity:simple'
+                Use-SfFakeGitHub $gh
+                Set-SfFakeTitle $gh 'a demo item'
+                (Invoke-SfIntakeRun $gh -Lock $Lock).Summary | Should -Match 'names no backlog item'
+                Get-SfStatusBody $gh | Should -BeNullOrEmpty
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfFakeTitle $gh 'SF-DEMO-1: a demo item'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled -Login 'contoso-stranger'
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike 'An account that is not an owner removed the label*'
+                (Get-SfStatusDoc $gh).reason | Should -Not -Match 'The title of the job ticket changed at'
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Assert-SfRiskNotAccepted $gh
+                $gh.clock = $gh.clock.AddMinutes(1)
+                Set-SfOwnerWait $gh unlabeled
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfStateLabels $gh | Should -Not -Contain 'factory:to-sort'
+            }
+
             It 'the title changed long ago and the first run stopped before write <K>: <Removals> removal(s) by the owner accept the risk' -ForEach @(
                 # Write 3 is the status. After that stop the label is on with no
                 # reason, so the next reason does not name the change
