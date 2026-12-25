@@ -110,7 +110,8 @@ means that the owner chooses before the item is built.
     decider GitHub App counts and the owner's own answer does not. Owner's
     hands: part 2 of action 16 of `docs/owner-actions.md` in the sandbox.
 11. SF-DONE-MEANS-INTAKE-1: without it, each start record says that what
-    "done" means is Not known. The owner decided on 2026-12-03 that the
+    "done" means is Not known. Built on 2026-12-25: the coordinator stores
+    the decider's sentences before a job goes to Ready. The owner decided on 2026-12-03 that the
     first run has this proof (design section 14.10).
 12. SF-CLOUD-START-ACTIONS-LABEL-1: no run shows that a start label from
     `github-actions[bot]` starts a Claude cloud task. If it does not, no
