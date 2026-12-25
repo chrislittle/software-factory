@@ -376,6 +376,22 @@ Describe 'the CI result job: a long reason does not hide the other reasons of th
         }
     }
 
+    It 'three workflow files on main with names of 100 characters: the owner reads them, what to do, and a release stop that is Not known' {
+        $files = @('a', 'b', 'c' | ForEach-Object { ".github/workflows/$($_ * 78).yml" })
+        $files | ForEach-Object { $_.Length | Should -Be 100 }
+        $proof = ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $script:passing -Depth 30) -AsHashtable
+        # As the proof writer gives it: no CI workflow, so no CI result job.
+        $proof.ciWorkflowPath = $null
+        $proof.ciWorkflowsNotRead = $files
+        $proof.ciResultJob = $null
+        $proof.mergingStoppedForRelease = $null
+        $reasons = @((Invoke-SfTestGuardOn $proof).reasons | ForEach-Object { @{ check = $_.check; outcome = $_.outcome; text = $_.text } })
+        @($reasons | ForEach-Object { "$($_.check):$($_.outcome)" }) -join ', ' | Should -BeExactly 'ciResult:notKnown, ciResult:notKnown, mainGreen:notKnown, releaseStop:notKnown'
+        $words = InModuleScope SoftwareFactory -Parameters @{ reasons = $reasons } { param($reasons) Get-SfGuardRefusalWords -Reasons $reasons }
+        $words | Should -BeLike "The guard refused the merge. CI result: Not known. The guard cannot read these workflow files on main: $($files -join ', '). One of them can hold the CI result job. Write each one in a form that the factory reads: *"
+        $words | Should -BeLike '* CI result on main: Not known. The guard could not read which workflow on main has the CI result job. Release stop: Not known. The guard could not read if merging stopped for a release.'
+    }
+
     It 'Join-SfGuardPart: <What>' -ForEach @(
         @{ What = 'no part'; Parts = @(); Limit = 10; Want = '' }
         @{ What = 'all parts at exactly the limit'; Parts = @('aaa', 'bbb'); Limit = 8; Want = 'aaa, bbb' }
@@ -532,7 +548,8 @@ Describe 'the CI result job: name, needs and if come from the tree (SF-CI-RESULT
         $want = "Not known. The guard cannot read these workflow files on main: .github/workflows/release.yml. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line or the job."
         $texts = @((Invoke-SfTestGuardOn $proof).reasons | ForEach-Object text)
         $texts | Should -Contain "CI result: $want"
-        $texts | Should -Contain "CI result on main: $want"
+        # The files and the fix are there one time: the second reason is short.
+        $texts | Should -Contain 'CI result on main: Not known. The guard could not read which workflow on main has the CI result job.'
         # The same file with its text on one line stops nothing.
         foreach ($commit in $script:mainHead, $script:head) { $answers["$script:repo/contents/.github/workflows/release.yml?ref=$commit"] = New-SfTestContent -Path '.github/workflows/release.yml' -Text $good.Replace("'./a.sh`n          b'", './a.sh b') }
         $proof = Invoke-SfTestProof $answers
