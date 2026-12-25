@@ -337,8 +337,8 @@ function Get-SfJobFactsWrite {
             else { $unknown.Add("Complexity: Not known. $cause") }
         }
         # Any risk: label makes the job risky, and the coordinator never
-        # lowers it. With its case, as routing and the step table read it.
-        if (-not @($labels | Where-Object { $_ -clike 'risk:*' }).Count) {
+        # lowers it. In any case, as routing and the step table read it.
+        if (-not (Test-SfRiskLabel -Labels $labels)) {
             $item = Get-SfJobItemText -Issue $Issue -ItemFile $ItemFile
             $rules = if ($null -ne $item.Why) { [pscustomobject]@{ Risky = $null; Why = $item.Why } } else { Get-SfItemPathsRisk -Text $item.Text -Settings $Settings }
             if ($rules.Risky -eq $true -or $decider.Risk -ceq 'risky') {

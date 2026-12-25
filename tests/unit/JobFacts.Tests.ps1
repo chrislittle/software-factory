@@ -242,6 +242,21 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         (Get-SfRouteFactsOf -Labels @($w.add)).Job.risky | Should -BeTrue
     }
 
+    It 'intake and routing read each risk label of the shared fixture as the fixture says, and intake writes no second one (SF-RISK-LABEL-CASE-1)' {
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        foreach ($c in $cases) {
+            # The rules call the item normal and the decider says risky, so
+            # only a label that is there stops the write.
+            $w = Get-SfWrite -Issue (New-SfIssue -Labels @('factory:to-sort', $c.label)) -Answer (New-SfAnswer -Risk 'risky')
+            $want = @('scope:one-job', 'complexity:simple') + @(if (-not $c.risky) { 'risk:risky' })
+            @($w.add) | Should -Be $want -Because "label '$($c.label)'"
+            $route = Get-SfRouteFactsOf -Labels @('scope:one-job', 'complexity:simple', $c.label)
+            $route.Why | Should -BeNullOrEmpty
+            $route.Job.risky | Should -Be $c.risky -Because "label '$($c.label)'"
+        }
+    }
+
     It 'the decider says risky and the item file has no Paths line: risk:risky, and the job does not wait' {
         $w = Get-SfWrite -ItemFile @{ path = $script:itemPath; found = $true; text = (New-SfItemText -Paths $null) } -Answer (New-SfAnswer -Risk 'risky')
         @($w.add) | Should -Be @('scope:one-job', 'complexity:simple', 'risk:risky')

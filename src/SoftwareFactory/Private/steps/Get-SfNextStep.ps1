@@ -641,7 +641,7 @@ function Get-SfNextStep {
         round          = $round
         workType       = $(if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null })
         ciRunners      = $Job['ciRunners']
-        securityNeeded = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
+        securityNeeded = Test-SfRiskLabel -Labels $labels
         head           = $branchHead
         verdicts       = @($Job['verdicts'])
         ciRuns         = @($Job['ciRuns'])

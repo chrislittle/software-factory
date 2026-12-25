@@ -146,6 +146,18 @@ Describe 'the check of the work type label: the type cannot take the job (SF-ROU
         $a.reason | Should -BeExactly "$script:placeWords$script:own"
     }
 
+    It 'a risk label counts in any case, as the shared fixture says (SF-RISK-LABEL-CASE-1)' {
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        $registry = New-SfPinRegistry
+        foreach ($c in $cases) {
+            # The item names no risky path, so only the label can make it risky.
+            $a = Get-SfPin -Type $script:agent -Registry $registry -Labels @($c.label)
+            $a.result | Should -BeExactly $(if ($c.risky) { 'cannot' } else { 'can' }) -Because "label '$($c.label)'"
+            if ($c.risky) { $a.reason | Should -BeExactly "$script:placeWords$script:own" }
+        }
+    }
+
     It 'a risky job on a PC builder with no risky-path in canDo: the reason says the job is risky' {
         $a = Get-SfPin -Type $script:pc -Changes @{ $script:pc = @{ canDo = @('pc-tools', 'local-suite') } } -Labels @('risk:risky')
         $a.result | Should -BeExactly 'cannot'
