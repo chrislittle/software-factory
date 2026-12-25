@@ -147,7 +147,9 @@ answer could change to false, and all tests passed. The test now compares it
 with the code, for events and for labels that were not read, and it names each
 row that nothing compared. The case that `controlIssue` is null does not go
 through this function: `tests/unit/MergeProof.Tests.ps1` holds it. The design
-and the text above now say what the test does. MUT3
+and the text above now say what the test does. Mutations of the round: 9
+applied, 9 caught (the answer of each of the 7 rows; the code answers false
+for events, and for labels, that were not read).
 
 **Left, each as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with
 a Not known author leaves the owner no way out by the label.
