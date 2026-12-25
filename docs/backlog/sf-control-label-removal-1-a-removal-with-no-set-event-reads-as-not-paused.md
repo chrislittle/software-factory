@@ -64,12 +64,14 @@ ask for a merge workflow reads it in two places):
 - The pause and the release stop (`Get-SfControlLabelState`): a removal by an
   account that is not an owner is Not known when no event shows that the label
   was on. This is also so after an older removal. It stays Not known until an
-  owner's own event. The design has each case (section 4, The control issue).
+  owner's own event. The design says what each case means (section 4, The
+  control issue).
 - The owner's answer to a stop (`Get-SfOwnerLabelRemovedTime`): an owner's own
   removal counts, whatever came before it. A removal by a Not known author
   with no owner's removal after it is still Not known.
 - The design no longer says that the owner can clear every Not known pause.
-  No sentence of the app, the guard or the step table says it.
+  No sentence of the app, the guard or the step table says it. The guard's
+  words also give no way out (SF-GUARD-PAUSE-WORDS-1).
 - No schema changed.
 
 **Nothing of the guard is less strict.** The old and the new function gave
@@ -97,9 +99,11 @@ them an owner's own removal came after each removal by a Not known author.
 **The way out.** The owner sets the label and removes it, and the pause is
 off. A test drives a whole run of a target that was never paused, with old
 events of other labels and a pause label that another account set and
-removed: its builder starts.
+removed: its builder starts. This test also passes with the old code: it
+shows that the new rule does not stop such a target.
 
-**Tests** (first, and each new rule failed before the code): each sequence of
+**Tests** (written first; each new rule failed before the code. The test of a
+target that was never paused is the exception: it passed before): each sequence of
 up to 4 events with 4 authors (4681) for both functions
 (`tests/unit/JobLabelRules.Tests.ps1`); proof cases and whole guard answers
 for both labels (`MergeProof.Tests.ps1`); the decider's series
@@ -119,5 +123,22 @@ removal in place of the last.
 **Not verified.** If GitHub can give such lists, and the shape of an
 `unlabeled` event (SF-OWNER-LABEL-SANDBOX-1).
 
-**Left, as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with a
-Not known author leaves the owner no way out by the label.
+**Review** (commit cf39e6bc): the code is correct, and 1 to fix in the words.
+
+1. The table of the design gave the wrong answer, or no row, for ordinary
+   sequences. Example: an owner sets and removes the label, and then another
+   account sets and removes it. The code says false, and a row said Not known.
+   A row for a label that is on had the same defect. The rows now go by the
+   newest event of an owner and by what came later. A test reads the rows from
+   the design and holds them to the code for each of the 4681 sequences, with
+   the label on and off. It failed on the old table. MUTATIONS
+2. The design said "never on" and "an old removal" of one issue. Corrected.
+3. The test of a target that was never paused also passes with the old code.
+   Said above.
+4. The guard's words for a Not known pause and release stop say "could not
+   read", also when the read worked. Filed as SF-GUARD-PAUSE-WORDS-1.
+5. The new trap kind is in the review-traps skill.
+
+**Left, each as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with
+a Not known author leaves the owner no way out by the label.
+SF-GUARD-PAUSE-WORDS-1: the guard's words for a Not known pause.

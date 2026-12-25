@@ -1093,26 +1093,29 @@ does not have to be: an Azure Functions coordinator has no lock issue.
 Anybody with write access can set a label, so a label counts only when an
 owner set it. The owners are the GitHub accounts in `owners` in the settings
 file. The merge proof reads the issue's labels and every page of its issue
-events, and gives for each label (the last two rows come before all others):
+events, and gives an answer for each label. The first row that fits gives the
+answer. "Later" means after the newest event of an owner, or each event when
+no owner made one.
 
-| The label is | The events say | The proof says |
+| The label is | The events of the label say | The proof says |
 |---|---|---|
-| on the issue | an owner made the newest `labeled` event | true |
-| on the issue | another account made the newest `labeled` event, or no `labeled` event | Not known |
-| not on the issue | no event, or no owner set it and each removal follows the event of another account that set it | false |
-| not on the issue | the newest event is an owner's own `unlabeled` event | false |
-| not on the issue | another account removed it after an owner set it, and no owner's event came after | Not known |
-| not on the issue | an owner set it, and no `unlabeled` event follows | Not known |
-| not on the issue | another account removed it, no event shows that it was on, and no owner's event came after | Not known |
-| either | an event of the label has a Not known author | Not known |
 | either | a read failed, or `controlIssue` is null | Not known |
+| either | an event has a Not known author | Not known |
+| on the issue | the newest event is an owner's `labeled` event | true |
+| on the issue | anything else, or no event | Not known |
+| not on the issue | the newest event of an owner is `labeled` | Not known |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and each later `unlabeled` event comes directly after a `labeled` event of another account | false |
+| not on the issue | the newest event of an owner is `unlabeled`, or no owner made one, and a later `unlabeled` event does not come directly after a `labeled` event of another account | Not known |
+
+`tests/unit/JobLabelRules.Tests.ps1` reads this table. It holds each row to
+the code for every sequence of up to 4 events.
 
 A label name compares with no case: a label an owner writes in capitals
 still counts. A login compares with its case, as the trusted sources do. A
 Not known pause or release stop makes the guard refuse, and the job waits
 for the owner. To clear it, the owner sets the label again and removes it.
-This clears each Not known of the table, except the last two rows: an event
-with a Not known author, and a read that failed.
+This clears each Not known of the table, except the first two rows: a read
+that failed, and an event with a Not known author.
 
 **A removal that no event explains** (SF-CONTROL-LABEL-REMOVAL-1). A removal
 proves that the label was on. If no event before it shows that, an event is
@@ -1137,8 +1140,8 @@ can give such a list. Each case, while the label is off:
   GitHub lists none of the events yet, nothing shows that one is missing, and
   the answer is false.
 
-An issue whose label was never on has no event, so the answer is false. If
-such an issue has an old removal that no event explains, the owner sets the
+An issue whose label was never on has no event of it, so the answer is false.
+If an issue has an old removal that no event explains, the owner sets the
 label and removes it, one time. Then the answer is false.
 
 A label event counts as the owner's only when its login is in `owners` and
