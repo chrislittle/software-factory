@@ -43,6 +43,8 @@ BeforeAll {
             failedReads   = @()
             # SF-READ-WAIT-TIME-1: the time of the run.
             now           = [DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)
+            # SF-OWNER-LABEL-RULE-1: the owner or the coordinator set each label.
+            labelRules    = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             # SF-ROUTE-RISK-LABEL-1: the branch risk step reads the changed
             # files of the branch; by default they are on no risky path.
             branchRisk    = [ordered]@{ result = 'normal'; reason = $null }

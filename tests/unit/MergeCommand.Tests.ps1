@@ -36,6 +36,7 @@ BeforeAll {
         comments = "$script:repo/issues/7/comments?per_page=100"
         labels   = "$script:repo/issues/7/labels?per_page=100"
         jobIssue = "$script:repo/issues/7"
+        jobEvents = "$script:repo/issues/7/events?per_page=100"
     }
 
     function Set-SfMcLabels {
@@ -99,7 +100,7 @@ BeforeAll {
         #>
         param([switch]$NoStatus, [string]$MergeCall, [ValidateSet(1, 2, 3)][int]$StatusVersion = 3, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
         $answers = New-SfTestPassingAnswers
-        foreach ($k in 'comments', 'labels', 'jobIssue') {
+        foreach ($k in 'comments', 'labels', 'jobIssue', 'jobEvents') {
             $answers[$script:jobKeys[$k]] = $answers[$script:keys[$k]]
             $answers.Remove($script:keys[$k])
         }
