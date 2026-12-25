@@ -3935,6 +3935,34 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             Assert-SfWentOn $gh
         }
 
+        # Review of 46f07441, finding 2.
+        It 'the job ticket gets <What> during the read wait (owner label on: <Label>): the first good run takes the mark away and names the problem, and the next run writes nothing' -ForEach @(
+            foreach ($on in $false, $true) {
+                @{ Label = $on; What = 'two round labels'; Add = @('round:1', 'round:2'); Want = '*round label*' }
+                @{ Label = $on; What = 'two work type labels'; Add = @('worker:cloud'); Want = '*work type label*' }
+                @{ Label = $on; What = 'two state labels'; Add = @('factory:stopped'); Want = 'Not known: the job ticket has more than one state label.' }
+            }
+        ) {
+            $gh = New-SfReadWait $Lock
+            foreach ($name in @($Add) + @(if ($Label) { $script:ownerLabel })) { Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name $name; $gh.clock = $gh.clock.AddMinutes(1) }
+            $null = Invoke-SfHostRun $Lock '7'
+            Assert-SfOwnerWaits $gh
+            $doc = Get-SfStatusDoc $gh
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.failedReadRuns | Should -Be 0
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeLike $Want
+            $doc.reason | Should -Not -Match 'goes on|could not read'
+            $body = Get-SfStatusBody $gh
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Invoke-SfHostRun $Lock '7'
+            Get-SfStatusBody $gh | Should -BeExactly $body
+            # The owner corrects the labels and removes the wait: the job goes on.
+            foreach ($name in @($Add) + $script:ownerLabel) { Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name $name -Kind unlabeled; $gh.clock = $gh.clock.AddMinutes(1) }
+            $null = Invoke-SfHostRun $Lock '7'
+            Assert-SfWentOn $gh
+        }
+
         It 'a worker removes it during the read wait: nothing starts, and when the reads work the coordinator sets it again' {
             $gh = New-SfReadWait $Lock
             Set-SfReadsFail $gh
@@ -6202,7 +6230,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $script:markSeen.readWaitAt | Should -Not -BeNullOrEmpty -Because 'the third run is past the limit'
             $script:markSeen.failedReadRuns | Should -Be 3
             $script:markSeen.needsOwner | Should -BeFalse
-            $script:markSeen.reason | Should -BeLike "*could not read the branch.*$(if ($Removed) { 'goes on by itself.' } else { 'The job also waits for the owner. When all reads work, the next run for the job looks for the reason of that wait.' })*"
+            # Changed on purpose (review of 46f07441): a removal by a worker does
+            # not end the wait, so the reason does not say "goes on by itself".
+            $script:markSeen.reason | Should -BeLike "*could not read the branch.*The job also waits for the owner. When all reads work, the next run for the job looks for the reason of that wait.*"
             $clean = if ($NoLock) { $script:flowCleanNoLock } else { $script:flowClean }
             $want = Get-SfFlowEnd $clean
             $got = Get-SfFlowEnd $w

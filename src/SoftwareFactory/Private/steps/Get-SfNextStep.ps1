@@ -216,8 +216,8 @@ function Build-SfNextStepResult {
         from, -BaseStatus (the status document as it was) gives every field
         but the count, its two times, the reason and the owner flag. A read
         wait that cannot write the status writes nothing at all. A wait for the owner takes
-        -BaseStatus in the same way (SF-OWNER-LABEL-RULE-1): with two round
-        labels there is no round to write, and the owner needs the reason.
+        -BaseStatus in the same way (SF-OWNER-LABEL-RULE-1): with labels that
+        do not fit there is no round to write, and the owner needs the reason.
     #>
     [CmdletBinding()]
     param(
@@ -649,14 +649,19 @@ function Get-SfNextStep {
     # coordinator read the registry (SF-GAMING-REVIEW-1). An optional key:
     # with none, the status says nothing about the family.
     if ($Job.Contains('modelFamilies')) { $ctx['modelFamilies'] = $Job['modelFamilies'] }
-    $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why }
+    # The status comment as it is now. With labels that do not fit, a wait for
+    # the owner keeps its state and its round and writes the new reason: else
+    # the comment keeps an old one, such as a read wait that ended
+    # (SF-READ-WAIT-TIME-1).
+    $base = if ($read.Result -eq 'ok') { $read.Status } else { $null }
+    $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why -BaseStatus $base }
 
     # The coordinator stopped the run (a step failed, or the step limit came
     # first; SF-COORDINATOR-1): the job waits for the owner with that reason.
     # The status is written even when the needs-owner label is already set,
     # so the reason the owner reads is the cause of this stop.
     if ($Job.Contains('stopReason') -and $Job['stopReason']) {
-        return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ([string]$Job['stopReason']))
+        return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ([string]$Job['stopReason']) -BaseStatus $base)
     }
 
     # The job already waits for the owner: nothing moves.
@@ -698,6 +703,9 @@ function Get-SfNextStep {
     # ends the search, and the first good run goes on with it
     # (SF-READ-WAIT-TIME-1).
     $readErrors = @($Job['readErrors'] | Where-Object { $_ })
+    # A job at one of these states goes on to nothing, so no reason says that
+    # it waits or goes on.
+    $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
     if ($hasOwnerLabel) {
         if ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) {
             return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = [string]$read.Status['reason']; Actions = @(); Status = $null }
@@ -759,8 +767,20 @@ function Get-SfNextStep {
                 Actions = @($inner.Actions | Where-Object { $_.do -eq 'write-status' }); Status = $inner.Status
             }
         }
-        if (-not $ctx.canWriteStatus) {
-            return [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'; Actions = @(); Status = $null }
+        # At Merged, and at Merged and Stopped with labels that do not fit,
+        # the step table has no status of its own to write. The end of a read
+        # wait or of a count still goes in the status comment as it was, with
+        # the sentence of the state (SF-READ-WAIT-TIME-1).
+        if (-not $ctx.canWriteStatus -or $state -ceq 'merged') {
+            $ended = $null
+            if ($null -ne $base -and $still.ContainsKey([string]$state) -and ((Test-SfReadWaitShown -Status $base) -or $oldCount -gt 0)) {
+                $ended = Copy-SfStatusWithReadWait -Status $base -Context $ctx
+                $ended['reason'] = $still[$state]
+            }
+            return [pscustomobject]@{
+                Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'
+                Actions = @(if ($ended) { [ordered]@{ do = 'write-status'; status = $ended } }); Status = $ended
+            }
         }
         $guardLeft = $without['guardDecision']
         $longChecks = @('factoryPaused', 'releaseStop', 'version')
@@ -779,10 +799,6 @@ function Get-SfNextStep {
     # reads cannot live in a status comment that is not known, so a read wait
     # would count nothing in every run (design section 14.1; review finding 1).
     if ($readErrors.Count) { return (& $notKnown ('Not known: the coordinator could not read {0}.' -f ($readErrors -join ' and '))) }
-
-    # A job at one of these states goes on to nothing, so no reason says that
-    # it waits or goes on.
-    $still = @{ 'merged' = 'The job is merged.'; 'stopped' = 'The job is stopped.' }
 
     # A failed read (design section 14.1; SF-READ-WAIT-1): the job waits for
     # the next run, and never for the owner. It comes before every step: with
@@ -815,7 +831,18 @@ function Get-SfNextStep {
         $countCtx.failedReadRuns = $counted.Count
         $countCtx.failedReadSince = $counted.Since
         $countCtx.readWaitAt = $(if (-not $counted.OverLimit) { $null } elseif ($ctx.readWaitAt) { $ctx.readWaitAt } else { ConvertTo-SfStatusTimeText $Job['now'] })
-        $waiting = Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason (Get-SfReadWaitWords -Names $failedReads -Counted $counted -Limit $limit -Over $over -OwnerLabel:$hasOwnerLabel) -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null })
+        # What the job does when the reads work. It waits for the owner with
+        # the label on, and also after another account removed the label: the
+        # label rules then set it again. It goes on by itself only when this
+        # run read the labels and who changed them, and they stop nothing.
+        # Else the reason does not say it (CLAUDE.md hard rule 13).
+        $rules = $Job['labelRules']
+        $isRules = ($rules -is [System.Collections.IDictionary])
+        $ownerNext = ($hasOwnerLabel -or ($isRules -and $rules['ownerWait'] -is [bool] -and $rules['ownerWait']))
+        $goesOn = ($state -and -not $problem -and ($state -cnotin (Get-SfLabelRuleStates) -or
+                ($isRules -and $rules['known'] -ne $false -and -not (Get-SfLabelRuleStop -Rules $rules))))
+        $words = Get-SfReadWaitWords -Names $failedReads -Counted $counted -Limit $limit -Over $over -OwnerLabel:$ownerNext -NextNotKnown:(-not $goesOn)
+        $waiting = Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason $words -BaseStatus $base
         # The label on the job ticket says that the job waits for the owner.
         # The status write does not: its needsOwner is false.
         $waiting.NeedsOwner = [bool]$hasOwnerLabel
@@ -843,9 +870,14 @@ function Get-SfNextStep {
         }
         $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
         if ($labelStop) {
-            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $(if ($read.Result -eq 'ok') { $read.Status } else { $null }))
+            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $base)
         }
     }
+
+    # Labels that do not fit stop the job here, before the end of a read wait
+    # says that the job goes on. The write below takes the mark away too. At
+    # Merged and Stopped nothing moves, so nothing asks the owner.
+    if ($problem -and $read.Result -ne 'not-known' -and -not $still.ContainsKey([string]$state)) { return (& $notKnown $problem) }
 
     # The end of a read wait (design section 14.1; SF-READ-WAIT-TIME-1): all
     # reads work, so the mark goes, before every step that could start a
@@ -890,10 +922,9 @@ function Get-SfNextStep {
     }
     if ($state -eq 'to-sort') {
         # The intake step (design section 4, The intake step;
-        # SF-ROUTE-INPUTS-1): a status comment or labels that cannot be read
-        # are Not known, as at every state that the step table moves.
+        # SF-ROUTE-INPUTS-1): a status comment that cannot be read is Not
+        # known, as at every state that the step table moves.
         if ($read.Result -eq 'not-known') { return (& $notKnown $read.Reason) }
-        if ($problem) { return (& $notKnown $problem) }
         $factsStep = Get-SfFactsStep -Context $ctx -Facts $(if ($Job.Contains('facts')) { $Job['facts'] } else { $null }) `
             -OwnerShown ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true)
         if ($factsStep -is [string]) { return (& $nothing $factsStep) }
@@ -918,7 +949,6 @@ function Get-SfNextStep {
     }
     if ($state -eq 'merged') { return (& $nothing $still[$state]) }
     if ($read.Result -eq 'not-known') { return (& $notKnown $read.Reason) }
-    if ($problem) { return (& $notKnown $problem) }
 
     $workers = @($Job['workers'] | Where-Object { $null -ne $_ })
     foreach ($w in $workers) {

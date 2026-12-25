@@ -8052,6 +8052,13 @@ label.
   the sentence of its state. A job with nothing to do now gets the reason why
   it waits. A failed read at Merged or Stopped names the read and the state,
   and never says that the job waits or goes on.
+- Labels that do not fit (such as two round labels, two work type labels or
+  two state labels) stop the job before `end-read-wait`. The status comment
+  keeps its state and its round. It gets the label problem as the reason,
+  `needsOwner` true, the count 0 and no mark. So the first run whose reads all
+  work takes the mark away at each state that it steps. At Merged and Stopped
+  these labels ask the owner nothing: the comment gets the sentence of the
+  state.
 - If the write of that step fails, the run writes nothing more for the job.
   The next run tries again. This is never a wait for the owner.
 - The scripts of the work type are read only before a worker start (section 5,
@@ -8081,9 +8088,14 @@ label.
   the label is on, whatever the reads do.
 - If it does not show that wait yet, the read wait writes its own reason, with
   `needsOwner` false. When the reads work, the search for the reason goes on
-  (section 5, A wait whose reason needs the guard). So a run that stopped
-  before its status write, and then failed reads for hours, still end with
-  the true reason and the label on.
+  in the next run for the job (section 5, A wait whose reason needs the
+  guard). So a run that stopped before its status write, and then failed reads
+  for hours, still end with the true reason and the label on.
+- On the GitHub Actions host, that next run is a run for an event of the job.
+  The hourly run never steps a job with the owner's label. So the mark, the
+  words of the failed read and the missing reason stay after GitHub answers
+  again, until such an event comes. Nothing starts and nothing merges
+  (SF-OWNER-FLAG-NO-RUN-1).
 - When the owner removes the label and a read still fails, the reason of the
   read wait is there or comes back.
 - Another account removes the owner's label during a read wait: with a failed
@@ -8117,9 +8129,16 @@ nothing on GitHub, and never remove the mark:
 
 **How it reaches the owner.** The status comment says: "Not known: the
 coordinator could not read <the read>. The reads of this job failed in each
-run since <time> UTC." Then it says that no worker starts and nothing merges,
-and that the job goes on by itself when GitHub answers. The app shows the
-job in Problems (section 11).
+run since <time> UTC." Then it says that no worker starts and nothing merges.
+The app shows the job in Problems (section 11). What comes next depends on
+what the run knows:
+
+- The reason says that the job goes on by itself when GitHub answers only if
+  the run read the labels and who changed them, and they stop nothing.
+- The label "Waits for the owner" is on, or an account that is not an owner
+  removed it: the reason says that the job also waits for the owner.
+- The labels or who changed them were not read, or they do not fit: the reason
+  does not say what the job does next.
 
 One read can fail also when GitHub answers: who changed the labels of the job
 ticket (section 4). An account that is Not known, or labels and events that

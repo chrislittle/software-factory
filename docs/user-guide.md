@@ -476,7 +476,7 @@ The page cannot act on a job yet. Act on GitHub.
 ### Read a job that waits for GitHub
 
 GitHub sometimes does not answer the coordinator. After 2 hours of failed reads, the job is in **Problems**.
-It is not in Your actions, because the job goes on by itself when GitHub answers.
+It is not in Your actions, because there is no task for you while GitHub does not answer.
 A job that also has the label "Waits for the owner" is in both places.
 Until then, the factory starts no worker and merges nothing for the job.
 
