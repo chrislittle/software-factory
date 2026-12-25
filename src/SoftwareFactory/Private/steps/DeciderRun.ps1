@@ -181,7 +181,8 @@ function New-SfDeciderAnswerComment {
         item that Get-SfDeciderRun gave; the answer is always for them.
         -NotSureCause: the Cause of New-SfDeciderInput. $null means no cause:
         the model answer is read. With a cause, every fact is not-sure with
-        it, and the model answer is not read.
+        it, and the model answer is not read. The intake answer counts as a
+        fact in these rules (SF-INTAKE-READY-1).
         The rules, so the comment is always one answer the reader reads:
         - A text that ConvertFrom-SfJobFactsAnswer refuses (no text, not
           one JSON object, an answer outside the fixed set, a field the
@@ -206,8 +207,8 @@ function New-SfDeciderAnswerComment {
     if ($Issue -lt 1 -or $Item -cnotmatch '^[A-Z][A-Z0-9-]*-[0-9]+$') { throw 'The job ticket has no number, or the item is not an item ID. The decider writes no answer comment.' }
     $unread = 'The factory could not read the answer of the model, so the decider is not sure.'
     $badReason = 'The reason of the model was not one plain sentence, so the decider is not sure.'
-    $facts = 'scope', 'complexity', 'risk'
-    $doc = [ordered]@{ schemaVersion = 1; issue = $Issue; item = $Item }
+    $facts = 'intake', 'scope', 'complexity', 'risk'
+    $doc = [ordered]@{ schemaVersion = 2; issue = $Issue; item = $Item }
     $allNotSure = {
         param($why)
         foreach ($fact in $facts) { $doc[$fact] = [ordered]@{ answer = 'not-sure'; reason = $why } }
