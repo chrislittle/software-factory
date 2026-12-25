@@ -23,6 +23,15 @@ reviewer reports it under NEW TRAP KINDS).
 - A function's help block keeps the old behaviour beside the new contract.
   Spot: read the whole help block of each function whose body changed.
 - A schema `description` still describes the old field after the edit.
+- A decision table gets a row, or a narrower row, for a new case. An ordinary
+  history then fits no row, or the wrong row, while the code is correct. Spot:
+  take each ordinary sequence, the ones that worked before too, and read the
+  rows word for word. Better: a test that reads the table and holds each row
+  to the code for every short sequence.
+- A test that holds a table to the code leaves one row out, and checks only
+  the count of the unused rows. The answer of that row can then be wrong, and
+  the test passes. Spot: change the answer of each row in turn, also the row
+  of a failed read, and check that the test fails each time.
 - A reworded sentence leaves a negative assertion on the old words ("does not
   say X"). No code prints the old words now, so the test cannot fail. Spot:
   search tests/ for the old words. Make the code print the new sentence in
@@ -263,7 +272,14 @@ reviewer reports it under NEW TRAP KINDS).
 - An exact comparison in PowerShell (`-ceq`, `-cin`, `-ccontains`) of text from
   outside. It ignores some characters that nobody sees, for example U+200B.
   Spot: run the comparison with U+200B in the passing word (the
-  powershell-traps skill).
+  powershell-traps skill). An identifier from outside is the same case: a
+  file path, a job name or a branch name that a pull request can choose. Spot:
+  add a second file whose name only looks like the trusted one, and see which
+  file each reader takes.
+- A table keyed by a path from outside, made with `@{}`: it ignores case, so
+  the entry of `ci.yml` takes the place of `CI.yml`, and a check reads the
+  wrong file. Spot: put two paths that differ only in case through the code,
+  the good one last.
 - An action that decides "is anybody working on this job" from the stored
   state, while its siblings ask the lock.
 - A hand-kept list of steps or labels that leaves out one with the same risk.
@@ -294,6 +310,13 @@ reviewer reports it under NEW TRAP KINDS).
   is "a word I cannot read" to a scan of the code, and "no word" at run time.
   Spot: run the old inputs of each reader through the merged rule, and compare
   the answers with the old rule.
+- A rule on repeated keys that runs on some mappings and not on the mapping
+  that holds them: a job's own keys, but not the job ids. Spot: list each
+  mapping the reader trusts, and plant one key two times in each.
+- A stricter reader put on files that it did not read before. One ordinary
+  file of the target then stops each merge, and the refusal names no file.
+  Spot: give the reader an unrelated file with a common shape, and read the
+  words that the owner gets.
 - A regular expression that reads tags or quotes out of mixed text loses its
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
@@ -312,9 +335,16 @@ The plain-language rules do not read a string the code builds at run time.
 - One message chosen by state alone for a state with several causes.
 - A reason text written for the values a set had when it was made, not changed
   when a value was added.
+- Advice of the install with an option that a new refusal makes impossible
+  ("add the job by hand"). Spot: do each option of the advice in a test, and
+  give the result to the guard.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A reason that lists several places with no length limit, while its reader
+  keeps only whole reasons, so one long reason hides all of them. Spot: give
+  the list 200 entries, and one entry of 900 characters, with a second reason
+  beside it. Then read the words through the real reader.
 - A guide names a button by its name in the code, not by its text on the
   screen. Spot: search the page for the exact words of each button that a
   guide names.
