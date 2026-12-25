@@ -304,5 +304,6 @@ Known limits:
   the owner can delete it when the worker does not run.
 
 New items: SF-PC-WORKER-FOLDERS-WINDOWS-1, SF-PC-CLOSED-TICKET-END-1,
-SF-PC-WORKER-CHILD-PROCESS-1, SF-PC-WORKER-FOLDER-NO-NAMES-1,
-SF-PC-WORKER-FOLDER-NO-PROCESS-1 and SF-PC-WORKER-START-TIME-1.
+SF-PC-WORKER-CHILD-PROCESS-1, SF-PC-WORKER-FOLDER-NO-NAMES-1 and
+SF-PC-WORKER-FOLDER-NO-PROCESS-1. Another branch filed SF-PC-WORKER-START-TIME-1
+on the same day and merged first. Its file stays, with the needs of ours.

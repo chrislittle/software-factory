@@ -1157,6 +1157,9 @@ Describe 'an empty folder that a stopped start or a stopped delete left' {
         $other = $script:empty -replace 'abcd$', 'ffff'
         $null = [System.IO.Directory]::CreateDirectory($other)
         $script:locked = 'abcd$'
+        # The refused one comes first, so a run that ends there leaves the other.
+        $script:inOrder = @($script:empty, $other)
+        Mock -ModuleName SoftwareFactory Get-Random -ParameterFilter { "$InputObject" -like '*-old-*' } { $script:inOrder; $script:inOrder = @() }
         (Invoke-SfTestCleanup) | Should -Be @('Empty worker folders that a stopped run left: the command deleted 1.', 'Empty worker folders that a stopped run left: Not known. The command could not delete 1. The next run tries again.')
         [System.IO.Directory]::Exists($script:empty) | Should -BeTrue
         [System.IO.Directory]::Exists($other) | Should -BeFalse
@@ -1219,6 +1222,7 @@ Describe 'the log of a denied worker goes only after a report (SF-PC-OWN-END-DEN
         # The clone goes in each case. The log and each file that names it stay.
         $lines | Should -Be @($script:waits, 'Issue 7, builder, round 1: The job ticket is closed. The command deleted the clone of the worker.')
         foreach ($name in 'worker.log', 'worker-folder.json', 'worker.json') { [System.IO.File]::Exists((Join-Path $folder $name)) | Should -BeTrue }
+        [System.IO.Directory]::Exists((Join-Path $folder 'clone')) | Should -BeFalse
         # No silence: each run says it, also with no clone.
         (Invoke-SfTestCleanup) | Should -Be @($script:waits)
         [System.IO.File]::WriteAllText("$folder.100.denials-shown", '')
@@ -1349,6 +1353,17 @@ Describe 'the marks of the denial report go with the folders' {
         [System.IO.Directory]::Exists($script:root) | Should -BeTrue
     }
 
+    It 'the worker root stays, also when the last mark in it goes and no lock file is there' {
+        [System.IO.Directory]::Delete($script:jobFolder)
+        $mark = "$script:jobFolder.0.denials-not-known"
+        [System.IO.File]::WriteAllText($mark, '')
+        Mock -ModuleName SoftwareFactory Invoke-SfPcWithFolderLock { & $Action }
+        foreach ($file in [System.IO.Directory]::GetFiles($script:root, '*.lock')) { [System.IO.File]::Delete($file) }
+        $null = InModuleScope SoftwareFactory -Parameters @{ r = $script:root; j = $script:jobFolder } { param($r, $j) Remove-SfPcLeftMarks -Root $r -Paths $j }
+        [System.IO.File]::Exists($mark) | Should -BeFalse
+        [System.IO.Directory]::GetFileSystemEntries($script:root).Count | Should -Be 0
+    }
+
     It 'a delete that stops before the marks leaves them, and the next run deletes them' {
         $folder = New-SfTestFolder
         New-SfTestTicket -ClosedDaysAgo 20 -EndedDaysAgo 20
@@ -1384,6 +1399,7 @@ Describe 'one place for the names of worker folders' {
         @{ Name = 'security-reviewer-3-0123abcd-old-0123abcd'; Is = $true; Aside = $true; First = 'security-reviewer-3-0123abcd' }
         @{ Name = 'reviewer-4-0123abcd'; Is = $false; Aside = $false; First = 'reviewer-4-0123abcd' }
         @{ Name = 'builder-1-0123abcd-old-0123abcd-old-0123abcd'; Is = $false; Aside = $false; First = 'builder-1-0123abcd-old-0123abcd' }
+        @{ Name = 'Builder-1-0123ABCD'; Is = $false; Aside = $false; First = 'Builder-1-0123ABCD' }
         @{ Name = 'xbuilder-1-0123abcd'; Is = $false; Aside = $false; First = 'xbuilder-1-0123abcd' }
     ) {
         InModuleScope SoftwareFactory -Parameters @{ n = $Name } { param($n) @((Test-SfPcWorkerFolderName -Name $n), (Test-SfPcWorkerFolderName -Name $n -Aside), (Get-SfPcFirstFolder -Path $n)) } | Should -Be @($Is, $Aside, $First)
