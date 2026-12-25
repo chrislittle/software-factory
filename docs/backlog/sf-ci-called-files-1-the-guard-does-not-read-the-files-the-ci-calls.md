@@ -179,9 +179,11 @@ one defect and three more points. Each one is corrected.
   the answer is Not known.
 - The readers of these tables were checked. Four of them took a file whose name
   differs only in capital letters as the factory's own file: the settings file,
-  the registry, the merge workflow and the coordinator workflow. The plan and
-  the readiness check now say so, and the bootstrap writes no second file beside
-  it. The compare of the module copy missed one more file whose name differs
+  the registry, the merge workflow and the coordinator workflow. The second
+  review found that the other files had no such check. Now the bootstrap writes
+  no second file beside such a file, and the plan names it. The readiness check
+  names it for each factory file that it looks at. Design section 5 has the
+  list, with its two exceptions. The compare of the module copy missed one more file whose name differs
   only in case. The import of a backlog left out such a file with no word.
 - **The words for `attributes`.** The reason said that a line can change the
   action. For many lines the factory only cannot prove the opposite. The reason
@@ -199,3 +201,14 @@ one defect and three more points. Each one is corrected.
   the folder that takes no read, and the module copy with the same commit.
   Mutations prove these two.
 - Mutation checks in copies of the worktree: 33 applied, 33 caught.
+
+**The second review of the correction.** It found one defect (the point above
+about the other files) and two notes:
+
+- The plan and the readiness check looked at every path of the target for each
+  folder of each action. Now they make sets of the paths one time for a source.
+  A CI with 20 actions in a target with 30000 paths took 58 seconds before and
+  0.6 seconds after (measured on one machine).
+- The point about `.gitattributes` in the agent guide is now a list of short
+  points. The test still compares it with the code.
+- Mutation checks for this round: @@M applied, @@M caught.

@@ -750,6 +750,28 @@ Describe 'the called files: a .gitattributes file that can change an action' {
         Get-SfTestWalk $script:unitCi $all $Links | Should -BeExactly $Want
     }
 
+    It 'the paths and the links of a source are read one time, for all of its actions' {
+        # 3000 paths, 50 folders below one folder, and 20 actions. After the
+        # first action the lists are taken away: each other answer comes from
+        # the sets, and it is the answer of a source that nobody asked before.
+        InModuleScope SoftwareFactory {
+            $files = [hashtable]::new([System.StringComparer]::Ordinal)
+            foreach ($i in 1..20) { $files["ci/a$i/action.yml"] = 'x' }
+            $files['ci/.gitattributes'] = '* text'
+            $paths = @($files.Keys) + @(foreach ($i in 1..3000) { "src/f$($i % 50)/$i.txt" }) + 'ci/a3/ACTION.yml' + 'ci/a4/action.yaml' + "ci/a5/action.y$([char]0x200B)ml" + 'ci/a6/.gitattributes/x' + 'CI/A21/action.yml'
+            $links = @('ci/a7', 'ci/a8/action.yml', 'ci/a9/.gitattributes', 'ci/a10/.gitattributes/x')
+            $new = { [pscustomobject]@{ From = 'target'; Until = $null; Paths = $paths; Links = $links; Files = $files } }
+            $answer = { param($source, $path) $one = Get-SfTargetCalledText -Source $source -Kind action -Path $path; "$path $($one.State) $($one.Called)" }
+            $source = & $new
+            & $answer $source 'ci/a1' | Should -BeExactly 'ci/a1 read '
+            $source.Paths = @(); $source.Links = @()
+            $got = @(foreach ($i in 2..22) { & $answer $source "ci/a$i" })
+            $got[0..9] | Should -BeExactly @('ci/a2 read ', 'ci/a3 twoFiles ', 'ci/a4 twoFiles ', 'ci/a5 twoFiles ', 'ci/a6 attributesNotRead ci/a6/.gitattributes', 'ci/a7 link ci/a7', 'ci/a8 link ci/a8/action.yml', 'ci/a9 link ci/a9/.gitattributes', 'ci/a10 attributesNotRead ci/a10/.gitattributes', 'ci/a11 read ')
+            $got[-2..-1] | Should -BeExactly @('ci/a21 notThere ', 'ci/a22 notThere ')
+            $got | Should -BeExactly @(foreach ($i in 2..22) { & $answer (& $new) "ci/a$i" })
+        }
+    }
+
     It 'a target that does not say which paths are links is Not known' {
         InModuleScope SoftwareFactory { (Get-SfTargetCalledText -Kind action -Path 'a' -Source ([pscustomobject]@{ Paths = @('a/action.yml'); Links = $null; Files = @{ 'a/action.yml' = 'x' } })).State } | Should -BeExactly 'notRead'
     }
@@ -1235,8 +1257,9 @@ Describe 'the called files: the owner learns it before the first merge' {
 Describe 'the called files: the agent guide and the code say the same thing' {
     BeforeAll {
         $guide = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/agent-guide.md')).Replace("`r`n", "`n")
-        $part = [regex]::Match($guide, '(?s)\n### The files that the CI calls\n\n(?<lead>.*?)\n\n(?<rules>(?:- [^\n]+\n)+)\n')
-        $script:rules = @($part.Groups['rules'].Value.TrimEnd("`n") -split "`n" | ForEach-Object { $_.Substring(2) })
+        $part = [regex]::Match($guide, '(?s)\n### The files that the CI calls\n\n(?<lead>.*?)\n\n(?<rules>(?:(?:  )?- [^\n]+\n)+)\n')
+        # A point with points below it is one rule.
+        $script:rules = @($part.Groups['rules'].Value.TrimEnd("`n").Replace("`n  - ", ' ') -split "`n" | ForEach-Object { $_.Substring(2) })
         # Each code, and the start of the line of the guide that says what to do.
         $script:lines = [ordered]@{
             usesNotClear   = 'Write each `uses` as a text in one of these forms'

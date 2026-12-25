@@ -255,7 +255,15 @@ If the factory cannot follow a call, the guard refuses each merge. The health ch
 - Make sure that each file is in the target: a workflow in `.github/workflows`, and an action as a folder with `action.yml`.
 - Keep one action file in a folder: `action.yml` or `action.yaml`, not both.
 - Write each called file in the forms of the list above. An action has one `runs` block.
-- Do not let a `.gitattributes` file change an action. The files that count are the one in the root and the one in each folder on the path of the action. These attributes are safe everywhere: `text`, `crlf`, `eol`, `binary`, `diff`, `merge`, `whitespace`, `conflict-marker-size`, `delta` and `linguist-*`. With `-` or `!` before them, these are safe too: `export-subst`, `export-ignore`, `ident` and `filter`. Write `eol` only as `eol=lf` or `eol=crlf`. Give each other attribute a pattern that cannot match the action or its folders, for example `*.png filter=lfs` or `/tests export-ignore`. The factory must also be able to prove it. So use only plain text, `*` and `/` in the pattern. Use no quote, no `\`, no `[`, no `?` and no `!`. Also do one of these two: end the pattern with text that no name on the path of the action ends with, or start it with a `/` and a folder that is not on that path. An `[attr]` line can have safe attributes only. Remove each other `[attr]` line, and write its attributes on the lines that used it. For example, `/.github export-ignore` is Not known when an action is in `.github/actions/unit`. Write `/.github/ISSUE_TEMPLATE export-ignore` and a line for each other folder there, or move the action to `ci/unit`.
+- Do not let a `.gitattributes` file change an action.
+  - The files that count are the one in the root and the one in each folder on the path of the action.
+  - These attributes are safe everywhere: `text`, `crlf`, `eol`, `binary`, `diff`, `merge`, `whitespace`, `conflict-marker-size`, `delta` and `linguist-*`. With `-` or `!` before them, these are safe too: `export-subst`, `export-ignore`, `ident` and `filter`.
+  - Write `eol` only as `eol=lf` or `eol=crlf`.
+  - Give each other attribute a pattern that cannot match the action or its folders, for example `*.png filter=lfs` or `/tests export-ignore`. The factory must also be able to prove it.
+  - In the pattern, use only plain text, `*` and `/`. Use no quote, no `\`, no `[`, no `?` and no `!`.
+  - End the pattern with text that no name on the path of the action ends with, or start it with a `/` and a folder that is not on that path.
+  - An `[attr]` line can have safe attributes only. Remove each other `[attr]` line, and write its attributes on the lines that used it.
+  - For example, `/.github export-ignore` is Not known when an action is in `.github/actions/unit`. Write `/.github/ISSUE_TEMPLATE export-ignore` and a line for each other folder there, or move the action to `ci/unit`.
 - Keep each `.gitattributes` file in UTF-8, with no control character, and at 50,000 characters or less together. The files on the paths of all called actions count.
 - Use no symbolic link and no submodule for an action file, for a folder on its path or for a `.gitattributes` file there. Put the file or the folder itself at that path.
 - Do not let a file call itself, directly or through another file.

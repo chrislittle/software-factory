@@ -2230,10 +2230,22 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
       the bootstrap read. A Git tree can hold two files whose names differ
       only in capital letters, for example `ci.yml` and `CI.yml`. So the
       tables of texts and of blob ids see case, and each file keeps its own
-      text. The factory reads its own files (the settings file, the registry
-      and its workflows) only by their exact names. When the target has one
-      with other capital letters, the plan and the readiness check say so.
-      The bootstrap then writes no second file beside it.
+      text.
+    - **The name of a factory file is exact.** When the target has only a file
+      whose name, or whose folder, has other capital letters, the bootstrap
+      writes no second file beside it, and the plan names the file. This is
+      true for each file that the bootstrap writes, but for two. A new CI
+      workflow takes a free name. `docs/backlog/README.md` is written only
+      when the target has no folder `docs/backlog`. For the settings file and
+      the registry the plan stops. For a module copy in a folder with other
+      capital letters it stops when the GitHub Actions coordinator is on.
+      Without that coordinator it writes no file of the Copilot start. A file
+      in the module copy with another name counts as a changed copy.
+    - **The readiness check** names such a file for the settings file, the
+      registry, the scripts of the work types, the merge workflow, and the two
+      files of the GitHub Actions coordinator (its workflow and
+      `factory-commit.txt`). The result is then Missing. It does not look at
+      the Copilot start workflow or at the agent files.
     - **A called reusable workflow** does not get this check. GitHub
       documents only that it is from the same commit as its caller. That a
       `.gitattributes` file or a link cannot change what GitHub runs there is

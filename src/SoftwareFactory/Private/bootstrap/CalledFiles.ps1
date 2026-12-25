@@ -381,6 +381,16 @@ function Get-SfCalledFileSentence {
     if ($sentences.Count) { $sentences -join ' ' } else { $null }
 }
 
+function Get-SfCalledFileName {
+    <# The paths that a call can mean: the workflow file, or action.yml and action.yaml in the folder. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    if ($Kind -ceq 'workflow') { return $Path }
+    $folder = if ($Path) { "$Path/" } else { '' }
+    "${folder}action.yml"; "${folder}action.yaml"
+}
+
 function Find-SfCalledFilePath {
     <#
         The file of one call, from a list of every path of the repository:
@@ -391,12 +401,48 @@ function Find-SfCalledFilePath {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path, [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Paths)
-    $names = if ($Kind -ceq 'workflow') { @($Path) } else { $folder = if ($Path) { "$Path/" } else { '' }; @("${folder}action.yml", "${folder}action.yaml") }
+    $names = @(Get-SfCalledFileName -Kind $Kind -Path $Path)
     $found = @($Paths | Where-Object { $_ -in $names })
     if ($found.Count -gt 1) { return [pscustomobject]@{ State = 'twoFiles'; File = $null } }
     # -cnotin does not see some characters, so the one name is compared exactly.
     if ($found.Count -eq 0 -or -not @($names | Where-Object { Test-SfSameText $found[0] $_ }).Count) { return [pscustomobject]@{ State = 'notThere'; File = $null } }
     [pscustomobject]@{ State = 'found'; File = $found[0] }
+}
+
+function Get-SfTargetPathIndex {
+    <#
+        The Paths and the Links of a source, for Get-SfTargetCalledText. They
+        are read one time for a source, and kept in it: a target can have
+        many thousand paths, and each action asks for each folder on its path.
+        Paths and Links: every path, exact. Below: every folder that has a
+        path or a link in it, exact. Alike: the paths by a name that ignores
+        case as -in does, for Find-SfCalledFilePath.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source)
+    if ($Source.PSObject.Properties['Index']) { return $Source.Index }
+    $index = [pscustomobject]@{
+        Paths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        Links = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        Below = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        Alike = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::InvariantCultureIgnoreCase)
+    }
+    foreach ($one in $Source.Links) { $null = $index.Links.Add([string]$one) }
+    foreach ($one in $Source.Paths) {
+        $path = [string]$one
+        $null = $index.Paths.Add($path)
+        if (-not $index.Alike.ContainsKey($path)) { $index.Alike[$path] = [System.Collections.Generic.List[string]]::new() }
+        $index.Alike[$path].Add($path)
+    }
+    foreach ($set in $index.Paths, $index.Links) {
+        foreach ($path in $set) {
+            # From the longest folder up: when one is there, those above it are too.
+            $at = $path.LastIndexOf('/')
+            while ($at -gt 0 -and $index.Below.Add($path.Substring(0, $at))) { $at = $path.LastIndexOf('/', $at - 1) }
+        }
+    }
+    Add-Member -InputObject $Source -NotePropertyName Index -NotePropertyValue $index
+    $index
 }
 
 function Get-SfTargetCalledText {
@@ -413,15 +459,18 @@ function Get-SfTargetCalledText {
     $folders = @(if ($action) { Get-SfPathFolder $Path })
     $link = {
         param([string[]]$of)
-        foreach ($one in $of) { if (@($Source.Links | Where-Object { Test-SfSameText $_ $one }).Count) { [pscustomobject]@{ State = 'link'; File = $null; Called = $one }; break } }
+        foreach ($one in $of) { if ($index.Links.Contains($one)) { [pscustomobject]@{ State = 'link'; File = $null; Called = $one }; break } }
     }
     if ($action) {
         # No list of the links is no answer about them.
         if ($Source.Links -isnot [System.Collections.IList]) { return [pscustomobject]@{ State = 'notRead'; File = $null } }
+        $index = Get-SfTargetPathIndex $Source
         $linked = & $link @($folders | Where-Object { $_ })
         if ($null -ne $linked) { return $linked }
     }
-    $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths ([string[]]@($Source.Paths))
+    $index = Get-SfTargetPathIndex $Source
+    $alike = @(foreach ($name in @(Get-SfCalledFileName -Kind $Kind -Path $Path)) { if ($index.Alike.ContainsKey($name)) { $index.Alike[$name] } })
+    $where = Find-SfCalledFilePath -Kind $Kind -Path $Path -Paths ([string[]]$alike)
     if ($where.State -cne 'found') { return $where }
     $attributes = @(foreach ($folder in $folders) { [pscustomobject]@{ Folder = $folder; File = $(if ($folder) { "$folder/.gitattributes" } else { '.gitattributes' }); Text = $null } })
     if ($action) {
@@ -429,10 +478,9 @@ function Get-SfTargetCalledText {
         if ($null -ne $linked) { return $linked }
     }
     foreach ($one in $attributes) {
-        $inside = "$($one.File)/"
-        if (@(@($Source.Paths) + @($Source.Links) | Where-Object { ([string]$_).StartsWith($inside, [System.StringComparison]::Ordinal) }).Count) { return [pscustomobject]@{ State = 'attributesNotRead'; File = $null; Called = $one.File } }
+        if ($index.Below.Contains($one.File)) { return [pscustomobject]@{ State = 'attributesNotRead'; File = $null; Called = $one.File } }
     }
-    $attributes = @($attributes | Where-Object { $file = $_.File; @($Source.Paths | Where-Object { Test-SfSameText $_ $file }).Count })
+    $attributes = @($attributes | Where-Object { $index.Paths.Contains($_.File) })
     # A name in another case is another file, and a hashtable does not see that.
     foreach ($one in $attributes) {
         $one.Text = if (Test-SfSameKey -Table $Source.Files -Key $one.File) { $Source.Files[$one.File] } else { $null }

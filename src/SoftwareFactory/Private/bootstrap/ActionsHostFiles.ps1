@@ -218,6 +218,13 @@ function Get-SfModuleCopyPlan {
         param($state, $sentence, $files, [bool]$stop, $commit)
         [pscustomobject]@{ State = $state; Sentence = $sentence; Files = @($files); Stop = $stop; Commit = $commit }
     }
+    # A copy in a folder with other capital letters: no second copy beside it.
+    if (-not $have.Count) {
+        $near = @(@($Target['paths']) | Where-Object { ([string]$_).StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase) })
+        # The commit file says the most, so it is named when it is there.
+        $named = @($near | Where-Object { [string]::Equals([string]$_, $commitPath, [System.StringComparison]::OrdinalIgnoreCase) }) + $near
+        if ($near.Count) { return (& $result 'other-case' (Find-SfTargetPath -Paths $near -Path ($root + ([string]$named[0]).Substring($root.Length))).OtherCase @() $true $null) }
+    }
     $short = { param($c) if ($c -and $c.Length -ge 7) { $c.Substring(0, 7) } else { [string]$c } }
 
     if (-not $Source -or $Source['State'] -ne 'ok') {
@@ -245,7 +252,9 @@ function Get-SfModuleCopyPlan {
         return (& $result 'add' "The pull request adds the module copy of factory commit $(& $short $commit) in $root.$onMain" $files $false $commit)
     }
 
-    $recorded = if ($have -ccontains $commitPath) { ([string]$Target['files'][$commitPath]).Trim() } else { '' }
+    $commitFile = Find-SfTargetPath -Paths $have -Path $commitPath
+    if ($commitFile.OtherCase) { return (& $result 'not-known' "Module copy: Not known. $($commitFile.OtherCase)" @() $false $null) }
+    $recorded = if ($commitFile.Found) { ([string]$Target['files'][$commitPath]).Trim() } else { '' }
     if ($recorded -cnotmatch '^[0-9a-f]{40}$') {
         return (& $result 'not-known' "Module copy: Not known. $root has files, and factory-commit.txt does not name one factory commit. The bootstrap does not write over the copy." @() $false $null)
     }

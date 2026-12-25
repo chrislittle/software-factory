@@ -1242,6 +1242,7 @@ function New-SfBootstrapPlan {
         $copyPlan = Get-SfModuleCopyPlan -Target $Target -Source $FactorySource -For 'copilot'
         if ($copyPlan.Stop) {
             $copilotCopyStop = $copyPlan.Sentence
+            $copilotCopyWay = if ($copyPlan.State -ceq 'other-case') { 'Then run' } else { 'Correct the factory clone, then run' }
             $copyPlan = $null
             $copilotWorkflowPlan = $null
             $copilotScriptPlan = $null
@@ -1320,11 +1321,20 @@ function New-SfBootstrapPlan {
     $usable = @($entries | Where-Object { Test-SfWorkTypeUsable -Entry $_ })
 
     # The backlog README, when the target has no backlog folder.
-    if (-not @($paths | Where-Object { $_ -like 'docs/backlog/*' }).Count) {
+    # A file that is there with other capital letters gets no second file
+    # beside it. Your actions names it (Find-SfTargetPath).
+    $otherCase = [System.Collections.Generic.List[string]]::new()
+    $backlog = @($paths | Where-Object { $_ -like 'docs/backlog/*' })
+    if ($backlog.Count -and -not @($backlog | Where-Object { $_ -clike 'docs/backlog/*' }).Count) {
+        $otherCase.Add((Find-SfTargetPath -Paths $backlog -Path ('docs/backlog/' + ([string]$backlog[0]).Substring('docs/backlog/'.Length))).OtherCase)
+    }
+    if (-not $backlog.Count) {
         $files.Add([pscustomobject]@{ path = 'docs/backlog/README.md'; text = (Get-SfBootstrapTemplateText -Name 'backlog-README.md'); change = 'add' })
     }
     foreach ($a in @(Get-SfAgentFilePlan -Entries $entries)) {
-        if ($paths -notcontains $a.path) { $files.Add([pscustomobject]@{ path = $a.path; text = $a.text; change = 'add' }) }
+        $there = Find-SfTargetPath -Paths $paths -Path $a.path
+        if ($there.OtherCase) { $otherCase.Add($there.OtherCase) }
+        elseif (-not $there.Found) { $files.Add([pscustomobject]@{ path = $a.path; text = $a.text; change = 'add' }) }
     }
     if ($ci.File) { $files.Add($ci.File) }
     if ($workflowPlan -and $workflowPlan.File) { $files.Add($workflowPlan.File) }
@@ -1389,6 +1399,7 @@ function New-SfBootstrapPlan {
             "To install it: open the App, select Install App, then Only select repositories, then $repo."
             'The bootstrap cannot read whether the App is installed. The factory does not merge until it is.'
         ))
+    foreach ($sentence in $otherCase) { $actions.Add($sentence) }
     # The needs come from the catalogue; an entry of the target's own
     # registry that the catalogue does not have has no need here.
     $catalogNeed = @{}
@@ -1575,7 +1586,7 @@ function New-SfBootstrapPlan {
         # The environment is ready, so the readiness line Copilot start says
         # Passed: this line says only what failed, the module copy, and what
         # the owner does (SF-COPILOT-AGENT-START-BOOTSTRAP-1 review).
-        $actions.Add("$copilotCopyStop The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. Correct the factory clone, then run the bootstrap again.")
+        $actions.Add("$copilotCopyStop The bootstrap does not write $(Get-SfCopilotStartWorkflowPath) and the scripts of the Copilot cloud agent. $copilotCopyWay the bootstrap again.")
     }
     elseif ($copilotWorkflowPlan) {
         switch ($copilotWorkflowPlan.State) {
@@ -1612,7 +1623,7 @@ function New-SfBootstrapPlan {
             if ($template -and -not (Test-SfBootstrapTemplate -Name $template)) { $noTemplate.Add(@{ key = $problem.WorkType; name = $problem.Name }) }
         }
         $why = if ($noTemplate.Count) { " The factory has no script templates for $(Join-SfWorkTypeName -Entries $noTemplate.ToArray() -Word 'and' -Article) yet. The bootstrap cannot write these scripts." } else { '' }
-        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + $why + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
+        $actions.Add('The target and the bootstrap pull request do not hold these scripts. ' + (@(Get-SfWorkTypeScriptSentence -Problems $scriptProblems) -join ' ') + $why + (Get-SfWorkTypeScriptCaseSentence -Problems $scriptProblems -Paths $Target['paths']) + (Get-SfWorkTypeScriptEnding -Problems $scriptProblems))
     }
     if ($proposed) {
         $actions.Add("Write the version the factory works on as versionInWork in $settingsPath, such as 1.2.0. While it is null, only items with no version merge.")
