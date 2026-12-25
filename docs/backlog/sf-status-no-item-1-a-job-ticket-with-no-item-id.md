@@ -195,3 +195,8 @@ the time window of round 4 hid the change.
   reason must not name the change while the label is on: an owner who ends the
   wait for the title would then accept the risk. Two tests hold that order.
   SF-RISK-ACCEPT-STOPPED-RUN-1 holds the extra removal.
+
+**Mutation checks of round 5.** 15 applied, 15 caught, with the rules of round
+4 again. One test did not hold its rule at first: the case of a title that was
+bad from the start passed when the reason named the change while the label was
+on. The case now starts with the other facts on, and it catches that.

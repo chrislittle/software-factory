@@ -6730,7 +6730,10 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 # owner removes that label because the no-item comment says so.
                 if ($First) { $gh = New-SfRiskWaitGitHub -NotPaused }
                 else {
-                    $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -NotPaused
+                    # With the other facts on, one run can accept the risk and
+                    # move the job on. Else its next step waits again, and
+                    # hides an acceptance (SF-RISK-ACCEPT-STOPPED-RUN-1).
+                    $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -NotPaused -Labels 'scope:one-job', 'complexity:simple'
                     Use-SfFakeGitHub $gh
                 }
                 foreach ($title in 'a demo item', 'SF-DEMO-1: a demo item') {
