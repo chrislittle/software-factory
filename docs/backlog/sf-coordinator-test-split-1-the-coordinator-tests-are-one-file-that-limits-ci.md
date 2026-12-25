@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-CI-SHARD-1. Kind: tests.
 
-> **Open board** | Open work | 20 | **SF-COORDINATOR-TEST-SPLIT-1** | **The slowest test file takes 400 of 1281 seconds. It runs in 3 parts now, and each part reads the whole file again** |
+> **Open board** | Open work | 20 | **SF-COORDINATOR-TEST-SPLIT-1** | **The slowest test file takes 400 of 1281 seconds. It runs in parts now, and each part reads the whole file again** |
 
 ## What it is
 
@@ -21,6 +21,9 @@ Measured on 2026-12-25 (Linux, 4 cores, one group): the file has 28 blocks,
 and its blocks take 400.3 of the 1281.4 seconds in `tests/test-timings.json`.
 It runs in 3 parts of about 133 s. An even group has 224 s with 3 shares of 2
 groups.
+
+SF-CI-FAST-1 (2026-12-25) cuts the file finer, into 4 parts. Its largest block
+sets the lower limit of a CI job again: about 139 s of the expected CI times.
 
 What is less urgent now:
 

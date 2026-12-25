@@ -386,7 +386,7 @@ Each schema file gives its own version in `schemaVersion`. A schema change bumps
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on each pull request and each push to `main`, on GitHub-hosted Ubuntu and Windows runners.
 
-- The job `tests` is a matrix of 3 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer, beside the tests. The time limit of each job is 30 minutes.
+- The job `tests` is a matrix of 4 jobs. Each job runs `./tools/Invoke-SfTests.ps1 -NoJs` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer, beside the tests. The time limit of each job is 30 minutes.
 - The job `windows` is a matrix of 4 jobs on `windows-latest`. Each job runs `./tools/Invoke-SfTests.ps1` with one share of the Pester files. Share 1 also runs PSScriptAnalyzer beside the tests, and then the node tests. The time limit is the same.
 - Each job makes the split again, from the files of the commit and the seconds in `tests/test-timings.json`. A share that passed reports its split id and its count of files.
 - [`tools/Invoke-SfPesterParallel.ps1`](../tools/Invoke-SfPesterParallel.ps1) cuts a very heavy test file into parts by its top-level Describe blocks. A file is cut when it takes 60 s or more, and more than one sixteenth of the time of all the files. A part counts as one file in the split and in the report.

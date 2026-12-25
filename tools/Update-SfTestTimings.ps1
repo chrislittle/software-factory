@@ -51,7 +51,7 @@
     ./tools/Update-SfTestTimings.ps1 -LogPath pester.log
 
 .EXAMPLE
-    ./tools/Update-SfTestTimings.ps1 -LogPath share1.log, share2.log, share3.log -Source 'the 3 Linux shares of one CI run'
+    ./tools/Update-SfTestTimings.ps1 -LogPath share1.log, share2.log, share3.log, share4.log -Source 'the 4 Linux shares of one CI run'
 #>
 [CmdletBinding()]
 param(
