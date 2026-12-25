@@ -153,7 +153,7 @@ the node tests passed. Two merges came after it: words of SF-OWNER-LABEL-RULE-1
 (`dbc88a52`), and `main` at `ed5c5540` (SF-PC-COPILOT-DENIALS-1). The touched
 test files ran again on them.
 
-**Round 3, state at the stop (2026-12-25).** A second model family read commit
+**Round 3 (2026-12-25).** A second model family read commit
 `3efe38dc` and found two ways around the check. Both let the whole guard allow
 the merge. The new tests showed it before the change. Both are fixed.
 
@@ -180,14 +180,11 @@ test for it is added, and both were applied again and caught. A compare of the
 commit put back to `-ceq` was not tried: the commit is checked for its shape
 first, so no input can show the difference.
 
-NOT done at the stop: the full suite and the node tests did not run on commit
-`d87dbeac`. `Guard` (375) and `GuardAttacks` (113) passed on commit `d87dbeac`. CI
-on that commit found one failed test: `CiResult.Tests.ps1` loads the files of
-the reader one by one, and it did not load `SameText.ps1`, where the compare
-now is. It loads it now, and the file passes (45). No product code changed.
-CI on the next commit, `454b7ce9`, found a word in SF-ORDINAL-COMPARE-2 that no
-file here can have. It is another word now. The full suite and the node tests
-run on the commit after that, before its push. The pull request has the counts.
+CI found two failed tests on the way, and no product code was the cause.
+`CiResult.Tests.ps1` loads the files of the reader one by one, and it did not
+load `SameText.ps1`, where the compare now is. SF-ORDINAL-COMPARE-2 had a word
+that no file here can have. Both are corrected. The pull request has the counts
+of the full suite, the review and the security pass of the last commit.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
