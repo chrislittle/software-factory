@@ -238,7 +238,7 @@ Describe 'Get-SfJobFactsAnswer: only a trusted decider answer counts' {
     It 'an answer that was changed after it was made: Not known' {
         $r = Read-SfFactsAnswer -Comments @(New-SfComment -Id 10 -Body (New-SfAnswerBody) -Changed $script:now.AddMinutes(-1))
         $r.Result | Should -BeExactly 'not-known'
-        $r.Cause | Should -BeExactly 'An answer of the decider was changed after the decider wrote it.'
+        $r.Cause | Should -BeExactly 'An answer of the decider changed after the decider wrote it.'
     }
 
     It 'an answer with no time: Not known' {

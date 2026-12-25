@@ -86,7 +86,7 @@ Describe 'settings version 10: a path pattern with !, {, } or a comma is refused
 
     It '<List>: <Name> (<Pattern>) is refused, in one sentence that names it; the schema refuses it too' -ForEach $script:listCases {
         $json = New-SfPatternText -List $List -Patterns 'docs/**', $Pattern
-        Get-SfRefusal $json | Should -BeExactly "The settings file is refused. The path pattern ""$Pattern"" in $Words ($List[1]) holds a character that a path pattern cannot hold. $script:hint"
+        Get-SfRefusal $json | Should -BeExactly "The factory refuses the settings file. The path pattern ""$Pattern"" in $Words ($List[1]) holds a character that a path pattern cannot hold. $script:hint"
         Test-SfSchemaTakes $json | Should -BeFalse
         # The same file without the pattern reads, so the pattern alone is refused.
         $good = New-SfPatternText -List $List -Patterns 'docs/**'
@@ -113,7 +113,7 @@ Describe 'settings version 10: a path pattern with !, {, } or a comma is refused
 
     It 'a version <Version> file with such a pattern is refused with the same sentence' -ForEach @(2..9 | ForEach-Object { @{ Version = $_ } }) {
         $err = Get-SfRefusal (New-SfPatternText -List 'risk.securityPassPaths' -Patterns 'src/{a,b}/k.ps1' -Version $Version)
-        $err | Should -BeExactly "The settings file is refused. The path pattern ""src/{a,b}/k.ps1"" in the paths that need the security pass (risk.securityPassPaths[0]) holds a character that a path pattern cannot hold. $script:hint"
+        $err | Should -BeExactly "The factory refuses the settings file. The path pattern ""src/{a,b}/k.ps1"" in the paths that need the security pass (risk.securityPassPaths[0]) holds a character that a path pattern cannot hold. $script:hint"
         Get-SfRefusal (New-SfPatternText -List 'risk.securityPassPaths' -Patterns 'src/a/k.ps1' -Version $Version) | Should -BeNullOrEmpty
     }
 
