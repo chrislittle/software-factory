@@ -73,7 +73,7 @@ The file names, the workflow text and the text of a comment can hold such a
 character.
 
 Look at the settings reader and the step table for the same comparisons.
-Use `Test-SfSameText`, and write a test that finds the operators in
+Use `Test-SfSameText`, and write a test that finds these comparisons in
 `Private/guard/` and `Private/mergeproof/`.
 
 ## What it must prove
