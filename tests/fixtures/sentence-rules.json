@@ -56,7 +56,10 @@
   },
   "exactTexts": [
     { "file": "Private/guard/Get-SfGuardDecision.ps1", "text": "Merging stopped for a release. It starts again after the Release press.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." },
-    { "file": "Private/guard/Get-SfGuardDecision.ps1", "text": "Release stop: Not known. The guard could not read if merging stopped for a release.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." }
+    { "file": "Private/guard/Get-SfGuardDecision.ps1", "text": "Release stop: Not known. The guard could not read if merging stopped for a release.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." },
+    { "file": "Private/guard/GuardHelpers.ps1", "text": "Not known. The guard cannot read ◇. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line or the job.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." },
+    { "file": "Private/guard/GuardHelpers.ps1", "text": "CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." },
+    { "file": "Private/guard/GuardHelpers.ps1", "text": "CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails. Set the if of the CI result job to always().", "item": "SF-GUARD-WORDS-1", "reason": "The words of a guard refusal change only with the owner's scan." }
   ],
   "cases": [
     { "text": "The part was beaten there.", "kinds": ["passive"], "why": "the irregular participle beaten" },

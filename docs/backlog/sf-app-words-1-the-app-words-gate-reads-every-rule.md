@@ -217,3 +217,9 @@ that quote it follow.
 The first new words asked for each label "that the job does not have". The review
 refused them: the labels exclude each other, so an owner could write two scope
 labels. The words are now the labels "that the job still needs".
+
+**With SF-CI-RESULT-STEP-1 merged in** (2026-12-25), the module's gate refused
+three new texts of `Private/guard/GuardHelpers.ps1`. This branch does not change
+the guard, so `exactTexts` names them with SF-GUARD-WORDS-1, five texts now. The
+test of the list reads a text with an apostrophe, and it tries each text in a
+second file that is not its own.

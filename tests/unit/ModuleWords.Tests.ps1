@@ -174,13 +174,14 @@ Describe 'The words the module writes' {
         # The planted text keeps the proof when the list is empty (SF-GUARD-WORDS-1).
         $listed = @($script:rules.exactTexts)
         $planted = [pscustomobject]@{ file = 'Private/guard/Get-SfGuardDecision.ps1'; text = 'Merging of the planted text stopped.' }
-        $inCode = { param($text) '$reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text ''' + $text + '''))' }
+        $inCode = { param($text) '$reasons.Add((New-SfGuardReason -Check releaseStop -Outcome refused -Text ''' + $text.Replace("'", "''") + '''))' }
         @(Get-SfModuleWordProblem -Source (& $inCode $planted.text) -Name $planted.file).Count | Should -Be 1 -Because 'it is not in the list yet'
         try {
             $script:rules.exactTexts = @($listed) + $planted
             foreach ($e in $script:rules.exactTexts) {
+                $other = if ($e.file -ceq 'Private/guard/GuardHelpers.ps1') { 'Private/guard/Get-SfGuardDecision.ps1' } else { 'Private/guard/GuardHelpers.ps1' }
                 @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name $e.file).Count | Should -Be 0
-                @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name 'Private/guard/GuardHelpers.ps1').Count | Should -Be 1
+                @(Get-SfModuleWordProblem -Source (& $inCode $e.text) -Name $other).Count | Should -Be 1
                 @(Get-SfModuleWordProblem -Source (& $inCode ($e.text + ' It waits.')) -Name $e.file).Count | Should -Be 1
                 @(Get-SfModuleWordProblem -Source (& $inCode $e.text.ToUpperInvariant()) -Name $e.file).Count | Should -Be 1
             }
