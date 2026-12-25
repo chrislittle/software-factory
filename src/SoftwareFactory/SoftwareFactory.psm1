@@ -41,7 +41,7 @@ $sfLoadDefined = @(foreach ($sfLoadFile in $sfLoadFiles) {
             $sfLoadOwn.Add($sfLoadFn.Name)
             [pscustomobject]@{ Name = $sfLoadFn.Name; File = $sfLoadRel; IsPublic = $sfLoadIsPublic.Contains($sfLoadFile.FullName) }
         }
-        $sfLoadTrees.Add([pscustomobject]@{ File = $sfLoadFile.FullName; Rel = $sfLoadRel; Ast = $sfLoadAst; Quiet = $sfLoadQuiet; Names = $sfLoadOwn })
+        $sfLoadTrees.Add([pscustomobject]@{ File = $sfLoadFile; Rel = $sfLoadRel; Ast = $sfLoadAst; Quiet = $sfLoadQuiet; Names = $sfLoadOwn })
     })
 
 # One name in two places: the definition loaded last would replace the other
@@ -132,8 +132,18 @@ try {
     $sfLoadOwned = @{}
     foreach ($sfLoadTree in $sfLoadTrees) {
         $sfLoadRel = $sfLoadTree.Rel
+        $sfLoadFile = $sfLoadTree.File
+        if (-not $sfLoadTree.Quiet) {
+            $sfLoadBefore = @{}
+            foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadBefore[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock }
+            foreach ($sfLoadKey in $sfLoadOwned.Keys) {
+                if (-not $sfLoadOwned[$sfLoadKey].ScriptBlock) { $sfLoadOwned[$sfLoadKey].ScriptBlock = $sfLoadBefore[$sfLoadKey] }
+            }
+        }
+
+        . $sfLoadFile.FullName
+
         if ($sfLoadTree.Quiet) {
-            . $sfLoadTree.File
             foreach ($sfLoadName in $sfLoadTree.Names) {
                 $sfLoadKey = $sfLoadName.ToLowerInvariant()
                 if ($sfLoadOwned.ContainsKey($sfLoadKey)) {
@@ -143,13 +153,6 @@ try {
             }
             continue
         }
-        $sfLoadBefore = @{}
-        foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadBefore[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem.ScriptBlock }
-        foreach ($sfLoadKey in $sfLoadOwned.Keys) {
-            if (-not $sfLoadOwned[$sfLoadKey].ScriptBlock) { $sfLoadOwned[$sfLoadKey].ScriptBlock = $sfLoadBefore[$sfLoadKey] }
-        }
-
-        . $sfLoadTree.File
 
         $sfLoadNow = @{}
         foreach ($sfLoadItem in @(Get-ChildItem -Path function:)) { $sfLoadNow[$sfLoadItem.Name.ToLowerInvariant()] = $sfLoadItem }
