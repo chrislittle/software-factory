@@ -271,6 +271,10 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 - **To prove** means that no probe measured the work type yet.
 - The factory does not use the product, the CI runners, who pays, or the probes of a work type yet.
 - Click **Details** to open the work type panel. It shows every field of that work type, for example what you need for it, its agent file and its scripts.
+- **Time limit** is the longest time for one run of a worker. The time starts when the coordinator writes the start record. A worker with no end record after that time reads as failed, and the job waits for the owner. The reason on the job ticket says what to do:
+  - For a builder, make sure that it stopped, and post its end record if the job ticket has none. Then remove the label `factory:needs-owner`. If the branch has no new commit, the job waits for you again.
+  - For a reviewer or a security reviewer, the job needs its verdict or a new commit on the branch. After one of them, remove the label `factory:needs-owner`. If you only remove the label, the job waits again.
+- If you take a work type out of the registry while its worker runs, that worker gets a time limit of 1440 minutes.
 - The page cannot change these values. The file `.factory/work-types.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ![The work type panel of the demo. It shows the key, the product, the model, where it runs, what it can take, who pays, the state and the limit of one work type.](images/guide/work-type-panel.png)

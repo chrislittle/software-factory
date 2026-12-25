@@ -74,8 +74,19 @@ function ConvertFrom-SfWorkTypeRegistry {
     # size out of canDo and reads the result as version 3. That is the move
     # of a target's file, done at each read (SF-SCHEMA-MOVES-1 writes it
     # into the file).
-    if ($version -ne 1 -and $version -ne 2 -and $version -ne 3) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1, 2 and 3.") }
+    # Version 5 (SF-WORKER-TIME-LIMIT-1) added timeLimitMinutes. A version 1,
+    # 2 or 3 document is still read: each entry that gets a start record has
+    # the one default (Get-SfWorkerTimeLimitDefault), never "no limit". No
+    # version 4 is on main: it is refused by name.
+    if ($version -notin 1, 2, 3, 5) { return (& $notKnown "the work-type registry has schema version $version. This factory reads versions 1, 2, 3 and 5.") }
     $schemaJson = $Json
+    $schemaText = Get-SfWorkTypeSchemaText
+    $schema = $schemaText | ConvertFrom-Json -AsHashtable
+    # The roles with a time limit, from the schema, so that the reader and
+    # the schema cannot drift apart.
+    $timedRule = @($schema['$defs']['workType']['allOf'])[0]
+    $timedRoles = @($timedRule['if']['properties']['roles']['contains']['enum'])
+    $timedRequired = @($timedRule['then']['required'])
     if ($version -eq 1) {
         foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
             foreach ($field in 'needs', 'agentFile', 'measuredBy') {
@@ -92,12 +103,16 @@ function ConvertFrom-SfWorkTypeRegistry {
                 $entry['canDo'] = @($canDo | Where-Object { $sizes -cnotcontains $_ })
             }
         }
-        $doc['schemaVersion'] = 3
+    }
+    if ($version -lt 5) {
+        foreach ($entry in @($doc['workTypes'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
+            if ($entry.Contains('timeLimitMinutes')) { return (& $notKnown "the work-type registry has schema version $version, and $($entry['key']) has the field 'timeLimitMinutes' of version 5.") }
+            if (@($entry['roles'] | Where-Object { $timedRoles -ccontains $_ }).Count) { $entry['timeLimitMinutes'] = Get-SfWorkerTimeLimitDefault }
+        }
+        $doc['schemaVersion'] = 5
         $schemaJson = $doc | ConvertTo-Json -Depth 20
     }
 
-    $schemaText = Get-SfWorkTypeSchemaText
-    $schema = $schemaText | ConvertFrom-Json -AsHashtable
     foreach ($field in @($schema['required'])) {
         if (-not $doc.Contains($field)) { return (& $notKnown "the work-type registry has no field '$field'.") }
     }
@@ -114,6 +129,11 @@ function ConvertFrom-SfWorkTypeRegistry {
         }
         if (@($entry['roles']) -contains 'builder') {
             foreach ($field in $builderRequired) {
+                if (-not $entry.Contains($field)) { return (& $notKnown "$label has no field '$field'.") }
+            }
+        }
+        if (@($entry['roles'] | Where-Object { $timedRoles -ccontains $_ }).Count) {
+            foreach ($field in $timedRequired) {
                 if (-not $entry.Contains($field)) { return (& $notKnown "$label has no field '$field'.") }
             }
         }

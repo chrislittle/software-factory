@@ -99,7 +99,7 @@ function Invoke-SfWorkerStartOnEvent {
         $comments = $null
         try { $issueDoc = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { & $note $_; $issueDoc = $null }
         try { $comments = Read-SfCoordinatorComments -Repository $Repository -Issue $job } catch { & $note $_; $comments = $null }
-        Get-SfCloudWorkerStartDecision -Issue $issueDoc -Comments $comments -WorkType $WorkType -Registry $registry -ClaimId $claimId -Place $Place `
+        Get-SfCloudWorkerStartDecision -Issue $issueDoc -Comments $comments -WorkType $WorkType -Registry $registry -ClaimId $claimId -Now (Get-SfCoordinatorClock) -Place $Place `
             -CoordinatorSources $sources -TrustedSources @($settings.trustedSources) -Owners ([string[]]@($settings.owners))
     }
     # One try for each kind of worker: a run whose claim lost looks for

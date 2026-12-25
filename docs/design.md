@@ -1643,10 +1643,12 @@ with its reason, or the owner.
 | Ready | the type of the work type label is only off, or it is not built | starts no builder: the job waits, and not for the owner. It goes on by itself when that changes (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | the type of the work type label is not accepted, not in the registry or cannot take the job, or one of these is Not known | starts no builder: Waits for the owner (section 7, The check of the work type label; SF-ROUTE-PIN-1) |
 | Ready | a builder of its work type has room | starts the builder → Building |
+| Building | a builder is past its time limit with no end record | starts no worker, also after a push: Waits for the owner (A worker past its time limit, below; SF-WORKER-TIME-LIMIT-1) |
 | Building | the branch is pushed, the builder has finished, and `CI result` failed on the head | starts a builder again with the failing test, in the same round; no reviewer starts. A builder pushes also when a test still fails (section 7, The test tools of a cloud worker). |
 | Building | the branch is pushed, the builder has finished, the job has no `risk:` label, and the branch changes a risky path | writes `risk:risky`; the job stays at Building (The branch risk step, below; SF-ROUTE-RISK-LABEL-1) |
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the job has no `risk:` label, and the head commit changes a risky path | writes `risk:risky`; the job stays at Review, and the next step starts the security reviewer on the head commit (The branch risk step, below) |
+| Review | a reviewer or a security reviewer of the head commit is past its time limit with no verdict | Waits for the owner (A worker past its time limit, below) |
 | Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the coordinator builds the merge proof and asks the guard; on its allow, the part that makes the merge call merges → Merged (SF-COORDINATOR-GUARD-1, below) |
@@ -1807,6 +1809,69 @@ worker whose scripts it cannot see:
 - **The owner's way on.** Add the scripts, then remove "Waits for the
   owner" from the job ticket. The next run reads the scripts again and
   starts the worker.
+
+**A worker past its time limit** (SF-WORKER-TIME-LIMIT-1;
+`Get-SfWorkerTimeLimitState` holds the one rule, and `Add-SfWorkerTimeLimit`
+puts it on the workers of a job; section 14.3). The owner can reverse each
+choice here.
+
+- **The records come first.** The time limit counts only for a worker with
+  no end record that counts, and no verdict on its start commit. A worker
+  that ended keeps its state, whatever its time.
+- **The time** goes from GitHub's own time of the start record
+  (`created_at`) to the clock of the run. The run reads its clock after the
+  comments. At the limit the worker still has time. After it, the worker
+  reads as failed.
+- **Not known** (hard rule 13). The start record has no time, a time that
+  cannot be read, or a time more than 5 minutes after the clock of the run.
+  Or the factory could not read the registry, or the limit in it. The job
+  waits for the owner. The worker is never read as running, because that
+  wait has no end, and never as failed. The step table reads this at Ready,
+  Building, Review and CI. A stopped or a merged job stays as it is. A
+  reviewer of an older commit whose time is Not known holds only a worker
+  start: it can still run, but it pushes nothing.
+- **A work type that is no longer in the registry,** or that no longer has
+  the role of the worker (section 7, A work type taken out of the registry).
+  The worker gets the default limit of 1440 minutes. So its job can finish,
+  and the wait still has an end.
+- **A builder past its limit can still run and push.** So the job waits for
+  the owner, and the coordinator starts no worker for the job in any state.
+  This holds also when the branch has a new head commit: a push does not
+  show that the builder ended. The rule for a failed builder with an end
+  record does not change: after its push, a new builder can start from the
+  new head commit.
+- **A reviewer past its limit** on the head commit makes the job wait for
+  the owner. A reviewer pushes nothing. So it does not hold the reviewer of
+  a newer head commit, as before for a failed reviewer.
+- **At CI,** a security reviewer past its limit no longer runs. So the
+  refusal "no security pass is on record" needs the owner
+  (`Get-SfGuardRefusalRows`, below).
+- **Late words.** A late end record that counts ends the worker as it says:
+  finished or failed. A late verdict on the start commit counts as any
+  verdict. A late push alone ends nothing. `factory:needs-owner` stays on
+  the job ticket until the owner removes it, as for every wait.
+- **The count.** A builder past its limit keeps its place in the limit of
+  its work type, because it can still run. The coordinator counts the job
+  while it is at Building. The command on the PC counts the worker until
+  its stop script answered that the worker is gone (section 7).
+- **No second start.** The coordinator writes no start label for a worker
+  past its limit. No command starts a worker for such a start record.
+- **The owner's way on for a builder.** Make sure that the builder stopped.
+  Post its end record on the job ticket: the start record holds the line.
+  Then remove "Waits for the owner". With `finished` and a push, the next
+  run starts the reviewer. With `failed` and a push, it starts a builder
+  from the new head commit. With no push, the job waits for the owner again.
+- **The way on for a reviewer or a security reviewer.** Only two things move
+  the job: its verdict from a trusted source, or a new head commit, which
+  gets a new reviewer. After one of them, the owner removes "Waits for the
+  owner". An end record does not move the job, and the label alone does not:
+  the job waits again with the same reason. The reason on the job ticket
+  says this for each kind of worker.
+- **No step starts the same worker again** (SF-FAILED-BUILDER-RESTART-1,
+  for each kind of worker).
+- **Safe to run again** (hard rule 3). Each run reads the records and the
+  clock again, and stores no answer. The reason holds the limit and not the
+  time that went by, so a later run writes the same status.
 
 **Rounds.** A review fix adds a round. A test record that is not `PROVEN`
 adds a round too. A CI failure keeps the round. A fix in round 3 makes the
@@ -3831,6 +3896,9 @@ job wait for the owner at once.
   its start commit: the verdict is its last word. Without that rule, a
   review that asks for a fix would leave a reviewer that runs, and the step
   table never starts a builder while a worker runs.
+- The time limit of each worker that still runs: a worker past the limit of
+  its work type reads as failed (section 5, A worker past its time limit;
+  SF-WORKER-TIME-LIMIT-1).
 - Whose end record counts: a reviewer's or a security reviewer's comes from
   a trusted source of that kind in the settings file. A builder's comes from
   an account in `owners`, with or without a GitHub App. The settings file
@@ -4392,8 +4460,7 @@ The judgement steps all have a fixed set of answers:
     no run. The pause or a stop can hold the start for that whole time. The
     limit stays a constant
     (`Get-SfDeciderAnswerMinutes`): the decider has no worker start record,
-    and nothing reads the time limit of a work type yet
-    (SF-WORKER-TIME-LIMIT-1).
+    so its registry entry has no time limit (section 14.3).
   - **The rule for a second question.** While a question that counts or a run
     of the series is on GitHub, only an owner's removal of
     `factory:needs-owner` lets the coordinator ask again. When both are gone,
@@ -4478,8 +4545,9 @@ One registry. Each entry: key, name, product, model, where it runs, what it can
 do, its CI runners, its limit and the reason, what pays for it, on or off, and
 three scripts (start, status, stop; How a worker starts, below). Each entry also names the roles it fills
 (section 3a) and says whether it is proven, to prove or not built (section
-14.7). Each entry has a time limit for one worker run: a worker past it reads
-as failed (section 14.3). A builder entry also
+14.7). Each builder, reviewer and security reviewer entry has a time limit for
+one worker run (`timeLimitMinutes`): a worker past it reads as failed (section
+14.3). A builder entry also
 says what jobs it can take and its place in the routing order. The registry
 is `.factory/work-types.json` in the target (schema `work-types`). To add a
 type: one entry and its scripts. To stop one: set it to off; its new jobs go
@@ -4623,7 +4691,9 @@ for the limit of one builder:
 
 The owner has two ways out. Put the entry back and set it to off, or let the
 jobs finish. Then the owner removes `factory:needs-owner` from the job
-ticket: the job does not go on without that. The rule holds in each place
+ticket: the job does not go on without that. A running worker of the removed
+type keeps its time: it gets the default time limit of 1440 minutes (section
+14.3; SF-WORKER-TIME-LIMIT-1). The rule holds in each place
 that counts running builders:
 
 - routing (`Select-SfWorkType`);
@@ -5404,7 +5474,9 @@ section 5 rejects.
   14.3).
 - The part that ran the start script runs the status script and the stop
   script. It runs the stop script when the job ticket has `factory:stopped`,
-  or when the worker is past its time limit.
+  or when the worker is past its time limit. Only the command on the PC runs
+  it for a worker past its limit (SF-WORKER-TIME-LIMIT-1). The stop script
+  of a cloud work type and of the Copilot cloud agent answers `failed`.
 
 **The contract of the three scripts** (`schemas/worker-script-input.schema.json`,
 `schemas/worker-script-result.schema.json`).
@@ -5746,8 +5818,10 @@ What that means for a PC job:
 - While the app is closed, or the PC sleeps or is off, no run starts. A
   start record for a PC work type then starts nothing, and the job waits
   (design rule 2). The time limit then reads the worker as failed (section
-  14.3); what the job does after a day with the PC off is to prove in
-  SF-FLOWS-1.
+  14.3). The catalogue gives one day, so a start record from the evening
+  before still starts in the morning. After a longer time with the PC off,
+  the command starts nothing for it, and the job waits for the owner. The
+  sandbox proof is part of SF-FLOWS-1.
 - Whether a worker that the command started still runs after the session of
   that run ends is not verified (SF-PC-DESKTOP-TASK-RUN-1). Measured on
   Windows 11 on 2026-12-05: a worker that a pwsh script starts with
@@ -5919,6 +5993,16 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   has no end record, the command reads the comments again, and then
   writes the end record `failed`. On `factory:stopped` the command runs the
   stop script, and then writes the end record `failed`.
+- A worker past the time limit of its work type (section 14.3;
+  SF-WORKER-TIME-LIMIT-1): the command runs the stop script. When the
+  script answers that the worker stopped or does not run, the command reads
+  the comments again, and then writes the end record `failed`. With any
+  other answer it writes nothing, the worker counts as running, and the next
+  run tries again. A worker whose start time is Not known is never stopped
+  for it. A worker whose folder the command cannot find is not stopped, also
+  past its limit (the next point). The command starts no worker for a start
+  record past its limit, or with a time that is Not known. It checks this
+  again after its claim.
 - A worker folder that the command cannot find is Not known (built,
   SF-PC-WORKER-FOLDER-MOVE-1). The command finds a folder by its name. A
   new module version can give another name, and then a worker that runs is
@@ -5935,8 +6019,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   - Without that proof, the command runs no status script and no stop
     script, and writes no end record. It makes no folder. The line names
     the possible causes, and says
-    that the worker can still run and push. For a stopped job, the line
-    also says that the command stopped nothing.
+    that the worker can still run and push. For a stopped job, and for a worker
+    past its time limit, the line also says that the command stopped nothing.
   - A link (a symbolic link or a junction). When the worker folder, the job
     folder, the worker root or a folder above it is a link, the command
     posts no claim. A clear, a claim file or a clone would act where the
@@ -5968,7 +6052,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     | Case | What the command says |
     |---|---|
     | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
-    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner or the time limit ends the wait. |
+    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner ends the wait. |
     | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
     | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
     | The folder has another name, or another root | Not known |
@@ -5976,15 +6060,20 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
     | The factory deleted the folder of an ended worker (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record. |
 
-  - What ends the wait: the time limit of the work type (section 14.3). It
-    is not built (SF-WORKER-TIME-LIMIT-1). Until then the coordinator
-    reads a builder that runs, and the job waits. The line gives the owner
-    the end record to post when the worker does not run, and names the
-    accounts that count: one in `owners` for a builder, and a trusted
-    source of the same kind for a reviewer or a security reviewer. The
-    coordinator reads that comment as a failed worker. The job ticket and
-    the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
-  - A builder that is Not known keeps its place in the limit of PC workers.
+  - What ends the wait: the end record of the worker, or the owner. Up to
+    the time limit of the work type (section 14.3), the coordinator reads a
+    worker that runs, and the job waits. Past the limit, the coordinator
+    reads the worker as failed from its start record. The job then waits for
+    the owner with the reason (section 5, A worker past its time limit).
+    Each run of the command looks for the folder again. If the folder is
+    back past the limit, the command runs the stop script.
+  - The line gives the owner the end record to post when the worker does not
+    run, and names the accounts that count: one in `owners` for a builder,
+    and a trusted source of the same kind for a reviewer or a security
+    reviewer. The coordinator reads that comment as a failed worker. The job
+    ticket and the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
+  - A builder that is Not known keeps its place in the limit of PC workers,
+    also past its time limit.
 - Time: the command checks the time before each step. It starts a worker
   only in the first 260 seconds of a run, and runs a script only in the
   first 450 seconds. So the command ends in the 10 minutes of the prompt.
@@ -7986,6 +8075,31 @@ Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
 - A worker that runs past the limit reads as failed. The step table then
   handles it as a failed worker.
 
+**How it is built** (SF-WORKER-TIME-LIMIT-1; the owner can reverse each
+choice). The default of one day is decided, see below.
+
+- The field is `timeLimitMinutes` (schema `work-types`, version 5), a whole
+  number from 1 to 10080 (7 days). A builder, a reviewer and a security
+  reviewer must have it. No other entry can have it: a coordinator, a
+  decider and a scan get no start record, so nothing would read it.
+- **Decided 2026-12-25: the owner accepted the default of 1440 minutes, one
+  day, for each worker.** The catalogue of the bootstrap gives it to each
+  entry. The time starts at the start record, and a PC job waits while the PC
+  is off. A shorter limit would give the job of each evening to the owner.
+  The owner can set another value for a work type in the registry.
+- **An older registry** (version 1, 2 or 3) has no such field. The reader
+  gives each of these entries 1440 minutes (`Get-SfWorkerTimeLimitDefault`).
+  It never reads a missing limit as "no limit".
+- A new limit in the registry counts at once, also for a worker that runs.
+- Section 5 (A worker past its time limit) says what the job does. Section 7
+  says what the command on the PC does.
+- **A clock behind GitHub's.** A start time at most 5 minutes after the
+  clock of the run reads as inside the limit (`Get-SfWorkerClockTolerance`).
+  A later time is Not known. The number 5 is a choice, not a measurement.
+- **A worker whose work type is no longer in the registry** gets the same
+  default of 1440 minutes. A registry that the factory could not read, or a
+  limit that is not a whole number above 0, is Not known.
+
 Why: today "The builder runs" is a wait with no end. Also, GitHub does not
 run a `pull_request` workflow while the pull request has a merge conflict
 (https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows,
@@ -8003,7 +8117,8 @@ table reads "main merged in":
   coordinator does not wait in silence for a CI run that GitHub does not
   start.
 - If it is true, or Not known, the job waits for the `CI result`, as
-  before. A wait with no end is SF-WORKER-TIME-LIMIT-1.
+  before. The time limit of a work type does not end this wait: CI is not a
+  worker with a start record (SF-CI-NO-RESULT-LIMIT-1).
 - Not measured yet: that a pull request with a merge conflict in
   `factory-sandbox` gets no CI run (SF-CONFLICT-NO-CI-PROBE-1).
 

@@ -490,7 +490,11 @@ function Get-SfNextStep {
                          link }
           workers        every worker started for the job: @{ kind =
                          builder|reviewer|security-reviewer; round;
-                         startCommit; state = running|finished|failed }
+                         startCommit; state = running|finished|failed|
+                         not-known }. A worker past its time limit is failed
+                         with pastLimit = $true and limitMinutes; a worker
+                         whose time is Not known is not-known with why
+                         (Add-SfWorkerTimeLimit)
           builderRoom    $true, $false, or $null when not known; then the key
                          builderRoomWhy can hold the reason for the owner
           ciRunners      fixed, on-demand, or $null
@@ -817,11 +821,39 @@ function Get-SfNextStep {
 
     $workers = @($Job['workers'] | Where-Object { $null -ne $_ })
     foreach ($w in $workers) {
-        if ($w['kind'] -cnotin 'builder', 'reviewer', 'security-reviewer' -or $w['state'] -cnotin 'running', 'finished', 'failed') {
+        if ($w['kind'] -cnotin 'builder', 'reviewer', 'security-reviewer' -or $w['state'] -cnotin 'running', 'finished', 'failed', 'not-known') {
             return (& $notKnown 'Not known: a worker of this job has a kind or a state that the step table does not know.')
         }
     }
+    # A worker whose time the coordinator could not read or compare
+    # (Add-SfWorkerTimeLimit; design section 14.3): never running, or the
+    # wait would have no end, and never failed.
+    # A builder, or a reviewer of the head commit, holds every step. A
+    # reviewer of an older commit pushes nothing and its verdict counts for
+    # nothing here, so it holds only a worker start ($scriptsStop): it can
+    # still run, and two workers never run for one job.
+    $timeUnknownStop = {
+        param([object[]]$of)
+        $noTime = @($of | Where-Object { $_['state'] -ceq 'not-known' })
+        if (-not $noTime.Count) { return $null }
+        & $notKnown $(if ($noTime[0]['why']) { [string]$noTime[0]['why'] } else { 'Not known: the coordinator could not read the time limit of a worker of this job.' })
+    }
+    $unreadStop = & $timeUnknownStop @($workers | Where-Object { $_['kind'] -ceq 'builder' -or $_['startCommit'] -ceq $branchHead })
+    if ($null -ne $unreadStop) { return $unreadStop }
     $running = @($workers | Where-Object { $_['state'] -ceq 'running' })
+    # A builder past its time limit reads as failed, but it wrote no end
+    # record: it can still run and push. So it holds every worker start of
+    # the job, also after a push, until its end record is on the job ticket
+    # (design section 5, A worker past its time limit; SF-WORKER-TIME-LIMIT-1).
+    # $null: no such builder.
+    $pastLimitStop = {
+        $late = @($workers | Where-Object { $_['kind'] -ceq 'builder' -and $_['pastLimit'] -eq $true })
+        if (-not $late.Count) { return $null }
+        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The builder wrote no end record in its time limit of $($late[-1]['limitMinutes']) minutes. The coordinator starts no other worker before that record is on the job ticket. Make sure that the builder stopped. If the job ticket has no end record for it, post one. Then remove the label ""Waits for the owner"" (factory:needs-owner) from the job ticket. If the branch has no new commit, the job then waits for you again."
+    }
+    # What moves a job whose reviewer gave no verdict on the head commit. The
+    # label alone does not: the next run reads the same records.
+    $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
     $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
     # The test record of the job, an optional key (SF-TEST-RECORD-WRITER-1):
@@ -862,6 +894,10 @@ function Get-SfNextStep {
     # may start.
     $scriptsStop = {
         param([string[]]$startKinds)
+        $lateStop = & $pastLimitStop
+        if ($null -ne $lateStop) { return $lateStop }
+        $unreadStop = & $timeUnknownStop $workers
+        if ($null -ne $unreadStop) { return $unreadStop }
         if (-not ($ctx.paused -is [bool] -and $ctx.paused -eq $false)) { return $null }
         $answers = if ($Job.Contains('workerScripts')) { $Job['workerScripts'] } else { $null }
         $unasked = @($startKinds | Where-Object { $answers -isnot [System.Collections.IDictionary] -or -not $answers.Contains($_) })
@@ -934,6 +970,8 @@ function Get-SfNextStep {
             if (@($running | Where-Object { $_['kind'] -ceq 'builder' }).Count) {
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ('The builder runs for round {0} of 3.' -f $round))
             }
+            $lateStop = & $pastLimitStop
+            if ($null -ne $lateStop) { return $lateStop }
             $builders = @($workers | Where-Object { $_['kind'] -ceq 'builder' -and [int]$_['round'] -eq $round })
             $fromHead = @($builders | Where-Object { $_['startCommit'] -ceq $branchHead -or ($null -eq $_['startCommit'] -and $null -eq $branchHead) })
             if (@($fromHead | Where-Object { $_['state'] -ceq 'failed' }).Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason 'The builder stopped with an error.') }
@@ -983,7 +1021,13 @@ function Get-SfNextStep {
                 }
                 $mine = @($workers | Where-Object { $_['kind'] -ceq $k -and $_['startCommit'] -ceq $branchHead })
                 if (@($mine | Where-Object { $_['state'] -ceq 'running' }).Count) { $runningKinds.Add($k) }
-                elseif ($mine.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) stopped and wrote no verdict on the head commit.") }
+                elseif (@($mine | Where-Object { $_['pastLimit'] -eq $true }).Count) {
+                    # A reviewer pushes nothing, so only the head commit it
+                    # reads waits for it. Its late verdict counts as any verdict.
+                    $lateMinutes = @($mine | Where-Object { $_['pastLimit'] -eq $true })[-1]['limitMinutes']
+                    return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) wrote no verdict on the head commit in its time limit of $lateMinutes minutes. $verdictHelp")
+                }
+                elseif ($mine.Count) { return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason "The $($kindWords[$k]) stopped and wrote no verdict on the head commit. $verdictHelp") }
                 elseif (@($running | Where-Object { $_['kind'] -ceq $k }).Count) { $runningKinds.Add($k) }
                 else { $toStart.Add($k) }
             }
