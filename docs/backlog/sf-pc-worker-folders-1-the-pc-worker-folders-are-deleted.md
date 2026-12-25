@@ -1,45 +1,8 @@
 # SF-PC-WORKER-FOLDERS-1: the folder of each PC worker stays on the PC after the job ends
 
-**OPEN.** Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: code.
+**DONE 2026-12-25.** PR: fix/sf-pc-worker-folders-1-ended-worker-folders-are-deleted. Filed 2026-12-05 by SF-WORKER-START-PC-1. Kind: code.
 
-> **Open board** | Open work | 67 | **SF-PC-WORKER-FOLDERS-1** | **Each PC worker leaves a full clone of the target on the PC, and nothing deletes it** |
-
-## State on 2026-12-25: not finished
-
-The work stopped here for the day. Nobody reviewed the joined code (step 2).
-The last review read commit 2e2186f8, and it said FIX FIRST.
-
-Step 1, the fix of that finding (head dc421549):
-
-- Done and tested: the read of the entry itself before its read-only mark
-  changes; the link check inside the move aside; the same check before the
-  lock file and before a new worker folder; the advice in the report line; the
-  words of the design. Test files that ran on that code: PcWorkerFolderCleanup,
-  PcWorkerStart, Ledger, Boundary, FactoryWords and SourceHygiene. 18 mutations
-  applied, 18 caught.
-- Not run: the full suite on dc421549.
-
-Step 2, the merge with SF-PC-WORKER-FOLDER-MOVE-1 (merge commits 2f5bf516 and
-09321106):
-
-- Done and tested, each with tests and mutation checks: one flow for a start;
-  the claim file stays at each stop point; the order of the proofs; the
-  clean-up knows the claim files; one set of link words; the kill-resume tests.
-- Done, and no test reads them: the sentences in the design, in
-  SF-PC-WORKER-FOLDER-MOVE-1 and in SF-PC-WORKER-FOLDER-NO-PROCESS-1.
-- The mutation checks ran on the code of fc4aaeb9. Three ran again after new
-  tests. None ran after the merge 09321106, which brought in a newer main.
-- CI on 040899bb failed on Windows in two tests of a file with the name "... ".
-  The tests could not make that file on Windows, so they never reached the
-  delete there. They make it now, and they also prove that it stays. The
-  product code did not change.
-- The pull request says on which commit the full suite passed.
-- Not started: the review and the security pass of the joined code; a run on
-  Windows (SF-PC-WORKER-FOLDERS-WINDOWS-1); a sentence in the design about the
-  empty folder that an interrupted move can leave (Known limits below).
-
-Next step: an independent review and a security pass read the joined code.
-When both are clean, this item closes.
+> **Open board** | Closed since this list was last checked | 1 | **SF-PC-WORKER-FOLDERS-1** | 2026-12-25. **The PC command deletes the clone of an ended worker when its job ticket is closed, and the log 14 days later. No real PC run has proven it.** |
 
 ## What it is
 
@@ -62,7 +25,7 @@ ended. Over many jobs, the clones fill the storage of the owner's PC.
   first. Say how long, and why.
 - A mutation check for each rule.
 
-## Built so far (2026-12-24)
+## Done (2026-12-25)
 
 What changed:
 
@@ -86,12 +49,15 @@ What changed:
   in this session). The command uses only the call that does not recurse, so
   it does not rest on that page.
 
-How it fits SF-PC-OWN-END-DENIALS-1: today no report reads the `worker.log`
-of a worker that posted its own end record. The log stays at its place for at
-least 14 days after the end record, so that item can read it there. After 14
-days the log goes, also when no report has read it. That item puts its read
-before the clean-up step of the run. A second start into the same folder moves
-the log aside, to `<name>-old-<8 characters>/worker.log`.
+How it fits SF-PC-OWN-END-DENIALS-1: in this branch, no report reads the
+`worker.log` of a worker that posted its own end record. The log stays for at
+least 14 days after the end record, and then it goes. A second start into the
+same folder moves it aside, to `<name>-old-<8 characters>/worker.log`. The
+item of that branch, read on 2026-12-25, puts its read before the clean-up of
+the same run, as this item says. It asks for more than this branch does: the
+clean-up deletes the log of a Claude Code worker only when a mark of an earlier
+run is there. That branch merges first, so the rule comes in when this branch
+joins it.
 
 **No real PC run has proven this.** No real worker folder was deleted by it on
 any PC. CI runs the unit tests on Windows, and no more than that. The clean-up
@@ -103,9 +69,9 @@ junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.
 
-Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 130 tests, one of
+Tests: `tests/unit/PcWorkerFolderCleanup.Tests.ps1` (new, 182 tests, one of
 them for Windows only) uses real files and real symbolic links.
-`tests/unit/PcWorkerStart.Tests.ps1` has 4 new tests.
+`tests/unit/PcWorkerStart.Tests.ps1` holds the tests of the joined start.
 
 First round, at d6f3ce12: 70 mutations applied, 70 caught in the end. Eight
 were not caught at first; two rules were a double check and went, and the
@@ -202,12 +168,99 @@ Mutation checks, over all the rules of this item and of the join: 128 applied,
 just before the move, the advice about a link in the clean-up, and a refused
 link whose kind PowerShell does not name.
 
-The full suite has not finished on the joined code.
+### The review of the joined code (2026-12-25)
+
+It gave four findings.
+
+1. A delete that stopped could leave a folder that stayed for good. `exit.json`
+   went with the first files, and then `run-worker.ps1` alone said that the
+   process is Not known. Now the files that a check reads go last, one by one,
+   and only when all the rest is gone: `worker.json`, `exit.json`, the claim
+   files, `worker-folder.json`. `exit.json` goes after `worker.json`, not
+   before it. In the other order, a process that has the id of the worker kept
+   the folder. The test stops the delete just after each file, in four kinds of
+   folder, and the next run ends each one. A locked `run-worker.ps1`,
+   `worker.json` or `exit.json` keeps every proof after it.
+2. A start that stopped just after it made the `-old-` folder left it empty,
+   and nothing deleted it. The clean-up now deletes an empty folder with such a
+   name (`Remove-SfPcEmptyFolders`). A start makes the folder and moves the
+   files under one lock, and the delete holds the same lock and reads the
+   folder again. So no start can be about to use it. A delete that stopped
+   after its last file leaves the same folder, and it goes too.
+3. When the PC did not answer the read of the process, the line did not name
+   the folder. It does now, with the same advice, and so does the line for a
+   folder that cannot be listed.
+4. The words on SF-PC-OWN-END-DENIALS-1 above are corrected.
+
+Mutation checks on the code of 2640ca6e: 156 applied, 156 caught. 31 are new for these
+findings, and 125 are the older rules of this item and of the join, run again
+after the merge of main. The new ones:
+
+empty: a fixed order; empty: any name; empty: ends at the first refusal;
+empty: name end open; empty: name ignores case; empty: name start open; empty:
+name without the aside end; empty: no limit; empty: no line for what stays;
+empty: no line for what went; empty: no lock; empty: no time check; empty: not
+listed; empty: not read again; empty: not read for a link; empty: the folder
+itself not read for a link; empty: the job folder not read; empty: the job
+folder stays; order: a folder with a proof name is kept; order: claim files
+not kept; order: exit.json before worker.json; order: exit.json not kept;
+order: goes on after a file that stays; order: names file before the claim
+files; order: the last files not sorted; order: the name of a last file not
+checked; order: worker-folder.json not kept; order: worker.json not kept;
+words: a read that throws has no advice; words: an unread folder has no
+advice; words: no answer has no advice.
+
+The older ones, by their short names:
+
+above: no check; above: not before a list; above: not before the first delete;
+above: not before the mark; above: not before the second delete; above: the
+next folder only; alive ok; clean: clone in place; clean: comments of open;
+clean: job folder; clean: lock check problem; clean: max; clean: open jobs;
+clean: repo; clean: root link; clean: start record again; clean: time; clean:
+young; clean: young future; clean: young with clone; decide: closed_at;
+decide: days ignored; decide: days off; decide: end record; decide: end record
+with the words of the close; decide: end time; decide: fields; decide: future;
+decide: known; decide: no time; decide: number; decide: one start; decide:
+open; decide: round only; decide: state word; entry name dots; entry path
+parent; exit code of any kind; folder problem no link; folder problem no
+process; hard link: mark cleared; hidden skipped; id absent throws; id never
+runs; id with another start time ok; id with another start time, exit code not
+asked; j claim: no check of the earlier process; j claim: no lock; j claim: no
+names in it; j claim: not read for a link; j entry: the name not checked; j
+entry: the new place not read; j entry: the old place not read; j list: claim
+files give no age; j names: a broken names file ignored; j names: a claim file
+with no names stops the read; j names: claim files not read; j names: the
+oldest worker; j new: aside not read for a link; j new: claim file not made
+again; j new: claim files are no proof; j new: names file not read for a link;
+j new: no check after the claim; j new: no lock; j new: nothing moves; j new:
+the claim file moves too; j new: the names file is no proof; j new: the
+wrapper goes first; j new: the wrapper goes last; j new: the wrapper moves; j
+new: worker.json goes last; j run: the reason of the claim file ignored; j
+run: the reason of the move ignored; j words: link advice lost; limit days;
+limit max; limit seconds; link check always no in path; list: job folder name;
+list: job folder name+link; list: worker link; names: aside end; names: job
+folder; names: leaf; names: link read; names: list; names: number types; no
+lock; no-worker.json = never started always; no-worker.json: exit code not
+asked; no-worker.json: only the exit code; no-worker.json: wrapper not asked;
+only the folder itself, not above; order: by the time; order: not random;
+process read fail ok; r2 above: a missing part throws; r2 clean: a linked
+clone moves; r2 clean: link words lost; r2 id: no advice; r2 lock: no check;
+r2 lock: the file itself not read; r2 mark: the entry itself not read; r2
+move: no check; r2 move: only the folder itself; r2 move: the folder itself
+not read; r2 record: no advice; readonly not cleared; readonly of link target;
+refused: link kind not read; refused: tried again when not read-only; run:
+open jobs; run: step gone; top does not ask names; tree does not ask names;
+tree: always gone; tree: goes on after a link; tree: kind not read; tree: last
+read through a link; tree: links entered; tree: no time limit; unreadable
+worker.json ok; worker folder: goes on after a link; worker folder: link words
+lost; worker folder: no link check first.
+
+The pull request says on which commit the full suite passed.
 
 Known limits:
 
-- A start that stops just after it made the new folder beside the old one
-  leaves an empty folder. It holds nothing, and nothing deletes it.
+- An empty job folder, or an empty worker folder with no `-old-` name, stays
+  (SF-PC-WORKER-FOLDER-NO-NAMES-1).
 - A process that the tool started and that outlives the wrapper is not known
   to the command (SF-PC-WORKER-CHILD-PROCESS-1).
 - A process that puts a link in the path between the read and the call sends
