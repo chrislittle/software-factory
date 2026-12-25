@@ -306,7 +306,7 @@ function Get-SfRiskAcceptedState {
         [Parameter()][AllowNull()][object]$LabelEvents
     )
     $out = { param($accepted, $failed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed } }
-    if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or @($Labels | Where-Object { $_ -clike 'risk:*' }).Count) { return (& $out $false $false) }
+    if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or (Test-SfRiskLabel -Labels $Labels)) { return (& $out $false $false) }
     $said = ConvertFrom-SfJobFactsAnswer -Json $Answer.Text -Issue $Job -Item $Item
     if ($said.Intake -cne 'eligible' -or $said.Risk -cne 'not-sure') { return (& $out $false $false) }
     $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
@@ -564,7 +564,16 @@ function Read-SfCoordinatorJob {
     [string[]]$missingLabels = @()
     $labeled = @(if ($Context.Contains('Labeled') -and $Context.Labeled.ContainsKey($Job)) { $Context.Labeled[$Job] })
     if ($labeled.Count -and $read['issue'] -is [System.Collections.IDictionary]) {
-        $missingLabels = @($labeled | Where-Object { $labels -cnotcontains $_ })
+        # The risk label counts in any case (SF-RISK-LABEL-CASE-1): GitHub can
+        # give back the spelling that the repository already has (not
+        # verified), and every reader reads that one. The work type label is
+        # read with its case, so it must be back with its case. -contains
+        # ignores case.
+        $missingLabels = @(foreach ($name in $labeled) {
+                if ($labels -ccontains $name) { continue }
+                if ((Test-SfRiskLabel -Labels @($name)) -and $labels -contains $name) { continue }
+                $name
+            })
         $labelMissing = [bool]$missingLabels.Count
     }
     $built | Add-Member -NotePropertyName PostedMissing -NotePropertyValue ($commentMissing -or $pullMissing -or $labelMissing)

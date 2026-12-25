@@ -245,7 +245,7 @@ function Get-SfJobRouteFacts {
     $text = $item.Text
 
     # ---- the risk: a risk label, else the rules: the Paths line and main's settings ----
-    $riskLabel = [bool]@($labels | Where-Object { $_ -clike 'risk:*' }).Count
+    $riskLabel = Test-SfRiskLabel -Labels $labels
     $risky = $true
     if (-not $riskLabel) {
         $rules = Get-SfItemPathsRisk -Text $text -Settings $Settings
