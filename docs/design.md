@@ -5954,7 +5954,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     link: they delete nothing, and the files still prove the worker. So a
     worker that runs under a linked root is still read and stopped.
   - The clear deletes first what proves the folder for an earlier claim,
-    then `run-worker.ps1`, then the rest. So a clear that stops partway
+    then `run-worker.ps1`, then the rest, with `start-record.json` last. So a clear that stops partway
     never says that an earlier worker did not start.
   - The start writes `run-worker.ps1` before the process begins, and
     removes it when no process began. So a folder with no `worker.json`
@@ -6075,9 +6075,106 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     and a command at 200. The report line shows it, and nothing obeys it.
   - The reason goes into the report line of the worker, never into the end
     record. So a denied command never goes to GitHub.
-  - A `worker.log` that is missing, too large (over 8 MB), not the JSON
-    result, or not in the documented shape is Not known for the denials. It
-    never reads as "no denials".
+  - A `worker.log` that is missing, too large (over 8 MB), a link or no plain
+    file, not the JSON result, or not in the documented shape is Not known for
+    the denials. It never reads as "no denials". The command does not open a
+    named pipe: that open waits with no end.
+  - One log cannot hold the command (SF-PC-OWN-END-DENIALS-1). The reader looks
+    only at a line that holds `"result"`, from the last line back, and at most
+    at 100 of them. Claude Code prints its result when the run ends, on one
+    line. So only 100 later lines with that word can hide it, and then the
+    answer is Not known. One parse has no time limit of its own. The 8 MB and
+    the 1024 levels of `ConvertFrom-Json` limit it. The slowest text of 8 MB
+    that was tried took 4 seconds for a parse and 9 seconds for the read
+    (Linux, 2026-12-24). A crafted log of 8.3 MB used 1.9 to 3.4 GB of memory
+    in the review. The size of a true result has no known limit, because a
+    denial holds the whole input of the tool. So a smaller limit for one line
+    could hide a true denial (SF-PC-DENIAL-READ-MEMORY-1).
+  - A builder that posts its own end record is named too (built,
+    SF-PC-OWN-END-DENIALS-1). The command reads the status only of a worker
+    with no end record, on a job ticket at Building, at Review or stopped. So
+    a builder that posted its own end record got no status script, and no
+    report named its denials. Before the starts, the command now walks the
+    worker folders on the PC. It reads the log of each ended Claude Code
+    worker of the target, and adds one line. This costs no read of GitHub, so
+    the job ticket can be in any state, or closed.
+  - One time for each worker. An empty file beside the worker folder is the
+    mark: `<worker folder>.<start record id>.denials-shown`, or
+    `.denials-not-known`. A log that is Not known is said once. A later run
+    that can read it still names the denials. When a status script already
+    named them, the same mark counts, and a later line leaves them out.
+  - The mark is a local file, not a record on GitHub. It is no state of a job:
+    it says what this PC showed of a log that only this PC has. A lost mark
+    shows a line again, and changes no job. A mark on GitHub would also tell
+    everybody who reads the job ticket that a command was denied.
+  - The command writes the marks as its last act, just before it gives the
+    report. A run that stops earlier leaves no mark, and the next run shows
+    the line. Only one of two runs at once can make the file, and the other
+    leaves the line out. A mark that cannot be written shows the line again.
+    One gap is left: a run that stops after the mark and before its output
+    loses the line. The command cannot know that the session showed its
+    output.
+  - A worker can change its folder. So nothing read there decides more than a
+    report line. The names in `worker-folder.json` must give the name of the
+    folder. The command follows no link. Below the worker root, a link is Not
+    known, one time. When the worker root or a folder above it is a link, the
+    command reads no log, and the report says so in each run. Just before it
+    writes a mark, the command checks the path again. The check and the read
+    are two steps, so a process that changes the folder between them is a
+    limit.
+  - A start into the folder of an earlier worker, whose denials no finished
+    run showed, first copies its names and its log to a new folder beside it
+    (`<name>-old-<8 characters>`). That comes after the claim and the second
+    check for a link, and before the clear deletes anything. It is a copy: the
+    folder keeps its name and the file `claim-<token>` at every point where a
+    run can stop. The log gets its name in the new folder when it is whole. A
+    log over 8 MB gives an empty file of that size, which reads as too large.
+  - A start that stops before the clear is complete leaves files of the earlier
+    worker in the folder. The status script of the new worker reads them. The
+    denials in that log are not of the new worker, so its line leaves them
+    out, and the line of the earlier worker names them.
+  - A folder with no `worker-folder.json` that the command can read gets the
+    line Not known, one time. A claim file proves nothing here: the folder of
+    each started worker has one. The folder gets no line only when a mark or a
+    whole copy is there for the start record id in its `start-record.json`.
+    The clear deletes that file last. When that file is gone too, and the line
+    of a status script names the denials, that line counts for the folder. No
+    line Not known follows it, unless the time of the status logs is over: then
+    no mark is written, and that line can still come.
+  - A copy that fails does not stop the start. One line says so. It also says
+    where the denials of the earlier worker are: in this report, in the report
+    of another run, or Not known. The command decides that after it writes the
+    marks, because another run can show them first.
+  - An earlier worker that still runs at that start is a limit. The copy has
+    its log as it was, so its denials are Not known, also when it runs on. A
+    copy with no `worker.log` gives no line.
+  - Each part that deletes a worker folder must keep this true: the log of a
+    Claude Code worker goes only when a mark of an earlier run is there. The
+    marks go with the folder, after it.
+  - The step has three parts: the logs of the lines of the status scripts, the
+    list of the folders, and the logs of those folders. Each part has its own
+    10 seconds, and begins no read after them, or after the first 510 seconds
+    of a run. So planted folders cannot take the time of the logs.
+  - One read that began goes on to its end. The read of the names of one folder
+    is such a read: 400,000 names took 13.7 seconds (Linux, the review of
+    2026-12-24). A stop inside it would hide the last names in every run,
+    because the file system gives them in its own order.
+  - A status line whose log the command had no time to read keeps its words,
+    and gets no mark. The report then gives that worker no second line.
+  - One report shows the lines of 20 worker folders at most. The report says
+    how many of the listed folders wait, and only a line that shows gets a
+    mark. Each run takes the folders in a new random order, those with no mark
+    first. When the list is complete, the marks can be written and the time is
+    enough for 20 logs, N waiting folders take N/20 runs, rounded up. When
+    not, no fixed number of runs is sure. Then the chance of a folder in each
+    run is the part of the folders that the run lists, times the part of the
+    waiting folders that it shows. No folder keeps a place before the others.
+  - Between the start of the process and the write of `worker.json`, another
+    run cannot tell that the worker runs. So a folder that says that a process
+    began (`run-worker.ps1`, and no `worker.json` and no `exit.json`) gets no
+    line until `run-worker.ps1` is as old as the grace time of a claim (15
+    minutes). After that, its denials are Not known, one time. The status
+    script answers Not known for such a folder at any age.
   - The JSON output changes only what Claude Code prints. The builder still
     posts its end record with `gh`.
   - Copilot CLI 1.0.117 has `--output-format json`, but its help names no
