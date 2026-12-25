@@ -116,3 +116,49 @@ before).
   true and false. It failed before the change.
 - Mutation checks: 3 applied, 3 caught: the field used again; the answer for
   labels that were not read left out; the two answers changed over.
+
+### Merge with SF-OWNER-LABEL-RULE-1 (2026-12-25)
+
+`main` got SF-OWNER-LABEL-RULE-1 first. Both items changed the branch of a job
+that waits in `Get-SfNextStep`. Both parts stay: the guard's refusal for the
+label is left out, and the label rules do not count the wait in the search for
+the reason.
+
+- **Found: a lost reason.** A run stops between the label and the status
+  comment, and another account then removes the label. The next run set the
+  label again and wrote only the notice of the removal, with `needsOwner` true.
+  No later run looked for the guard's reason. Now that run finds the reason
+  first, with the same code as for a job with the label. It writes the label,
+  then the notice and the reason, one time each.
+- **The second text of the guard.** The guard says in other words that another
+  account removed the label. The step table leaves out this refusal too
+  (`Test-SfGuardRefusalIsOwnerFlag`). It is not why the job waits, and the
+  notice says it already. The guard and `JobLabelRules.ps1` did not change.
+- **Not known.** A failed read of the label events, or a removal that GitHub
+  lists late, is a failed read. The next good run finds the reason. With the
+  label on, a Not known author of the round label does not stop the search,
+  because nothing moves.
+- **Left.** A stop between the two writes of the run that sets the label again
+  keeps the guard's reason and loses the notice (SF-STOP-REASON-KILL-1).
+  SF-OWNER-WAIT-ALLOW-1 has a new part 4: the reason is still lost when CI
+  runs again in that run, or when that run cannot ask the guard.
+- One fixture changed: the model job of `JobLabelRules.Tests.ps1` now has the
+  job facts, which the coordinator always gives at To sort.
+
+Tests, in `StepTable.Tests.ps1` and `Coordinator.Tests.ps1`: one and two
+removals after the stop; a second stop before each write of the run that sets
+the label again; a failed, a late and a Not known read of the label events;
+each with the lock and with no lock. Also: a head that moved, a guard that
+cannot be asked, an allow, a missing script, and the label on at the job read
+and off at the proof. The tests of the lost reason and of the second text
+failed before the change.
+
+Mutation checks: 12 applied, 11 caught: no search after a removal; a Not known
+owner wait starts the search; the question to the guard not passed on; the
+question for the scripts not passed on; the general sentence kept as a reason;
+the found reason dropped; the first text not left out; the second text not left
+out; each text of the check left out; the wait kept in the label rules of the
+search; the decision passed on whole. The one that survived removed a condition
+that changed nothing (a status comment that shows the wait gives its own
+reason). The code no longer has that condition, and the first two mutations
+were applied again and caught.

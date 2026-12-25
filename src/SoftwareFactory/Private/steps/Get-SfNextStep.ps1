@@ -781,7 +781,8 @@ function Get-SfNextStep {
         # Another account removed the label before a status comment showed the
         # wait: the reason is found as for a job with the label (above), so
         # the guard or the scripts are asked first (SF-OWNER-WAIT-REASON-1).
-        if (-not $shownReason -and $Job['labelRules'] -is [System.Collections.IDictionary] -and $Job['labelRules']['ownerWait'] -is [bool] -and $Job['labelRules']['ownerWait']) {
+        # A status comment that shows the wait gives its own reason there.
+        if ($Job['labelRules'] -is [System.Collections.IDictionary] -and $Job['labelRules']['ownerWait'] -is [bool] -and $Job['labelRules']['ownerWait']) {
             $flagged = [ordered]@{}
             foreach ($k in $Job.Keys) { $flagged[$k] = $Job[$k] }
             $flagged['labels'] = $labels + $ownerLabel
