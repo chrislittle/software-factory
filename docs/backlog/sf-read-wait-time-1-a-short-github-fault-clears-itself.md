@@ -152,3 +152,7 @@ status write, then failed reads past the limit, then good reads: the true
 reason, and the label still on. The same with a removal of the label by a
 worker. Also a late worker beside failed reads of the branch and of the
 comments. Each test that held an old rule changed, with a comment.
+
+Mutation checks of the merge: 15 applied, 15 caught. They include: a failed
+read that ends the search, a mark that stays in the search, a time limit that
+comes before the failed read, and a start on the PC beside the mark.
