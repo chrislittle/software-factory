@@ -303,7 +303,7 @@ Describe 'the analyzer beside a folder of tests (SF-CI-FAST-1)' {
         $run.Text | Should -Not -Match 'Analyzing file'
         [System.IO.File]::ReadAllText($report) | Should -Match '\Akept=1\nshare_1=share 1 of 1, split [0-9a-f]{12}, files 1 of 1\n\z'
         [System.IO.Directory]::Exists((Join-Path $temp 'sf-tests')) | Should -BeTrue -Because 'the run must use this folder, or the next line proves nothing'
-        @(Get-ChildItem -LiteralPath $temp -Filter 'sf-analyzer-*') | Should -BeNullOrEmpty
+        @(Get-ChildItem -LiteralPath (Join-Path $temp 'sf-tests')) | Should -BeNullOrEmpty
     }
 
     It 'fails the run, writes no report, and still says the result of the tests, when the analyzer <What>' -ForEach @(
@@ -343,7 +343,7 @@ Describe 'the analyzer beside a folder of tests (SF-CI-FAST-1)' {
         # that session, so only the runner itself can stop it.
         $marker = Join-Path $TestDrive ('pid-' + [guid]::NewGuid().ToString('n'))
         $caller = @'
-try { & (Join-Path $PSScriptRoot 'tools' 'Invoke-SfTests.ps1') -NoJs -AnalyzerVersion '<version>' -Shard 3 -ShardCount 2 } catch { "stopped: $_" }
+try { & (Join-Path $PSScriptRoot 'tools' 'Invoke-SfTests.ps1') -NoJs -AnalyzerVersion '<version>' -Shard 1 } catch { "stopped: $_" }
 $until = [DateTime]::UtcNow.AddSeconds(5)
 while (-not [System.IO.File]::Exists('<marker>') -and [DateTime]::UtcNow -lt $until) { Start-Sleep -Milliseconds 200 }
 Start-Sleep -Milliseconds 500
@@ -353,7 +353,7 @@ exit 0
 '@
         $caller = $caller.Replace('<version>', $script:standInVersion).Replace('<marker>', $marker)
         $run = Invoke-SfRunner -Repo (New-SfBesideRepo) -Body "        [System.IO.File]::WriteAllText('$marker.new', [string]`$PID); [System.IO.File]::Move('$marker.new', '$marker'); Start-Sleep -Seconds 60" -Before $caller
-        $run.Text | Should -Match 'stopped: There is no share 3 of 2'
+        $run.Text | Should -Match 'stopped: Give -Shard and -ShardCount together'
         $run.Text | Should -Match 'alive: False'
     }
 

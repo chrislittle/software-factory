@@ -170,10 +170,12 @@ try {
     if ($runGates -and $runFolder -and -not $AnalyzerParent) {
         # ---- 1. the analyzer, beside the tests (SF-CI-FAST-1) -------------
         # This script again, for stage 1 only. Its output goes to files, so it
-        # is not mixed with the output of the tests.
+        # is not mixed with the output of the tests. The folder stands beside
+        # those of tools/Invoke-SfPesterParallel.ps1, which removes the folder
+        # of a killed run after a day.
         Write-Host 'PSScriptAnalyzer runs beside the tests. Its result comes after them.' -ForegroundColor Cyan
-        $work = Join-Path ([System.IO.Path]::GetTempPath()) "sf-analyzer-$([guid]::NewGuid().ToString('N'))"
-        $null = New-Item -ItemType Directory -Path $work
+        $work = Join-Path ([System.IO.Path]::GetTempPath()) 'sf-tests' "run-analyzer-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+        $null = New-Item -ItemType Directory -Path $work -Force
         $analyzer = Start-Process -FilePath ([System.Environment]::ProcessPath) -NoNewWindow -PassThru -RedirectStandardOutput (Join-Path $work 'out.txt') -RedirectStandardError (Join-Path $work 'err.txt') -ArgumentList @(
             '-NoProfile', '-NonInteractive', '-File', "`"$PSCommandPath`"", '-PesterVersion', $PesterVersion, '-AnalyzerVersion', $AnalyzerVersion, '-AnalyzerParent', $PID, '-AnalyzerResult', "`"$(Join-Path $work 'verdict.txt')`"")
         $analyzerDeadline = [DateTime]::UtcNow.AddSeconds($AnalyzerSeconds)
