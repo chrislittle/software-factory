@@ -82,6 +82,15 @@ Describe 'the module loader' {
         { Import-Module $psd -Force } | Should -Throw -ExpectedMessage '*part could not start*'
     }
 
+    It 'loads nothing when a part file writes an error, though the caller''s preference is Continue' {
+        # The test above runs under the runner's own Stop, so it passed with no
+        # Stop in the loader (found by a mutation of SF-CI-BALANCE-1).
+        $psd = New-SfPlantedModule @{ 'Private/steps/Bad.ps1' = "Write-Error 'part could not start'`nfunction Get-SfLate { 1 }"; 'Public/Get-SfOk.ps1' = 'function Get-SfOk { 1 }' }
+        $ErrorActionPreference = 'Continue'
+        Import-Module $psd -Force -PassThru 2>$null | Should -BeNullOrEmpty
+        Get-Module SoftwareFactory | Should -BeNullOrEmpty
+    }
+
     It 'loads a public function named <Name>' -ForEach @(@{ Name = 'Get-SfJobState' }, @{ Name = 'ConvertTo-SfJobStatus' }, @{ Name = 'ConvertFrom-SfJobStatus' }) {
         # ConvertTo and ConvertFrom are approved verbs with an inner capital;
         # the first rule refused them (SF-MODULE-1 re-review).

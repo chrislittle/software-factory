@@ -369,7 +369,8 @@ function Get-SfPartCount {
         read here: the cut must be the same on every machine.
     #>
     param([Parameter(Mandatory)][long]$Weight, [Parameter(Mandatory)][long]$AllWeight, [Parameter(Mandatory)][int]$Blocks)
-    if ($Weight -lt 60000 -or $Weight * 8 -le $AllWeight -or $Blocks -lt 2) { return 1 }
+    if ($Weight -lt 60000 -or $Blocks -lt 2) { return 1 }
+    # Rounded up: one eighth or less gives 1, a whole file.
     $rest = [long]0
     $parts = [Math]::DivRem($Weight * 8, $AllWeight, [ref]$rest)
     if ($rest) { $parts++ }

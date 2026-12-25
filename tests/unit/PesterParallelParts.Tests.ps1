@@ -507,12 +507,16 @@ Describe 'Get-SfTimingWarnings: an uneven split is said, and never fails a run' 
         $w[0] | Should -Match 'planned: AppSnapshot\.Tests\.ps1 \(320 s, planned 42 s\)\.'
     }
 
-    It 'does not use a unit with no time, or of no weight, for the scale' {
-        $units = @((New-SfUnit 'zero' 0), (New-SfUnit 'guess' 1 $false)) + $script:units + @(foreach ($n in 1..12) { New-SfUnit "T$n" 1 })
-        $ran = $script:ran + @{ zero = 5; guess = 1000 }
-        $w = @(Get-SfTimingWarnings -Units $units -Ran $ran -Groups 6)
-        $w.Count | Should -Be 1
-        $w[0] | Should -Match 'planned: guess \(1000 s, planned 2 s\)\.'
+    It 'does not use a unit with <What> for the scale' -ForEach @(
+        @{ What = 'no measured time'; Odd = 1; Timed = $false }
+        @{ What = 'no weight'; Odd = 0; Timed = $true }
+    ) {
+        # One known unit, at 2 times its plan, and two odd ones that took
+        # 100 s. With the odd ones in the scale, 100 s would be as planned.
+        $units = @((New-SfUnit 'known' 20), (New-SfUnit 'odd1' $Odd $Timed), (New-SfUnit 'odd2' $Odd $Timed))
+        $w = @(Get-SfTimingWarnings -Units $units -Ran @{ known = 40; odd1 = 100; odd2 = 100 } -Groups 1)
+        $w[-1] | Should -Match "planned: odd1 \(100 s, planned $(2 * $Odd) s\), odd2 \(100 s"
+        $w[-1] | Should -Not -Match 'known'
     }
 
     It 'names a unit that is heavier than the even part of one group, with the gates counted' {
@@ -571,6 +575,8 @@ Describe 'Update-SfTestTimings: the times of the blocks' {
         $found['A.Tests.ps1']['a b (part of x)'] | Should -Be 1.5
         $found['sub/B.Tests.ps1']['c'] | Should -Be 2.25
         $found['A.Tests.ps1'].Count | Should -Be 1
+        Add-SfBlockTimingLines -Text 'sf-block-seconds 7.00 sub/B.Tests.ps1 c' -Found $found
+        $found['sub/B.Tests.ps1']['c'] | Should -Be 7
     }
 
     It 'does not read the time of a part as the time of the file' {
@@ -611,10 +617,19 @@ Describe 'Update-SfTestTimings: the times of the blocks' {
         $r.ExitCode | Should -Be 0
     }
 
+    It 'reads a log that names parts only' {
+        $suite = New-SfHeavySuite
+        $log = Join-Path $TestDrive 'parts.log'
+        [System.IO.File]::WriteAllText($log, "sf-test-seconds 9.00 H.Tests.ps1 (part 1 of 2)`nsf-block-seconds 20.00 H.Tests.ps1 one`n")
+        & $script:timingsTool -LogPath $log -TestRoot $suite.Dir -OutPath $suite.Timings 6>$null
+        # one 20, case 30, one #2 20 and four 10.
+        ([System.IO.File]::ReadAllText($suite.Timings) | ConvertFrom-Json).seconds.'H.Tests.ps1' | Should -Be 80
+    }
+
     It 'takes the whole time of a file that ran whole, and adds no blocks object when nothing has a block' {
         $suite = New-SfHeavySuite
         $log = Join-Path $TestDrive 'whole.log'
-        [System.IO.File]::WriteAllText($log, "sf-test-seconds 50.00 H.Tests.ps1`nsf-block-seconds 20.00 H.Tests.ps1 one`n")
+        [System.IO.File]::WriteAllText($log, "sf-test-seconds 9.00 H.Tests.ps1 (part 1 of 2)`nsf-test-seconds 50.00 H.Tests.ps1`nsf-block-seconds 20.00 H.Tests.ps1 one`n")
         & $script:timingsTool -LogPath $log -TestRoot $suite.Dir -OutPath $suite.Timings 6>$null
         ([System.IO.File]::ReadAllText($suite.Timings) | ConvertFrom-Json).seconds.'H.Tests.ps1' | Should -Be 50
         $new = Join-Path $TestDrive 'plain.json'
