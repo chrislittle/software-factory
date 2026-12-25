@@ -3080,6 +3080,25 @@ Describe 'the step table: the test record step (SF-TEST-RECORD-WRITER-1)' {
         (Get-SfDo $out 'start-worker').Count | Should -Be 0
     }
 
+    # SF-RUNNING-WORKER-NO-END-1: this wait ends at the time limit of the
+    # worker. A reviewer pushes nothing, so past its limit the builder starts.
+    # A builder past its limit can still push, so the job waits for the owner.
+    It 'a <Kind> past its time limit does not keep that wait: the step is <Step>' -ForEach @(
+        @{ Kind = 'reviewer'; Step = 'back-to-builder'; Starts = 1 }
+        @{ Kind = 'security-reviewer'; Step = 'back-to-builder'; Starts = 1 }
+        @{ Kind = 'builder'; Step = 'wait-for-owner'; Starts = 0 }
+    ) {
+        $guard = New-SfTrGuard -Change (Get-SfTrChange -Verdict 'NO TEST')
+        $late = New-SfWorker -Kind $Kind -Round 2 -StartCommit $script:TH -State 'running'
+        $job = New-SfTrJob @{ guardDecision = $guard; testRecord = (New-SfTrRecord -Verdict 'NO TEST'); workers = @((New-SfWorker -Round 2 -StartCommit $script:B), $late) }
+        (Get-SfStep $job).Step | Should -BeExactly 'wait'
+        # The reader's words for a worker past its limit (Add-SfWorkerTimeLimit).
+        $late['state'] = 'failed'; $late['pastLimit'] = $true; $late['limitMinutes'] = 1440
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly $Step
+        (Get-SfDo $out 'start-worker').Count | Should -Be $Starts
+    }
+
     It 'a risky job whose builder runs on a GitHub-hosted runner: the test record sends it back to no builder, and the job waits for the owner (SF-ROUTE-RISK-LABEL-1)' {
         # The guard's decision comes from the labels with no risk label, so
         # its one refusal is the test record. The job's own labels hold
@@ -3878,6 +3897,21 @@ Describe 'the step table: a worker past its time limit (SF-WORKER-TIME-LIMIT-1, 
         $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
         $job = New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; workers = @($w) }
         Assert-SfOwnerWait (Get-SfStep $job) $w['why']
+    }
+
+    # SF-RUNNING-WORKER-NO-END-1: at Building the worker start reads the time
+    # too, but the risk label comes before it. The wait comes first.
+    It 'Building: a builder whose time is Not known holds the job before the risk label is written' {
+        $w = New-SfWorker -StartCommit $script:A -State 'not-known'
+        $w['why'] = 'Not known: the start record of the builder has no time that the factory can read.'
+        $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }
+            workers = @((New-SfWorker), $w); branchRisk = [ordered]@{ result = 'risky' } }
+        $out = Get-SfStep $job
+        Assert-SfOwnerWait $out $w['why']
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        # The same job with that builder ended writes the risk label.
+        $w['state'] = 'finished'
+        (Get-SfStep $job).Step | Should -BeExactly 'write-risk'
     }
 
     It 'Review: the ways on that the reason names are true: a verdict, or a new commit, moves the job; the label alone does not (<Kind>)' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {

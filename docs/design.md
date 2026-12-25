@@ -1848,6 +1848,18 @@ choice here.
 - **At CI,** a security reviewer past its limit no longer runs. So the
   refusal "no security pass is on record" needs the owner
   (`Get-SfGuardRefusalRows`, below).
+- **The wait "A worker runs for this job."** holds the next worker start at
+  Building, Review and CI. For a reviewer or a security reviewer it ends at
+  the time limit, and the next worker starts. For a builder past its limit
+  the job waits for the owner (SF-RUNNING-WORKER-NO-END-1).
+- **Which run sees it.** A silent worker makes no event. The hourly run
+  steps the job. The GitHub Actions host has no hourly run by default
+  (section 14.5), so there the wait ends at the next run for the job or the
+  next run with no issue (SF-LATE-WORKER-NO-RUN-1).
+- **A failed read comes first** (section 14.1). That run cannot read the job,
+  so it does not see the worker. The first run that steps the job and whose
+  reads all work sees it. No failed read starts a second worker
+  (SF-RUNNING-WORKER-NO-END-1).
 - **Late words.** A late end record that counts ends the worker as it says:
   finished or failed. A late verdict on the start commit counts as any
   verdict. A late push alone ends nothing. `factory:needs-owner` stays on
