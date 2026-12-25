@@ -156,8 +156,11 @@ for events, and for labels, that were not read).
 sure of when the owner ends the wait. One of its tests held the old answer, a
 failed read for ever after an older removal by an account that is not known.
 SF-RISK-ACCEPT-FAILED-READ-1 names that as a defect. The owner's newest removal
-now accepts the risk. The test follows the new rule, and it has a second case:
-such a removal after the owner's accepts nothing. No product code changed.
+now accepts the risk. The test follows the new rule, and it has two more cases:
+such a removal after the owner's accepts nothing, also when a known account
+removes the label after it. Mutations: 3 applied, 3 caught (the owner's newest
+removal does not count; such a removal after the owner's is ignored; the risk
+check does not report its failed read). No product code changed.
 
 **Left, each as its own item.** SF-CONTROL-LABEL-AUTHOR-1: a pause event with
 a Not known author leaves the owner no way out by the label.

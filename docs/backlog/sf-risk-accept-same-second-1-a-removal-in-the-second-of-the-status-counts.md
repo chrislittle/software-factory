@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-25 by SF-CONTROL-LABEL-REMOVAL-1 (review finding). Kind: code.
 
-> **Open board** | Open work | 100 | **SF-RISK-ACCEPT-SAME-SECOND-1** | **An owner who removes the wait label in the second before the status shows the doubt accepts a risk that nobody showed** |
+> **Open board** | Open work | 100 | **SF-RISK-ACCEPT-SAME-SECOND-1** | **An owner who removes the wait label in the same second as the status accepts a risk that nobody showed** |
 
 ## What is wrong
 
