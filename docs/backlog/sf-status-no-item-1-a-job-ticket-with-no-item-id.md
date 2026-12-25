@@ -111,3 +111,20 @@ The second check said SHIP, with 2 low notes. Both are fixed.
 **Mutation checks of round 2.** 8 applied, 8 caught: 3 in the module and 5 in
 the app. One in the app survived first (a stored reason at Merged beside a
 status comment that shows CI). The fifth new case catches it.
+
+### Review round 3 (2026-12-25)
+
+The third check said SHIP, with 2 notes. Both are closed. No product code
+changed.
+
+- **The order of two rules.** Main brought SF-OWNER-LABEL-RULE-1: a wait that a
+  worker removes comes back, with a reason in the status comment. A title with
+  no item ID comes before that rule, and no test held the order. One test in
+  `Coordinator.Tests.ps1` now holds it, with both lock choices. The label comes
+  back, there is no second comment and no worker, and the reason is the reason
+  of the title.
+- **The design.** The owner wait rule said that the coordinator writes the
+  status comment each time. It now says what happens for a title with no item
+  ID.
+
+**Mutation checks of round 3.** 1 applied, 1 caught: the owner wait rule first.

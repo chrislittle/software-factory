@@ -7309,6 +7309,26 @@ Describe 'Invoke-SfCoordinatorRun: a job ticket whose title has no item ID (SF-S
             (Get-SfStatusDoc $g).reason | Should -Not -Match ([regex]::Escape($file))
         }
 
+        It 'a worker removes the owner wait while the title has no item ID: the wait comes back with the reason of the title' {
+            # Review round 3: the title comes before the owner wait that
+            # SF-OWNER-LABEL-RULE-1 sets again. That rule writes its reason to
+            # the status comment, and no status document fits with no item ID.
+            $g = New-SfNoItemGitHub -Lock $Lock
+            Use-SfFakeGitHub $g
+            Sync-SfFakeLabelEvent -Gh $g -Issue 7
+            $null = Invoke-SfNoItemRun -Lock $Lock
+            Assert-SfNoItemEnd $g
+            Add-SfFakeLabelEvent -Gh $g -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker'
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' -Because 'the removal must apply'
+            $g.clock = $g.clock.AddMinutes(31)
+            $r = Invoke-SfNoItemRun -Lock $Lock
+            Assert-SfNoItemEnd $g
+            @(Get-SfStarts $g).Count | Should -Be 0
+            $r.Summary | Should -Match ([regex]::Escape($script:noItemWords))
+            $r.Summary | Should -Not -Match 'could not write the status comment'
+            $r.Summary | Should -Not -Match 'An account that is not an owner removed the label'
+        }
+
         It 'a POST that GitHub refuses still makes the job wait for the owner, and is sent once in the run' {
             $g = New-SfNoItemGitHub -Lock $Lock
             Use-SfFakeGitHub $g

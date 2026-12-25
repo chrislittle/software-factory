@@ -1252,7 +1252,8 @@ Merged and Stopped are not checked: the step table moves nothing there.
   the status comment, before the reason that the comment had. The notice, the
   old reason and the sentence about the model family (section 7) are there
   one time each, however often the label is removed. No other step
-  runs. The guard refuses the merge in the same case (merge proof version 7,
+  runs. For a title with no item ID there is no status write, and the owner
+  reads the reason of the title (A title with no item ID, above). The guard refuses the merge in the same case (merge proof version 7,
   the field `ownerWait`). To go on, an owner removes the label on the GitHub
   page of the job ticket. While the label is off, the newest event of the
   label gives the answer, whatever came before it:
