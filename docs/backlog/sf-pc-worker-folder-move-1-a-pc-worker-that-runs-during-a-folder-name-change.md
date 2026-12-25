@@ -157,3 +157,11 @@ cannot be read counts as no link; the walk throws at a part that it cannot
 read; every reason gets the link advice; every reason gets the read advice;
 the advice names the full path. Run again, because their code changed: a stop
 with no process says stopped; a link whose target is gone is not seen.
+
+### After the merge with SF-PC-WORKER-FOLDERS-1 (2026-12-24)
+
+That item changes two things that this one built. The clear of the folder is
+now a move aside (`New-SfPcWorkerFolder`), with the same order for the proofs,
+and `Clear-SfPcWorkerFolder` is gone. A stop in that move is now Known, not Not
+known. The claim file holds the names of the worker too. That item is
+still open, and it lists the tests and the mutation checks.
