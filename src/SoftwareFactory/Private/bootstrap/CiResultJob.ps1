@@ -63,14 +63,14 @@ function Resolve-SfYamlAlias {
 function Read-SfWorkflowTree {
     <#
         One workflow text as a tree with its jobs: Known, Reason (one phrase,
-        or $null), Root (the top mapping) and Jobs (each a Key and a Value
-        node). $Read is the answer of Read-SfWorkflowJobs, which holds the
+        or $null), Root (the top mapping), Jobs (each a Key and a Value
+        node) and Facts (a place for Get-SfWorkflowStepFact). $Read is the answer of Read-SfWorkflowJobs, which holds the
         limits on the size of a text. The two readers must agree on the ids
         of the jobs: if they do not, one of them was fooled.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Read)
-    $answer = { param($why, $root, $jobs) [pscustomobject]@{ Known = ($null -eq $why); Reason = $why; Root = $root; Jobs = @($jobs) } }
+    $answer = { param($why, $root, $jobs) [pscustomobject]@{ Known = ($null -eq $why); Reason = $why; Root = $root; Jobs = @($jobs); Facts = $null } }
     if (-not $Read.Readable) { return (& $answer $Read.Reason $null @()) }
     $yaml = Read-SfWorkflowYaml -Text ($Read.Lines -join "`n")
     if (-not $yaml.Readable) { return (& $answer $yaml.Reason $null @()) }
@@ -85,6 +85,23 @@ function Read-SfWorkflowTree {
     $jobPairs = @($jobsPairs[0].Value.Pairs)
     if (-not (Test-SfSameText ($jobPairs.Key -join ',') (@($Read.Jobs | ForEach-Object Id) -join ','))) { return (& $answer 'its list of jobs is not clear' $null @()) }
     & $answer $null $yaml.Root $jobPairs
+}
+
+function Read-SfWorkflowText {
+    <#
+        One workflow text as Read (Read-SfWorkflowJobs) and Tree
+        (Read-SfWorkflowTree). $Known, a list of Text and Both,
+        keeps each answer, and only exactly the same text gets it: the merge proof
+        asks for one text more than one time, and one read of a large text
+        takes seconds (SF-CI-READ-TIME-1).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter()][AllowNull()][System.Collections.Generic.List[object]]$Known)
+    if ($null -ne $Known) { foreach ($entry in $Known) { if (Test-SfSameText $entry.Text $Text) { return $entry.Both } } }
+    $read = Read-SfWorkflowJobs -Text $Text
+    $both = [pscustomobject]@{ Read = $read; Tree = (Read-SfWorkflowTree -Read $read) }
+    if ($null -ne $Known) { $Known.Add([pscustomobject]@{ Text = $Text; Both = $both }) }
+    $both
 }
 
 function Find-SfCiResultJob {
@@ -263,23 +280,25 @@ function Get-SfCiResultJobState {
         - ContinueOnError: the ids of the jobs of the workflow that have it,
           or $null when that is not known (SF-CI-CONTINUE-ON-ERROR-1).
         - Differences: the codes of what differs from the factory's own job.
+        - Called: $Called, the answer of Read-SfCalledFile, or $null when
+          nobody asked it (SF-CI-CALLED-FILES-1).
         - Complete: nothing above is wrong, so the guard accepts the job.
         - Sentence: all of it in plain words.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read)
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)]$Read, [Parameter()][AllowNull()][object]$Tree, [Parameter()][AllowNull()][object]$Called)
     $notKnown = {
         param($why)
         [pscustomobject]@{
-            Known = $false; Reason = $why; Count = 0; Complete = $false; Missing = [string[]]@(); HasAlways = $false; ContinueOnError = $null; Differences = [string[]]@()
+            Known = $false; Reason = $why; Count = 0; Complete = $false; Missing = [string[]]@(); HasAlways = $false; ContinueOnError = $null; Differences = [string[]]@(); Called = $Called
             Sentence = "Not known: the factory cannot read $Path, so it cannot tell if the job CI result is there: $why. The guard then refuses each merge. The forms that the factory reads are in the section The CI result job of the factory's docs/agent-guide.md."
         }
     }
-    $tree = Read-SfWorkflowTree -Read $Read
-    $found = Find-SfCiResultJob -Tree $tree
+    if ($null -eq $Tree) { $Tree = Read-SfWorkflowTree -Read $Read }
+    $found = Find-SfCiResultJob -Tree $Tree
     if (-not $found.Known) { return (& $notKnown $found.Reason) }
     $state = [pscustomobject]@{
-        Known = $true; Reason = $null; Count = $found.Jobs.Count; Complete = $false; Missing = [string[]]@(); HasAlways = $false; ContinueOnError = $null; Differences = [string[]]@()
+        Known = $true; Reason = $null; Count = $found.Jobs.Count; Complete = $false; Missing = [string[]]@(); HasAlways = $false; ContinueOnError = $null; Differences = [string[]]@(); Called = $Called
         Sentence = "$($found.Jobs.Count) jobs in $Path have the name CI result. The guard then refuses each merge. Keep one job with that name."
     }
     if ($found.Jobs.Count -ne 1) { return $state }
@@ -305,11 +324,13 @@ function Get-SfCiResultJobState {
     else { $sentences.Add("The job CI result in $Path needs every other job.") }
     if (-not $state.HasAlways) { $sentences.Add('Its if: is not exactly always(), so GitHub can skip it when a job it needs fails.') }
     if ($continue.Sentence) { $sentences.Add($continue.Sentence) }
+    $calledSentence = if ($null -ne $Called) { Get-SfCalledFileSentence -Called $Called } else { $null }
+    if ($calledSentence) { $sentences.Add($calledSentence) }
     if ($differences.Count) {
         $sentences.Add('The job or its workflow is not in the form that the guard accepts, and the guard refuses each merge.')
         foreach ($code in $differences) { $sentences.Add((Get-SfCiResultDifferenceText -Code $code)) }
     }
     $state.Sentence = $sentences -join ' '
-    $state.Complete = -not $state.Missing.Count -and $state.HasAlways -and $continue.Known -and -not $continue.Jobs.Count -and -not $differences.Count
+    $state.Complete = -not $state.Missing.Count -and $state.HasAlways -and $continue.Known -and -not $continue.Jobs.Count -and -not $differences.Count -and -not $calledSentence
     $state
 }

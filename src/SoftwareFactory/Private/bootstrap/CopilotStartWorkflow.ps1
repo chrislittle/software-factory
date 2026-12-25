@@ -56,8 +56,9 @@ function Get-SfCopilotStartWorkflowPlan {
           workflow and no script. Your actions gives the readiness words.
         - add: File is the workflow, for the pull request.
         - same: the target has the text of the template.
-        - differs: the target has another text. The bootstrap never
-          changes it, and Sentence is for Your actions.
+        - differs: the target has another text, or only a file whose name
+          differs in capital letters. The bootstrap never changes it, and
+          Sentence is for Your actions.
         The gate is here, so the text never leaves this file without it.
     #>
     [CmdletBinding()]
@@ -69,7 +70,9 @@ function Get-SfCopilotStartWorkflowPlan {
     $result = { param($state, $sentence, $file) [pscustomobject]@{ State = $state; Sentence = $sentence; File = $file } }
     if (-not (Test-SfCopilotStartWorkflowAllowed -Decision $Decision)) { return (& $result 'refused' $null $null) }
     $text = Get-SfCopilotStartWorkflowText
-    if (@($Target['paths']) -ccontains $path) {
+    $there = Find-SfTargetPath -Paths $Target['paths'] -Path $path
+    if ($there.OtherCase) { return (& $result 'differs' $there.OtherCase $null) }
+    if ($there.Found) {
         if ([string]$Target['files'][$path] -ceq $text) { return (& $result 'same' $null $null) }
         return (& $result 'differs' "$path is not the factory's Copilot start workflow. The bootstrap does not change it. Compare it with the template of the factory." $null)
     }

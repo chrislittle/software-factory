@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 8
+        $script:baseline.schemaVersion | Should -Be 9
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -142,9 +142,9 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, pullRequest, review, securityPass, settings, testRecord, version' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciCalledFiles, ciResult, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, pullRequest, review, securityPass, settings, testRecord, version' }
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, review, securityPass, settings, testRecord, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciCalledFiles, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'jobs of the pull request run on the head'; Key = 'headJobsPull'; Want = 'ciResult' }
         @{ What = 'jobs of the push run on the head'; Key = 'headJobsPush'; Want = 'ciResult' }
@@ -159,9 +159,9 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'item file on main'; Key = 'itemFile'; Want = 'version' }
-        @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
-        @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
-        @{ What = 'CI workflow file at the head'; Key = 'ciHead'; Want = 'ciResultJob' }
+        @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciCalledFiles, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
+        @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciCalledFiles, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
+        @{ What = 'CI workflow file at the head'; Key = 'ciHead'; Want = 'ciCalledFiles, ciResultJob' }
     ) {
         $baseline = Invoke-SfTestProof (New-SfTestAnswers)
         $answers = New-SfTestAnswers
