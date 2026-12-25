@@ -5880,7 +5880,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         # must not end the search for that reason.
         It 'a stop before the status write at the guard step, then <What>, ends with the guard''s reason (no lock: <NoLock>)' -ForEach @(
             foreach ($lock in $false, $true) {
-                @{ What = 'one run with a failed read'; NoLock = $lock; Trace = 'False|1|Not known: the coordinator could not read * This is run 1 of 3 in a row with a failed read.*'
+                @{ What = 'one run with a failed read'; NoLock = $lock; Trace = 'False|1|Not known: the coordinator could not read * Run 1 of 3 in a row has a failed read.*'
                     Before = { param($g, $n) $g.failOn = if ($n -eq 1) { { param($m, $u) $u -like '*/git/matching-refs/*' } } else { $null } } }
                 @{ What = 'one run with CI in progress again'; NoLock = $lock; Trace = 'False|0|The job waits for the owner.*'
                     Before = {
