@@ -6194,7 +6194,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
         $null = Invoke-SfRun
         $doc = Get-SfStatusDoc $gh
         $doc.needsOwner | Should -BeTrue
-        $doc.reason | Should -BeLike 'Risk: Not known. The decider gave no answer. Intake: Not known. The decider gave no answer. To build the job, the owner *changes its state label to Ready.*'
+        $doc.reason | Should -BeLike 'Risk: Not known. The decider gave no answer. Intake: Not known. The decider gave no answer. To build the job, the owner *changes its state label to Ready, and removes the label that makes the job wait.*'
         Get-SfLabelsSorted $gh | Should -BeExactly 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
         # The owner does what the reason says, in either order: the state
         # first with the flag still there moves nothing.
@@ -6397,7 +6397,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             @{ What = 'the answer is from the owner through the GitHub App claude, as a builder posts'; Login = 'contoso-owner'; App = 'claude'; Asks = $true }
             @{ What = 'the answer is from a stranger'; Login = 'contoso-stranger'; App = $null; Asks = $true }
             @{ What = 'the answer is from the decider login with no GitHub App'; Login = 'contoso-decider[bot]'; App = $null; Asks = $true }
-            @{ What = 'the answer was edited'; Login = $null; Edit = $true; Why = '*An answer of the decider was changed after the decider wrote it.*' }
+            @{ What = 'the answer was edited'; Login = $null; Edit = $true; Why = '*An answer of the decider changed after the decider wrote it.*' }
             @{ What = 'two answers disagree on the intake'; Login = $null; OtherAnswer = @{ intake = 'not-for-the-factory' }; Why = '*The decider gave two answers that do not agree.*' }
         ) {
             $gh = New-SfIntakeGitHub -Json $null -Labels 'scope:one-job', 'complexity:simple', 'risk:risky' -NotPaused
