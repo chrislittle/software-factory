@@ -82,6 +82,10 @@ Each of these shapes has passed a broken change in an earlier project:
   writer.
 - **Test data must be able to disagree:** two jobs with the same commit id
   cannot show a guard that reads the wrong commit.
+- A stand-in process id that a real process can have, while the code under
+  test asks the real system about it. The test then fails by chance. Use an id
+  that no process has. Spot: set the id to a live process with a child, and
+  run the test.
 
 ## Mutation checks
 
