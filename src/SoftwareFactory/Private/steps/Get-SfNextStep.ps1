@@ -839,8 +839,9 @@ function Get-SfNextStep {
         $rules = $Job['labelRules']
         $isRules = ($rules -is [System.Collections.IDictionary])
         $ownerNext = ($hasOwnerLabel -or ($isRules -and $rules['ownerWait'] -is [bool] -and $rules['ownerWait']))
-        $goesOn = ($state -and -not $problem -and ($state -cnotin (Get-SfLabelRuleStates) -or
-                ($isRules -and $rules['known'] -ne $false -and -not (Get-SfLabelRuleStop -Rules $rules))))
+        # Labels that were not read are a label problem. At Merged and Stopped
+        # the words are the sentence of the state ($over).
+        $goesOn = (-not $problem -and $isRules -and $rules['known'] -ne $false -and -not (Get-SfLabelRuleStop -Rules $rules))
         $words = Get-SfReadWaitWords -Names $failedReads -Counted $counted -Limit $limit -Over $over -OwnerLabel:$ownerNext -NextNotKnown:(-not $goesOn)
         $waiting = Build-SfNextStepResult -Context $countCtx -Step 'read-wait' -Reason $words -BaseStatus $base
         # The label on the job ticket says that the job waits for the owner.

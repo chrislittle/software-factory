@@ -2554,6 +2554,15 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             @((Get-SfStep $job).Actions).Count | Should -Be 0
         }
 
+        It 'a round change that does not count beside two round labels: the status has the steps for the owner, and no mark' {
+            $rules = [ordered]@{ ownerWait = $false; round = 'Round: a change does not count.'; workType = $null; known = $true }
+            $out = Get-SfStep (New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'round:2'); statusComment = $script:marked; labelRules = $rules })
+            Get-SfDoOrder $out | Should -Be 'labels,write-status'
+            $out.Status.reason | Should -BeExactly 'Round: a change does not count.'
+            $out.Status.needsOwner | Should -BeTrue
+            $out.Status.readWaitAt | Should -BeNullOrEmpty
+        }
+
         It 'a step that failed beside two round labels: the status has the cause of the stop, and not the end of the read wait' {
             $body = New-SfCountedBody 0 -Reason 'All reads of this job work again. The job goes on.'
             $out = Get-SfStep (New-SfJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'round:2'); statusComment = $body; stopReason = 'The coordinator could not do a step.' })

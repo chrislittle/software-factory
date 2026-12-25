@@ -156,3 +156,29 @@ comments. Each test that held an old rule changed, with a comment.
 Mutation checks of the merge: 15 applied, 15 caught. They include: a failed
 read that ends the search, a mark that stays in the search, a time limit that
 comes before the failed read, and a start on the PC beside the mark.
+
+**Review of the merge** (commit 46f07441, FIX FIRST). Nothing started, nothing
+merged and no label went off, but some words were wrong. Each code fix had a
+test that failed first.
+
+1. The reason said that the job goes on by itself when it does not. After a
+   removal of the label by another account, the reason now says that the job
+   also waits for the owner. When the labels or who changed them were not read,
+   or when they do not fit, the reason does not say what the job does next.
+2. With labels that do not fit, no run wrote the status comment. So the mark
+   or "The job goes on." stayed there. The step table now writes the label
+   problem with the wait, and keeps the state and the round of the comment. It
+   does this before the end of the read wait. The same is true for a stop.
+   With the owner's label on at Merged, or at Stopped with labels that do not
+   fit, the first good run takes the mark away too. A job ticket with no
+   status comment still gets none (SF-WAIT-REASON-NO-ROUND-1, now smaller).
+3. The hourly run does not step a job with the owner's label, so the mark
+   stays after GitHub answers. Not fixed here: SF-OWNER-FLAG-NO-RUN-1 and
+   design section 14.1 have the case.
+4. A failed read can lose the owner's acceptance of a risk. Not fixed here:
+   SF-READ-WAIT-OLD-REASON-1 has the case.
+
+Mutation checks of the round: 19 applied, 19 caught. Three survived at first.
+One showed a missing test, which is there now. Two conditions could never
+matter, so they are out of the code. The checks include: "goes on by itself"
+with labels that nobody read, and a label problem with no status write.
