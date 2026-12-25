@@ -547,6 +547,9 @@ Describe 'the step table: the labels that gate a step' {
                 builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'allowed'; paused = $false; failedReads = @()
                 branchRisk = [ordered]@{ result = 'normal'; reason = $null }; builderPlace = 'pc'
                 workerScripts = [ordered]@{ builder = [ordered]@{ result = 'present'; reason = $null } }
+                # A Ready job needs the answer of the work type label check: a missing answer is
+                # Not known and waits (SF-ROUTE-PIN-1).
+                workTypeAnswer = [ordered]@{ result = 'can'; reason = $null }
                 labelRules = $Rules
             }
             foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }

@@ -2,14 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.com/software-factory/schemas/job-facts-answer.schema.json",
   "title": "The decider's answers about the job facts of one job ticket",
-  "description": "What the decider answers at intake about the three job facts of one job ticket: the scope, the complexity and the risk (design section 4, The job facts and The intake step; section 6). The decider writes it (SF-DECIDER-1). The coordinator reads it (Get-SfJobFactsWrite, SF-ROUTE-INPUTS-1) and writes the labels; the decider writes no label. A document the schema refuses, or one for another job ticket or item, is not sure for each fact. The reasons are text for the owner; the coordinator never copies them into a status comment.",
+  "description": "What the decider answers at intake about one job ticket: the intake answer (is the job for the factory), and the three job facts, the scope, the complexity and the risk (design section 4, The job facts, The intake step and The intake answer; section 6). The decider writes it (SF-DECIDER-1). The coordinator reads it (Get-SfJobFactsWrite, SF-ROUTE-INPUTS-1) and writes the labels, and it moves the job to Ready only on the intake answer eligible (SF-INTAKE-READY-1); the decider writes no label. A document the schema refuses, or one for another job ticket or item, is not sure for each answer. The reasons are text for the owner; the coordinator never copies them into a status comment.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "issue", "item", "scope", "complexity", "risk"],
+  "required": ["schemaVersion", "issue", "item", "intake", "scope", "complexity", "risk"],
   "properties": {
-    "schemaVersion": { "description": "The version of this schema.", "const": 1 },
+    "schemaVersion": { "description": "The version of this schema.", "const": 2 },
     "issue": { "description": "The number of the job ticket that the answers are for.", "type": "integer", "minimum": 1, "maximum": 2147483647 },
     "item": { "description": "The item ID of the job ticket, as its title gives it.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
+    "intake": {
+      "description": "Whether the factory can do the job (design section 4, The intake answer). eligible: a worker can do the whole item as a change of files in the target repository. not-for-the-factory: the item needs a decision of the owner first, or an act by hand outside the repository, or it changes no file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer", "reason"],
+      "properties": {
+        "answer": { "enum": ["eligible", "not-for-the-factory", "not-sure"] },
+        "reason": { "$ref": "#/$defs/reason" }
+      }
+    },
     "scope": {
       "description": "One job, or a feature that needs a design (design section 4a).",
       "type": "object",
