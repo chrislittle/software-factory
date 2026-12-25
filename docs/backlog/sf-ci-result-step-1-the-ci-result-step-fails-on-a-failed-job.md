@@ -153,6 +153,36 @@ the node tests passed. Two merges came after it: words of SF-OWNER-LABEL-RULE-1
 (`dbc88a52`), and `main` at `ed5c5540` (SF-PC-COPILOT-DENIALS-1). The touched
 test files ran again on them.
 
+**Round 3, state at the stop (2026-12-25).** A second model family read commit
+`3efe38dc` and found two ways around the check. Both let the whole guard allow
+the merge. The new tests showed it before the change. Both are fixed.
+
+1. `-ceq` does not see U+200B, so the runs of `ci<U+200B>.yml` counted as the
+   runs of `ci.yml`. The guard now compares the commit, the workflow file, the
+   status and the conclusion of each run character by character.
+2. A hashtable literal ignores case, so the text of `ci.yml` was read as the
+   text of `CI.yml`. The files at the head commit are now a list. Only the one
+   entry with the exact path counts.
+
+Siblings done: the commit and the name of a job, and the base branch against
+the default branch. The choice of the CI workflow was exact already, and now
+has a test. Siblings not done, with the reason for each: the commit of a
+record, and the `type`, `encoding` and file name end in `MergeProofGitHub.ps1`.
+They are in SF-ORDINAL-COMPARE-2, with the older compares.
+
+Tests that ran: `OrdinalCompare` (new) 24 passed, on the last code. Before the
+last test was added, `CoordinatorNoMerge` 126, `MergeProof` 277 and
+`CiResultJob` 265 passed. The product code did not change after that.
+
+Mutation checks: 20 applied, 18 caught. The two that were not caught change
+which reason the guard gives for a status that only looks like `completed`. A
+test for it is added, and both were applied again and caught. A compare of the
+commit put back to `-ceq` was not tried: the commit is checked for its shape
+first, so no input can show the difference.
+
+NOT done at the stop: the full suite and the node tests did not run on this
+commit. The other test files did not run either.
+
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list
 (SF-BOOTSTRAP-CI-WAKE-1).
