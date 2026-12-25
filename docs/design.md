@@ -1696,8 +1696,9 @@ the label, and a status comment that does not show the wait:
   after it, one time each. While the label is off, no other step runs. If the
   head commit moved, that run writes nothing, and the next run sets the label
   again. While the guard's head commit differs in every run, the label stays
-  off, and the job still moves nowhere (SF-GUARD-STALE-LOOP-1). If the run stops between the two writes, the next run writes the
-  reason with no notice (SF-STOP-REASON-KILL-1).
+  off, and the job still moves nowhere (SF-GUARD-STALE-LOOP-1). If the run
+  stops between the two writes, the next run writes the reason with no notice
+  (SF-STOP-REASON-KILL-1).
 - At To sort, after such a removal, the coordinator reads the decider's answer
   as for a job with the label on. So it asks the decider nothing, and the
   reason is never about the removed label itself.
