@@ -41,6 +41,32 @@ to 8 and 10 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
 `tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
 samples).
 
+## work-types v3 -> v5 (2026-12-24, SF-WORKER-TIME-LIMIT-1)
+
+**Change.** `schemaVersion` is 5. A new field, `timeLimitMinutes`: the time
+limit of one worker run, a whole number from 1 to 10080. An entry with the
+role `builder`, `reviewer` or `security-reviewer` must have it. No other
+entry can have it. The bootstrap's catalogue, the two samples and the demo
+data of the app are version 5, with 1440 minutes in each such entry.
+`ConvertFrom-SfWorkTypeRegistry` gives back version 5.
+
+There is no version 4 on main. An open branch of SF-MODEL-CHOICE-1 uses that
+number, so this change does not take it. The reader refuses version 4 by
+name. That branch takes a later number when it merges.
+
+**Why.** A worker that never ends kept its job waiting with no end and no
+reason (design section 14.3). The coordinator, the command on the PC and the
+start of a cloud worker now read the limit.
+
+**Old documents.** The reader still reads versions 1, 2 and 3. It gives each
+builder, reviewer and security reviewer entry the default of 1440 minutes
+(`Get-SfWorkerTimeLimitDefault`), and never reads a missing limit as "no
+limit". A worker whose work type is no longer in the registry gets the same
+default. A document of version 1, 2 or 3 that holds the field is refused. A
+factory from before this change refuses a version 5 registry by name. So
+update the factory in each place where it runs before the registry of the
+target.
+
 ## merge-proof v7 -> v8 (2026-12-24, SF-CI-RESULT-STEP-1)
 
 **Change.** `schemaVersion` is 8. `ciResultJob`, when `found` is true, has one

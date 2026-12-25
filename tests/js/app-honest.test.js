@@ -78,6 +78,22 @@ test('every field of a work type is named in the work type panel', () => {
   eq(shown.filter(f => !TYPE_FIELDS.includes(f)), [], 'names that are no field');
 });
 
+/* SF-WORKER-TIME-LIMIT-1 (design section 14.3): the panel shows the time
+ * limit of one run, and never reads a missing one as "no limit". */
+test('the work type panel shows the time limit of one run, or Not known', () => {
+  const words = (key, change) => {
+    const e = JSON.parse(JSON.stringify(repo()));
+    change(e.registry.document.workTypes.find(t => t.key === key));
+    return text(app.typeDrawerBody(typeRow(e, key)));
+  };
+  ok(words('claude-reviewer', t => { t.timeLimitMinutes = 90; }).includes('90 minutes for one run'), 'the value of the registry');
+  for (const bad of [undefined, null, 0, 1.5, '90']) {
+    const w = words('claude-reviewer', t => { if (bad === undefined) { delete t.timeLimitMinutes; } else { t.timeLimitMinutes = bad; } });
+    ok(/Time limit\s*timeLimitMinutes\s*Not known/.test(w), 'Not known for ' + JSON.stringify(bad));
+  }
+  ok(words('routine-decider', () => {}).includes('None: it gets no start record'), 'an entry with no start record');
+});
+
 test('each screen that shows a value of a file names the file, its fields and how to change it', () => {
   const S = '.factory/settings.json', R = '.factory/work-types.json';
   const want = {

@@ -5,8 +5,9 @@
 #
 # Where it runs: on the owner's PC. The command Invoke-SfPcWorkerRun reads
 # this file from the default branch, and runs it in the worker folder when
-# the job ticket has factory:stopped. It ends the worker of the worker
-# folder, and every process that the worker started.
+# the job ticket has factory:stopped, or when the worker is past the time
+# limit of its work type (design section 14.3). It ends the worker of the
+# worker folder, and every process that the worker started.
 #
 # The work is in the factory module (Invoke-SfPcWorkerScript), so every call
 # that leaves the process goes through the module's boundary folder. The
