@@ -1959,9 +1959,15 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         @{ Name = 'other job'; Text = '{ "repository": "contoso/target", "job": 12, "workType": "claude-code-pc-builder", "kind": "builder", "round": 1, "startCommit": null, "startRecord": 5001 }' }
         @{ Name = 'a number too big'; Text = '{ "repository": "contoso/target", "job": 99999999999999999999999, "workType": "claude-code-pc-builder", "kind": "builder", "round": 1, "startCommit": null, "startRecord": 5001 }' }
         @{ Name = 'not JSON'; Text = 'FAKE' }
+        @{ Name = 'no file, and no claim file'; Text = $null }
     ) {
         $folder = New-SfTestWorkerFolder
-        [System.IO.File]::WriteAllText((Join-Path $folder 'worker-folder.json'), $Text)
+        # With the file of a claim, a names file that cannot be read is still no stopped clear.
+        if ($Text) {
+            [System.IO.File]::WriteAllText((Join-Path $folder 'worker-folder.json'), $Text)
+            [System.IO.File]::WriteAllText((Join-Path $folder "claim-$('o' * 32)"), 'x')
+        }
+        else { [System.IO.File]::Delete((Join-Path $folder 'worker-folder.json')) }
         $said = Get-SfTestDenialLines (Invoke-SfTestRun)
         @($said).Count | Should -Be 1
         $said | Should -Match '^The worker folder [0-9a-f]{12}/builder-1-[0-9a-f]{8}: Permission denials of Claude Code: Not known\. The command could not read whose worker it was\.$'
@@ -2079,6 +2085,8 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
 
         # The proof of the claim is in the folder at every point after the claim file.
         @([System.IO.Directory]::GetFiles($folder, 'claim-*') | Where-Object { $_ -notlike '*claim-oooo*' }).Count | Should -Be 1
+        # No copy has the name worker.log before it is whole.
+        if ($Part) { @(Get-ChildItem -LiteralPath $env:SF_PC_WORKER_ROOT -Recurse -File -Filter 'worker.log').Count | Should -Be 1 }
         $script:h.dead = $false
         $script:h.killAt = 0
         $script:left = @{ Copies = 9; Deletes = 99; Part = $false }

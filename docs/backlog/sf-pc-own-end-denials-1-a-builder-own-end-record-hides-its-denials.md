@@ -54,38 +54,42 @@ fourth sandbox run. It failed on the old code with no line.
   mark is local, and which gap is left.
 - A line of a status script uses the same mark. A status that stayed Not
   known gave the denied command in each run. Now it gives it one time.
-- A start into the folder of an earlier worker deleted its log. When no
-  finished run showed the denials, the folder is now set aside, without its
-  clone. It stays on the PC until the clean-up of SF-PC-WORKER-FOLDERS-1
-  deletes it.
+- A start into the folder of an earlier worker deletes its log. When no
+  finished run showed the denials, the start first copies the names and the
+  log to a folder beside it (`-old-` and 8 characters). The copy stays on the
+  PC until the clean-up of SF-PC-WORKER-FOLDERS-1 deletes it.
 - The first run after this change gives one line for each older worker folder
   on the PC.
 
-**What the merge with two other branches must keep true**
+**What the merge with SF-PC-WORKER-FOLDERS-1 must keep true** (it merges after
+this branch; SF-PC-WORKER-FOLDER-MOVE-1 is merged in, see below)
 
-- SF-PC-WORKER-FOLDERS-1 deletes worker folders. The new step must come before
-  that delete. The delete of a folder with its log must also ask for a mark of
-  an earlier run (`Get-SfPcDenialMark` is not `none`), or keep the folder: the
-  marks of this run come after the delete. The clone can go at any time. The
-  marks go last, or the job folder never becomes empty.
-- That branch sets each older folder aside at a start, with the same name
-  form (`-old-` and 8 characters). Then `Move-SfPcUnshownLog` can go. The walk
-  reads such folders already. Both branches also read `worker-folder.json`.
-  One reader is enough.
-- `PcWorkerFolder.ps1` here is the same file, byte for byte, as in
-  SF-PC-WORKER-FOLDER-MOVE-1. SF-PC-WORKER-FOLDERS-1 has the same two
-  functions in its longer file of that name: take the longer file.
-- SF-PC-WORKER-FOLDER-MOVE-1 clears the worker folder at a start.
-  `Move-SfPcUnshownLog` must run before that clear. The new claim file must
-  stay in the folder of the new start, or be written there again. Its claim
-  file and its clear check the path for a link, with the same words. Then the
-  two calls of `Get-SfPcWorkerLinkProblem` can go, if the move also comes
-  after such a check.
-- `Invoke-SfPcWorkerRun.ps1` makes the worker folder (`CreateDirectory`) before
-  it runs a script, outside each `try`. A job folder that is a link with no
-  target throws there, and stops every job. SF-PC-WORKER-FOLDER-MOVE-1 removes
-  that call, and merges before this branch: the merge must not bring it back.
-- The marks are written after every other step of the run.
+- The step of the denials comes before the clean-up in a run. The marks come
+  after every other step.
+- The clean-up deletes a log only when a mark of an earlier run is there
+  (`Get-SfPcDenialMark` is not `none`), or when the worker is no Claude Code
+  worker. The marks of the same run come after the delete, so they do not
+  count. The clone can go at any time.
+- The marks beside a worker folder go after the folder and each of its
+  `-old-` folders, or the job folder never becomes empty. The files are
+  `<folder>.<start record id>.denials-shown` and `.denials-not-known`.
+- `New-SfPcWorkerFolder` moves the files of the earlier worker one by one, the
+  names first. A run that stops there leaves the log in the first folder, with
+  a claim file and no names. This branch gives such a folder no line, because
+  its own copy was whole before the first delete (`Test-SfPcClearStopped`). So
+  `Copy-SfPcUnshownLog` must stay before the first move. If the move replaces
+  it, the log must reach the `-old-` folder before the names leave the first
+  folder. The kill tests of the joined start must pass with the new function.
+- When both the copy and the moved files stay, the same worker has two `-old-`
+  folders. They have one mark, so one line shows.
+- A copy that stopped partway is an `-old-` folder with `worker-folder.json`
+  alone, or with `worker.log.part`. It has no claim file. The clean-up must
+  delete it as an `-old-` folder.
+- One copy of `Test-SfPcLink`, `Get-SfPcFolderLinkProblem` and
+  `Get-SfPcFolderLinkWords`. `PcWorkerFolder.ps1` here is the file of
+  SF-PC-WORKER-FOLDER-MOVE-1: take the longer file of that name.
+- One reader of the names is enough: `Read-SfPcDenialWorkerNames` here,
+  `Read-SfPcWorkerFolderFile` there. It must open no link and no named pipe.
 
 **Tests.** `PcWorkerStart.Tests.ps1`, the part "the denied commands of a worker
 that ended": the item's case, a ticket in another state or closed, the pause,
@@ -209,3 +213,34 @@ FactoryWords. CI runs the full suite on the head.
 Mutation checks of these notes: 3 applied, 3 caught (the workers of unread
 lines not left out, a line with other words left out too, no time limit for
 the status logs).
+
+### The merge of SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-25)
+
+- The link check is there once before the claim (`Write-SfPcWorkerClaimFile`)
+  and once after it (`Clear-SfPcWorkerFolder`). `Get-SfPcWorkerLinkProblem` of
+  this branch is gone.
+- `Move-SfPcUnshownLog` gave the whole folder a new name, and the file
+  `claim-<token>` went with it. A run that stopped there left a claim with no
+  proof. `Copy-SfPcUnshownLog` replaces it. The clear calls it after its check
+  for a link and before its first delete. The order of the clear did not
+  change.
+- A run that stops between the claim and the end of the clear leaves the log
+  of the earlier worker in the folder. The status line of the new worker then
+  gave the denials of the earlier one. Now they go out of that line.
+- `CreateDirectory` before a script did not come back.
+- The state `began` of `Get-SfPcWorkerNoRecordState` decides which folder waits
+  for the grace time.
+- The words of a Copilot CLI builder stay as the status script gives them. The
+  step writes no mark for them. Part 5 of SF-PC-COPILOT-DENIALS-1 stays open.
+
+**Tests of the merge.** A run into the folder of an earlier worker stops at
+each of 14 points: the three steps of the model, the copy of the names, the
+copy of the log and its middle, and each of eight deletes. Four later runs
+name the denial one time, and the new worker has one claim and one end record.
+Other tests: a start with no stop, a log over the limit, a process that began,
+and the Copilot CLI words.
+
+**Mutation checks of the merge.** 20 applied, 20 caught. Four passed at first.
+One was applied wrongly, and three got a test: a names file that cannot be
+read beside a claim file, no names file and no claim file, and a log that has
+its name before it is whole.
