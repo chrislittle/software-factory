@@ -6633,6 +6633,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
 
             It '<What>: the owner ends the wait, and the job goes to Ready' -ForEach @(
                 @{ What = 'the owner wrote the risk label'; Risk = 'not-sure'; Label = 'risk:risky' }
+                @{ What = 'the owner wrote the risk label with capitals'; Risk = 'not-sure'; Label = 'Risk:risky' }
                 @{ What = 'a new answer says normal'; Risk = 'normal'; Label = $null }
             ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
@@ -6647,6 +6648,24 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = $Risk })) -Login $script:deciderLogin -App $script:deciderApp
                 $null = Invoke-SfIntakeRun $gh
                 Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
+            # A risk label in any case answers the doubt, so the events are not
+            # read for it (SF-RISK-LABEL-CASE-1). Here they are Not known: only
+            # a job ticket with no risk label shows that.
+            It 'the labels <Labels>: the events count for the risk: <Read>' -ForEach @(
+                @{ Labels = @('risk:risky'); Read = $false }
+                @{ Labels = @('Risk:risky'); Read = $false }
+                @{ Labels = @('RISK:.github'); Read = $false }
+                @{ Labels = @('scope:one-job'); Read = $true }
+            ) {
+                $out = InModuleScope SoftwareFactory -Parameters @{ l = $Labels; json = (Get-SfAnswerWith @{ risk = 'not-sure' }) } {
+                    param($l, $json)
+                    Mock Get-SfShownOwnerWait { [pscustomobject]@{ At = [DateTimeOffset]::UnixEpoch; Reason = (Get-SfRiskNotSureWords) } }
+                    Get-SfRiskAcceptedState -Context @{ Sources = @(); Owners = @('contoso-owner') } -Job 7 -Labels $l -Answer ([pscustomobject]@{ Result = 'answer'; Text = $json; At = [DateTimeOffset]::UnixEpoch }) -Item (ConvertFrom-Json $json).item -Comments @() -LabelEvents $null
+                }
+                $out.Accepted | Should -BeFalse
+                $out.Failed | Should -Be $Read
             }
 
             # One run decides on one list of issue events, for the label rules

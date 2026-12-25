@@ -306,7 +306,7 @@ function Get-SfRiskAcceptedState {
         [Parameter()][AllowNull()][object]$LabelEvents
     )
     $out = { param($accepted, $failed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed } }
-    if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or @($Labels | Where-Object { $_ -clike 'risk:*' }).Count) { return (& $out $false $false) }
+    if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or (Test-SfRiskLabel -Labels $Labels)) { return (& $out $false $false) }
     $said = ConvertFrom-SfJobFactsAnswer -Json $Answer.Text -Issue $Job -Item $Item
     if ($said.Intake -cne 'eligible' -or $said.Risk -cne 'not-sure') { return (& $out $false $false) }
     $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
