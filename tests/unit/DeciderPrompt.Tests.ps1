@@ -476,7 +476,7 @@ Describe 'New-SfDeciderAnswerComment: the factory builds the answer comment' {
     }
 
     It 'the prompt gives the rules that the factory holds for a sentence' {
-        foreach ($words in 'two or three sentences', 'at most 25 words and at most 300 characters', 'no `@`', 'no issue reference', 'no link', 'no full commit ID', 'The factory makes the answer `not-sure`', 'It cannot check the other rules, so you must obey them.') {
+        foreach ($words in 'two or three sentences', 'at most 25 words and at most 300 characters', 'no `@`', 'no issue reference', 'no link', 'no full commit ID', '`C#12`', '`#0a7d33`', '`GET /issues/7`', '`handlers[name](value)`', 'The factory makes the answer `not-sure`', 'It cannot check the other rules, so you must obey them.') {
             $script:prompt | Should -Match ([regex]::Escape($words))
         }
         $example = @(Get-SfPromptJsonBlock $script:prompt)[0] | ConvertFrom-Json -AsHashtable

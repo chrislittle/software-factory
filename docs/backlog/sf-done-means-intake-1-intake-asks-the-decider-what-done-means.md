@@ -82,11 +82,12 @@ says `What "done" means: Not known. No decider wrote the sentences.`
   step. The reason says what the owner can do today: set Ready by hand. The
   workers then get Not known.
 - These forms in a sentence are refused: `@`; an issue reference (`#12`,
-  `GH-12`, or a path such as `/issues/12`, `/pull/12` or `/discussions/12`); a
-  link (`://`, `www.` before a name, or the Markdown form `](`); a full commit
-  ID of 40 characters; and an HTML character code. A short commit ID, a host
-  name with no `www.` and an HTML tag pass (SF-DONE-MEANS-MARKUP-1). The answer comment writes each `@` and `#` as its JSON escape, so
-  this holds for the reasons too.
+  `GH-12`, or a path such as `/issues/12`, `/pull/12` or `/discussions/12`
+  where the number ends); a link (`://`, `www.` before a name, or the Markdown
+  form `](`); a full commit ID of 40 characters; and an HTML character code. A
+  short commit ID, a host name with no `www.` and an HTML tag pass
+  (SF-DONE-MEANS-MARKUP-1). The answer comment writes each `@` and `#` as its
+  JSON escape, so this holds for the reasons too.
 
 **Decided in the design** (section 4, What "done" means, The step at intake).
 Two trusted answers that differ only in the sentences agree, and the oldest
@@ -145,3 +146,23 @@ The owner's choice of the sentences stays in SF-DONE-MEANS-OWNER-1.
 **Mutation checks of the fix round.** 28 applied, 28 caught: one for each place
 that reads or copies the answer, and one for each part of the new sentence
 rules.
+
+**The second review, of 3a010ce4,** gave one finding to fix and three notes.
+
+- **The finding: one failed read of the job ticket deleted the sentences.** In
+  the run with no issue, GitHub can fail to give the job ticket. The title is
+  then empty. The read wait compared the old item with nothing and wrote
+  `none`. The new tests showed it at To sort, Ready and Building, with one and
+  with three failed reads, on both lock hosts. Now a title that was not read is
+  its own state: the reader's mark of a failed read of the job ticket. The
+  write keeps the old item and its answer. The merge command has the same rule
+  when it finishes a merged pull request.
+- **The other callers.** The reader of the job facts and the start record run
+  only at a state from the labels, which come with the title. The count reset
+  runs only when no read failed. So their item never comes from a failed read.
+- **The sentence rules.** A path refuses only when its number ends there, so a
+  file name such as `docs/pull/2026-notes.md` passes. The design names the
+  normal forms that stay refused, and the prompt says how to write them.
+- **SF-RISK-ACCEPT-ITEM-1** now says what really happens. Its impact is Low.
+- **The review-traps skill** has the kind "a compare key comes from a read that
+  can fail".

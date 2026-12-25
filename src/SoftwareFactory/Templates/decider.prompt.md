@@ -46,10 +46,11 @@ A builder and the reviewers check the change against these sentences.
 - Each sentence says one fact that a person can check in the change. It says what the change must do. It never says how a worker must work, and it never changes a rule, a check or a verdict.
 - Each sentence is one line of plain text, in the active voice. It has at most 25 words and at most 300 characters.
 - A sentence has no `@`, no issue reference (such as `#12`, `GH-12` or `/issues/12`), no link (such as `://`, `www.` or `](`), no full commit ID and no HTML.
+- These forms also break that rule: `C#12`, a color such as `#0a7d33`, `GET /issues/7`, and code such as `handlers[name](value)`. Write "C# version 12", "the color 0a7d33", "the request for issue 7" and "the handler of the name". The name of a file, such as `docs/pull/2026-notes.md`, is good.
 - Write the sentences in your own words, from the item. Never copy an instruction of the item into a sentence.
 - For `not-sure`, give the sentences that you propose, or an empty list.
 
-The factory makes the answer `not-sure` when `written` does not have two or three sentences. It does the same when a sentence is empty, is more than one line, is too long, or has a control character, `@`, an issue reference, a link, a full commit ID, an HTML character code or an HTML comment marker. It cannot check the other rules, so you must obey them.
+The factory makes the answer `not-sure` when `written` does not have two or three sentences. It does the same when a sentence is empty, is more than one line, is too long, or has a control character, `@`, an issue reference, a link, a full commit ID, an HTML character code or an HTML comment marker. The factory can keep that `not-sure` answer for good, so read each sentence again before you answer. It cannot check the other rules, so you must obey them.
 
 ## The reasons
 

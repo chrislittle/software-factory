@@ -1155,6 +1155,11 @@ version 3). The field has an answer and a list of sentences.
     again (SF-DONE-MEANS-NEW-ITEM-1).
   - **The old item ID comes back.** The answer counts again only when no
     status write came between the two changes.
+  - **GitHub does not give the title.** The item of the job is then Not known.
+    That is not another item, and not a title with no item ID. A write that
+    the coordinator or the merge command makes in that run comes from the old
+    status comment. It keeps the old item and its answer as they were. No
+    worker starts in that run. The next run that reads the title compares.
 - **The item file changes after intake.** The sentences stay as they are.
   A reviewer reads the item file and the sentences. If they do not agree,
   the reviewer writes a finding. No code finds the change
@@ -1234,11 +1239,16 @@ version 3). The field has an answer and a list of sentences.
 - **No `@`, no reference, no link** (SF-DONE-MEANS-INTAKE-1). The rules for
   a sentence also refuse these forms:
   - the character `@`;
-  - an issue reference: `#12`, `GH-12`, or a path such as `/issues/12`,
-    `/pull/12` or `/discussions/12`;
+  - an issue reference: `#` before a digit, `GH-12`, or a path such as
+    `/issues/12`, `/pull/12` or `/discussions/12` where the number ends;
   - a link: `://`, `www.` before a name, or the Markdown form `](`;
   - a full commit ID of 40 characters;
   - an HTML character code, such as `&commat;`, which can stand for `@`.
+
+  Some normal sentences hold such a form, and they stay refused: `C#12`, a
+  color such as `#0a7d33`, `GET /issues/7`, and code such as
+  `handlers[name](value)`. The prompt tells the decider how to write each one.
+  A file name such as `docs/pull/2026-notes.md` or `docs/issues/7.md` passes.
 
   Other forms pass: a short commit ID, a host name with no `www.`, and an
   HTML tag (SF-DONE-MEANS-MARKUP-1). GitHub can make a mention or a

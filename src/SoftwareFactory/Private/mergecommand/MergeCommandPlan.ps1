@@ -127,7 +127,8 @@ function New-SfMergeCommandStatus {
         read. What "done" means stays as the coordinator's status document
         has it (SF-DONE-MEANS-1), as in every status write of the step table:
         only when it is for the item in the title of the job ticket now
-        (SF-DONE-MEANS-INTAKE-1).
+        (SF-DONE-MEANS-INTAKE-1). When GitHub did not give the title, it stays
+        with the old item: a title that was not read is not another item.
     #>
     [CmdletBinding()]
     param(
@@ -193,7 +194,7 @@ function New-SfMergeCommandStatus {
         needsOwner    = [bool]($all -ccontains 'factory:needs-owner')
         failedReadRuns = 0
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
-        doneMeans     = Get-SfStatusDoneMeansField -Status $Existing -Item (Get-SfJobItemId -Title $title)
+        doneMeans     = Get-SfStatusDoneMeansField -Status $Existing -Item (Get-SfJobItemId -Title $title) -TitleNotRead:($null -eq $title)
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }
     }
     try { $body = ConvertTo-SfStatusComment -Status $doc }

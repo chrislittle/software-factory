@@ -249,6 +249,10 @@ reviewer reports it under NEW TRAP KINDS).
   job ticket names another item), the old value counts for the new subject, or
   blocks its value. Spot: change the subject after the store, then run each
   reader and each writer that copies the value.
+- A compare key comes from a read that can fail. The empty key then means
+  "different", and the write deletes good data. Spot: for each caller of the
+  compare, make the read of the key fail. "Not read" needs its own answer,
+  apart from "read, and different".
 - The test model repairs the fault that the test puts in: a removed event comes
   back, or a delay ends on a read of something else. The test passes and proves
   nothing. Spot: check that the fault is still there when the code reads it.

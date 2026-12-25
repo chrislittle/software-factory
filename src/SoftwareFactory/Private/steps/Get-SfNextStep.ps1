@@ -258,8 +258,10 @@ function Build-SfNextStepResult {
     if (-not $Context.canWriteStatus -and ($readWait -or $null -ne $BaseStatus)) {
         if ($null -eq $BaseStatus) { return (& $nothingWritten "$Reason The coordinator cannot write the count with no labels and no status comment, so it wrote nothing.") }
         # Version 3, with what "done" means as the comment had it
-        # (SF-DONE-MEANS-1): every status write keeps the first answer.
-        $doc = Copy-SfStatusAsVersion3 -Status $BaseStatus -Item $Context.item
+        # (SF-DONE-MEANS-1): every status write keeps the first answer. This
+        # is the write of a run that GitHub gave no job ticket: the title is
+        # then not read, which is not "another item" (SF-DONE-MEANS-INTAKE-1).
+        $doc = Copy-SfStatusAsVersion3 -Status $BaseStatus -Item $Context.item -TitleNotRead:$Context.titleNotRead
         $doc['failedReadRuns'] = [int]$Context.failedReadRuns
         $doc['needsOwner'] = [bool]$owner
         $doc['reason'] = $Reason
@@ -637,6 +639,10 @@ function Get-SfNextStep {
         canWriteStatus = (-not $problem -and $read.Result -in 'none', 'ok')
         issue          = $Job['issue']
         item           = $Job['item']
+        # The reader's own mark of a job ticket that GitHub did not give
+        # (ConvertTo-SfCoordinatorJob). An empty item alone is a title that
+        # was read and has no item ID.
+        titleNotRead   = ($failedReads -ccontains 'the job ticket')
         state          = $state
         round          = $round
         workType       = $(if ($workerLabels.Count -eq 1) { $workerLabels[0].Substring('worker:'.Length) } else { $null })

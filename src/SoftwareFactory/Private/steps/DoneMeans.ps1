@@ -55,7 +55,7 @@ function Test-SfDoneMeansSentence {
     # A character code can stand for @ or #, so it is read first.
     if ($text -match '&(#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);') { return 'holds an HTML character code.' }
     if ($text.Contains('@')) { return 'holds the character @.' }
-    if ($text -match '#[0-9]|(?<![a-z0-9])GH-[0-9]|/(issues|pull|discussions)/[0-9]') { return 'holds an issue reference.' }
+    if ($text -match '#[0-9]|(?<![a-z0-9])GH-[0-9]|/(issues|pull|discussions)/[0-9]+(?![a-z0-9_-]|\.[a-z0-9])') { return 'holds an issue reference.' }
     if ($text -match '://|(?<![a-z0-9])www\.[a-z0-9]|\]\(') { return 'holds a link.' }
     if ($text -match '(?<![a-z0-9])[0-9a-f]{40}(?![a-z0-9])') { return 'holds a full commit ID.' }
     if ($text.Length -gt 300) { return 'has more than 300 characters.' }
@@ -135,13 +135,17 @@ function Get-SfStatusDoneMeansField {
         the document. For another item, or for no item, it is none
         (SF-DONE-MEANS-INTAKE-1): the old sentences never get the name of a
         new item. Every reader and every writer goes through here.
+        -TitleNotRead: GitHub did not give the title in this run, so the item
+        of the job is Not known. It is never "another item": the answer comes
+        back as it was. Only for a write that keeps the old item field.
     #>
     [CmdletBinding()]
     param(
         [Parameter()][AllowNull()][System.Collections.IDictionary]$Status,
-        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item,
+        [switch]$TitleNotRead
     )
-    if ($null -ne $Status -and (Test-SfStatusForItem -Status $Status -Item $Item) -and $Status['doneMeans'] -is [System.Collections.IDictionary]) { return $Status['doneMeans'] }
+    if ($null -ne $Status -and ($TitleNotRead -or (Test-SfStatusForItem -Status $Status -Item $Item)) -and $Status['doneMeans'] -is [System.Collections.IDictionary]) { return $Status['doneMeans'] }
     Get-SfDoneMeansNone
 }
 
@@ -152,12 +156,14 @@ function Copy-SfStatusAsVersion3 {
         count 0 where version 1 had none, and the doneMeans answer none where
         version 1 or 2 had none. The answer of another item than -Item is
         dropped (Get-SfStatusDoneMeansField); the field item stays as it was.
+        With -TitleNotRead the answer stays too.
         The document given is not changed.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Status,
-        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item
+        [Parameter(Mandatory)][AllowNull()][AllowEmptyString()][string]$Item,
+        [switch]$TitleNotRead
     )
     $order = @('schemaVersion', 'issue', 'item', 'state', 'round', 'workType', 'ciRunners', 'review', 'security', 'ciResult',
         'needsOwner', 'failedReadRuns', 'reason', 'doneMeans', 'merge')
@@ -165,7 +171,7 @@ function Copy-SfStatusAsVersion3 {
     foreach ($key in $order) {
         if ($key -ceq 'schemaVersion') { $copy[$key] = 3 }
         elseif ($key -ceq 'failedReadRuns') { $copy[$key] = Get-SfStatusFailedReadRuns -Status $Status }
-        elseif ($key -ceq 'doneMeans') { $copy[$key] = Get-SfStatusDoneMeansField -Status $Status -Item $Item }
+        elseif ($key -ceq 'doneMeans') { $copy[$key] = Get-SfStatusDoneMeansField -Status $Status -Item $Item -TitleNotRead:$TitleNotRead }
         elseif ($Status.Contains($key)) { $copy[$key] = $Status[$key] }
     }
     # A field this list does not know stays, so the schema still refuses it.

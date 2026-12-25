@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-25 by SF-DONE-MEANS-INTAKE-1. Kind: code.
 
-> **Open board** | Open work | 153 | **SF-RISK-ACCEPT-ITEM-1** | **If the title of a job ticket changes to another item, the owner can accept a risk without reading the doubt for the new item** |
+> **Open board** | Open work | 153 | **SF-RISK-ACCEPT-ITEM-1** | **No code compares the item when the owner accepts a risk, and only a side effect stops the acceptance of another item's risk** |
 
 ## What is wrong
 
@@ -11,7 +11,7 @@ ends the wait whose reason names the doubt. `Get-SfRiskAccepted` compares the
 words of that reason and the time of the decider's answer. It does not compare
 the item. The words are the same for each item.
 
-The case, found in the code and not run:
+The case:
 
 1. The status comment shows the doubt about the risk for item A.
 2. The title of the job ticket changes to item B, and the decider answers for
@@ -20,8 +20,16 @@ The case, found in the code and not run:
    step.
 4. The owner ends the wait and reads the reason for item A.
 
-The next run takes the risk of item B as accepted. No text on the job ticket
-showed the doubt for item B.
+The next run takes the risk of item B as accepted, and no text on the job
+ticket showed the doubt for item B. The job still does not go to Ready. That
+run first stores what "done" means for item B, and that status write replaces
+the reason that the acceptance needs. So the job waits for the owner again,
+with the doubt for item B, and no worker starts. The reviewer of
+SF-DONE-MEANS-INTAKE-1 ran the four steps in the model of GitHub on 2026-12-25
+and saw this.
+
+**Impact: Low.** Only that side effect protects the job. No rule says it, and
+no test holds it. A change to the step that stores the sentences can remove it.
 
 ## What it must prove
 

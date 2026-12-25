@@ -6909,6 +6909,64 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'none'
             }
 
+            # The review finding of 3a010ce4: a title that GitHub did not give
+            # is Not known. It is never "another item".
+            It 'GitHub does not give the job ticket in <Fails> hourly runs at <State>, <Lock> lock: the sentences stay, and the next start record holds them' -ForEach @(
+                foreach ($l in 'comment', 'none') { foreach ($s in 'To sort', 'Ready', 'Building') { foreach ($n in 1, 3) { @{ Lock = $l; State = $s; Fails = $n } } } }
+            ) {
+                $atSort = $State -eq 'To sort'
+                $gh = New-SfIntakeGitHub -Lock $Lock -NotPaused:($State -eq 'Building') -Json (Get-SfDoneAnswer 'written' -Change @{ risk = $(if ($atSort) { 'not-sure' } else { 'normal' }) })
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh -Lock $Lock
+                Get-SfStateLabels $gh | Should -Be @('factory:' + $State.ToLowerInvariant().Replace(' ', '-'))
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+                if ($atSort) {
+                    # A new answer, so that a second store cannot look like the first one.
+                    Remove-SfDeciderAnswer $gh
+                    Add-SfDeciderAnswer $gh (Get-SfDoneAnswer 'written' $script:doneOther)
+                    Close-SfOwnerWait $gh
+                }
+                $starts = @(Get-SfStarts $gh).Count
+                $more = $script:hostArgs[$Lock]
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/7' }
+                foreach ($n in 1..$Fails) {
+                    $gh.clock = $gh.clock.AddMinutes(31)
+                    $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue none @more
+                    $doc = Get-SfStatusDoc $gh
+                    $doc.failedReadRuns | Should -Be $n
+                    $doc.item | Should -BeExactly 'SF-DEMO-1'
+                    $doc.doneMeans.answer | Should -BeExactly 'written'
+                    @($doc.doneMeans.sentences) | Should -BeExactly $script:doneTwo
+                }
+                $gh.failOn = $null
+                if ($gh.issues['7'].labels -ccontains 'factory:needs-owner') { Close-SfOwnerWait $gh }
+                if ($State -eq 'Building') {
+                    $gh.refs['refs/heads/factory/job-7'] = 'b' * 40
+                    $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body 'end worker builder round 1 commit none result finished' -Login 'contoso-owner' -App $null
+                }
+                else { Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled }
+                1..2 | ForEach-Object { $null = Invoke-SfIntakeRun $gh 31 -Lock $Lock }
+                $after = @(Get-SfStarts $gh)
+                $after.Count | Should -BeGreaterThan $starts
+                ([string]$after[$starts].body).Contains("What `"done`" means:`n1. $($script:doneTwo[0])`n2. $($script:doneTwo[1])") | Should -BeTrue
+            }
+
+            It 'the title changes to another item while GitHub does not give the job ticket: the old item stays with its sentences, and the next good run drops them' {
+                $gh = New-SfIntakeGitHub
+                Use-SfFakeGitHub $gh
+                $null = Invoke-SfIntakeRun $gh
+                Set-SfSecondItem $gh
+                $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -eq 'repos/contoso/target/issues/7' }
+                $gh.clock = $gh.clock.AddMinutes(31)
+                $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue none
+                (Get-SfStatusDoc $gh).item | Should -BeExactly 'SF-DEMO-1'
+                @((Get-SfStatusDoc $gh).doneMeans.sentences) | Should -BeExactly $script:doneTwo
+                $gh.failOn = $null
+                $null = Invoke-SfIntakeRun $gh 31
+                (Get-SfStatusDoc $gh).item | Should -BeExactly 'SF-DEMO-2'
+                (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'none'
+            }
+
             It 'a feature that the owner changes to one job at Ready: the builder starts, and its start record says Not known' {
                 $gh = New-SfIntakeGitHub -Json (Get-SfDoneAnswer 'written' -Change @{ scope = 'feature' })
                 Use-SfFakeGitHub $gh

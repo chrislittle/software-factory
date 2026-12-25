@@ -152,6 +152,11 @@ Describe 'what "done" means: the answer of the decider' {
         @{ What = 'a link';                 Bad = { 'It does https://example.com/x too.' }; Want = 'Sentence 2 of what "done" means holds a link.' }
         @{ What = 'a path to an issue';     Bad = { 'It does contoso/target/issues/12.' };  Want = 'Sentence 2 of what "done" means holds an issue reference.' }
         @{ What = 'a path to a pull request'; Bad = { 'It does contoso/target/pull/12.' };  Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'a path in a request';    Bad = { 'GET /issues/7 answers 200.' };         Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'a path with more after the number'; Bad = { 'It does contoso/target/pull/12/files too.' }; Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'a version after #';      Bad = { 'The code uses C#12.' };                Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'a color';                Bad = { 'The button has the color #0a7d33.' };  Want = 'Sentence 2 of what "done" means holds an issue reference.' }
+        @{ What = 'code like a Markdown link'; Bad = { 'The page calls handlers[name](value).' }; Want = 'Sentence 2 of what "done" means holds a link.' }
         @{ What = 'a path to a discussion'; Bad = { 'It does contoso/target/discussions/12.' }; Want = 'Sentence 2 of what "done" means holds an issue reference.' }
         @{ What = 'a link with no scheme';  Bad = { 'It does www.example.com/x too.' };     Want = 'Sentence 2 of what "done" means holds a link.' }
         @{ What = 'a Markdown link';        Bad = { 'It does [it](//example.com) too.' };   Want = 'Sentence 2 of what "done" means holds a link.' }
@@ -188,6 +193,9 @@ Describe 'what "done" means: the answer of the decider' {
         @{ Text = 'The page of open issues/pull requests shows 12 rows.' }
         @{ Text = 'The folder docs/issues holds one file for each issue.' }
         @{ Text = 'The file docs/issues/open.md names each issue.' }
+        @{ Text = 'The file docs/pull/2026-notes.md stays.' }
+        @{ Text = 'The files docs/issues/7.md and docs/issues/7_old and docs/pull/7a stay.' }
+        @{ Text = 'The code uses C# version 12, and the button has the color 0a7d33.' }
         @{ Text = 'The host awww.example.com and a name that starts with www. stay.' }
         @{ Text = 'Get-SfNextStep returns [a, b] (two values).' }
         @{ Text = 'The app shows www in front of the name; example.com stays.' }
@@ -787,13 +795,21 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
 
     It 'a failed read with no labels keeps the stored sentences beside the count' {
         $body = Write-SfStatus (New-SfJobStatus -DoneMeans $script:stored)
-        $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
+        # As the reader gives it: no labels and no item (ConvertTo-SfCoordinatorJob).
+        $out = Get-SfStep (New-SfJob @{ item = $null; labels = @(); failedReads = @('the job ticket', 'the comments of another part'); statusComment = $body })
         $out.Step | Should -Be 'read-wait'
+        (Get-SfWrittenStatus $out).item | Should -BeExactly 'SF-DEMO-1'
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 1
         $w.schemaVersion | Should -Be 3
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($script:stored | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
+    }
+
+    It 'the job ticket was read and its title has no item ID: a read wait with no labels drops the sentences' {
+        $body = Write-SfStatus (New-SfJobStatus -DoneMeans $script:stored)
+        $w = Get-SfWrittenStatus (Get-SfStep (New-SfJob @{ item = $null; labels = @(); failedReads = @('the branch'); statusComment = $body }))
+        $w.doneMeans.answer | Should -BeExactly 'none'
     }
 
     It 'a failed read with no labels and a version 2 status comment writes version 3 with the answer none' {
@@ -839,7 +855,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
                     @{ Answer = $answer; Item = $item; What = 'a wait that the owner set by hand'; Change = @{ labels = @('factory:ready', 'worker:pc-claude', 'factory:needs-owner') }; Status = @{}; Step = 'wait' }
                     @{ Answer = $answer; Item = $item; What = 'a read wait'; Change = @{ failedReads = @('the branch') }; Status = @{}; Step = 'read-wait' }
                 }
-                @{ Answer = $answer; Item = $item; What = 'a read wait with no labels'; Change = @{ labels = @(); failedReads = @('the job ticket') }; Status = @{}; Step = 'read-wait' }
+                @{ Answer = $answer; Item = $item; What = 'a read wait with no labels'; Change = @{ labels = @(); failedReads = @('the branch') }; Status = @{}; Step = 'read-wait' }
                 @{ Answer = $answer; Item = $item; What = 'the stop of the label rules with two rounds'; Change = @{ labels = @('factory:building', 'round:1', 'round:2'); labelRules = [ordered]@{ ownerWait = $true; round = $null; workType = $null } }; Status = @{}; Step = 'wait-for-owner' }
                 @{ Answer = $answer; Item = $item; What = 'the count 0 at Stopped'; Change = @{ labels = @('factory:stopped') }; Status = @{ state = 'stopped'; failedReadRuns = 2 }; Step = 'wait' }
             }
