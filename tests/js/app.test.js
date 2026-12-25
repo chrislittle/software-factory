@@ -230,7 +230,7 @@ test('the reason of a job that waits for the owner, one rule with the step table
     job.labels = ['factory:' + c.state, 'round:1', 'factory:needs-owner'];
     job.title = c.title;
     Object.assign(job.status.document, { state: c.state, needsOwner: true, reason: c.statusReason });
-    if (c.status === 'merged' || c.status === 'ci') { Object.assign(job.status.document, { state: c.status, needsOwner: false }); }
+    if (c.status === 'merged' || c.status === 'ci') { Object.assign(job.status.document, { state: c.status, needsOwner: c.waits === true }); }
     else if (c.status) { Object.assign(job.status, { result: c.status, document: null }); }
     eq(app.jobView(job, entry.pullRequests).ownerReason, c.reason, c.name);
   }

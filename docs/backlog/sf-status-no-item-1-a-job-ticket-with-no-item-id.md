@@ -102,8 +102,12 @@ The second check said SHIP, with 2 low notes. Both are fixed.
   decider skips it. No other reader needed a change.
 - **A merged job in the app.** The app gave the reason of the title when the
   status comment shows the merge, or cannot be read, and the owner set the
-  label by hand. It does not now, as in the step table. Four new cases in the
-  shared fixture hold both sides.
+  label by hand. It does not now, as in the step table. Five new cases in
+  the shared fixture hold both sides.
 - **Found on the way.** For that job the step table makes a status document
   that the schema refuses. This was there before this item.
   SF-MERGED-HAND-LABEL-1 holds it.
+
+**Mutation checks of round 2.** 8 applied, 8 caught: 3 in the module and 5 in
+the app. One in the app survived first (a stored reason at Merged beside a
+status comment that shows CI). The fifth new case catches it.

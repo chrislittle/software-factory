@@ -1472,7 +1472,7 @@ Describe 'the step table: a job ticket that names no backlog item (SF-STATUS-NO-
         $kind = [string]$_['status']
         $old = (Get-SfStep (New-SfJob @{ stopReason = $(if ($statusReason) { $statusReason } else { 'x' }) })).Status
         $old.state = $(if ($kind -cin 'merged', 'ci') { $kind } else { $state })
-        if ($kind) { $old.needsOwner = $false }
+        if ($kind) { $old.needsOwner = [bool]$_['waits'] }
         if ($old.state -ceq 'merged') { $old.merge = @{ commit = ('3' * 40); reviewLink = 'https://github.com/contoso/target/issues/42#issuecomment-1003'; ciRunLink = 'https://github.com/contoso/target/actions/runs/9001' } }
         if ($statusReason) { $old.reason | Should -BeExactly $statusReason }
         $change = @{ labels = @("factory:$state", 'worker:pc-claude', 'round:1', 'factory:needs-owner'); statusComment = (Write-SfBody $old) }
