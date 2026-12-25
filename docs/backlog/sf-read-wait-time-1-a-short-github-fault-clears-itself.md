@@ -196,3 +196,9 @@ SF-RUNNING-WORKER-NO-END-1** (2026-12-25).
 - On the PC, a read wait and a worker folder that must stay each stop a start.
 - A worker past its limit shows in the first run whose reads all work. The
   failed reads before it never make the job wait for the owner.
+- With no labels read, a status comment that shows a wait for the owner stays
+  as it is. A test of SF-DONE-MEANS-INTAKE-1 counted a failed read there. It
+  has the new rule, with a comment.
+
+Mutation checks of the merge: 5 applied, 5 caught. They include: a title that
+was not read taken as another item, and sentences stored while a read fails.
