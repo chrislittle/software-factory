@@ -413,6 +413,8 @@ function Read-SfCoordinatorJob {
         pullsError = $false; ciError = $false; mergedInError = $false }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
     try { $read['comments'] = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { $read['comments'] = $null }
+    # After the comments, so that no start record in them is newer than it.
+    $read['now'] = Get-SfCoordinatorClock
     $labels = if ($read['issue'] -is [System.Collections.IDictionary]) { [string[]](Get-SfAppLabelName -Issue $read['issue']) } else { @() }
     $state = (Get-SfJobLabelState -Labels $labels).State
     $branch = Get-SfJobBranchName -Issue $Job

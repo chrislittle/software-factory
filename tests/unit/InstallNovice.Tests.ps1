@@ -197,7 +197,7 @@ Describe 'the proof not-built: no owner can accept it' {
 
     It 'the catalogue marks the Azure Functions app coordinator not-built, and off' {
         $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion | Should -Be 3
+        $doc.schemaVersion | Should -Be 5
         $azure = Get-SfEntry $doc 'azure-functions-coordinator'
         $azure.proof | Should -Be 'not-built'
         $azure.on | Should -BeFalse
@@ -273,13 +273,13 @@ Describe 'the proof not-built: no owner can accept it' {
     }
 }
 
-Describe 'the work-type registry reads versions 1, 2 and 3' {
+Describe 'the work-type registry reads versions 1, 2, 3 and 5' {
 
     BeforeAll {
         $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = 1
         foreach ($e in $doc.workTypes) {
-            foreach ($f in 'needs', 'agentFile', 'measuredBy') { $e.Remove($f) }
+            foreach ($f in 'needs', 'agentFile', 'measuredBy', 'timeLimitMinutes') { $e.Remove($f) }
             if ($e.proof -eq 'not-built') { $e.proof = 'to-prove' }
         }
         $script:v1Doc = $doc
@@ -305,11 +305,12 @@ Describe 'the work-type registry reads versions 1, 2 and 3' {
         (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -Match 'has the proof not-built of version 2'
     }
 
-    # SF-JOB-FACTS-1 made version 3: the next version up is refused by name.
+    # SF-WORKER-TIME-LIMIT-1 made version 5 from version 3: version 4 is on no
+    # main, and it is refused by name.
     It 'refuses version 4 by name' {
         $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
         $doc.schemaVersion = 4
-        (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -Match 'schema version 4\. This factory reads versions 1, 2 and 3\.'
+        (Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)).Reason | Should -Match 'schema version 4\. This factory reads versions 1, 2, 3 and 5\.'
     }
 
     It 'refuses a version 2 agentFile path outside the agent folders' {

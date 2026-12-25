@@ -108,10 +108,12 @@ Describe 'work-type registry: the reader' {
     # A version 1 or 2 document is read as version 3 with the sizes taken
     # out: the setting complexity of the settings file now says where a job
     # may go (design section 7).
-    It 'reads a version <Version> registry whose canDo lists sizes, as version 3 with the sizes taken out' -ForEach @(@{ Version = 2 }, @{ Version = 1 }) {
+    It 'reads a version <Version> registry whose canDo lists sizes, with the sizes taken out' -ForEach @(@{ Version = 2 }, @{ Version = 1 }) {
         $doc = Get-SfSampleDoc
         $doc['schemaVersion'] = $Version
         foreach ($entry in @($doc.workTypes)) {
+            # Version 5 added the time limit (SF-WORKER-TIME-LIMIT-1).
+            $entry.Remove('timeLimitMinutes')
             if ($Version -eq 1) {
                 foreach ($f in 'needs', 'agentFile', 'measuredBy') { $entry.Remove($f) }
                 # Version 1 has no proof not-built.
@@ -122,7 +124,7 @@ Describe 'work-type registry: the reader' {
         (Get-SfEntry $doc $script:pcClaude).canDo += 'size-L'
         $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
         $r.Result | Should -Be 'ok'
-        $r.Registry.schemaVersion | Should -Be 3
+        $r.Registry.schemaVersion | Should -Be 5
         $sizes = @($r.Registry.workTypes | ForEach-Object { @($_.canDo) } | Where-Object { $_ -like 'size-*' })
         $sizes.Count | Should -Be 0
         @((Get-SfEntry $r.Registry $script:pcClaude).canDo) | Should -Be @('pc-tools', 'local-suite', 'risky-path')
@@ -132,7 +134,7 @@ Describe 'work-type registry: the reader' {
         (Select-SfType $r.Registry (New-SfJob -Complexity 'simple')).WorkType | Should -Be $script:agent
     }
 
-    It 'gives not-known for a version 3 registry whose canDo lists a size: the schema of version 3 has none' {
+    It 'gives not-known for a version 5 registry whose canDo lists a size: the schema has none since version 3' {
         $doc = Get-SfSampleDoc
         (Get-SfEntry $doc $script:agent).canDo = @('size-S')
         $r = Read-SfRegistryText ($doc | ConvertTo-Json -Depth 10)
@@ -156,7 +158,7 @@ Describe 'work-type registry: the reader' {
         @{ What = 'no schema version'; Edit = { param($d) $d.Remove('schemaVersion') }; Want = '*has no schema version*' }
         @{ What = 'a schema version that is text'; Edit = { param($d) $d['schemaVersion'] = '1' }; Want = '*not a whole number*' }
         @{ What = 'a schema version that is 1.0'; Edit = { param($d) $null }; Raw = '{"schemaVersion":1.0,"workTypes":[]}'; Want = '*not a whole number*' }
-        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 4 }; Want = '*schema version 4. This factory reads versions 1, 2 and 3.*' }
+        @{ What = 'an unknown schema version'; Edit = { param($d) $d['schemaVersion'] = 4 }; Want = '*schema version 4. This factory reads versions 1, 2, 3 and 5.*' }
         @{ What = 'a version 1 document with a field of version 2'; Edit = { param($d) $d['schemaVersion'] = 1 }; Want = '*schema version 1, and*field*of version 2*' }
         @{ What = 'no workTypes list'; Edit = { param($d) $d.Remove('workTypes') }; Want = "*has no field 'workTypes'*" }
         @{ What = 'an entry with no key'; Edit = { param($d) $d.workTypes[0].Remove('key') }; Want = "*work type 1 has no field 'key'*" }
