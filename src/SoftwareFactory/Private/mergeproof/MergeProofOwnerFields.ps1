@@ -247,10 +247,15 @@ function Get-SfControlLabelState {
           the events say the label is on; otherwise $null.
         - Not on the issue: $false, unless the events say an owner set it and
           no owner removed it: another account removed it ($null), or no
-          unlabeled event follows the owner's ($null). A removal by another
-          account stays Not known until an owner's own event.
+          unlabeled event follows the owner's ($null). Also $null: another
+          account removed it, and no event shows that it was on
+          (SF-CONTROL-LABEL-REMOVAL-1). A removal proves that the label was
+          on, so an event is missing, and an owner can have set it. A removal
+          by another account stays Not known until an owner's own event.
         - Any list not readable, or an event of this label not in GitHub's
-          shape (no id, no time): $null.
+          shape (no id, no time, no performed_via_github_app): $null, also
+          when an owner's own event comes after it
+          (SF-CONTROL-LABEL-AUTHOR-1).
     #>
     [CmdletBinding()]
     param(
@@ -281,7 +286,7 @@ function Get-SfControlLabelState {
         # event clears it. Otherwise another account could remove the owner's
         # label, set it again and remove it again, and it would read as off.
         if ($byOwner) { $removedByOther = $false }
-        elseif ($one.Kind -ceq 'unlabeled' -and $ownerSet) { $removedByOther = $true }
+        elseif ($one.Kind -ceq 'unlabeled' -and ($ownerSet -or -not $eventsOn)) { $removedByOther = $true }
         if ($one.Kind -ceq 'labeled') {
             $eventsOn = $true
             $newestLabeledByOwner = $byOwner
@@ -304,6 +309,8 @@ function Get-SfControlLabelState {
         if ($ownerSet -or $removedByOther) { return $null }
         return $false
     }
+    # Another account removed an owner's label, or a label that no event shows
+    # as on: nobody can say that the owner's label is not gone.
     if ($removedByOther) { return $null }
     $false
 }

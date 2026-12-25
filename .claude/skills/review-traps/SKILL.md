@@ -23,6 +23,15 @@ reviewer reports it under NEW TRAP KINDS).
 - A function's help block keeps the old behaviour beside the new contract.
   Spot: read the whole help block of each function whose body changed.
 - A schema `description` still describes the old field after the edit.
+- A decision table gets a row, or a narrower row, for a new case. An ordinary
+  history then fits no row, or the wrong row, while the code is correct. Spot:
+  take each ordinary sequence, the ones that worked before too, and read the
+  rows word for word. Better: a test that reads the table and holds each row
+  to the code for every short sequence.
+- A test that holds a table to the code leaves one row out, and checks only
+  the count of the unused rows. The answer of that row can then be wrong, and
+  the test passes. Spot: change the answer of each row in turn, also the row
+  of a failed read, and check that the test fails each time.
 - A reworded sentence leaves a negative assertion on the old words ("does not
   say X"). No code prints the old words now, so the test cannot fail. Spot:
   search tests/ for the old words. Make the code print the new sentence in

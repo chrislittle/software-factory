@@ -49,6 +49,8 @@ BeforeAll {
             # SF-ROUTE-RISK-LABEL-1: where the builder of the job's work type
             # runs; the PC takes a risky job.
             builderPlace  = 'pc'
+            # SF-ROUTE-PIN-1: the type of the work type label can take the job.
+            workTypeAnswer = [ordered]@{ result = 'can'; reason = $null }
             # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator read the scripts
             # of each kind of worker; by default each kind has all three.
             workerScripts = (New-SfScriptsAnswers)
@@ -935,6 +937,55 @@ Describe 'the step table: Ready' {
         $out.Step | Should -Be 'wait'
         (Get-SfDo $out 'labels').Count | Should -Be 0
         $out.Reason | Should -Be 'No builder of this work type has room.'
+    }
+
+    # SF-ROUTE-PIN-1: the check of the work type label (design section 7).
+    It 'the type of the label <Result>: the job waits for the owner with that reason, and no builder starts' -ForEach @(
+        @{ Result = 'cannot'; Why = 'The work type label of the job ticket names a type. That work type is off.' }
+        @{ Result = 'not-known'; Why = 'Not known: the item file has no Needs line.' }
+    ) {
+        # The room and the place are not known too, as for a type outside the
+        # registry, and the job is risky: the check's reason comes first.
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'risk:risky'); builderRoom = $null; builderPlace = $null; workTypeAnswer = [ordered]@{ result = $Result; reason = $Why } })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly $Why
+        $out.Status.reason | Should -BeExactly $Why
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0 -Because 'the work type label stays: the owner replaces it'
+    }
+
+    It 'the type of the label is only off or not built: a plain wait with that reason, no owner label and no start' {
+        $why = 'The work type label of the job ticket names a type. That work type is off. To start the job, set it on.'
+        $out = Get-SfStep (New-SfJob @{ workTypeAnswer = [ordered]@{ result = 'waits'; reason = $why } })
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly $why
+        $out.Status.reason | Should -BeExactly $why
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'no answer that the step table can read (<What>): Not known, and no builder starts' -ForEach @(
+        @{ What = 'no key'; Answer = '<missing>' }
+        @{ What = 'null'; Answer = $null }
+        @{ What = 'a result outside the set'; Answer = @{ result = 'CAN'; reason = $null } }
+        @{ What = 'cannot with no reason'; Answer = @{ result = 'cannot'; reason = $null } }
+        @{ What = 'waits with no reason'; Answer = @{ result = 'waits'; reason = '' } }
+    ) {
+        $job = New-SfJob @{ workTypeAnswer = $Answer }
+        if ($Answer -is [string]) { $job.Remove('workTypeAnswer') }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator did not read whether the work type of the job can take the job. Remove the label factory:needs-owner from the job ticket, and the coordinator reads it again. The job waits for the owner.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a job that is already at Building goes on: the check of the label is for Ready' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workTypeAnswer = [ordered]@{ result = 'cannot'; reason = 'x' } })
+        $out.Step | Should -BeExactly 'start-builder'
     }
 
     It 'the free builders are not known: Not known' {
