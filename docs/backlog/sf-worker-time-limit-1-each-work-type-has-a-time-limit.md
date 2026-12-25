@@ -36,6 +36,15 @@ work type its time limit, the PC command must also run the stop script of
 a PC worker past that limit, and then write the end record `failed`. A
 test and a mutation check for it.
 
+## Note from SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-24)
+
+The PC command does not run the stop script for a worker whose folder it
+cannot find on the PC, and it writes no end record: the worker is Not known
+and can still run. Only the time limit ends that wait without the owner.
+Past the limit, the step table reads the worker as failed from its start
+record, also when the PC command cannot stop it. A test for that case, and
+a test that the line of the PC command still says that the worker can push.
+
 ## Done (2026-12-24)
 
 **What changed.**
@@ -79,8 +88,11 @@ test files passed. A first run had 6 failures in `JsonListRead.Tests.ps1`: that
 test makes the older registries from the sample, and it now takes the field of
 version 5 out.
 
-**Not measured.** No sandbox run used the time limit. The default of one day
-is a choice.
+**Not measured.** No sandbox run used the time limit.
+
+**Decided 2026-12-25.** The owner accepted the default of one day (1440
+minutes) for each worker. The owner can set another value for a work type in
+the registry.
 
 **New items.** SF-FAILED-BUILDER-RESTART-1 (the owner has no step that starts a
 failed builder again) and SF-CI-NO-RESULT-LIMIT-1 (a wait for a `CI result`
@@ -126,9 +138,23 @@ unread builder, and R15 an unread reviewer of the head, hold nothing; R16 an
 old unread reviewer holds no worker start; R17 to R19 the reason leaves out
 the way on (late reviewer, stopped reviewer, late builder).
 
-**Not finished.** No full suite ran to its end on the last merge of main. The
-last full run gave 8448 passed, 0 failed and 3 skipped, and 14 node test files
-passed. It ran on `bb3eccd3` with a merge of main in the folder that was not
-committed: `docs/schema-changes.md` still had a conflict. A newer main came in
-after it. On `b3aa51ac` only `StepTable`, `JobReader` and `Boundary` ran, and
-they passed. Next: the full suite and the node tests on the head commit.
+## Main merged in with SF-PC-WORKER-FOLDER-MOVE-1 (2026-12-25)
+
+A worker past its limit can now be a worker whose folder the command on the
+PC cannot find. The two rules are joined:
+
+- The command runs no script for it and writes no end record. It stays Not
+  known and keeps its place in the PC limit. When the folder is back, the
+  next run stops the worker.
+- The coordinator reads it as failed from its start record. The job waits for
+  the owner, and no second worker starts.
+- The line of the PC command said "the job is stopped" for such a worker. It
+  now says that the worker is past its time limit, and that the command
+  stopped nothing.
+- After `not-running`, the line said "The command stopped the worker". It now
+  says "The worker was not running."
+
+**Tests** in `PcWorkerStart.Tests.ps1`: the moved folder and its return, the
+PC limit with moved folders, a start that stopped at each of its 3 steps and
+is read again past the limit, and a process that can have begun with no
+`worker.json`.
