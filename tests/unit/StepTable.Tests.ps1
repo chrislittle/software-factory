@@ -49,6 +49,8 @@ BeforeAll {
             # SF-ROUTE-RISK-LABEL-1: where the builder of the job's work type
             # runs; the PC takes a risky job.
             builderPlace  = 'pc'
+            # SF-ROUTE-PIN-1: the type of the work type label can take the job.
+            workTypeAnswer = [ordered]@{ result = 'can'; reason = $null }
             # SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator read the scripts
             # of each kind of worker; by default each kind has all three.
             workerScripts = (New-SfScriptsAnswers)
@@ -910,6 +912,55 @@ Describe 'the step table: Ready' {
         $out.Reason | Should -Be 'No builder of this work type has room.'
     }
 
+    # SF-ROUTE-PIN-1: the check of the work type label (design section 7).
+    It 'the type of the label <Result>: the job waits for the owner with that reason, and no builder starts' -ForEach @(
+        @{ Result = 'cannot'; Why = 'The work type label of the job ticket names a type. That work type is off.' }
+        @{ Result = 'not-known'; Why = 'Not known: the item file has no Needs line.' }
+    ) {
+        # The room and the place are not known too, as for a type outside the
+        # registry, and the job is risky: the check's reason comes first.
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:ready', 'worker:pc-claude', 'risk:risky'); builderRoom = $null; builderPlace = $null; workTypeAnswer = [ordered]@{ result = $Result; reason = $Why } })
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly $Why
+        $out.Status.reason | Should -BeExactly $Why
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0 -Because 'the work type label stays: the owner replaces it'
+    }
+
+    It 'the type of the label is only off or not built: a plain wait with that reason, no owner label and no start' {
+        $why = 'The work type label of the job ticket names a type. That work type is off. To start the job, set it on.'
+        $out = Get-SfStep (New-SfJob @{ workTypeAnswer = [ordered]@{ result = 'waits'; reason = $why } })
+        $out.Step | Should -BeExactly 'wait'
+        $out.NeedsOwner | Should -BeFalse
+        $out.Reason | Should -BeExactly $why
+        $out.Status.reason | Should -BeExactly $why
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+        (Get-SfDo $out 'labels').Count | Should -Be 0
+    }
+
+    It 'no answer that the step table can read (<What>): Not known, and no builder starts' -ForEach @(
+        @{ What = 'no key'; Answer = '<missing>' }
+        @{ What = 'null'; Answer = $null }
+        @{ What = 'a result outside the set'; Answer = @{ result = 'CAN'; reason = $null } }
+        @{ What = 'cannot with no reason'; Answer = @{ result = 'cannot'; reason = $null } }
+        @{ What = 'waits with no reason'; Answer = @{ result = 'waits'; reason = '' } }
+    ) {
+        $job = New-SfJob @{ workTypeAnswer = $Answer }
+        if ($Answer -is [string]) { $job.Remove('workTypeAnswer') }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator did not read whether the work type of the job can take the job. Remove the label factory:needs-owner from the job ticket, and the coordinator reads it again. The job waits for the owner.'
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'a job that is already at Building goes on: the check of the label is for Ready' {
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); workTypeAnswer = [ordered]@{ result = 'cannot'; reason = 'x' } })
+        $out.Step | Should -BeExactly 'start-builder'
+    }
+
     It 'the free builders are not known: Not known' {
         $out = Get-SfStep (New-SfJob @{ builderRoom = $null })
         $out.Step | Should -Be 'wait-for-owner'
@@ -1040,10 +1091,10 @@ Describe 'the step table: Ready with no work type label is routed (SF-ROUTE-1)' 
 
 # SF-ROUTE-INPUTS-1 (design section 4, The intake step): at To sort the step
 # table writes the job fact labels that Get-SfJobFactsWrite gives. The job
-# stays at To sort: the decider's intake answer moves it (SF-DECIDER-1).
+# stays at To sort. A facts document that says ready moves it (SF-INTAKE-READY-1).
 Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
     BeforeAll {
-        $script:factsDone = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.'
+        $script:factsDone = 'The decider runs. The job waits for its answer.'
         function New-SfFacts { param([string[]]$Add = @(), [bool]$Owner = $false, [string]$Reason = 'The coordinator wrote the job facts. Scope: one job.') [ordered]@{ add = $Add; needsOwner = $Owner; reason = $Reason } }
         function New-SfSortJob { param($Facts, [string[]]$Labels = @('factory:to-sort'), [hashtable]$Change = @{}) $c = @{ labels = $Labels; facts = $Facts }; foreach ($k in $Change.Keys) { $c[$k] = $Change[$k] }; New-SfJob $c }
     }
@@ -1095,7 +1146,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
     }
 
-    It 'every fact is on the job ticket: a wait with no write; the pause does not matter' {
+    It 'nothing to add, no owner and not ready: a wait with no write; the pause does not matter' {
         foreach ($paused in $false, $true) {
             $out = Get-SfStep (New-SfSortJob (New-SfFacts -Reason $script:factsDone) -Change @{ paused = $paused })
             $out.Step | Should -BeExactly 'wait'
@@ -1105,7 +1156,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         }
     }
 
-    It 'every fact is on the job ticket and the status comment still shows the owner wait: the status is written without it' {
+    It 'nothing to add, and the status comment still shows the owner wait: the status is written without it' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
         $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = 'to-sort'; $doc.round = 1; $doc.workType = $null; $doc.needsOwner = $true; $doc.reason = 'Scope: Not known. The decider is not sure.'
         $out = Get-SfStep (New-SfSortJob (New-SfFacts -Reason $script:factsDone) -Labels @('factory:to-sort', 'scope:one-job', 'complexity:simple') -Change @{ statusComment = (Write-SfBody $doc) })
@@ -1141,6 +1192,12 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         @{ What = 'a label that is not a job fact label'; Facts = [ordered]@{ add = @('worker:pc-claude'); needsOwner = $false; reason = 'r' } }
         @{ What = 'a label in other case'; Facts = [ordered]@{ add = @('Scope:one-job'); needsOwner = $false; reason = 'r' } }
         @{ What = 'two labels of one kind'; Facts = [ordered]@{ add = @('scope:one-job', 'scope:feature'); needsOwner = $false; reason = 'r' } }
+        # SF-INTAKE-READY-1: ready is a plain true, alone.
+        @{ What = 'ready with a label to add'; Facts = [ordered]@{ add = @('scope:one-job'); needsOwner = $false; reason = 'r'; ready = $true } }
+        @{ What = 'ready with the owner needed'; Facts = [ordered]@{ add = @(); needsOwner = $true; reason = 'r'; ready = $true } }
+        @{ What = 'ready with a question to the decider'; Facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'r'; ready = $true; ask = [ordered]@{ do = 'wait'; question = $null; branch = 'trunk' } } }
+        @{ What = 'ready that is a word'; Facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'r'; ready = 'true' } }
+        @{ What = 'ready that is false'; Facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'r'; ready = $false } }
         @{ What = 'an add that is not a list'; Facts = [ordered]@{ add = 'scope:one-job'; needsOwner = $false; reason = 'r' } }
     ) {
         $job = if ($Facts -eq 'missing') { New-SfJob @{ labels = @('factory:to-sort') } } else { New-SfSortJob $Facts }
@@ -1148,6 +1205,40 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
         $out.Step | Should -BeExactly 'wait-for-owner'
         $out.Reason | Should -BeExactly 'Not known: the coordinator did not read the job facts.'
         @((Get-SfDo $out 'labels') | ForEach-Object { @($_.add) } | Where-Object { $_ -ne 'factory:needs-owner' }).Count | Should -Be 0
+    }
+
+    # SF-INTAKE-READY-1 (design section 4, The intake answer).
+    It 'ready: one label action from To sort to Ready, then the status at Ready with no owner wait; no worker starts; paused <Paused>' -ForEach @(@{ Paused = $false }, @{ Paused = $true }) {
+        $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; ready = $true }
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+        $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = 'to-sort'; $doc.round = 1; $doc.workType = $null; $doc.needsOwner = $true; $doc.failedReadRuns = 2; $doc.reason = 'x'
+        $out = Get-SfStep (New-SfSortJob $facts -Labels @('factory:to-sort', 'scope:one-job', 'complexity:simple', 'risk:risky') -Change @{ statusComment = (Write-SfBody $doc); paused = $Paused })
+        $out.Step | Should -BeExactly 'move-to-ready'
+        $out.Wait | Should -BeFalse
+        $out.NeedsOwner | Should -BeFalse
+        Get-SfDoOrder $out | Should -Be 'labels,write-status'
+        $l = (Get-SfDo $out 'labels')[0]
+        @($l.add) | Should -Be @('factory:ready')
+        @($l.remove) | Should -Be @('factory:to-sort')
+        $out.Status.state | Should -BeExactly 'ready'
+        $out.Status.round | Should -Be 1
+        $out.Status.needsOwner | Should -BeFalse
+        $out.Status.failedReadRuns | Should -Be 0
+        $out.Status.security.needed | Should -BeTrue
+        $out.Status.reason | Should -BeExactly 'The words.'
+    }
+
+    It 'ready does not move the job with <What>' -ForEach @(
+        @{ What = 'the owner flag'; Labels = @('factory:to-sort', 'factory:needs-owner'); Change = @{} }
+        @{ What = 'a failed read'; Labels = @('factory:to-sort'); Change = @{ failedReads = @('the item file') } }
+        @{ What = 'a part that is Not known'; Labels = @('factory:to-sort'); Change = @{ readErrors = @('the start records') } }
+        @{ What = 'the lock not held'; Labels = @('factory:to-sort'); Change = @{ lock = 'not-held' } }
+        @{ What = 'the state Stopped'; Labels = @('factory:stopped'); Change = @{} }
+        @{ What = 'two state labels'; Labels = @('factory:to-sort', 'factory:stopped'); Change = @{} }
+    ) {
+        $out = Get-SfStep (New-SfSortJob ([ordered]@{ add = @(); needsOwner = $false; reason = 'The words.'; ready = $true }) -Labels $Labels -Change $Change)
+        $out.Step | Should -Not -BeExactly 'move-to-ready'
+        @((Get-SfDo $out 'labels') | ForEach-Object { @($_.add) + @($_.remove) } | Where-Object { $_ -cin 'factory:ready', 'factory:to-sort' }).Count | Should -Be 0
     }
 
     Context 'kill and resume (hard rule 3), with the real writer' {
@@ -1158,16 +1249,17 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
                     gives the step table the facts of Get-SfJobFactsWrite on
                     the labels as they are, and does the actions in order. The
                     action numbered -KillAt (over the whole life) is not done,
-                    and that run stops. Ends when a run has no action; at most
-                    6 runs, then it throws.
+                    and that run stops. Ends when a run has no action, or when
+                    the job is at Ready; at most 6 runs, then it throws.
                 #>
-                param([int]$KillAt = 0, [AllowNull()][object]$Answer)
+                param([int]$KillAt = 0, [AllowNull()][object]$Answer, [string]$Paths = '.github/workflows/ci.yml')
                 $world = @{ labels = [System.Collections.Generic.List[string]]::new(); statusComment = $null; actions = 0; writes = 0 }
                 $world.labels.Add('factory:to-sort')
-                $itemFile = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $true; text = "# SF-DEMO-1: x`n`n> **Paths** | .github/workflows/ci.yml |`n> **Needs** | none |`n" }
+                $itemFile = @{ path = 'docs/backlog/sf-demo-1-a-demo-item.md'; found = $true; text = "# SF-DEMO-1: x`n`n> **Paths** | $Paths |`n> **Needs** | none |`n" }
                 $settings = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) } { param($t) Read-SfTargetSettings -Json $t }
                 $killed = $false
                 for ($run = 0; $run -lt 6; $run++) {
+                    if (-not $world.labels.Contains('factory:to-sort')) { return $world }
                     $issue = @{ number = 7; title = 'SF-DEMO-1: a demo item'; body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'; labels = @($world.labels | ForEach-Object { @{ name = $_ } }) }
                     $facts = InModuleScope SoftwareFactory -Parameters @{ i = $issue; f = $itemFile; s = $settings; a = $Answer } { param($i, $f, $s, $a) Get-SfJobFactsWrite -Issue $i -ItemFile $f -Settings $s -Answer $a }
                     $out = Get-SfStep (New-SfJob @{ labels = @($world.labels); statusComment = $world.statusComment; facts = $facts })
@@ -1176,7 +1268,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
                         $world.actions++
                         if (-not $killed -and $world.actions -eq $KillAt) { $killed = $true; break }
                         switch ($a.do) {
-                            'labels' { foreach ($n in @($a.add)) { if (-not $world.labels.Contains($n)) { $world.labels.Add($n) } } }
+                            'labels' { foreach ($n in @($a.add)) { if (-not $world.labels.Contains($n)) { $world.labels.Add($n) } }; foreach ($n in @($a.remove)) { $null = $world.labels.Remove($n) } }
                             'write-status' { $world.statusComment = Write-SfBody $a.status; $world.writes++ }
                             default { throw "the job at To sort must not $($a.do)" }
                         }
@@ -1184,31 +1276,39 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
                 }
                 throw "the job did not settle after the stop at action $KillAt"
             }
-            $answer = '{"schemaVersion":1,"issue":7,"item":"SF-DEMO-1","scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"complex","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
+            $answer = '{"schemaVersion":2,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"complex","reason":"r"},"risk":{"answer":"normal","reason":"r"}}'
             $script:factsAnswer = $answer
+            $script:intakeUnknown = 'Intake: Not known. The decider gave no answer. To build the job, the owner writes its missing scope and complexity labels and changes its state label to Ready. Then the owner removes the label that makes the job wait. To stop the job, the owner closes the job ticket.'
             $script:factsClean = Invoke-SfFactsLife -Answer $answer
             $script:factsOwnerClean = Invoke-SfFactsLife -Answer $null
         }
 
-        It 'the clean life with an answer: one label call, one status write, then a wait at To sort with each fact once' {
+        # Changed on purpose by SF-INTAKE-READY-1: the job goes on to Ready.
+        It 'the clean life with an answer: the facts, the status, the move to Ready, the status' {
             $w = $script:factsClean
-            $w.actions | Should -Be 2
-            (@($w.labels | Sort-Object) -join ',') | Should -BeExactly 'complexity:complex,factory:to-sort,risk:risky,scope:one-job'
-            (Read-SfBody $w.statusComment).Status.reason | Should -BeExactly 'The coordinator wrote the job facts. Scope: one job. Complexity: Complex. Risk: risky.'
-            $w.last.Reason | Should -BeExactly $script:factsDone
+            $w.actions | Should -Be 4
+            (@($w.labels | Sort-Object) -join ',') | Should -BeExactly 'complexity:complex,factory:ready,risk:risky,scope:one-job'
+            $st = (Read-SfBody $w.statusComment).Status
+            $st.state | Should -BeExactly 'ready'
+            $st.reason | Should -BeExactly 'The decider says that the factory can do the job. The job facts are known. The job is at Ready.'
         }
 
-        It 'a life with an answer, stopped before action <K>, ends with the same labels and one label of each kind' -ForEach @(@{ K = 1 }, @{ K = 2 }) {
+        It 'a life with an answer, stopped before action <K>, ends with the same labels and one label of each kind' -ForEach @(@{ K = 1 }, @{ K = 2 }, @{ K = 3 }, @{ K = 4 }) {
             $w = Invoke-SfFactsLife -KillAt $K -Answer $script:factsAnswer
             (@($w.labels | Sort-Object) -join ',') | Should -BeExactly (@($script:factsClean.labels | Sort-Object) -join ',')
-            $w.last.Step | Should -BeExactly 'wait'
-            $w.last.NeedsOwner | Should -BeFalse
-            if ($K -eq 1) { (Read-SfBody $w.statusComment).Status.reason | Should -BeExactly (Read-SfBody $script:factsClean.statusComment).Status.reason }
-            else {
-                # A stop before the status write: the next run reads every
-                # fact and writes no status. The labels hold the facts.
-                $w.statusComment | Should -BeNullOrEmpty
-            }
+            # A stop before the last status write: the job is at Ready, and
+            # the next step at Ready writes the status (Coordinator.Tests.ps1).
+            if ($K -lt 4) { $w.statusComment | Should -BeExactly $script:factsClean.statusComment }
+        }
+
+        # SF-INTAKE-OWNER-REASON-1: the labels of the first call must not hide
+        # the doubt from the next run. The rules say normal here.
+        It 'the decider is not sure of the risk: a life stopped before action <K> ends with the flag and the reason that names the risk' -ForEach @(@{ K = 0 }, @{ K = 1 }, @{ K = 2 }) {
+            $w = Invoke-SfFactsLife -KillAt $K -Paths 'none' -Answer $script:factsAnswer.Replace('"risk":{"answer":"normal"', '"risk":{"answer":"not-sure"')
+            (@($w.labels | Sort-Object) -join ',') | Should -BeExactly 'complexity:complex,factory:needs-owner,factory:to-sort,scope:one-job'
+            $st = (Read-SfBody $w.statusComment).Status
+            $st.needsOwner | Should -BeTrue
+            $st.reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
         }
 
         It 'the clean life with no answer: the owner flag and risk:risky in one call, then the status; then nothing moves' {
@@ -1217,7 +1317,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
             (@($w.labels | Sort-Object) -join ',') | Should -BeExactly 'factory:needs-owner,factory:to-sort,risk:risky'
             $st = (Read-SfBody $w.statusComment).Status
             $st.needsOwner | Should -BeTrue
-            $st.reason | Should -BeExactly 'Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. The coordinator wrote the other job facts.'
+            $st.reason | Should -BeExactly ('Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. The coordinator wrote the other job facts. ' + $script:intakeUnknown)
         }
 
         It 'a life with no answer, stopped before action <K>, ends with the flag and the same labels' -ForEach @(@{ K = 1 }, @{ K = 2 }) {
@@ -1230,7 +1330,7 @@ Describe 'the step table: To sort writes the job facts (SF-ROUTE-INPUTS-1)' {
                 # next run sees the flag, works out the step without it, and
                 # writes the reason of that owner wait. risk:risky is on the
                 # job ticket by then, so the reason no longer says it wrote it.
-                $st.reason | Should -BeExactly 'Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer.'
+                $st.reason | Should -BeExactly ('Scope: Not known. The decider gave no answer. Complexity: Not known. The decider gave no answer. ' + $script:intakeUnknown)
             }
             else { $st.reason | Should -BeExactly (Read-SfBody $script:factsOwnerClean.statusComment).Status.reason }
         }
@@ -1390,11 +1490,11 @@ Describe 'the step table: unknown is its own answer' {
     It 'the job is <State>: waits, moves nothing' -ForEach @(
         # Changed on purpose by SF-ROUTE-INPUTS-1: at To sort the step table
         # writes the job facts. With every fact on the job ticket it waits.
-        @{ State = 'to-sort'; Want = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' }
+        @{ State = 'to-sort'; Want = 'The decider runs. The job waits for its answer.' }
         @{ State = 'merged'; Want = 'The job is merged.' }
         @{ State = 'stopped'; Want = 'The job is stopped.' }
     ) {
-        $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' }
+        $facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The decider runs. The job waits for its answer.' }
         $out = Get-SfStep (New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); facts = $facts })
         $out.Step | Should -Be 'wait'
         @($out.Actions).Count | Should -Be 0
@@ -1995,7 +2095,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         $body = Write-SfBody $doc
         $labels = @("factory:$State", 'worker:pc-claude')
         # SF-ROUTE-INPUTS-1: at To sort the step table reads the job facts; every fact is on the job ticket here.
-        $done = [ordered]@{ add = @(); needsOwner = $false; reason = 'The job facts are on the job ticket. The job waits for the intake answer of the decider.' }
+        $done = [ordered]@{ add = @(); needsOwner = $false; reason = 'The decider runs. The job waits for its answer.' }
         $out = Get-SfStep (New-SfJob @{ labels = $labels; statusComment = $body; facts = $done; branch = @{ head = $(if ($State -eq 'merged') { $doc.merge.commit } else { $null }) } })
         $out.Wait | Should -BeTrue
         $out.NeedsOwner | Should -BeFalse
@@ -2945,9 +3045,25 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
         $out.NeedsOwner | Should -BeFalse
     }
 
-    It 'a risk label in capitals is not a risk label (SF-RISK-LABEL-CASE-1): the step writes risk:risky' {
-        $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'RISK:risky'); branchRisk = $script:risky })
-        $out.Step | Should -BeExactly 'write-risk'
+    It 'a risk label in any case is a risk label (SF-RISK-LABEL-CASE-1): both reviewers start, and no second risk label is written; <Label>' -ForEach @(@{ Label = 'RISK:risky' }, @{ Label = 'Risk:risky' }, @{ Label = 'RISK:src' }) {
+        # Before this item the compare was with its case, and the step wrote risk:risky.
+        $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', $Label); branchRisk = $script:risky })
+        $out.Step | Should -BeExactly 'start-reviewers'
+        @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
+        @((Get-SfDo $out 'labels') | ForEach-Object { $_.add }) | Should -Be @('factory:review')
+        @((Get-SfDo $out 'labels') | ForEach-Object { $_.remove }) | Should -Not -Contain 'risk:risky'
+        $out.Status.security.needed | Should -BeTrue
+    }
+
+    It 'the security pass is needed for each label that the shared fixture calls risky, and for no other (SF-RISK-LABEL-CASE-1)' {
+        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
+        $cases.Count | Should -Be 18
+        foreach ($c in $cases) {
+            $out = Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', $c.label) })
+            $out.Step | Should -BeExactly 'start-reviewers' -Because "label '$($c.label)'"
+            $want = @('reviewer') + @(if ($c.risky) { 'security-reviewer' })
+            @((Get-SfDo $out 'start-worker') | ForEach-Object kind) | Should -Be $want -Because "label '$($c.label)'"
+        }
     }
 
     It 'Review, the reviewer said SHIP and the head changes a risky path: writes risk:risky; the job does not go to CI' {
