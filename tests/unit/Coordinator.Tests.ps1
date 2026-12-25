@@ -4555,6 +4555,39 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
         }
 
+        It 'GitHub gives the written risk label back as <Name>: <What> (SF-RISK-LABEL-CASE-1)' -ForEach @(
+            @{ Name = 'Risk:Risky'; What = 'the run goes on, with one risk label write'; Listed = $true }
+            @{ Name = 'risk-risky'; What = 'another name is not the label, and the run stops'; Listed = $false }
+        ) {
+            # A repository can already have the label in capitals. Whether
+            # GitHub then gives that name back is not verified; the run must
+            # not wait for its own spelling when it does.
+            $gh = New-SfFakeGitHub
+            Set-SfJobState $gh 'building'
+            Add-SfBuilderDone $gh
+            $gh.changedFiles = @('AGENTS.md')
+            $script:givenBack = $Name
+            foreach ($n in 1..12) {
+                $gh.afterWrite[$n] = {
+                    $labels = $script:gh.issues['7'].labels
+                    if ($labels.Remove('risk:risky')) { $labels.Add($script:givenBack) }
+                }
+            }
+            $gh.labelAdded = [System.Collections.Generic.List[string]]::new()
+            Use-SfFakeGitHub $gh
+            $r = Invoke-SfRun
+            @($gh.labelAdded | Where-Object { $_.StartsWith('risk:risky|') }).Count | Should -Be 1
+            if ($Listed) {
+                $r.Summary | Should -Not -BeLike '*did not list*'
+                Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
+                (Get-SfStatusDoc $gh).security.needed | Should -BeTrue
+            }
+            else {
+                $r.Summary | Should -BeLike '*Not known: GitHub did not list the risk label that this run set.*'
+                Get-SfStartKinds $gh | Should -Be @('builder')
+            }
+        }
+
         It 'a job made risky by its branch, whose builder runs on a GitHub-hosted runner: FIX FIRST starts no builder, and the job waits for the owner' {
             # Design section 7: a builder at a place outside the risky places
             # never gets a risky job. Routing chose the runner builder while
@@ -5880,6 +5913,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
         $words | Should -BeExactly $Want
     }
 
+    It 'a work type label that comes back in another case is not listed: only the risk label ignores the case (SF-RISK-LABEL-CASE-1)' {
+        # The step table reads worker: with its case, so a run that went on
+        # would route the job again and set the label again.
+        $gh = New-SfRouteGitHub
+        foreach ($n in 1..12) {
+            $gh.afterWrite[$n] = {
+                $labels = $script:gh.issues['7'].labels
+                if ($labels.Remove("worker:$script:pcBuilder")) { $labels.Add("Worker:$script:pcBuilder") }
+            }
+        }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun
+        $r.Summary | Should -BeLike '*Not known: GitHub did not list the work type label that this run set.*'
+        @($gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }).Count | Should -Be 1
+        @(Get-SfStarts $gh).Count | Should -Be 0
+    }
+
     It 'a read after the label write that does not list the label: the run stops, sets no second type and starts nothing' {
         $gh = New-SfRouteGitHub
         $gh.labelLagReads = 1
@@ -6583,6 +6633,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
 
             It '<What>: the owner ends the wait, and the job goes to Ready' -ForEach @(
                 @{ What = 'the owner wrote the risk label'; Risk = 'not-sure'; Label = 'risk:risky' }
+                @{ What = 'the owner wrote the risk label with capitals'; Risk = 'not-sure'; Label = 'Risk:risky' }
                 @{ What = 'a new answer says normal'; Risk = 'normal'; Label = $null }
             ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
@@ -6597,6 +6648,24 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (New-SfSortAnswerBody (Get-SfAnswerWith @{ risk = $Risk })) -Login $script:deciderLogin -App $script:deciderApp
                 $null = Invoke-SfIntakeRun $gh
                 Get-SfStateLabels $gh | Should -Be @('factory:ready')
+            }
+
+            # A risk label in any case answers the doubt, so the events are not
+            # read for it (SF-RISK-LABEL-CASE-1). Here they are Not known: only
+            # a job ticket with no risk label shows that.
+            It 'the labels <Labels>: the events count for the risk: <Read>' -ForEach @(
+                @{ Labels = @('risk:risky'); Read = $false }
+                @{ Labels = @('Risk:risky'); Read = $false }
+                @{ Labels = @('RISK:.github'); Read = $false }
+                @{ Labels = @('scope:one-job'); Read = $true }
+            ) {
+                $out = InModuleScope SoftwareFactory -Parameters @{ l = $Labels; json = (Get-SfAnswerWith @{ risk = 'not-sure' }) } {
+                    param($l, $json)
+                    Mock Get-SfShownOwnerWait { [pscustomobject]@{ At = [DateTimeOffset]::UnixEpoch; Reason = (Get-SfRiskNotSureWords) } }
+                    Get-SfRiskAcceptedState -Context @{ Sources = @(); Owners = @('contoso-owner') } -Job 7 -Labels $l -Answer ([pscustomobject]@{ Result = 'answer'; Text = $json; At = [DateTimeOffset]::UnixEpoch }) -Item (ConvertFrom-Json $json).item -Comments @() -LabelEvents $null
+                }
+                $out.Accepted | Should -BeFalse
+                $out.Failed | Should -Be $Read
             }
 
             # One run decides on one list of issue events, for the label rules

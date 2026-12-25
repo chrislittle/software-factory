@@ -956,9 +956,25 @@ has a written rule, and the owner can read and change it.
   (hard rule 13).
 - A scope or complexity label name compares with no case when routing
   looks for it, so such a label in capitals is never missed. Its value must
-  then be one of the fixed words, with its case. A `risk:` label still
-  compares with its case, in routing and in the step table
-  (SF-RISK-LABEL-CASE-1).
+  then be one of the fixed words, with its case.
+- **A `risk:` label compares with no case** (SF-RISK-LABEL-CASE-1). A label
+  is a risk label when its name starts with `risk:`, in capitals or not:
+  `Risk:risky` and `RISK:src` make a job risky too. The safe answer is to
+  read them, because a risk label can only raise the risk. The text after
+  `risk:` is not read. A name that only looks like one, such as `risky:src`
+  or `risk-src`, is no risk label. Each part that reads the label uses one
+  rule, `Test-SfRiskLabel`: routing, the check of the work type
+  label, the intake step, the branch risk step and the step table. The app has the same rule (`isRiskLabel`), and one
+  fixture holds both. The rule compares character codes, not the words of
+  the PC's language: with the Turkish language settings, the plain PowerShell
+  compare does not find `RISK:` (measured 2026-12-24).
+- **The name that the coordinator writes is always `risk:risky`.** It writes
+  the label only when the job ticket has no risk label in any case, so it
+  adds no second one. No part removes a risk label. Whether GitHub reads two
+  label names that differ only in case as one label is not verified
+  (SF-LABEL-CASE-PROBE-1). If it does, a repository that has `Risk:Risky`
+  gives that name back after the write. So the check that GitHub lists the
+  written risk label ignores the case of the name.
 
 **The intake step** (SF-ROUTE-INPUTS-1; `Get-SfJobFactsWrite` and the
 step table at To sort). The coordinator does it for a job at To sort, in

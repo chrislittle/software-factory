@@ -922,6 +922,13 @@ function runWords(run) {
   return wordOf(RUN_WORDS.statuses, run.status);
 }
 
+/* A risk label starts with risk: in any case (design section 4, The job facts;
+ * SF-RISK-LABEL-CASE-1). The module's Test-SfRiskLabel is the same rule, and
+ * tests/fixtures/risk-labels.json holds both. */
+function isRiskLabel(label) {
+  return typeof label === 'string' && /^risk:/i.test(label);
+}
+
 /* What the app shows for one job ticket. */
 function jobView(job, pulls) {
   const labels = Array.isArray(job.labels) ? job.labels : null;
@@ -945,7 +952,7 @@ function jobView(job, pulls) {
     needsOwner: st.needsOwner,
     round: st.round,
     workType: workTypeOf(labels, doc),
-    risky: !!labels && labels.some(l => typeof l === 'string' && l.startsWith('risk:')),
+    risky: !!labels && labels.some(isRiskLabel),
     item: doc ? doc.item : null,
     statusKnown: status.known,
     statusResult: job.status && typeof job.status === 'object' ? job.status.result : null,
