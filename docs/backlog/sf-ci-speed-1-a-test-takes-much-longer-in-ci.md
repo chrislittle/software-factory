@@ -12,8 +12,8 @@ with 4 cores. Share 2 of that run took 490 s and 521 s.
 
 Known differences: CI has PowerShell 7.6.11, and the container has 7.5.4. The
 disk, the memory and the processor can differ too. None of these is measured.
-The slow import of the module, which SF-CI-BALANCE-1 fixed, was most of that
-share's work. So a part of the difference can be gone.
+That share imported the module many times, and SF-CI-BALANCE-1 made an import
+faster. So a part of the difference can be gone.
 
 Since SF-CI-BALANCE-1, each share in CI writes the seconds of its files and
 blocks to its log.
