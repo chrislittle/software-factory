@@ -533,9 +533,11 @@ Two parts of the post's inner loop are partly built:
   change against these sentences. The owner sees the sentences only when the
   decider is not sure. The sentences are text for the verifiers. They are
   never proof for the guard (design rule 5). Built: the place that holds the
-  sentences, the rules for them, and the start record that gives them to
-  each worker (section 4, What "done" means). Not built: the step at intake
-  that asks the decider (SF-DONE-MEANS-INTAKE-1).
+  sentences, the rules for them, the start record that gives them to
+  each worker, and the step at intake that stores the decider's answer
+  (section 4, What "done" means; SF-DONE-MEANS-INTAKE-1). Not built: the
+  decider workflow that gives the answer (SF-DECIDER-WORKFLOW-1), and the
+  owner's choice in the app (SF-DONE-MEANS-OWNER-1).
 - **The test fails before and passes after** (SF-FAIL-BEFORE-PASS-AFTER-1).
   The factory will run the builder's new test on the base commit and on the
   head commit. The guard reads the two results as proof for the exact
@@ -739,7 +741,7 @@ of them asks him to read code.
 | Part | State | Item |
 |---|---|---|
 | The inner loop: builder, rounds, a failed `CI result` goes back | in the step table (section 5) | SF-FLOWS-1 proves it end to end |
-| What "done" means | the status comment holds the sentences, and each start record gives them to its worker (section 4); the step at intake is not built | SF-DONE-MEANS-1, SF-DONE-MEANS-INTAKE-1 |
+| What "done" means | the status comment holds the sentences, the step at intake stores the decider's answer in it, and each start record gives them to its worker (section 4); no decider workflow answers yet | SF-DONE-MEANS-1, SF-DONE-MEANS-INTAKE-1, SF-DECIDER-WORKFLOW-1 |
 | The test fails before and passes after | the guard reads the test record and refuses a merge without it, when main's settings file has a `testRecord` section (section 5); the step table asks for the test record run and sends a record that is not `PROVEN` back to the builder; the workflow file and its GitHub App are not built, so the bootstrap writes no section and the check is off | SF-TEST-RECORD-WORKFLOW-1, SF-TEST-RECORD-APP-1, SF-TEST-RECORD-SANDBOX-1 |
 | The seam: reviewer, security reviewer, `CI result`, guard | built, with the open items of the board | SF-FLOWS-1 |
 | The gaming check | the reviewer writes the gaming answer, and the guard reads it and refuses a merge without `solves the problem` for the head commit, when main's settings file has `gamingCheck` true (section 5); the bootstrap writes no `gamingCheck`, so the check is off until the owner switches it on; the routing to another model family and the sandbox run are not built | SF-GAMING-ROUTE-1, SF-GAMING-SANDBOX-1 |
@@ -969,8 +971,9 @@ each run that steps the job:
   outside the fixed words, is Not known: the coordinator writes no label,
   and the job waits for the owner.
 - **The decider's answers** are one document in the schema
-  `job-facts-answer`, for one job ticket and its item: the three facts and
-  the intake answer (The intake answer, below). The coordinator reads them
+  `job-facts-answer`, for one job ticket and its item: the three facts,
+  the intake answer (The intake answer, below) and the answer for What
+  "done" means (below). The coordinator reads them
   for each job at To sort, also when every fact is on a label: only the
   decider gives the intake answer (SF-INTAKE-READY-1). It reads them only
   from a comment of a trusted decider source (section 6, How the coordinator
@@ -1031,7 +1034,8 @@ each run that steps the job:
   - `not-sure`: the decider cannot say.
 - **To Ready.** The coordinator moves the job from To sort to Ready when the
   trusted answer says eligible, every fact is on the job ticket or not
-  needed, and nothing is left to write. Missing facts come first, in their own
+  needed, the status comment holds a written answer for What "done" means
+  (not for a feature), and nothing is left to write. Missing facts come first, in their own
   step. The next step of the same run reads the job fresh and moves it. An
   eligible feature moves too. Routing then makes it wait for the owner
   (section 4a). No other step of the coordinator writes the label Ready.
@@ -1071,7 +1075,8 @@ each run that steps the job:
   question to the decider (SF-DECIDER-FIRE-1; section 6, How the
   coordinator asks the decider), the decider's prompt with the code
   that writes its answer comment (SF-DECIDER-PROMPT-1), and the move to Ready
-  (SF-INTAKE-READY-1) are built. No decider workflow runs them
+  (SF-INTAKE-READY-1) are built. So is the step that stores what "done"
+  means (SF-DONE-MEANS-INTAKE-1). No decider workflow runs them
   (SF-DECIDER-WORKFLOW-1), so the coordinator asks nothing, and each job at
   To sort waits for the owner.
 - **Which runs do the step** (SF-INTAKE-HOURLY-1). A run for an event on the
@@ -1134,9 +1139,78 @@ version 3). The field has an answer and a list of sentences.
   (design rule 5).
 - **Old status comments.** A status comment of version 1 or 2 has no such
   field. The reader reads it as the answer `none`.
-- **Not built.** The step at intake that asks the decider and stores the
-  answer (SF-DONE-MEANS-INTAKE-1). The owner's choice in the app when the
-  decider is not sure (SF-DONE-MEANS-OWNER-1).
+- **The step at intake** (SF-DONE-MEANS-INTAKE-1). The answer is the field
+  `doneMeans` of `job-facts-answer`: `written` or `not-sure`, the sentences,
+  and a one-line reason. So one question still gives one answer, one paid
+  run gives all of it, and the trust rules of section 6 hold for the
+  sentences with no second reader. The coordinator stores the answer in the
+  status comment with `Set-SfStatusDoneMeans`, under the lock of the job,
+  at To sort.
+  - **Before Ready.** The coordinator stores a written answer in the same
+    status write as the job facts. A run can stop between the labels and
+    that write. The next run then does one more step first: it writes the
+    status with the sentences, and the job stays at To sort. The step table
+    refuses the move to Ready while the status comment holds no written
+    answer.
+  - **Not sure.** The job waits for the owner, and no step of the
+    coordinator moves it to Ready. The reason names the rule that failed, or
+    says that the decider is not sure. It says what the owner can do today:
+    write the missing labels, set Ready by hand, and remove
+    `factory:needs-owner`. The workers then get Not known, and they check
+    the change against the item file. With only `factory:needs-owner`
+    removed, the job waits again with a true reason.
+  - **When not sure is stored.** Only when the intake answer is eligible and
+    the scope is one job. In any other case the job waits already, and a new
+    answer can still come. An example is a decider that could not read the
+    item file: each of its answers is not sure. A written answer is stored
+    in each case, so it is there when the owner sets Ready by hand.
+  - **The first answer stays,** also a stored not sure. If the owner deletes
+    the answer comment and a new answer comes, the coordinator reads its
+    facts. It does not read its sentences. After a stored not sure, the
+    reason says that the first answer stays.
+  - **Two trusted answers.** They must agree on the word, `written` or
+    `not-sure`, as on each fact. Their sentences can differ: two runs of a
+    model seldom write the same text. The coordinator then takes the
+    sentences of the oldest answer. That is the answer it would have stored
+    if it had run between the two.
+  - **Not sure, and a risk that the decider is not sure of.** The owner sets
+    Ready by hand, and that act settles both. The reason names both doubts
+    in each run. The end of the wait does not accept the risk while the
+    sentences are not sure, as with an intake answer that is not eligible.
+    The reason then does not say that the removal accepts the risk, because
+    the removal alone does not help. When the sentences are written, the
+    removal accepts the risk as before. If the status comment shows the
+    risk doubt and holds no sentences, the step stores the sentences first
+    and replaces that reason. The owner must then accept the risk one time
+    more, as after a failed read (SF-RISK-ACCEPT-FAILED-READ-1). The
+    coordinator writes the two together, so this needs a second answer or a
+    status comment from before this step.
+  - **A feature.** It has no builder, so nothing is stored, and the answer
+    never stops its move to Ready.
+  - **A status comment that the coordinator cannot read** (a body that the
+    reader refuses, or two status comments). The coordinator stores nothing
+    and writes over nothing. The job waits for the owner.
+  - **No trusted answer, or a failed read of it.** The coordinator stores
+    nothing (hard rule 13).
+- **No `@`, no reference, no link** (SF-DONE-MEANS-INTAKE-1). The rules for
+  a sentence also refuse four things: the character `@`, an issue reference
+  (`#12` or `GH-12`), a link (`://`), and an HTML character code (such as
+  `&commat;`, which can stand for `@`). GitHub can make a mention or a
+  reference from such text, and then an account gets a notice. The exact
+  behaviour of GitHub is not verified here: its documentation was not
+  reachable on 2026-12-25. So the factory refuses the text and needs no
+  proof of what GitHub does with it. The one rule holds for the status
+  comment and for each start record.
+- **The answer comment** shows the sentences and the reasons in its json
+  block. The factory writes each `@` and each `#` there as its JSON escape,
+  as it does with the angle brackets. So the comment holds neither
+  character from the decider's text, and a JSON reader gets the same text.
+- **The sentences are data.** The decider reads an item file that anybody
+  with write access can change. A sentence reaches a builder and a reviewer
+  only in the numbered lines of the start record. The limit above holds: a
+  sentence never changes a rule, a check or a verdict.
+- **Not built.** The owner's choice in the app when the decider is not sure
+  (SF-DONE-MEANS-OWNER-1). No sandbox run is done (SF-DECIDER-SANDBOX-1).
 
 **The control issue** (SF-MERGE-PROOF-2). One issue for each target holds
 the owner's switches as labels. Its number is `controlIssue` in the settings
@@ -3871,7 +3945,7 @@ The judgement steps all have a fixed set of answers:
 | Priority (section 4b; not built, SF-PRIORITY-DECIDER-1) | top / high / normal / low / not sure |
 | Difficulty: the complexity of one job (section 7, The difficulty of a job; the decider step is not built, SF-DECIDER-1 and SF-DIFFICULTY-1) | simple / complex / not sure |
 | Routing, when rules tie (section 7, The Claude path and the GitHub Copilot path) | one of the tied work types / not sure |
-| What "done" means for a job (section 3b; section 4, What "done" means; the step at intake is not built, SF-DONE-MEANS-INTAKE-1) | written / not sure |
+| What "done" means for a job (section 3b; section 4, What "done" means; SF-DONE-MEANS-INTAKE-1) | written / not sure |
 | Feedback of the outer loop (section 3b; not built, SF-OUTER-LOOP-1) | a merged job caused it / new / already known / not sure |
 
 - For the step What "done" means, the decider writes two or three plain
@@ -3897,17 +3971,19 @@ The judgement steps all have a fixed set of answers:
   setting `complexity` of the settings file. In the same step, the decider
   can raise the risk of the job to risky. It can never lower the risk
   (SF-JOB-FACTS-1).
-- For the steps Intake, Scope and Difficulty, the decider writes only its
+- For the steps Intake, Scope, Difficulty and What "done" means, the decider writes only its
   answers and its reasons. The coordinator writes the labels of the job facts
   (section 4, The job facts) and moves the job to Ready, so each label has one
   writer. The answers are one document in the schema `job-facts-answer`
-  version 2: the intake answer, the scope, the complexity and the risk, each
-  with its answer and a one-line reason. The risk answer is normal, risky or
-  not sure (section 4, The intake step).
-- **An answer of version 1** has no intake answer. The coordinator refuses it
-  by its number. Each fact and the intake answer are then not sure, and the
-  job waits for the owner. No decider workflow ran before version 2, so no
-  target has such an answer.
+  version 3: the intake answer, the scope, the complexity, the risk and what
+  "done" means, each with its answer and a one-line reason. The risk answer
+  is normal, risky or not sure (section 4, The intake step). What "done"
+  means also has its sentences.
+- **An answer of version 1 or 2** has no answer for What "done" means, and
+  version 1 has no intake answer. The coordinator refuses it by its number.
+  Each fact and the intake answer are then not sure, nothing is stored, and
+  the job waits for the owner. No decider workflow ran before version 3, so
+  no target has such an answer.
 - For the step Routing, the rules of section 7 choose first. The decider
   answers only a tie, and only with one of the tied work types. The
   coordinator reads any other answer as "not sure". So the decider cannot
@@ -3957,6 +4033,9 @@ The judgement steps all have a fixed set of answers:
      step 1, never from the model. An answer that the factory cannot read
      makes each answer not sure. A reason that is not one plain sentence of
      at most 25 words makes its fact not sure (`Test-SfDeciderReason`).
+     Sentences that break a rule of section 4 make only What "done" means
+     not sure. The comment then holds no sentence, and its reason names the
+     rule.
   5. The workflow posts the comment with the decider GitHub App's token.
 
   Why the model does not write the comment: the reader needs one exact
@@ -4010,8 +4089,9 @@ The judgement steps all have a fixed set of answers:
     comment's author, so `updated_at` must be `created_at`, as for a
     record (section 5).
   - **Two answers that do not agree are Not known.** The coordinator
-    compares the job ticket, the item and the four answers of each
-    trusted answer. If they agree, it reads the newest one.
+    compares the job ticket, the item and the five answers of each
+    trusted answer. If they agree, it reads the newest one. It takes only
+    the sentences of what "done" means from the oldest one (section 4).
   - **A comment of a trusted decider source that the reader cannot read**
     (no block, two blocks, text that is not JSON) is Not known, never left
     out.
@@ -8378,6 +8458,9 @@ and SR-08); the owner can reverse it.
   can reverse it. It is done (2026-12-05). The test record workflow file,
   its GitHub App and the sandbox run are open (SF-TEST-RECORD-WORKFLOW-1,
   SF-TEST-RECORD-APP-1, SF-TEST-RECORD-SANDBOX-1).
+
+- On 2026-12-24, the owner approved SF-DONE-MEANS-INTAKE-1 in the plan of
+  that day, so the freeze does not hold it. It is done (2026-12-25).
 
 Order of work: first the High findings, then the end-to-end run.
 
