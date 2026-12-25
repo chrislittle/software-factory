@@ -2361,6 +2361,36 @@ Describe 'the denied commands of a worker that ended (SF-PC-OWN-END-DENIALS-1)' 
         Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
     }
 
+    It 'a log with no names in the line of a later worker, after the mark <Mark>: the words <What>' -ForEach @(
+        @{ Mark = 'denials-not-known'; What = 'stay, so a denial that can be read now is not lost'; Stays = $true }
+        @{ Mark = 'denials-shown'; What = 'go out, because a report showed them'; Stays = $false }
+    ) {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001
+        [System.IO.File]::Delete((Join-Path $folder 'worker-folder.json'))
+        [System.IO.File]::WriteAllText((Join-Path $folder 'start-record.json'), '{ "job": 7, "startRecord": 4001 }')
+        [System.IO.File]::WriteAllText("$folder.4001.$Mark", '')
+        $said = InModuleScope SoftwareFactory -Parameters @{ f = $folder; w = $script:deniedLine } {
+            param($f, $w)
+            $lines = [System.Collections.Generic.List[string]]@($w)
+            $pending = @(Get-SfPcStatusDenials -Root $env:SF_PC_WORKER_ROOT -Lines $lines -Workers @([pscustomobject]@{ Head = 'Issue 7, builder, round 1'; Folder = $f; StartRecordId = 5001 }) -Until ([DateTimeOffset]::MaxValue) -State @{ Unread = @() })
+            Complete-SfPcDenialLines -Root $env:SF_PC_WORKER_ROOT -Lines $lines -Pending $pending
+        }
+        ($said -join ' ').Contains($script:deniedWords) | Should -Be $Stays
+        [System.IO.File]::Exists("$folder.4001.denials-shown") | Should -BeTrue
+        [System.IO.File]::Exists("$folder.5001.denials-shown") | Should -BeFalse
+    }
+
+    It 'exit.json alone proves that a worker ended: with no log and no worker.json, the report says Not known, one time' {
+        $folder = New-SfTestWorkerFolder -StartRecord 4001 -Log $null
+        [System.IO.File]::Delete((Join-Path $folder 'worker.json'))
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -Be 'Issue 7, builder, round 1: Permission denials of Claude Code: Not known. The worker folder has no worker.log.'
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+        # With no exit.json too, no worker began there: no line.
+        [System.IO.File]::Delete((Join-Path $folder 'exit.json'))
+        foreach ($mark in [System.IO.Directory]::GetFiles([System.IO.Path]::GetDirectoryName($folder), '*.denials-*')) { [System.IO.File]::Delete($mark) }
+        Get-SfTestDenialLines (Invoke-SfTestRun) | Should -BeNullOrEmpty
+    }
+
     It 'a worker folder that became a link after the walk: the read does not go through it' {
         $folder = New-SfTestWorkerFolder -StartRecord 4001
         $read = { param($f) Read-SfPcOwnDenials -Folder $f }

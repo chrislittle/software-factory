@@ -5849,6 +5849,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
     worker in the folder. The status script of the new worker reads them. The
     denials in that log are not of the new worker, so its line leaves them
     out, and the line of the earlier worker names them.
+    When no file gives the names of the earlier worker, it has no such line. Its
+    denials then stay in the line of the new worker, until a report showed them.
   - A folder with no `worker-folder.json` that the command can read gets the
     line Not known, one time. A claim file proves nothing here: the folder of
     each started worker has one. When the file is not there at all, two things

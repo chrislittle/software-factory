@@ -298,8 +298,9 @@ function Get-SfPcStatusDenials {
         A start that stopped after its claim leaves the log of the earlier
         worker in the folder, and the status script reads it as the log of
         the new worker. Then the words go out of the line: the line of the
-        earlier worker gives them (Get-SfPcDenialFolders). When nothing proves
-        that (Test-SfPcLogKept), the words stay in the line.
+        earlier worker gives them (Get-SfPcDenialFolders). When no file gives
+        the names, there is no such line. So the words stay in this one, unless
+        the mark of that log says that a report showed them.
 
         A folder with no worker-folder.json and no start-record.json does not
         say whose it is, so the next run cannot find the mark of this worker.
@@ -336,7 +337,7 @@ function Get-SfPcStatusDenials {
             $words = Get-SfPcWorkerDenialWords -Read $read
             if (-not $line.Contains(" $words")) { continue }
             $without = $line.Replace(" The status script said: $words", '').Replace(" $words", '')
-            if ($ofRecord -ne $one.StartRecordId -and ($names -or (Test-SfPcLogKept -Folder $one.Folder -RecordId $ofRecord))) { $Lines[$i] = $without; continue }
+            if ($ofRecord -ne $one.StartRecordId -and $names) { $Lines[$i] = $without; continue }
             $markPath = Get-SfPcDenialMarkPath -Folder $one.Folder -StartRecordId $ofRecord
             $mark = Get-SfPcDenialMark -MarkPath $markPath
             if ($mark -ceq 'shown' -or ($mark -ceq 'not-known' -and -not $read.Known)) { $Lines[$i] = $without; continue }
