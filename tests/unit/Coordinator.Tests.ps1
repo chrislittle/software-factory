@@ -7398,6 +7398,7 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                     $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
                 }
                 (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
+                (Get-SfStatusDoc $gh).reason | Should -Not -Match 'The title of the job ticket changed at'
                 $gh.clock = $gh.clock.AddMinutes(1)
                 Set-SfOwnerWait $gh unlabeled
                 $null = Invoke-SfIntakeRun $gh
@@ -7436,17 +7437,20 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Get-SfStateLabels $gh | Should -Not -Contain 'factory:to-sort'
             }
 
-            It 'the title changed long ago and the first run stopped before write <K>: <Removals> removal(s) by the owner accept the risk' -ForEach @(
+            It 'the title changed long ago: <Old>, and the first run stopped before write <K>: <Removals> removal(s) by the owner accept the risk' -ForEach @(
                 # Write 3 is the status. After that stop the label is on with no
                 # reason, so the next reason does not name the change
                 # (SF-RISK-ACCEPT-STOPPED-RUN-1).
-                @{ K = 1; Removals = 1 }, @{ K = 2; Removals = 1 }, @{ K = 3; Removals = 2 }, @{ K = 4; Removals = 1 }
+                foreach ($k in 1..4) {
+                    @{ Old = $true; K = $k; Removals = $(if ($k -eq 3) { 2 } else { 1 }) }
+                    @{ Old = $false; K = $k; Removals = 1 }
+                }
             ) {
                 $gh = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' })
                 Use-SfFakeGitHub $gh
                 $now = $gh.clock
                 $gh.clock = $now.AddDays(-20)
-                Set-SfFakeTitle $gh 'SF-DEMO-1: a demo item, new words'
+                if ($Old) { Set-SfFakeTitle $gh 'SF-DEMO-1: a demo item, new words' }
                 $gh.clock = $now
                 $gh.writes = 0; $gh.killAt = $K
                 $null = Invoke-SfIntakeRun $gh

@@ -237,3 +237,8 @@ for that. The two were traced together.
   item stays open for an event that GitHub lists late.
 - **Tests.** Three whole-run tests, 12 cases. The two cases of the fault were
   seen to fail first. The other ten passed with the joined code.
+
+**Mutation checks of the join.** 19 applied: the 16 of rounds 5 and 6 again and
+3 new ones. 18 were caught. One changes nothing alone: the rule that names no
+change while the label is on is now in two places, because the line of round 6
+also covers it. With both places broken, two tests fail.
