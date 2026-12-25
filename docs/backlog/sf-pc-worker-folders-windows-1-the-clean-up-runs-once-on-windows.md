@@ -4,6 +4,11 @@
 
 > **Open board** | Open work | 146 | **SF-PC-WORKER-FOLDERS-WINDOWS-1** | **The PC command deletes the folders of ended workers, and no run on Windows has measured what it does with a junction or a locked file** |
 
+**This item comes before the first real PC run** with a version that has
+SF-PC-WORKER-FOLDERS-1. The clean-up deletes folders on the PC, it has no
+switch, and no real PC run has proven it. The steps below use a temporary
+worker root first, and `factory-sandbox` last.
+
 ## What it is
 
 SF-PC-WORKER-FOLDERS-1 was built and tested on Linux, with symbolic links.

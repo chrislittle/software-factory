@@ -93,7 +93,12 @@ days the log goes, also when no report has read it. That item puts its read
 before the clean-up step of the run. A second start into the same folder moves
 the log aside, to `<name>-old-<8 characters>/worker.log`.
 
-Not measured: everything on Windows. This was built and tested on Linux. A
+**No real PC run has proven this.** No real worker folder was deleted by it on
+any PC. CI runs the unit tests on Windows, and no more than that. The clean-up
+is on in the first PC run with this version, so SF-PC-WORKER-FOLDERS-WINDOWS-1
+comes before the first real PC run.
+
+Not measured: what Windows does in a real run. This was built on Linux. A
 junction, a read-only Git object, a locked file and the move of a folder that
 is in use are in SF-PC-WORKER-FOLDERS-WINDOWS-1. The test for a junction is
 written, and it is skipped on Linux.

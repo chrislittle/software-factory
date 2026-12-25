@@ -5789,6 +5789,11 @@ the worst result, so doubt keeps the folder.
   junction, a hard link, a read-only Git object, a locked file and the start
   time of a process that runs is not measured
   (SF-PC-WORKER-FOLDERS-WINDOWS-1).
+- **No real PC run has proven the clean-up.** CI runs the unit tests on
+  Windows, and that is no run of the PC command with a real worker. The
+  clean-up has no switch: it is on in the first PC run with this version. So
+  SF-PC-WORKER-FOLDERS-WINDOWS-1 comes before the first real PC run, and its
+  steps use a temporary worker root and `factory-sandbox` only.
 
 **Anthropic's cloud.** From the cloud scheduled tasks page
 (https://code.claude.com/docs/en/routines.md, read 2026-12-04):
