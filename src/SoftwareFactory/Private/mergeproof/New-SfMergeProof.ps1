@@ -96,10 +96,10 @@ function Get-SfCiResultJobList {
             if ($job -isnot [System.Collections.IDictionary]) { return $null }
             $jobRun = $job['run_id']; $jobAttempt = $job['run_attempt']
             if (-not (Test-SfMergeProofWholeNumber $jobRun) -or $jobRun -ne $runId) { return $null }
-            if ($job['head_sha'] -isnot [string] -or $job['head_sha'] -cne $runCommit) { return $null }
+            if (-not (Test-SfSameText $job['head_sha'] $runCommit)) { return $null }
             if (-not (Test-SfMergeProofWholeNumber $jobAttempt) -or $jobAttempt -ne $attempt) { return $null }
             # A job with another name is left out, never read as CI result.
-            if ($job['name'] -cne 'CI result') { continue }
+            if (-not (Test-SfSameText $job['name'] 'CI result')) { continue }
             $status = $job['status']
             $conclusion = $job['conclusion']
             if ($status -isnot [string] -or -not $status) { return $null }
@@ -426,7 +426,7 @@ function New-SfMergeProof {
     $head = if (Test-SfMergeProofCommit $headSha) { $headSha } else { $null }
     $baseRef = Get-SfMergeProofValue -Object $pull -Keys 'base', 'ref'
     $defaultBranch = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'default_branch'
-    $toMain = ($baseRef -is [string]) -and ($defaultBranch -is [string]) -and $baseRef -and ($baseRef -ceq $defaultBranch)
+    $toMain = ($baseRef -is [string]) -and ($defaultBranch -is [string]) -and $baseRef -and (Test-SfSameText $baseRef $defaultBranch)
 
     # ---- main: its head, the merge base, its CI result runs ----
     $mainHead = $null
@@ -472,8 +472,10 @@ function New-SfMergeProof {
     $ciWorkflowPath = $ciWorkflow.Path
     $ciWorkflowsNotRead = $ciWorkflow.NotRead
     $ciResultJob = $null
-    if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IDictionary]) {
-        $ciResultJob = Get-SfMergeProofCiResultJob -File $Answers['headWorkflowFiles'][$ciWorkflowPath] -Path $ciWorkflowPath
+    if ($ciWorkflowPath -and $head -and $Answers['headWorkflowFiles'] -is [System.Collections.IList]) {
+        # The one entry with the exact path. No entry, or two, is Not known.
+        $atHead = @($Answers['headWorkflowFiles'] | Where-Object { $_ -is [System.Collections.IDictionary] -and (Test-SfSameText $_['path'] $ciWorkflowPath) })
+        if ($atHead.Count -eq 1) { $ciResultJob = Get-SfMergeProofCiResultJob -File $atHead[0]['file'] -Path $ciWorkflowPath }
     }
 
     # ---- the records on the job ticket ----

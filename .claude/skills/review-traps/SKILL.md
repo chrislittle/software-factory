@@ -245,7 +245,14 @@ reviewer reports it under NEW TRAP KINDS).
 - An exact comparison in PowerShell (`-ceq`, `-cin`, `-ccontains`) of text from
   outside. It ignores some characters that nobody sees, for example U+200B.
   Spot: run the comparison with U+200B in the passing word (the
-  powershell-traps skill).
+  powershell-traps skill). An identifier from outside is the same case: a
+  file path, a job name or a branch name that a pull request can choose. Spot:
+  add a second file whose name only looks like the trusted one, and see which
+  file each reader takes.
+- A table keyed by a path from outside, made with `@{}`: it ignores case, so
+  the entry of `ci.yml` takes the place of `CI.yml`, and a check reads the
+  wrong file. Spot: put two paths that differ only in case through the code,
+  the good one last.
 - An action that decides "is anybody working on this job" from the stored
   state, while its siblings ask the lock.
 - A hand-kept list of steps or labels that leaves out one with the same risk.

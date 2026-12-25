@@ -558,7 +558,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $null = Invoke-SfTestProof (New-SfTestAnswers)
         $proof = InModuleScope SoftwareFactory {
             $answers = Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
-            $answers.headWorkflowFiles = @{}
+            $answers.headWorkflowFiles = @()
             New-SfMergeProof -Answers $answers
         }
         $proof.ciWorkflowPath | Should -BeExactly $script:ciPath

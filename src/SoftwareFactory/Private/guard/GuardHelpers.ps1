@@ -177,19 +177,21 @@ function Get-SfCiRunFinding {
 
     # Only a CI result job of the CI workflow counts (SF-MERGE-PROOF-1,
     # SF-CI-RESULT-READ-1). A CI result job of any other workflow is left
-    # out, whatever it says: a branch with a new workflow can make one.
+    # out, whatever it says: a branch with a new workflow can make one. Each
+    # field is compared character by character: -ceq took a run of a file
+    # whose name only looks like the CI workflow's (SF-CI-RESULT-STEP-1).
     $short = Get-SfShortCommit $Commit
-    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
+    $onCommit = @($runs | Where-Object { (Test-SfSameText $_['commit'] $Commit) -and (Test-SfSameText $_['workflowPath'] $WorkflowPath) })
     if ($onCommit.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no run of the CI workflow by GitHub Actions is on commit $short."
     }
     # A completed run that did not pass is a fact; it is said before a run
     # that has not finished yet.
-    $notPassed = @($onCommit | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -cne 'success' })
+    $notPassed = @($onCommit | Where-Object { (Test-SfSameText $_['status'] 'completed') -and -not (Test-SfSameText $_['conclusion'] 'success') })
     if ($notPassed.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not pass.' -f $Label, $notPassed.Count, $onCommit.Count, $short)
     }
-    $unfinished = @($onCommit | Where-Object { $_['status'] -cne 'completed' })
+    $unfinished = @($onCommit | Where-Object { -not (Test-SfSameText $_['status'] 'completed') })
     if ($unfinished.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not finish.' -f $Label, $unfinished.Count, $onCommit.Count, $short)
     }
@@ -199,15 +201,15 @@ function Get-SfCiRunFinding {
     # workflow's own token, so a passing CI result run alone is not proof
     # (SF-MERGE-PROOF-1 review). Whether the jobs list of a workflow run can
     # show such a check run is not measured yet (SF-CI-CHECKRUN-PROBE-1).
-    $ciRuns = @($workflowRuns | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
+    $ciRuns = @($workflowRuns | Where-Object { (Test-SfSameText $_['commit'] $Commit) -and (Test-SfSameText $_['workflowPath'] $WorkflowPath) })
     if ($ciRuns.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no workflow run of the CI workflow is on commit $short."
     }
-    $notPassed = @($ciRuns | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -cne 'success' })
+    $notPassed = @($ciRuns | Where-Object { (Test-SfSameText $_['status'] 'completed') -and -not (Test-SfSameText $_['conclusion'] 'success') })
     if ($notPassed.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} workflow runs of the CI workflow on commit {3} did not pass.' -f $Label, $notPassed.Count, $ciRuns.Count, $short)
     }
-    $unfinished = @($ciRuns | Where-Object { $_['status'] -cne 'completed' })
+    $unfinished = @($ciRuns | Where-Object { -not (Test-SfSameText $_['status'] 'completed') })
     if ($unfinished.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} workflow runs of the CI workflow on commit {3} did not finish.' -f $Label, $unfinished.Count, $ciRuns.Count, $short)
     }

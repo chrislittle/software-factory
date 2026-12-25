@@ -14,14 +14,6 @@
 # some characters: it says that pwsh with U+200B in it is pwsh. Pure, but for
 # the script template that it reads from the factory's own files.
 
-function Test-SfSameText {
-    <# True when the value is this text, character by character (ordinal). #>
-    [CmdletBinding()]
-    [OutputType([bool])]
-    param([Parameter()][AllowNull()][object]$Value, [Parameter(Mandatory)][AllowEmptyString()][string]$Text)
-    ($Value -is [string]) -and $Value.Length -eq $Text.Length -and $Value.IndexOf($Text, [System.StringComparison]::Ordinal) -eq 0
-}
-
 function Get-SfYamlPlainText {
     <#
         The text of a plain or quoted value on which every YAML reader

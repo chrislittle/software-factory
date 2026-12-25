@@ -1804,6 +1804,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   `CI result` through the Checks API with the workflow's own token. Whether
   the jobs list of a workflow run can show such a check run is not measured
   (SF-CI-CHECKRUN-PROBE-1).
+- Each text that ties a run to the commit, the workflow file or its result is
+  compared character by character, and case counts, so a file whose name only
+  looks like the CI workflow's is another file (SF-CI-RESULT-STEP-1).
 - The guard also reads the `CI result` job of the CI workflow as the head
   commit holds it. It refuses the merge when that job does not need every
   other job of the workflow, or when its `if` is not exactly `always()` or
@@ -1987,8 +1990,9 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   - **The words are exact.** `-ceq` in PowerShell does not see some
     characters, for example U+200B: it says that `false` with U+200B in it is
     `false`. So the reader compares each word that lets a job pass with
-    `-cmatch` and `\z`. The other exact comparisons of the proof and the
-    guard do not do this yet (SF-ORDINAL-COMPARE-2).
+    `-cmatch` and `\z`. The fields of a run are compared exactly too (above).
+    The other comparisons of the proof and the guard, for example those of a
+    review record, do not do this yet (SF-ORDINAL-COMPARE-2).
   - The key counts at any depth in a job, so a step in a `parallel` group
     counts. It does not count where GitHub lets the workflow's writer choose
     the names (the page Workflow syntax, above): under `env`, `with`,
