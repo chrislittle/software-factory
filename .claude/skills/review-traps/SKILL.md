@@ -315,10 +315,10 @@ The plain-language rules do not read a string the code builds at run time.
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
 - A reason that lists several places with no length limit, while its reader
-  keeps only whole reasons up to a fixed length. One long reason is dropped
-  with each reason after it, and the owner sees only a count. Spot: build the
-  reason with the longest names that the code accepts, put a second reason
-  beside it, and give both to the real reader.
+  keeps only whole reasons, so one long reason hides all of them. Spot: give
+  the list 200 entries, and one entry with the longest name that the code
+  accepts, with a second reason beside it. Then read the words through the
+  real reader.
 - A sample or a fixture made shorter until a length test passes. The test is
   green, and the defect that it found stays in the product. Spot: read each
   removal from a sample in the diff, and ask which failure it took away.

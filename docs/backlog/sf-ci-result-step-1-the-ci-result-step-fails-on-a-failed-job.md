@@ -153,7 +153,7 @@ the node tests passed. Two merges came after it: words of SF-OWNER-LABEL-RULE-1
 (`dbc88a52`), and `main` at `ed5c5540` (SF-PC-COPILOT-DENIALS-1). The touched
 test files ran again on them.
 
-**Round 3, state at the stop (2026-12-25).** A second model family read commit
+**Round 3 (2026-12-25).** A second model family read commit
 `3efe38dc` and found two ways around the check. Both let the whole guard allow
 the merge. The new tests showed it before the change. Both are fixed.
 
@@ -180,14 +180,60 @@ test for it is added, and both were applied again and caught. A compare of the
 commit put back to `-ceq` was not tried: the commit is checked for its shape
 first, so no input can show the difference.
 
-NOT done at the stop: the full suite and the node tests did not run on commit
-`d87dbeac`. `Guard` (375) and `GuardAttacks` (113) passed on commit `d87dbeac`. CI
-on that commit found one failed test: `CiResult.Tests.ps1` loads the files of
-the reader one by one, and it did not load `SameText.ps1`, where the compare
-now is. It loads it now, and the file passes (45). No product code changed.
-CI on the next commit, `454b7ce9`, found a word in SF-ORDINAL-COMPARE-2 that no
-file here can have. It is another word now. The full suite and the node tests
-run on the commit after that, before its push. The pull request has the counts.
+CI found two failed tests on the way, and no product code was the cause.
+`CiResult.Tests.ps1` loads the files of the reader one by one, and it did not
+load `SameText.ps1`, where the compare now is. SF-ORDINAL-COMPARE-2 had a word
+that no file here can have. Both are corrected. The pull request has the counts
+of the full suite, the review and the security pass of the last commit.
+
+The builder of that round did not list its mutations by name in this file. The
+second reviewer applied these 8, and each was caught:
+
+1. `-ceq` back on the path of the job runs;
+2. `-ceq` back on the path of the workflow runs;
+3. two entries at the head with the same path accepted;
+4. the path at the head compared with `-eq`;
+5. the base branch compared with `-ceq`;
+6. the job name compared with `-cne`;
+7. no length check in `Test-SfSameText`;
+8. an `env` at the top of the workflow ignored.
+
+**Round 3, the length of a reason (2026-12-25).** The status comment keeps only
+whole reasons in its 1000 characters. The text for all 8 differences had 1181,
+so the owner read only "The guard gave 2 more reasons." The lists of job names
+had no limit either. The new tests showed each case before the change.
+
+- `Join-SfGuardPart` joins a list inside a limit. It keeps whole parts, says
+  how many more there are, and never cuts one. The three lists use it.
+- When not even the first job name fits, the reason gives the count of jobs.
+- Each reason of this check now says what the owner does.
+- The three texts about the top of the workflow say "The CI workflow".
+- The design says that the guard gives one kind of fault at a time.
+- The review-traps skill has the new kind.
+
+The other reasons of the guard were read for the same fault. None joins a list
+of any length. Two can be long for another reason: SF-GUARD-REASON-LENGTH-1.
+
+Mutation checks: 18 applied, 18 caught, each with `CiResultJob`.
+
+1. The limit removed.
+2. The count of the rest wrong.
+3. The first part dropped.
+4. The list of `missingNeeds` with no limit.
+5. The list of `continueOnError` with no limit.
+6. The list of differences with no limit.
+7. The text for "not even the first one fits" ignored.
+8. The count in that text wrong.
+9. One part over the limit gets a text about others.
+10. The first part not kept when the caller gives no such text.
+11. No room kept for the text about the others.
+12. The separator not counted.
+13. The limit 700 in place of 400.
+14. No action for a missing need.
+15. No action for the `if`.
+16. No action for `continue-on-error`.
+17. No action for a workflow with no `CI result` job.
+18. The `env` text does not name the CI workflow.
 
 **Left open.** The run in `factory-sandbox` is SF-CI-RESULT-STEP-SANDBOX-1.
 A step that wakes the coordinator needs a change of the guard's list

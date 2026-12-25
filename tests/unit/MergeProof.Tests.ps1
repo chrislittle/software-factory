@@ -471,7 +471,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         @($proof.ciResultJob.missingNeeds) -join ', ' | Should -BeExactly 'docs'
         $proof.ciResultJob.hasAlways | Should -BeTrue
         $decision = Invoke-SfTestGuardOn $proof
-        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: the CI result job on the head commit does not need these jobs: docs.'
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: the CI result job on the head commit does not need these jobs: docs. Add every other job of the workflow to the needs of the CI result job.'
     }
 
     # SF-CI-CONTINUE-ON-ERROR-1: from the workflow text at the head to the
@@ -491,7 +491,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         @($proof.ciResultJob.continueOnError) -join ', ' | Should -BeExactly $Want
         $decision = Invoke-SfTestGuardOn $proof
         $decision.decision | Should -BeExactly 'refuse'
-        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly "CI result: these jobs of the CI workflow on the head commit have continue-on-error: $Want. Such a job can pass when a test in it fails."
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly "CI result: these jobs of the CI workflow on the head commit have continue-on-error: $Want. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow."
         # The word false changes nothing on another job. On the CI result job
         # it is a key that the factory's own job does not have.
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($bad -replace 'continue-on-error: .*', 'continue-on-error: false')

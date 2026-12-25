@@ -1906,7 +1906,12 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
     merge. The bootstrap never changes that job. The bootstrap, the readiness
     check and the guard's reason name what differs and what to do. The text
     of the job is in the agent guide (`docs/agent-guide.md`, The CI result
-    job).
+    job). The guard's reason names the first differences, and counts the
+    others.
+  - **One kind of fault at a time.** The guard gives one reason for the job,
+    in this order: no such job, a job that it does not need, its `if`,
+    `continue-on-error`, then what differs from the factory's job. After the
+    owner corrects one, the guard names the next.
   - **A new factory release can change the script.** The guard accepts only
     the script of its own factory version. A target with the older script gets
     a refusal that names the older version as a possible cause, and the same
@@ -1929,7 +1934,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
 - **No job of the CI workflow has `continue-on-error`**
   (SF-CI-CONTINUE-ON-ERROR-1). The guard refuses the merge when a job of the
   CI workflow at the head commit has the key on the job or on a step, and
-  names each job. The `CI result` job counts too. Only the plain word `false`
+  names the first jobs and counts the others. The `CI result` job counts too. Only the plain word `false`
   passes, and on the `CI result` job even that refuses, because the factory's
   own job does not have the key (above). `true`, an expression, a text in quotes, an alias and an empty
   value each refuse, because only `false` is known to change nothing.
@@ -3751,6 +3756,10 @@ the head commit.
   order. A reason that is Not known stays Not known. The reason field holds
   at most 1000 characters: when the texts do not fit, the status comment
   keeps the whole reasons that fit, then says how many more the guard gave.
+  So a reason of the guard that lists places of any count has its own limit:
+  it gives the whole first ones, then how many more there are, and it never
+  cuts one (`Join-SfGuardPart`, SF-CI-RESULT-STEP-1). One reason with a fixed
+  count of long names can still hide others (SF-GUARD-REASON-LENGTH-1).
   Before that cut, the Not known reasons go first, then the other reasons
   that need the owner (The guard's answer, above), then the rest: the owner
   must read the reason that makes the job wait for the owner.
@@ -5636,7 +5645,7 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   most 42 characters, for any owner, repository or work type name. The
   command computes the same folder for the start, the status and the stop
   script of one worker. It writes the full names into `worker-folder.json`
-  in the folder, before the clone, for a person who reads the folder.
+  in the folder, before the clone.
 - Before the claim, the command checks the length of the path of the clone.
   Over 160 characters, it posts no claim, and the line of the worker says
   to set `SF_PC_WORKER_ROOT` to a shorter full path. On Windows 11, git
@@ -5680,6 +5689,72 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   has no end record, the command reads the comments again, and then
   writes the end record `failed`. On `factory:stopped` the command runs the
   stop script, and then writes the end record `failed`.
+- A worker folder that the command cannot find is Not known (built,
+  SF-PC-WORKER-FOLDER-MOVE-1). The command finds a folder by its name. A
+  new module version can give another name, and then a worker that runs is
+  in a folder that the command does not find. The command does not look for
+  the older names. The refusal also covers a name that nobody listed, a
+  changed `SF_PC_WORKER_ROOT`, a deleted folder and a second PC.
+  - Before the claim, the command writes the file `claim-<token>` into the
+    worker folder, with the token of the claim. After the claim won, it
+    clears the rest of the folder and writes `worker-folder.json`, with the
+    id of the start record.
+  - For a claimed worker, the folder counts only with the claim file of the
+    lowest claim, or with `worker-folder.json` for the same start record.
+    A worker of an older module has only the second file.
+  - Without that proof, the command runs no status script and no stop
+    script, and writes no end record. It makes no folder. The line names
+    the possible causes, and says
+    that the worker can still run and push. For a stopped job, the line
+    also says that the command stopped nothing.
+  - A link (a symbolic link or a junction). When the worker folder, the job
+    folder, the worker root or a folder above it is a link, the command
+    posts no claim. A clear, a claim file or a clone would act where the
+    link points. The line says to set `SF_PC_WORKER_ROOT` to the full path
+    with no link, or to remove a link that is the worker folder itself.
+    A path that the command cannot read is refused in the same way, and the
+    line says to make sure that the account can read it. Both lines name the
+    worker folder by its last two names, never by the full path.
+    This is the rule of SF-PC-WORKER-FOLDERS-1 for a delete, also for a
+    root that the owner made a link. The command checks before it writes
+    the claim file, and again just before the clear. The check and the list
+    of the files are two steps: a change between them is a limit.
+    `worker-folder.json`, the start record file and the clone come only
+    after the second check. The status and the stop script read through a
+    link: they delete nothing, and the files still prove the worker. So a
+    worker that runs under a linked root is still read and stopped.
+  - The clear deletes first what proves the folder for an earlier claim,
+    then `run-worker.ps1`, then the rest. So a clear that stops partway
+    never says that an earlier worker did not start.
+  - The start writes `run-worker.ps1` before the process begins, and
+    removes it when no process began. So a folder with no `worker.json`
+    has three answers. With no `run-worker.ps1`, no worker started: the
+    status and the stop script answer `not-running`. With
+    `run-worker.ps1` and `exit.json`, the worker ended. With
+    `run-worker.ps1` alone, or none of the files of the command, the
+    answer is `not-known`.
+  - What the command can know, and what it cannot:
+
+    | Case | What the command says |
+    |---|---|
+    | The run stopped after its claim, in the clone, or before the start script wrote `run-worker.ps1` | Known: no worker started. A later run writes the end record `failed`. |
+    | The start script stopped between `run-worker.ps1` and `worker.json` | Not known. When the process began, the wrapper writes `exit.json` at its end, and the next run reads it. When it did not begin, only the owner or the time limit ends the wait. |
+    | The run stopped in the clear, before it deleted the `run-worker.ps1` of an earlier start | Not known, also when nothing started |
+    | A `worker-folder.json` that the command cannot read, or an older module that stopped just after its claim | Not known |
+    | The folder has another name, or another root | Not known |
+    | The owner deleted the folder | Not known |
+    | Another PC won the claim (SF-PC-WORKER-TWO-PCS-1) | Not known |
+    | The factory deleted the folder of an ended worker (SF-PC-WORKER-FOLDERS-1) | Not read: that worker has its end record. |
+
+  - What ends the wait: the time limit of the work type (section 14.3). It
+    is not built (SF-WORKER-TIME-LIMIT-1). Until then the coordinator
+    reads a builder that runs, and the job waits. The line gives the owner
+    the end record to post when the worker does not run, and names the
+    accounts that count: one in `owners` for a builder, and a trusted
+    source of the same kind for a reviewer or a security reviewer. The
+    coordinator reads that comment as a failed worker. The job ticket and
+    the app do not show the line (SF-PC-WORKER-NOT-KNOWN-WORD-1).
+  - A builder that is Not known keeps its place in the limit of PC workers.
 - Time: the command checks the time before each step. It starts a worker
   only in the first 260 seconds of a run, and runs a script only in the
   first 450 seconds. So the command ends in the 10 minutes of the prompt.
@@ -5800,7 +5875,8 @@ prompt is `src/SoftwareFactory/Templates/pc-worker-task.prompt.md`. It runs
   2026-12-05). The folder that `tools/Build-SfModulePackage.ps1` makes holds
   them, and it works by its name (section 14.6; SF-MODULE-PACKAGE-1).
 - One PC for each target. The status script reads the processes of this PC
-  only (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
+  only. A worker whose claim another PC won is Not known here
+  (SF-PC-WORKER-TWO-PCS-1). The command does not delete a worker
   folder (SF-PC-WORKER-FOLDERS-1).
 - A test reads the files of the PC part for calls that only one operating
   system has.

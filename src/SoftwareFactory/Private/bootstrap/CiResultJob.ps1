@@ -256,9 +256,9 @@ function Get-SfCiResultDifferenceText {
     param([Parameter()][AllowNull()][object]$Code)
     if ($Code -isnot [string]) { return $null }
     $job = "Copy the job from the section The CI result job of the factory's docs/agent-guide.md."
-    if ($Code -cmatch '^workflowEnv\z') { return 'The workflow has env at its top level, so its variables reach the CI result job. Move each variable to the env of the jobs that use it.' }
-    if ($Code -cmatch '^workflowDefaults\z') { return 'The workflow has defaults at its top level that are not only the shell of its run steps. Move them to the defaults of the jobs that use them.' }
-    if ($Code -cmatch '^workflowKey\z') { return 'The workflow has a key at its top level that the factory does not accept. Keep only name, run-name, on, permissions, concurrency, cache-mode, defaults and jobs.' }
+    if ($Code -cmatch '^workflowEnv\z') { return 'The CI workflow has env at its top level, so its variables reach the CI result job. Move each variable to the env of the jobs that use it.' }
+    if ($Code -cmatch '^workflowDefaults\z') { return 'The CI workflow has defaults at its top level that are not only the shell of its run steps. Move them to the defaults of the jobs that use them.' }
+    if ($Code -cmatch '^workflowKey\z') { return 'The CI workflow has a key at its top level that the factory does not accept. Keep only name, run-name, on, permissions, concurrency, cache-mode, defaults and jobs.' }
     if ($Code -cmatch '^jobKey\z') { return 'The CI result job has a key that the factory does not accept. Keep only name, needs, if, runs-on, permissions, timeout-minutes and steps.' }
     if ($Code -cmatch '^runsOn\z') { return 'The CI result job does not run on ubuntu-latest. Set its runs-on to ubuntu-latest.' }
     if ($Code -cmatch '^timeout\z') { return 'The timeout-minutes of the CI result job is not a whole number from 1 to 999. Correct it.' }

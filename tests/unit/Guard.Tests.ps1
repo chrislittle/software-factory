@@ -185,11 +185,11 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.ciResult.runs[0].Remove('workflowPath') } }
 
         # ---- the CI result job needs every other job (SF-CI-RESULT-NEEDS-1) ----
-        @{ What = 'the CI result job on the head does not need two jobs'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit does not need these jobs: lint, docs.'; Owner = $true
+        @{ What = 'the CI result job on the head does not need two jobs'; Want = 'ciResult:refused'; Text = 'CI result: the CI result job on the head commit does not need these jobs: lint, docs. Add every other job of the workflow to the needs of the CI result job.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.missingNeeds = @('lint', 'docs') } }
-        @{ What = 'the CI result job on the head has no if: always()'; Want = 'ciResult:refused'; Text = 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'; Owner = $true
+        @{ What = 'the CI result job on the head has no if: always()'; Want = 'ciResult:refused'; Text = 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails. Set the if of the CI result job to always().'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.hasAlways = $false } }
-        @{ What = 'the CI workflow on the head has no CI result job'; Want = 'ciResult:refused'; Text = 'CI result: the CI workflow on the head commit has no CI result job.'; Owner = $true
+        @{ What = 'the CI workflow on the head has no CI result job'; Want = 'ciResult:refused'; Text = "CI result: the CI workflow on the head commit has no CI result job. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."; Owner = $true
            Change = { param($pr) $pr.ciResultJob = @{ found = $false } } }
         @{ What = 'the CI result job on the head is not readable'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob = $null } }
@@ -205,7 +205,7 @@ Describe 'the guard: each refusal alone' {
            Change = { param($pr) $pr.ciResultJob.found = 'true' } }
 
         # ---- no job has continue-on-error (SF-CI-CONTINUE-ON-ERROR-1) ----
-        @{ What = 'two jobs on the head have continue-on-error'; Want = 'ciResult:refused'; Text = 'CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests, lint. Such a job can pass when a test in it fails.'; Owner = $true
+        @{ What = 'two jobs on the head have continue-on-error'; Want = 'ciResult:refused'; Text = 'CI result: these jobs of the CI workflow on the head commit have continue-on-error: tests, lint. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.continueOnError = @('tests', 'lint') } }
         @{ What = 'the factory could not read if a job on the head has continue-on-error'; Want = 'ciResult:notKnown'; Text = 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'; Owner = $true
            Change = { param($pr) $pr.ciResultJob.continueOnError = $null } }
@@ -718,7 +718,7 @@ Describe 'the guard: unknown is its own answer' {
         $decision = Invoke-SfTestGuard $proof
         @($decision.reasons | ForEach-Object { '{0}:{1}:{2}' -f $_.check, $_.outcome, $_.text }) -join ' | ' | Should -BeExactly (@(
                 'ciResult:notKnown:CI result: Not known. The guard could not read which workflow on main has the CI result job.'
-                'ciResult:refused:CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails.'
+                'ciResult:refused:CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails. Set the if of the CI result job to always().'
                 'mainGreen:notKnown:CI result on main: Not known. The guard could not read which workflow on main has the CI result job.') -join ' | ')
     }
 
