@@ -140,6 +140,11 @@ function Get-SfRiskAccepted {
         $null). The status can still show the wait of an older answer: a run
         that asked the decider again can stop before it writes the status.
         So the end of that wait accepts nothing for the new answer.
+        -TitleChangedAt: the newest change of the title since the answer or
+        the shown wait (Get-SfTitleChangedTime), or $null. The owner may then
+        have ended the wait of a title with no item ID, which the status
+        comment cannot show (SF-STATUS-NO-ITEM-1). So the shown reason must
+        name that change.
         An owner who ended another wait (a failed read, a step that stopped)
         accepted nothing. Everything else is false: the job waits for the
         owner with the reason.
@@ -149,9 +154,11 @@ function Get-SfRiskAccepted {
     param(
         [Parameter()][AllowNull()][object]$ShownReason,
         [Parameter()][AllowNull()][object]$Series,
-        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$AnswerAt
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$AnswerAt,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$TitleChangedAt
     )
     if ($ShownReason -isnot [string] -or -not $ShownReason.Contains((Get-SfRiskNotSureWords)) -or $null -eq $Series) { return $false }
+    if ($null -ne $TitleChangedAt -and -not $ShownReason.Contains((Get-SfTitleChangedWords -At $TitleChangedAt))) { return $false }
     $Series.State -ceq 'open' -and $null -ne $Series.After -and $null -ne $AnswerAt -and $Series.After -gt $AnswerAt
 }
 
@@ -161,6 +168,45 @@ function Get-SfRiskNotSureWords {
     [OutputType([string])]
     param()
     'Risk: Not known. The decider is not sure.'
+}
+
+function Get-SfTitleChangedWords {
+    <#
+        The sentence that names the newest change of the title in the reason
+        of a risk doubt. Get-SfRiskAccepted finds it again in the status
+        comment. The time also makes the reason new, so the step table writes
+        the status comment again (Build-SfNextStepResult writes no status that
+        is there already).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][DateTimeOffset]$At)
+    'The title of the job ticket changed at {0} UTC.' -f $At.UtcDateTime.ToString('yyyy-MM-dd HH:mm:ss', [System.Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Get-SfTitleChangedTime {
+    <#
+        The time of the newest change of the title in the issue events of a
+        job ticket (every page): Known and Time ($null with no change). GitHub
+        gives an event "renamed" for each change of the title, in the REST API
+        for issue events (its page "Issue event types", read 2026-12-25 in
+        github/docs). Whoever made it, and whatever the titles were, it counts.
+        Known is $false when the events were not read, or when an event has no
+        name or a renamed event has no time.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Events)
+    $unknown = [pscustomobject]@{ Known = $false; Time = $null }
+    if ($Events -isnot [System.Collections.IList]) { return $unknown }
+    $newest = $null
+    foreach ($one in $Events) {
+        if ($one -isnot [System.Collections.IDictionary] -or $one['event'] -isnot [string]) { return $unknown }
+        if ($one['event'] -cne 'renamed') { continue }
+        $at = ConvertTo-SfControlEventTime $one['created_at']
+        if ($null -eq $at) { return $unknown }
+        if ($null -eq $newest -or $at -gt $newest) { $newest = $at }
+    }
+    [pscustomobject]@{ Known = $true; Time = $(if ($null -ne $newest) { [DateTimeOffset]$newest } else { $null }) }
 }
 
 function Get-SfJobFactsWrite {
@@ -183,7 +229,9 @@ function Get-SfJobFactsWrite {
         gives the facts document the key ask, for the step ask-decider
         (SF-DECIDER-FIRE-1).
         -RiskAccepted: the owner accepted a normal risk that the decider was
-        not sure of (Get-SfRiskAccepted).
+        not sure of (Get-SfRiskAccepted). -TitleChangedAt: a change of the title
+        that the reason of the risk doubt must name (Get-SfRiskAcceptedState),
+        or $null.
         Returns the step table's facts document: add (the labels to add, at
         most one of each kind), needsOwner, and reason (a plain sentence).
         One key more, ready ($true), only when the decider says eligible,
@@ -210,7 +258,8 @@ function Get-SfJobFactsWrite {
         [Parameter()][AllowNull()][object]$Settings,
         [Parameter()][AllowNull()][AllowEmptyString()][object]$Answer,
         [Parameter()][AllowNull()][object]$DeciderRead,
-        [Parameter()][bool]$RiskAccepted = $false
+        [Parameter()][bool]$RiskAccepted = $false,
+        [Parameter()][AllowNull()][Nullable[DateTimeOffset]]$TitleChangedAt
     )
     $notKnown = { param($why) [ordered]@{ add = [string[]]@(); needsOwner = $true; reason = $why } }
     $labels = @()
@@ -328,7 +377,10 @@ function Get-SfJobFactsWrite {
         foreach ($u in $unknown) { $why.Add($u) }
         if ($unknown.Count -and $add.Count) { $why.Add('The coordinator wrote the other job facts.') }
         if ($intakeWhy) { $why.Add($intakeWhy) }
-        elseif ($acceptRisk) { $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.') }
+        elseif ($acceptRisk) {
+            if ($null -ne $TitleChangedAt) { $why.Add((Get-SfTitleChangedWords -At $TitleChangedAt)) }
+            $why.Add('To accept a normal risk, the owner removes the label that makes the job wait.')
+        }
         return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $true; reason = ($why -join ' ') }
     }
     if ($add.Count) { return [ordered]@{ add = [string[]]$add.ToArray(); needsOwner = $false; reason = 'The coordinator wrote the job facts. ' + ($words -join ' ') } }

@@ -1016,7 +1016,21 @@ each run that steps the job:
   come after the comment of the answer that the job has now. The status can
   still show the wait of an older answer, when the run that asked the decider
   again stopped before it wrote the status. So an owner accepts the doubt of
-  one answer, never of a later one. A removal by another
+  one answer, never of a later one. A changed title can hide the doubt: a title
+  with no item ID has a reason of its own, and the status comment cannot hold
+  it (A title with no item ID, below). So the owner may have ended that wait.
+  A change of the title is an issue event `renamed` (GitHub's page "Issue event
+  types", in the REST API for issue events; its source in the repository
+  `github/docs` was read 2026-12-25). Each change counts, whoever made it and
+  whatever the titles were. It counts from the time of the answer, or of the
+  status comment if that is earlier. If one is there, the owner accepted
+  nothing, unless the reason in the status comment names the time of the newest
+  change. The job then waits again, and the reason names that time. So the text
+  of the status comment is new and the coordinator writes it. The next removal
+  by an owner accepts the risk. The time of the status comment alone decides
+  nothing here: the coordinator also writes it after a removal by another
+  account. A `renamed` event with no time that can be read is a failed read. Not
+  verified: how late GitHub can list such an event. A removal by another
   account does not count: the job waits again, and the reason says so (The
   labels of a job ticket that gate a step, below). The coordinator uses the
   one list of issue events that it read for that rule. If that read fails, it
@@ -1158,7 +1172,9 @@ version 3). The field has an answer and a list of sentences.
 the owner can reverse it). The title of a job ticket starts with
 `<ITEM-ID>:`. If GitHub gave the title and it does not start in that form, the
 job ticket names no backlog item. The coordinator then starts no worker, asks
-no decider and moves no state label. The job waits for the owner.
+no decider and moves the job to no other state. The job waits for the owner.
+One write of a state label is the exception: the label repair (section 5)
+still removes the old state label of a move that stopped halfway.
 
 - **The reason.** The owner reads "Not known: the job ticket names no backlog
   item." The status document needs an item ID (schema `job-status`), so there

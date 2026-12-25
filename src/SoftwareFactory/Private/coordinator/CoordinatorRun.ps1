@@ -293,8 +293,15 @@ function Get-SfRiskAcceptedState {
         no risk: label and no factory:needs-owner, and the status comment
         shows a wait for the owner that names this doubt. In any other case
         nothing was accepted.
-        Returns Accepted and Failed (the events are Not known: a failed read,
-        never a yes).
+        A change of the title since the answer, or since the shown wait if
+        that is earlier, accepts nothing until the shown reason names it: the
+        owner may have ended the wait of a title with no item ID
+        (SF-STATUS-NO-ITEM-1). The time of the shown wait alone cannot say it:
+        the coordinator also writes the status after another account removed
+        the label.
+        Returns Accepted, Failed (the events are Not known: a failed read,
+        never a yes) and TitleChangedAt (that change, or $null: the reason of
+        the doubt names it).
     #>
     [CmdletBinding()]
     param(
@@ -306,15 +313,20 @@ function Get-SfRiskAcceptedState {
         [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Comments,
         [Parameter()][AllowNull()][object]$LabelEvents
     )
-    $out = { param($accepted, $failed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed } }
+    $out = { param($accepted, $failed, $changed) [pscustomobject]@{ Accepted = $accepted; Failed = $failed; TitleChangedAt = $changed } }
     if ($Answer.Result -cne 'answer' -or $Labels -ccontains 'factory:needs-owner' -or (Test-SfRiskLabel -Labels $Labels)) { return (& $out $false $false) }
     $said = ConvertFrom-SfJobFactsAnswer -Json $Answer.Text -Issue $Job -Item $Item
     if ($said.Intake -cne 'eligible' -or $said.Risk -cne 'not-sure') { return (& $out $false $false) }
     $wait = Get-SfShownOwnerWait -Comments $Comments -Sources $Context.Sources -Now (Get-SfCoordinatorClock)
-    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false) }
+    $title = Get-SfTitleChangedTime -Events $LabelEvents
+    if (-not $title.Known) { return (& $out $false $true) }
+    $since = $Answer.At
+    if ($null -ne $wait -and ($null -eq $since -or $wait.At -lt $since)) { $since = $wait.At }
+    $changed = if ($null -ne $title.Time -and ($null -eq $since -or $title.Time -ge $since)) { $title.Time } else { $null }
+    if ($null -eq $wait -or -not ([string]$wait.Reason).Contains((Get-SfRiskNotSureWords))) { return (& $out $false $false $changed) }
     $series = Get-SfDeciderSeries -LabelEvents $LabelEvents -Owners ([string[]]@($Context.Owners)) -OwnerWaitAt $wait.At
     if ($series.State -ceq 'not-known') { return (& $out $false $true) }
-    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At) $false
+    & $out (Get-SfRiskAccepted -ShownReason $wait.Reason -Series $series -AnswerAt $Answer.At -TitleChangedAt $changed) $false $changed
 }
 
 function Read-SfDeciderAsk {
@@ -527,6 +539,7 @@ function Read-SfCoordinatorJob {
                 $accepted = Get-SfRiskAcceptedState -LabelEvents $read['labelEvents'] -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Item (Get-SfJobItemId -Title $(if ($read['issue'] -is [System.Collections.IDictionary]) { [string]$read['issue']['title'] })) -Comments @($read['comments'])
                 $read['riskAccepted'] = $accepted.Accepted
                 $read['riskAcceptedError'] = $accepted.Failed
+                $read['titleChangedAt'] = $accepted.TitleChangedAt
                 $asking = Read-SfDeciderAsk -Context $Context -Job $Job -Labels $labels -Answer $read['factsAnswer'] -Comments @($read['comments'])
                 $read['factsAnswer'] = $asking.Answer
                 $read['deciderAskError'] = $asking.Failed

@@ -490,6 +490,31 @@ Describe 'Get-SfJobFactsWrite: the coordinator writes the job facts at intake' {
         InModuleScope SoftwareFactory -Parameters @{ r = $Reason; s = $series; a = $answerAt } { param($r, $s, $a) Get-SfRiskAccepted -ShownReason $r -Series $s -AnswerAt $a } | Should -Be $Want
     }
 
+    # Review of SF-STATUS-NO-ITEM-1: the reason must name the newest change.
+    It 'a changed title: the owner accepted the risk only when the reason names it: <What> is <Want>' -ForEach @(
+        @{ What = 'no word of it'; Add = ''; Want = $false }
+        @{ What = 'its time'; Add = ' The title of the job ticket changed at 2026-12-25 10:00:01 UTC.'; Want = $true }
+        @{ What = 'the time of an older change'; Add = ' The title of the job ticket changed at 2026-12-25 10:00:00 UTC.'; Want = $false }
+    ) {
+        InModuleScope SoftwareFactory -Parameters @{ add = $Add } {
+            param($add)
+            $series = [pscustomobject]@{ State = 'open'; After = [DateTimeOffset]::UnixEpoch; Cause = $null }
+            Get-SfRiskAccepted -ShownReason ((Get-SfRiskNotSureWords) + $add) -Series $series -AnswerAt ([DateTimeOffset]::UnixEpoch.AddSeconds(-1)) -TitleChangedAt ([DateTimeOffset]::new(2026, 12, 25, 10, 0, 1, [TimeSpan]::Zero))
+        } | Should -Be $Want
+    }
+
+    It 'the newest change of the title in the issue events: <What>' -ForEach @(
+        @{ What = 'the newest of two, in any order'; Events = @(@{ event = 'renamed'; created_at = '2026-12-25T10:00:09Z' }, @{ event = 'renamed'; created_at = '2026-12-25T10:00:02Z' }, @{ event = 'labeled'; created_at = '2026-12-25T10:00:30Z' }); Known = $true; Second = 9 }
+        @{ What = 'no change'; Events = @(@{ event = 'closed'; created_at = $null }); Known = $true; Second = $null }
+        @{ What = 'events that were not read'; Events = $null; Known = $false; Second = $null }
+        @{ What = 'an event with no name'; Events = @(@{ created_at = '2026-12-25T10:00:09Z' }); Known = $false; Second = $null }
+        @{ What = 'a change with no time'; Events = @(@{ event = 'renamed'; created_at = '2026-12-25T10:00:09Z' }, @{ event = 'renamed' }); Known = $false; Second = $null }
+    ) {
+        $got = InModuleScope SoftwareFactory -Parameters @{ e = $Events } { param($e) Get-SfTitleChangedTime -Events $e }
+        $got.Known | Should -Be $Known
+        if ($null -eq $Second) { $got.Time | Should -BeNullOrEmpty } else { $got.Time.UtcDateTime.ToString('HH:mm:ss') | Should -BeExactly "10:00:0$Second" }
+    }
+
     It 'the longest reasons fit in the status comment (1000 characters)' {
         $long = 'The decider source of the settings file posts as an account that another role also uses.'
         $w = InModuleScope SoftwareFactory -Parameters @{ i = (New-SfIssue); c = $long } { param($i, $c) Get-SfJobFactsWrite -Issue $i -ItemFile $null -Settings $null -DeciderRead ([pscustomobject]@{ Result = 'not-known'; Text = $null; Cause = $c }) }

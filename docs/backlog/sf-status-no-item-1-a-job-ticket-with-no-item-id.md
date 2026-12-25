@@ -128,3 +128,43 @@ changed.
   ID.
 
 **Mutation checks of round 3.** 1 applied, 1 caught: the owner wait rule first.
+
+### Review round 4 (2026-12-25)
+
+A review found a fault with SF-INTAKE-READY-1, which main brought. A job at To
+sort waited with a doubt about the risk, and then its title lost the item ID.
+The owner corrected the title and removed the label, as the comment says. The
+next run read that as "the owner accepts a normal risk". So a builder started
+with no risk label, and the job got no security pass.
+
+- **The rule** (design section 4, The decider is not sure of the risk). A
+  change of the title since the answer, or since the shown wait if that is
+  earlier, accepts nothing until the reason in the status comment names it.
+  The job waits again with the doubt and the time of the change. The next
+  removal by an owner accepts the risk.
+- **Why the reason and not the time of the status comment.** The coordinator
+  writes no status that is there already, so a wait with the same words would
+  keep its old time, and the owner could never accept. The coordinator also
+  writes the status after a stranger removes the label, so a new time does not
+  show that the owner read the doubt.
+- **The source.** GitHub's page "Issue event types" lists `renamed` for issues
+  in the REST API for issue events. The page was read 2026-12-25 from its
+  source in `github/docs`
+  (`content/rest/using-the-rest-api/issue-event-types.md`), because the
+  proxy blocks docs.github.com. No sandbox run measured it
+  (SF-NO-ITEM-SANDBOX-1). `Read-SfJobIssueEvents` keeps each event, and the
+  parser of label events skips a `renamed` event and refuses nothing.
+- **Other readers of an owner's removal.** The question to the decider, the ask
+  for a merge run and the lock notes have the same mix-up. None of them lets
+  a job pass a check. SF-OWNER-REMOVAL-REASON-1 holds them. The label rules
+  of SF-OWNER-LABEL-RULE-1 and the merge proof do not have it. No rule is less
+  strict, and the guard did not change.
+- **Note a.** The design now says that the label repair is the one write of a
+  state label for a job whose title has no item ID.
+- **Note b.** Two whole-run cases for each lock choice: a bad title with an
+  eligible answer, and one with the decider workflow on and no answer.
+- **Tests.** The title loses its item ID one time and two times, seen by a run
+  or not; a stranger removes the label first; a change by another account; a
+  change in the second of the answer; one from before; one with no time; a stop
+  at each write.
+

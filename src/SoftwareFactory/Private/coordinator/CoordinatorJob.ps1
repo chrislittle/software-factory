@@ -1102,7 +1102,7 @@ function ConvertTo-SfCoordinatorJob {
             # read that -Read does not hold is not sure for each fact that
             # the decider gives, never "no answer".
             $deciderRead = if ($Read.Contains('factsAnswer')) { $Read['factsAnswer'] } else { $null }
-            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true)
+            $facts = Get-SfJobFactsWrite -Issue $issue -ItemFile $itemFile -Settings $Read['settings'] -DeciderRead $deciderRead -RiskAccepted ($Read['riskAccepted'] -eq $true) -TitleChangedAt $Read['titleChangedAt']
         }
     }
 
