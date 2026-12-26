@@ -119,7 +119,7 @@ copy of `Coordinator.Tests.ps1` with only the groups of tests of the stale head,
 the guard and the title.
 
 Checks of the join: `Coordinator.Tests.ps1` 1443 passed, `StepTable.Tests.ps1` 808,
-and 20 more test files and the 14 node test files with no failure. The full suite did not run on this branch, because
+and 19 more test files and the 14 node test files with no failure. The full suite did not run on this branch, because
 another builder tested on the same machine.
 
 Not verified: nobody has seen GitHub keep a late pull request head. The change
