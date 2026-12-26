@@ -4937,6 +4937,44 @@ Describe 'the step table: a stale head that stays (SF-GUARD-STALE-LOOP-1, design
         $out.Reason | Should -BeExactly $first.Reason
     }
 
+    It 'the owner label is on and the status does not show the wait, run <Run>: only the status is written, needsOwner <Owner>' -ForEach @(
+        @{ Run = 1; Owner = $false; Want = 'The job waits for the owner.' }
+        @{ Run = 3; Owner = $true; Want = 'Not known: which commit is the head of the pull request.*2 hours or more*' }
+    ) {
+        $old = if ($Run -gt 1) { New-SfStaleStatus ($Run - 1) } else { $null }
+        $out = Get-SfStaleStep $old -Change @{ labels = @('factory:ci', 'worker:pc-claude', 'round:2', 'factory:needs-owner') }
+        $out.Wait | Should -BeTrue
+        $out.NeedsOwner | Should -BeTrue
+        Get-SfDoOrder $out | Should -BeExactly 'write-status'
+        $out.Status.needsOwner | Should -Be $Owner
+        $out.Status.staleHead.runs | Should -Be $Run
+        $out.Status.reason | Should -BeLike $Want
+    }
+
+    It 'the job is merged with the owner label on: the old count goes with the sentence of the state' {
+        $out = Get-SfStaleStep (New-SfStaleStatus 2) -Change @{ guardDecision = $null; labels = @('factory:merged', 'worker:pc-claude', 'round:2', 'factory:needs-owner') }
+        Get-SfDoOrder $out | Should -BeExactly 'write-status'
+        $out.Status.staleHead | Should -BeNullOrEmpty
+        $out.Status.reason | Should -BeExactly 'The job is merged.'
+    }
+
+    It 'a worker past its time limit comes before the guard: no stale head is counted, and the old count goes (SF-WORKER-TIME-LIMIT-1)' {
+        $late = [ordered]@{ kind = 'builder'; round = 2; startCommit = $script:A; state = 'failed'; pastLimit = $true; limitMinutes = 1440 }
+        $out = Get-SfStaleStep (New-SfStaleStatus 2) -Change @{ guardDecision = $null; ciRuns = @(New-SfRun -Commit $script:C -Status 'in_progress'); workers = @($late) }
+        $out.Step | Should -Not -BeExactly 'stale-head'
+        $out.Status.Contains('staleHead') | Should -BeTrue
+        $out.Status.staleHead | Should -BeNullOrEmpty
+    }
+
+    It 'the reason of a stale head never accepts a risk that the decider was not sure of' {
+        $reason = (Get-SfStaleStep (New-SfStaleStatus 2)).Reason
+        InModuleScope SoftwareFactory -Parameters @{ r = $reason } {
+            param($r)
+            $series = [pscustomobject]@{ State = 'open'; After = [DateTimeOffset]::new(2026, 12, 24, 13, 0, 0, [TimeSpan]::Zero) }
+            Get-SfRiskAccepted -ShownReason $r -Series $series -AnswerAt ([DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)) | Should -BeFalse
+        }
+    }
+
     It 'the job has the owner label: nothing is written, and the reason with the two commits stays' {
         $first = Get-SfStaleStep (New-SfStaleStatus 2)
         $out = Get-SfStaleStep $first.Status -Change @{ guardDecision = $null; labels = @('factory:ci', 'worker:pc-claude', 'round:2', 'factory:needs-owner') }

@@ -20,7 +20,8 @@ from SF-READ-WAIT-TIME-1.
 
 **Why.** A job whose pull request gives the guard another head than the
 branch wrote nothing in each run. No count went up, and the owner was never
-asked (design section 5, A stale head that stays).
+asked (design section 5, A stale head that stays). A run whose reads all work
+and that finds no such head writes null.
 
 **Old documents.** The reader reads versions 1 to 4 too. An older document
 has no stale head, so its count starts at 1. An older document that holds

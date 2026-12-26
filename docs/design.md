@@ -4474,7 +4474,8 @@ reach the owner. Nobody has measured such a lag.
   all reads of that run work, and because such a wait can last for days. So a
   stale head after it starts at 1.
 - With `factory:needs-owner` on the job ticket and no wait in the status
-  comment, the run counts too. The label is there before the count reaches its
+  comment, a run for an event of the job counts too. The hourly run looks at
+  no job with that label. The label is there before the count reaches its
   limit, so the two commits are not its reason. Until the limit, the status
   comment has the general sentence "The job waits for the owner." and
   `needsOwner` false. At the limit it gets the reason with the two commits and

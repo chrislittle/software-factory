@@ -155,13 +155,15 @@ function Copy-SfStatusWithReadWait {
 function Get-SfReadCountReset {
     <#
     .SYNOPSIS
-        The status document that takes an old count of failed reads and the
-        read wait mark away after a run whose reads all worked, or $null when
-        there is nothing to write (design section 14.1; SF-READ-WAIT-TIME-1).
+        The status document that takes an old count of failed reads, the read
+        wait mark and an old stale head away after a run whose reads all
+        worked, or $null when there is nothing to write (design sections 5
+        and 14.1; SF-READ-WAIT-TIME-1, SF-GUARD-STALE-LOOP-1).
     .DESCRIPTION
         For a run whose step wrote no status: without this write, a later
         failed read would continue the old count, and its reason would say
-        that each run since then failed.
+        that each run since then failed. A later stale head would continue
+        an old stale count in the same way.
 
         -Job is the document of the step table. The status comment stays as it
         was: its item, state, round and what "done" means. A wait for the
@@ -169,6 +171,10 @@ function Get-SfReadCountReset {
         failed read, and -Words, the reason of the step, takes its place.
         -EndsOwnerWait: the step ended the old wait for the owner (a new
         question to the decider), so the status does not show it again.
+
+        The stale head stays beside a wait for the owner that the comment
+        shows: no run asks the guard then, so nothing is known about the two
+        heads. The caller does not ask for a run that counted a stale head.
 
         $null too when the comment shows a wait for the owner and the label
         is off: the owner can have removed it, and a new time on the comment
@@ -179,8 +185,9 @@ function Get-SfReadCountReset {
     if (@($Job['failedReads'] | Where-Object { $_ }).Count) { return $null }
     $read = ConvertFrom-SfStatusComment -Body $Job['statusComment']
     if ($read.Result -cne 'ok') { return $null }
-    if ((Get-SfStatusFailedReadRuns -Status $read.Status) -eq 0) { return $null }
     $ownerWait = ($read.Status['needsOwner'] -eq $true -and -not $EndsOwnerWait)
+    $oldStale = (-not $ownerWait -and $null -ne $read.Status['staleHead'])
+    if ((Get-SfStatusFailedReadRuns -Status $read.Status) -eq 0 -and -not $oldStale) { return $null }
     if ($ownerWait -and @($Job['labels']) -cnotcontains 'factory:needs-owner') { return $null }
     # This write is not about the item, so what "done" means stays as it was,
     # also when the title has no item ID.
@@ -189,6 +196,7 @@ function Get-SfReadCountReset {
     $doc['failedReadSince'] = $null
     $doc['readWaitAt'] = $null
     if (-not $ownerWait) {
+        $doc['staleHead'] = $null
         $doc['needsOwner'] = $false
         $doc['reason'] = $Words
     }

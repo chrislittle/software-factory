@@ -1,8 +1,8 @@
 # SF-GUARD-STALE-LOOP-1: a pull request head that lags the branch makes every run write nothing, with no count
 
-**DONE 2026-12-24.** PR: fix/sf-guard-stale-loop-1-stale-head-is-counted. Filed 2026-11-29 by SF-COORDINATOR-GUARD-1 (review). Kind: code.
+**DONE 2026-12-26.** PR: fix/sf-guard-stale-loop-1-stale-head-is-counted. Filed 2026-11-29 by SF-COORDINATOR-GUARD-1 (review). Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-GUARD-STALE-LOOP-1** | 2026-12-24. **A pull request head that stays behind the branch is counted, and after 2 hours and 3 runs the job waits for the owner** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-GUARD-STALE-LOOP-1** | 2026-12-26. **A pull request head that stays behind the branch is counted, and after 2 hours and 3 runs the job waits for the owner** |
 
 ## What it is
 
@@ -31,7 +31,10 @@ and the owner is never asked. The job is stuck with no state the app shows.
   rule 3). So the first run with a branch that did not move writes the count.)
 - A mutation for each rule.
 
-## Done (2026-12-24)
+## Done (2026-12-26)
+
+Built 2026-12-24, and joined with the new read wait on 2026-12-26 (the last
+part of this section).
 
 What changed (design section 5, A stale head that stays):
 
@@ -71,14 +74,46 @@ for the owner at once. That is its own item now, SF-PULL-HEAD-LIST-1. The
 design names it, and says that the end of a read wait starts the stale count
 again. This round changed words and items only.
 
-The pull request stays a draft. It is built on SF-READ-WAIT-TIME-1, which
-waits for the owner because of pull request 168.
-
-Full suite: 8487 passed, 0 failed, 3 skipped, and the 14 node test files passed, at
+Full suite at that time: 8487 passed, 0 failed, 3 skipped, and the 14 node test files passed, at
 7991fb34. The run before it had 1 failure, a time limit in
 `PcWorkerScript.Tests.ps1` (42 seconds, and the limit is 40) on a busy
 machine. That file passed alone, and this branch does not change it. Main
 moved after the full run: the touched test files ran again.
+
+### The join with the separate read wait mark (2026-12-26)
+
+SF-READ-WAIT-TIME-1 was built again: a failed read no longer uses
+`factory:needs-owner`. This branch took that change. Its own rules are on top:
+
+- `staleHead` is the one new field of `job-status` version 5. Version 4 has
+  `failedReadSince` and `readWaitAt`.
+- **A good run leaves no old stale head.** Before, a run whose step writes no
+  status left it: a head commit that moved, or a title with no item ID. A later
+  stale head then continued the old count, and its reason gave a time from
+  before the good run. The write that takes an old count of failed reads away
+  (`Get-SfReadCountReset`) now takes the stale head too. So a push still makes
+  no count and no wait, but it has one status write when an old count is there.
+- The stale head stays beside a wait for the owner that the status comment
+  shows: no run asks the guard then.
+- The second read of the branch is a read. If it fails, no old count goes.
+- **The label factory:needs-owner that the owner set by hand.** Before, the
+  first run with a stale head ended the search for the reason with the general
+  sentence, and nothing counted. Now the run counts, and at the limit the owner
+  reads the two commits (SF-OWNER-WAIT-REASON-1).
+- Two sentences of the reason have the words that the words check on `main`
+  accepts.
+
+Tests: whole runs with the lock and with no lock, for a push after a count, a
+stop before each write of that run, a second read that fails, a title with no
+item ID, the label set by hand, the label removed by the owner and by another
+account, and failed reads before and after a stale head. Tests of the step
+table for a worker past its time limit, a merged job and an accepted risk. The
+tests of the new rules failed before the code.
+
+Mutation checks of the join: @@MUT@@
+
+Checks of the join: @@CHK@@ The full suite did not run on this branch, because
+another builder tested on the same machine.
 
 Not verified: nobody has seen GitHub keep a late pull request head. The change
 was not run in the sandbox. The one gap that is left is

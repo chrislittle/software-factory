@@ -164,6 +164,25 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
         (Get-SfResetOf @{ failedReadRuns = 3; readWaitAt = '2026-12-24T12:00:00Z' }).readWaitAt | Should -BeNullOrEmpty
     }
 
+    # SF-GUARD-STALE-LOOP-1 (design section 5, A stale head that stays).
+    It 'an old stale head goes too (count of failed reads <Reads>), with the reason of the step' -ForEach @(@{ Reads = 0 }, @{ Reads = 2 }) {
+        $stale = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 2; since = '2026-12-24T09:30:00Z' }
+        $out = Get-SfResetOf @{ failedReadRuns = $Reads; failedReadSince = $(if ($Reads) { '2026-12-24T09:30:00Z' }); staleHead = $stale }
+        $out | Should -Not -BeNullOrEmpty
+        $out.staleHead | Should -BeNullOrEmpty
+        $out.failedReadRuns | Should -Be 0
+        $out.reason | Should -BeExactly 'The reason of the step.'
+    }
+
+    It 'a stale head stays beside the wait for the owner that the comment shows' {
+        $stale = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 3; since = '2026-12-24T09:30:00Z' }
+        Get-SfResetOf @{ failedReadRuns = 0; failedReadSince = $null; staleHead = $stale; needsOwner = $true } | Should -BeNullOrEmpty
+        $out = Get-SfResetOf @{ staleHead = $stale; needsOwner = $true }
+        $out.failedReadRuns | Should -Be 0
+        $out.staleHead.runs | Should -Be 3
+        $out.staleHead.guardCommit | Should -BeExactly ('2' * 40)
+    }
+
     It 'nothing to write: <What>' -ForEach @(
         @{ What = 'no count'; Give = @{ Change = @{ failedReadRuns = 0; failedReadSince = $null } } }
         @{ What = 'a read of this run failed'; Give = @{ Failed = @('the branch') } }

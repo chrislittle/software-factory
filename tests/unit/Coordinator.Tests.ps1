@@ -2346,7 +2346,11 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         (Get-SfStatusDoc $gh).reason | Should -BeLike "The guard allowed the merge at commit $('d' * 40).*"
     }
 
-    It 'a head that moved after good reads, with an old count in the status comment, -Lock <Lock>: one status write takes the count away, and the decision is not recorded' -ForEach @(@{ Lock = 'comments' }, @{ Lock = 'none' }) {
+    It 'a head that moved after good reads, with an old count of <Old> in the status comment, -Lock <Lock>: one status write takes the count away, and the decision is not recorded' -ForEach @(
+        @{ Old = 'failed reads'; Lock = 'comments' }, @{ Old = 'failed reads'; Lock = 'none' }
+        # SF-GUARD-STALE-LOOP-1: an old stale head goes in the same way.
+        @{ Old = 'a stale head'; Lock = 'comments' }, @{ Old = 'a stale head'; Lock = 'none' }
+    ) {
         $gh = New-SfFakeGitHub
         Use-SfFakeGitHub $gh
         Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
@@ -2355,10 +2359,11 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head $script:proofHead }
         $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock $Lock
         $status = @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })[0]
-        $status.body = InModuleScope SoftwareFactory -Parameters @{ b = [string]$status.body } {
-            param($b)
+        $status.body = InModuleScope SoftwareFactory -Parameters @{ b = [string]$status.body; stale = ($Old -ceq 'a stale head') } {
+            param($b, $stale)
             $s = (ConvertFrom-SfStatusComment -Body $b).Status
-            $s['failedReadRuns'] = 2; $s['failedReadSince'] = '2026-11-29T09:00:00Z'; $s['reason'] = 'Not known: a read failed.'
+            if ($stale) { $s['staleHead'] = [ordered]@{ jobCommit = 'd' * 40; guardCommit = 'e' * 40; runs = 2; since = '2026-11-29T09:00:00Z' }; $s['reason'] = 'Not known: an old stale head.' }
+            else { $s['failedReadRuns'] = 2; $s['failedReadSince'] = '2026-11-29T09:00:00Z'; $s['reason'] = 'Not known: a read failed.' }
             ConvertTo-SfStatusComment -Status $s
         }
         $script:proofHead = 'e' * 40
@@ -2368,6 +2373,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
         $doc = Get-SfStatusDoc $gh
         $doc.failedReadRuns | Should -Be 0
         $doc.failedReadSince | Should -BeNullOrEmpty
+        $doc.staleHead | Should -BeNullOrEmpty
         $doc.needsOwner | Should -BeFalse
         $doc.state | Should -BeExactly 'ci'
         $doc.reason | Should -BeExactly 'The head commit moved while the coordinator asked the guard. The next run asks the guard again.'
@@ -4423,7 +4429,7 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             $gh.failOn = { param($m, $p) $m -eq 'PATCH' }
             $before = Get-SfStatusBody $gh
             $r = Invoke-SfHostRun $Lock '7'
-            $r.Summary | Should -Match 'names no backlog item.*The coordinator could not take the old count of failed reads away\. A later run tries again\.'
+            $r.Summary | Should -Match 'names no backlog item.*The coordinator could not take the old count away\. A later run tries again\.'
             Get-SfStatusBody $gh | Should -BeExactly $before
             $gh.failOn = $null
             $null = Invoke-SfHostRun $Lock '7'
@@ -11427,14 +11433,15 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
         if ($Lock -ceq 'comments') { (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7' }
     }
 
-    It 'five event runs in two minutes: the job does not wait for the owner; from run 4 nothing is written and no claim is posted' {
+    It 'five event runs in two minutes, -Lock <Lock>: the job does not wait for the owner; from run 4 nothing is written, no claim is posted and the count stays' -ForEach @(@{ Lock = 'none' }, @{ Lock = 'comments' }) {
         $gh = New-SfStaleJob
-        foreach ($n in 1..3) { $null = Invoke-SfStaleRun 'comments'; $gh.clock = $gh.clock.AddSeconds(20) }
+        foreach ($n in 1..3) { $null = Invoke-SfStaleRun $Lock; $gh.clock = $gh.clock.AddSeconds(20) }
         (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 3
         $writes = $gh.writes
-        foreach ($n in 4..5) { $r = Invoke-SfStaleRun 'comments'; $gh.clock = $gh.clock.AddSeconds(20) }
+        foreach ($n in 4..5) { $r = Invoke-SfStaleRun $Lock; $gh.clock = $gh.clock.AddSeconds(20) }
         $gh.writes | Should -Be $writes
-        $r.Summary | Should -Match 'It posted no claim\.'
+        (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 3
+        if ($Lock -ceq 'comments') { $r.Summary | Should -Match 'It posted no claim\.' }
         $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
     }
 
@@ -11555,6 +11562,196 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
         $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/comments' }
         $null = Invoke-SfStaleRun
         $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+    }
+
+    Context 'beside the other waits of a job, -Lock <Lock>' -ForEach @(@{ Lock = 'none' }, @{ Lock = 'comments' }) {
+        BeforeAll {
+            $script:noTitle = 'A title with no item'
+            # The hourly run looks at no job with factory:needs-owner; the run
+            # of an event of the job (-Issue 7) does.
+            function Invoke-SfHourly { param($Gh, [string]$Lock, [int]$Times = 1, [string]$Issue = 'none') foreach ($n in 1..$Times) { $null = Invoke-SfStaleRun $Lock $Issue; $Gh.clock = $Gh.clock.AddMinutes(61) } }
+            function Set-SfPushInProof {
+                <#
+                    A push that comes with the last merge proof of the run,
+                    after its last job read. With the lock, the read before
+                    the claim asks for a merge proof too, and finds the two
+                    old commits.
+                #>
+                param([switch]$Off)
+                if ($Off) { $script:gh.refs['refs/heads/factory/job-7'] = $script:branchHead; Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { New-SfProofJson -Head $script:proofHead } }
+                else {
+                    $script:pushAt = if ($Lock -ceq 'none') { 1 } else { 2 }
+                    Mock -ModuleName SoftwareFactory Get-SfMergeProofJson {
+                        $script:pushAt--
+                        if ($script:pushAt -le 0) { $script:gh.refs['refs/heads/factory/job-7'] = $script:lagHead }
+                        New-SfProofJson -Head $script:lagHead
+                    }
+                }
+            }
+        }
+
+        It 'a push after two counted runs: the old count goes in one status write, and the next stale head starts at 1 with its own time' {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 2
+            Set-SfPushInProof
+            $gh.calls.Clear()
+            $null = Invoke-SfStaleRun $Lock
+            @(Get-SfJobWriteList $gh).Count | Should -Be 1
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'The head commit moved while the coordinator asked the guard. The next run asks the guard again.'
+            # The branch goes back: the same two commits as before.
+            Set-SfPushInProof -Off
+            $gh.clock = $gh.clock.AddMinutes(61)
+            $null = Invoke-SfStaleRun $Lock
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead.runs | Should -Be 1
+            ([datetime]$doc.staleHead.since).ToUniversalTime() | Should -Be $gh.clock.UtcDateTime
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+
+        It 'a stop before each write of the run that takes the old count away: a later run takes it away, and nothing waits for the owner' {
+            $writes = if ($Lock -ceq 'none') { 1 } else { 3 }
+            foreach ($k in 1..$writes) {
+                $gh = New-SfStaleJob
+                Invoke-SfHourly $gh $Lock 2
+                $gh.writes = 0; $gh.killAt = $k
+                Set-SfPushInProof
+                $null = Invoke-SfStaleRun $Lock
+                $gh.dead | Should -BeTrue -Because "write $k was stopped"
+                $gh.dead = $false; $gh.killAt = 0
+                Set-SfPushInProof -Off
+                Set-SfPushInProof
+                $gh.clock = $gh.clock.AddMinutes(61)
+                $null = Invoke-SfStaleRun $Lock
+                (Get-SfStatusDoc $gh).staleHead | Should -BeNullOrEmpty -Because "the stop was before write $k"
+                $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            }
+        }
+
+        It 'the second read of the branch fails: it is a failed read, so no old count goes and nothing is written' {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 2
+            $before = Get-SfStatusBody $gh
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { $script:proofAsked = $true; New-SfProofJson -Head $script:lagHead }
+            $script:proofAsked = $false
+            $gh.failOn = { param($m, $p) $script:proofAsked -and $p -like '*/git/matching-refs/heads/factory/job-7' }
+            $writes = $gh.writes
+            $null = Invoke-SfStaleRun $Lock
+            $gh.writes | Should -Be $writes -Because 'not the job, and not the lock issue'
+            Get-SfStatusBody $gh | Should -BeExactly $before
+        }
+
+        It 'a title with no item ID after two counted runs: the old count goes, and with the title back the count starts at 1' {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 2
+            $title = $gh.issues['7'].title
+            $gh.issues['7'].title = $script:noTitle
+            Invoke-SfHourly $gh $Lock 1
+            (Get-SfStatusDoc $gh).staleHead | Should -BeNullOrEmpty
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $gh.issues['7'].title = $title
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+            Invoke-SfHourly $gh $Lock 1
+            (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 1
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+
+        It 'the owner set the label by hand: the runs count, the reason is the general one, and at the limit the owner reads the two commits' {
+            $gh = New-SfStaleJob
+            $gh.issues['7'].labels.Add('factory:needs-owner')
+            foreach ($n in 1..2) {
+                Invoke-SfHourly $gh $Lock 1 '7'
+                $doc = Get-SfStatusDoc $gh
+                $doc.staleHead.runs | Should -Be $n
+                $doc.needsOwner | Should -BeFalse -Because 'a later run can still find the reason'
+                # At CI the sentence about the model families comes after it.
+                $doc.reason | Should -BeLike 'The job waits for the owner.*'
+                $doc.reason | Should -Not -Match 'bbbbbbb'
+            }
+            Invoke-SfHourly $gh $Lock 1 '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead.runs | Should -Be 3
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeLike 'Not known: which commit is the head of the pull request.*bbbbbbb*eeeeeee*2 hours or more*'
+            $gh.calls.Clear()
+            Invoke-SfHourly $gh $Lock 1 '7'
+            @(Get-SfJobWriteList $gh).Count | Should -Be 0 -Because 'the status comment shows the wait'
+        }
+
+        It 'the owner set the label by hand and removes it after two runs: the third run reaches the limit and sets the label' {
+            $gh = New-SfStaleJob
+            $gh.issues['7'].labels.Add('factory:needs-owner')
+            Invoke-SfHourly $gh $Lock 2 '7'
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+            Invoke-SfHourly $gh $Lock 1 '7'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*bbbbbbb*eeeeeee*2 hours or more*'
+        }
+
+        It 'the wait of a stale head: the count stays while the job waits, and <Who> that removes the label gets the same reason again' -ForEach @(
+            @{ Who = 'the owner'; Login = 'contoso-owner'; Prefix = '' }, @{ Who = 'a worker'; Login = 'contoso-worker'; Prefix = 'removed' }
+        ) {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 3 '7'
+            $first = Get-SfStatusDoc $gh
+            $gh.calls.Clear()
+            Invoke-SfHourly $gh $Lock 2 '7'
+            @(Get-SfJobWriteList $gh).Count | Should -Be 0
+            (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 3
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled -Login $Login
+            Invoke-SfHourly $gh $Lock 1 '7'
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $want = if ($Prefix) { "$(InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }) The reason was: $($first.reason)" } else { $first.reason }
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $want
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+        }
+
+        It 'the wait of a stale head, the heads agree and the owner removes the label: the guard''s answer is written, and no count is left' {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 3
+            $script:proofHead = $script:branchHead
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+            Invoke-SfHourly $gh $Lock 1
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead | Should -BeNullOrEmpty
+            $doc.reason | Should -BeLike 'The guard allowed the merge at commit*'
+        }
+
+        It 'reads that fail past their limit: the read wait mark comes beside the stale head and no label; when the reads work, the mark goes and the stale count starts at 1' {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 2
+            $gh.failOn = { param($m, $p) $p -like '*/pulls' }
+            Invoke-SfHourly $gh $Lock 3
+            $doc = Get-SfStatusDoc $gh
+            $doc.readWaitAt | Should -Not -BeNullOrEmpty
+            $doc.staleHead.runs | Should -Be 2
+            $doc.needsOwner | Should -BeFalse
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $gh.failOn = $null
+            Invoke-SfHourly $gh $Lock 1
+            $doc = Get-SfStatusDoc $gh
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.failedReadRuns | Should -Be 0
+            $doc.staleHead.runs | Should -Be 1
+            $doc.needsOwner | Should -BeFalse
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+
+        It 'a stale head after two failed reads: the count of failed reads goes, and the stale count starts at 1' {
+            $gh = New-SfStaleJob
+            $gh.failOn = { param($m, $p) $p -like '*/pulls' }
+            Invoke-SfHourly $gh $Lock 2
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 2
+            $gh.failOn = $null
+            Invoke-SfHourly $gh $Lock 1
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 0
+            $doc.staleHead.runs | Should -Be 1
+            $doc.needsOwner | Should -BeFalse
+        }
     }
 
     Context 'kill and resume at every write, with -Lock <Lock> (hard rule 3)' -ForEach @(@{ Lock = 'none'; First = 1; Third = 2 }, @{ Lock = 'comments'; First = 3; Third = 4 }) {

@@ -758,6 +758,9 @@ function Get-SfNextStep {
     #   ask-scripts           nothing: the coordinator reads the scripts. After
     #                         the guard's answer: the general sentence,
     #                         needsOwner true (SF-OWNER-WAIT-ALLOW-1).
+    #   stale-head            under its limit: the general sentence and the
+    #                         count, needsOwner false (SF-GUARD-STALE-LOOP-1).
+    #                         Past it: as wait-for-owner.
     #   wait                  the general sentence. needsOwner false at Ready,
     #                         Building, Review and CI. True at To sort and
     #                         Stopped. True after the guard's answer, when it
@@ -845,7 +848,7 @@ function Get-SfNextStep {
         # the sentence of the state (SF-READ-WAIT-TIME-1).
         if (-not $ctx.canWriteStatus -or $state -ceq 'merged') {
             $ended = $null
-            if ($null -ne $base -and $still.ContainsKey([string]$state) -and ((Test-SfReadWaitShown -Status $base) -or $oldCount -gt 0)) {
+            if ($null -ne $base -and $still.ContainsKey([string]$state) -and ((Test-SfReadWaitShown -Status $base) -or $oldCount -gt 0 -or $null -ne $base['staleHead'])) {
                 $ended = Copy-SfStatusWithReadWait -Status $base -Context $ctx
                 $ended['reason'] = $still[$state]
             }
@@ -853,6 +856,16 @@ function Get-SfNextStep {
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'
                 Actions = @(if ($ended) { [ordered]@{ do = 'write-status'; status = $ended } }); Status = $ended
             }
+        }
+        # A stale head under its limit (SF-GUARD-STALE-LOOP-1): the label was
+        # there before the limit, so the two commits are not its reason. The
+        # run counts, so a later run finds the reason with the two commits.
+        if ($inner.Step -ceq 'stale-head') {
+            $countCtx = $ctx.Clone()
+            $countCtx['staleHead'] = $inner.Status['staleHead']
+            $counts = Build-SfNextStepResult -Context $countCtx -Step 'stale-head' -Reason 'The job waits for the owner.'
+            $counts.NeedsOwner = $true
+            return $counts
         }
         $guardLeft = $without['guardDecision']
         $longChecks = @('factoryPaused', 'releaseStop', 'version')

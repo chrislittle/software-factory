@@ -969,7 +969,8 @@ function Resolve-SfCoordinatorGuardStep {
         When the step table asks for the guard, asks it and runs the step
         table again with its decision (SF-COORDINATOR-GUARD-1). Returns Next
         (the step table's answer to give the run) and Stale: $null, or the
-        words for the run's line when nothing may be written for the job.
+        words for the run's line when the decision may not be written for the
+        job. Moved is $true only when the branch read again shows a push.
 
         The guard's head commit is not the commit the step table asked for:
         the decision is stale. The branch is then read again
@@ -988,7 +989,7 @@ function Resolve-SfCoordinatorGuardStep {
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][object]$Read, [Parameter(Mandatory)][object]$Next)
     $ask = @($Next.Actions | Where-Object { $_['do'] -ceq 'ask-guard' })
-    if (-not $ask.Count) { return [pscustomobject]@{ Next = $Next; Stale = $null } }
+    if (-not $ask.Count) { return [pscustomobject]@{ Next = $Next; Stale = $null; Moved = $false } }
     $commit = [string]$ask[0]['commit']
     $pull = $Read.Job['pullRequest']
     $number = if ($pull -is [System.Collections.IDictionary]) { $pull['number'] } else { $null }
@@ -1002,12 +1003,12 @@ function Resolve-SfCoordinatorGuardStep {
     foreach ($k in $Read.Job.Keys) { $doc[$k] = $Read.Job[$k] }
     if ($guardHead -is [string] -and $guardHead -cne $commit) {
         try { $branchNow = Read-SfCoordinatorBranchHead -Repository $Context.Repository -Branch (Get-SfJobBranchName -Issue $Job) }
-        catch { return [pscustomobject]@{ Next = $Next; Stale = 'Not known: the guard read another head commit than the job has, and the coordinator could not read the branch again. It wrote nothing for the job. The next run asks the guard again.' } }
-        if ($branchNow -is [string] -and $branchNow -cne $commit) { return [pscustomobject]@{ Next = $Next; Stale = (Get-SfCoordinatorStaleGuardWords) } }
+        catch { return [pscustomobject]@{ Next = $Next; Stale = 'Not known: the guard read another head commit than the job has, and the coordinator could not read the branch again. It wrote nothing for the job. The next run asks the guard again.'; Moved = $false } }
+        if ($branchNow -is [string] -and $branchNow -cne $commit) { return [pscustomobject]@{ Next = $Next; Stale = (Get-SfCoordinatorStaleGuardWords); Moved = $true } }
         $doc['staleHeadStays'] = $true
     }
     $doc['guardDecision'] = $decision
-    [pscustomobject]@{ Next = (Get-SfNextStep -Job $doc); Stale = $null }
+    [pscustomobject]@{ Next = (Get-SfNextStep -Job $doc); Stale = $null; Moved = $false }
 }
 
 function Get-SfScriptsReadName {
@@ -1230,8 +1231,10 @@ function Invoke-SfCoordinatorJobRound {
                 # that cannot be asked throws: the run claims, and the steps
                 # below decide.
                 $preGuard = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $pre -Next $preNext
-                # An old count of failed reads is still there: the run claims,
-                # and takes it away after the claim (SF-READ-WAIT-TIME-1).
+                # An old count is still there after a push: the run claims,
+                # and takes it away after the claim (SF-READ-WAIT-TIME-1). A
+                # second read of the branch that failed takes nothing away.
+                if ($preGuard.Stale -and -not $preGuard.Moved) { return (& $done "$($preGuard.Stale) It posted no claim." 0 0) }
                 if ($preGuard.Stale -and $null -eq (Get-SfReadCountReset -Job $pre.Job -Words (Get-SfCoordinatorStaleGuardWords))) { return (& $done "$($preGuard.Stale) It posted no claim." 0 0) }
                 $preNext = $preGuard.Next
                 # The scripts of the work type can be the one read that
@@ -1247,8 +1250,9 @@ function Invoke-SfCoordinatorJobRound {
             $counted = ($null -ne $preNext -and (Test-SfRunCounted -Context $Context -Job $Job -Step $preNext.Step))
             $need = Get-SfCoordinatorClaimNeed -Read $pre -Next $preNext -Counted $counted
             # A step that writes nothing, beside an old count of failed reads
-            # (SF-READ-WAIT-TIME-1): the run claims to take the count away.
-            if ($null -ne $preNext -and $preNext.Step -cne 'read-wait' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason)) { $need = $null }
+            # (SF-READ-WAIT-TIME-1) or an old stale head
+            # (SF-GUARD-STALE-LOOP-1): the run claims to take it away.
+            if ($null -ne $preNext -and $preNext.Step -cnotin 'read-wait', 'stale-head' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason)) { $need = $null }
         }
         catch { $need = $null }
         if ($null -ne $need -and -not $need.Act) { return (& $done $need.Line 0 0) }
@@ -1382,7 +1386,13 @@ function Invoke-SfCoordinatorJobRound {
             # read. A decision on a head that moved writes nothing.
             try { $resolved = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $read -Next $next }
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'ask-guard' }) }; break }
-            if ($resolved.Stale) { $leftWords = Get-SfCoordinatorStaleGuardWords; $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
+            if ($resolved.Stale) {
+                # A second read of the branch that failed is a failed read, so
+                # the run takes no old count away (SF-GUARD-STALE-LOOP-1).
+                if ($resolved.Moved) { $leftWords = $resolved.Stale } else { $leftRead = $null }
+                $outcome = "$($resolved.Stale) The run stopped after $steps steps."
+                break
+            }
             $next = $resolved.Next
         }
         if (@($next.Actions | Where-Object { $_.do -eq 'ask-scripts' }).Count) {
@@ -1396,7 +1406,9 @@ function Invoke-SfCoordinatorJobRound {
         $readWait = ($next.Step -ceq 'read-wait')
         $staleHead = ($next.Step -ceq 'stale-head')
         # The scripts of the work type can be the one read that failed.
-        if ($readWait) { $leftRead = $null }
+        # A run that counts a stale head leaves that count, also when the
+        # status comment has the same words already.
+        if ($readWait -or $staleHead) { $leftRead = $null }
         if (Test-SfRunCounted -Context $Context -Job $Job -Step $next.Step) {
             # A run counts a job once (design section 14.1), also in a second
             # round after a claim came before its release.
@@ -1492,7 +1504,7 @@ function Invoke-SfCoordinatorJobRound {
             $reset = Get-SfReadCountReset -Job $leftRead.Job -Words $leftWords -EndsOwnerWait:$endsOwnerWait
             if ($null -ne $reset) { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action ([ordered]@{ do = 'write-status'; status = $reset }) -Read $leftRead }
         }
-        catch { return ' The coordinator could not take the old count of failed reads away. A later run tries again.' }
+        catch { return ' The coordinator could not take the old count away. A later run tries again.' }
         ''
     }
 
