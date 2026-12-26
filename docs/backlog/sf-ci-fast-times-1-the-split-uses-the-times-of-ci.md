@@ -169,7 +169,8 @@ The target of 5 minutes was reached in 1 of 6 runs.
 
 ### Tests and mutation checks
 
-`TestTimings.Tests.ps1` is new, with 37 tests, and `PesterParallelParts.Tests.ps1`
+`TestTimings.Tests.ps1` is new. It had 37 tests before the review and has 54
+now, and `PesterParallelParts.Tests.ps1`
 has one more. With the old tool, the tests of the new way fail.
 
 Mutation checks: 54 rules broken, 54 caught.
@@ -192,6 +193,40 @@ Mutation checks: 54 rules broken, 54 caught.
 At first two were not caught. The test for times under 1 s could not fail, and
 is corrected. A limit of 2.99 is as close to 3 as the test's own number, so
 that check now uses 2.98.
+
+### The independent review of 32ea251d
+
+The verdict was FIX FIRST: 3 fixes and 5 notes. All are done here.
+
+1. **The speed of a job was kept in a table by the name of its log, and the
+   table ignores case.** On Linux, `a.log` and `A.log` in one run shared one
+   entry: a slow job stayed in, or a normal one was left out. The speed is on the
+   log itself now. The other tables have test files and blocks as names, and the
+   runner refuses two of those that differ only in case.
+2. A comment of the runner said that the log of the slow job named a file that it
+   did not name. It now says what is measured and what is computed.
+3. The design said that the times come from several runs. That is true only after
+   the refresh. It now says how new times are made.
+4. **Each block counted as one test for the speed of a machine,** so one heavy
+   file could outvote the others. Each file counts one time now. The six real
+   runs give the same times to the last digit. A job with few files stays a
+   limit: half of them slower can make it look slow. The help says so.
+5. Five mutations were not caught. Each has a test now.
+6. A file that some runs cut rests on the runs with block times only. The tool now
+   says why, and names the runs that do not count.
+7. "1.1 to 8.4 times" is said for the files of 10 s or more only.
+8. A file or a block that rests on 1 run among others is a warning now. It names
+   at most 10, and says how many more there are.
+
+A gap from before is closed too: a Describe that no log has a time for is named,
+when other blocks of its file have one. This holds for `-RunPath` and for
+`-LogPath`.
+
+Mutation checks of these changes: 29 rules broken, 29 caught. Five were not
+caught at first, and got a test or a stricter one: a whole file counted with its
+blocks too, the warning for 2 runs, the warning for 1 run when all rest on 1, a
+file with no block time, and a run without the file. The 51 checks of this tool
+from the first round were done again on the new code: 51 caught.
 
 ### What waits
 

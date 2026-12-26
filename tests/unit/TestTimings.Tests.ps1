@@ -242,6 +242,7 @@ Describe 'the times of several runs: one slow machine cannot spoil them' {
         $r.Data.seconds.'A.Tests.ps1' | Should -Be 80
         $r.Text | Should -Match 'WARNING The Linux times rest on 1 run, so a slow machine cannot be found\. Give 3 runs or more\.'
         $r.Text | Should -Match 'WARNING The Windows times rest on 1 run, '
+        $r.Text | Should -Not -Match 'times of these'
     }
 
     It 'names a share, a system and a share with no time that a run does not have' {
@@ -292,6 +293,14 @@ Describe 'the review of the several runs (SF-CI-FAST-TIMES-1)' {
         $r.Text | Should -Not -Match 'slow machine'
     }
 
+    It 'counts a whole file one time, and not its blocks too' {
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1', 'B.Tests.ps1'
+        $was = @{ 'B.Tests.ps1' = 20; 'H.Tests.ps1' = 40; "H.Tests.ps1`tone" = 30 }
+        $now = @{ 'B.Tests.ps1' = 20; 'H.Tests.ps1' = 400; "H.Tests.ps1`tone" = 300 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, $now -Windows $was, $was, $was) }
+        $r.Text | Should -Not -Match 'slow machine'
+    }
+
     It 'compares the sum of the blocks when the other runs cut the file: <Now> s of 30 s' -ForEach @(@{ Now = 45; Slow = $false }, @{ Now = 100; Slow = $true }) {
         # Block one is 10 times slower in both cases. The sum decides.
         $suite = New-SfSuiteFolder -Files 'H.Tests.ps1'
@@ -330,7 +339,7 @@ Describe 'the review of the several runs (SF-CI-FAST-TIMES-1)' {
         $now = $was + @{ 'New.Tests.ps1' = 9; "H.Tests.ps1`ttwo" = 5 }
         $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, $now -Windows $now, $now, $was) }
         $r.Text | Should -Match 'WARNING The Linux times of these rest on 1 run, so a slow machine cannot be found there: H\.Tests\.ps1 \(two\), New\.Tests\.ps1\.'
-        $r.Text | Should -Not -Match 'The Linux times rest on'
+        $r.Text | Should -Not -Match 'The (Linux|Windows) times rest on'
         $r.Text | Should -Not -Match 'The Windows times of these'
         $r.Text | Should -Match 'Windows: each time is the median of 2 to 3 runs\. The least: H\.Tests\.ps1 \(two\), New\.Tests\.ps1\.'
     }
@@ -348,14 +357,23 @@ Describe 'the review of the several runs (SF-CI-FAST-TIMES-1)' {
 
     It 'says why a file that some runs cut rests on fewer runs' {
         # Two runs ran it whole, in under 30 s, so they wrote no block times.
+        # Run 104 did not run it on Linux, so it is not one of them.
         $suite = New-SfSuiteFolder -Files 'H.Tests.ps1', 'A.Tests.ps1'
         $whole = @{ 'H.Tests.ps1' = 28; 'A.Tests.ps1' = 5 }
         $cut = @{ 'H.Tests.ps1 (part 1 of 1)' = 70; "H.Tests.ps1`tone" = 30; "H.Tests.ps1`ttwo" = 30; 'A.Tests.ps1' = 5 }
         $both = @{ 'H.Tests.ps1' = 70; "H.Tests.ps1`tone" = 30; "H.Tests.ps1`ttwo" = 30; 'A.Tests.ps1' = 5 }
-        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $whole, $whole, $cut -Windows $both, $both, $cut) }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $whole, $whole, $cut, @{ 'A.Tests.ps1' = 5 } -Windows $both, $both, $cut, $both) }
         $r.Data.seconds.'H.Tests.ps1' | Should -Be 60
         $r.Text | Should -Match 'WARNING H\.Tests\.ps1 ran in parts in some runs, so its time is the sum of its blocks\. On Linux, these runs ran it whole with no time for a block, so they do not count for it: 101, 102\.'
         $r.Text | Should -Not -Match 'On Windows, '
+    }
+
+    It 'names no Describe of a file whose logs have no block at all' {
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1'
+        [System.IO.File]::WriteAllText($suite.Out, '{"seconds":{"H.Tests.ps1":40},"blocks":{"H.Tests.ps1":{"one":30}}}')
+        $times = @{ 'H.Tests.ps1' = 20 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $times, $times, $times -Windows $times, $times, $times) }
+        $r.Text | Should -Not -Match 'WARNING'
     }
 
     It 'names a Describe that no log has, for <Way>' -ForEach @(@{ Way = '-RunPath' }, @{ Way = '-LogPath' }) {
