@@ -4137,6 +4137,7 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
         $gh.issues['7'].labels | Should -Not -Contain $script:ownerLabel
         (Get-SfStatusDoc $gh).readWaitAt | Should -Not -BeNullOrEmpty
         $r.Summary | Should -Match 'All reads of this job work again\. The coordinator could not .*It wrote nothing more for the job\. The next run tries again\.'
+        $r.Summary | Should -Not -Match 'old count' -Because 'the run sends that write one time'
         $gh.failOn = $null
         $gh.clock = $gh.clock.AddMinutes(61)
         $null = Invoke-SfHostRun
@@ -4374,6 +4375,23 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             $null = Invoke-SfHostRun $Lock '7'
             $gh.writes | Should -Be $writes
             Assert-SfOnlyTheOwnerEnds $gh $Lock
+        }
+
+        It 'only the read of the start script fails, run after run: the count goes up to the mark, and no run takes it away' {
+            $gh = New-SfFakeGitHub
+            Use-SfFakeGitHub $gh
+            $entry = @(($script:registryText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { $_.key -ceq $script:pcBuilder })[0]
+            $script:scriptPath = "*/contents/$([string]$entry.scripts.start)*"
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like $script:scriptPath }
+            foreach ($n in 1..5) {
+                $null = Invoke-SfHostRun $Lock '7'
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be ([Math]::Min($n, 3))
+                $gh.clock = $gh.clock.AddMinutes(61)
+            }
+            (Get-SfStatusDoc $gh).readWaitAt | Should -Not -BeNullOrEmpty
+            $gh.failOn = $null
+            $null = Invoke-SfHostRun $Lock
+            Assert-SfWentOn $gh
         }
 
         It 'good reads, a label repair, and then the time limit of the run: the old count goes away' {

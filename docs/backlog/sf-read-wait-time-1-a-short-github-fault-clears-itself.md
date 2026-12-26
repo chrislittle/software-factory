@@ -260,4 +260,14 @@ each write, no second write, the owner wait, the failed write and the moved
 head. One test of the decider and one of the title wait held the old rule. Both
 have the new rule, with a comment.
 
-@@MUT2@@
+Mutation checks: 24 applied, 23 caught. Two of the 23 needed a new test first: a
+write that failed is not sent again by the same run, and a failed read of the
+start script keeps the count.
+
+**Not finished: one mutation is not caught.** When GitHub did not confirm a
+question to the decider, the write also ends an old wait for the owner that the
+status comment shows (`$endsOwnerWait = $true` in `CoordinatorRun.ps1`). No test
+fails without that line. The next step is one whole-run test: a status comment
+with an old count and a shown wait, the event in which the owner removed the
+label, and a dispatch that gets HTTP 502. The count and the wait must both end.
+If the run cannot reach that state, remove the line.
