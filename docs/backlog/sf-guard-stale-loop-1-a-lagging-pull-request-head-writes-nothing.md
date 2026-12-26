@@ -148,4 +148,9 @@ label with the wait shown and not shown, and for a changed round. Whole runs
 for a deleted branch, and for a removal by another account and then by the
 owner, with the lock and with no lock.
 
-@@RES@@
+Mutation checks of this part: 9 applied, 9 caught. The two for the coordinator ran
+against the copy with only some groups of tests, as before.
+
+Checks of this part: `Coordinator.Tests.ps1` 1443 passed, `StepTable.Tests.ps1` 815,
+`ModuleWords.Tests.ps1` 207, `Boundary.Tests.ps1` 266, `NoLiveIdentifiers.Tests.ps1` 28,
+`Ledger.Tests.ps1` 20 and `SourceHygiene.Tests.ps1` 13, with no failure. The full suite did not run.
