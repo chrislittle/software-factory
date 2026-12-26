@@ -24,8 +24,10 @@
     -RunPath: SEVERAL RUNS OF CI, one folder for each run (SF-CI-FAST-TIMES-1).
     Use this for the plan of CI. A GitHub machine can be many times slower
     than the others, and the logs of one run cannot show it. The rule:
-    1. A job is compared with the other runs, on the tests it ran, for its own
-       system. A job that took 3 times as long or more is left out, by name.
+    1. A job is compared with the other runs, on the test files it ran, for
+       its own system. A job that took 3 times as long or more is left out, by
+       name. Each file counts one time. A job that ran few files can look slow
+       when half of them became slower, so read the names.
     2. Each file and each block gets, for each system, the median of the runs
        that are left. For an even count it is the lower of the two middle
        ones, as in the split: a machine fault only makes a time longer.
@@ -43,8 +45,8 @@
     not its run. So the folder says the run. The tool stops when the logs of
     one run do not fit together, and when one log is in two runs.
 
-    The tool warns, by name, when the logs have no time for a test file or for
-    a part of one.
+    The tool warns, by name, when the logs have no time for a test file, for a
+    part of one, or for a Describe block of a file whose other blocks have one.
 
     A file this output does not name keeps the time the timings file gives
     it. A file that is no longer in the test folder is removed. The names are
@@ -305,20 +307,32 @@ function Get-SfJobSlowness {
         SF-CI-FAST-TIMES-1: how many times longer a job took than the other
         runs. $null when no other run has a time to compare with.
     .DESCRIPTION
-        The median, over the tests of this job, of its time divided by the
-        median time of the same test in the other runs on the same system. A
-        median over the tests, so one test that became slower does not make
-        the machine slow. A time below 1 s in the other runs is not used: it
-        says little about a machine.
+        The median, over the test files of this job, of the time of the file
+        divided by its median time in the other runs on the same system. A
+        file counts one time, so one file that became slower does not make the
+        machine slow, however many blocks it has. For a file that this job or
+        the other runs cut, the sum of the blocks that both have is compared.
+        A time below 1 s in the other runs is not used: it says little about a
+        machine.
     #>
     param([Parameter(Mandatory)]$Log, [Parameter(Mandatory)][object[]]$Logs)
     $others = @($Logs | Where-Object { $_.System -eq $Log.System -and $_.Run -cne $Log.Run })
-    $ratios = [System.Collections.Generic.List[double]]::new()
+    $here = @{}
+    $usual = @{}
     foreach ($key in $Log.Times.Keys) {
         $there = [double[]]@(foreach ($other in $others) { if ($other.Times.ContainsKey($key)) { $other.Times[$key] } })
         if (-not $there.Count) { continue }
-        $usual = Get-SfLowerMedian -Values $there
-        if ($usual -ge 1) { $ratios.Add($Log.Times[$key] / $usual) }
+        $file, $block = $key -split "`t"
+        # The whole time of a file wins over its blocks.
+        $name = if ($block) { "$file`tblocks" } else { $file }
+        $here[$name] = $Log.Times[$key] + $(if ($here.ContainsKey($name)) { $here[$name] } else { 0.0 })
+        $usual[$name] = (Get-SfLowerMedian -Values $there) + $(if ($usual.ContainsKey($name)) { $usual[$name] } else { 0.0 })
+    }
+    $ratios = [System.Collections.Generic.List[double]]::new()
+    foreach ($name in $here.Keys) {
+        $file, $block = $name -split "`t"
+        if ($block -and $here.ContainsKey($file)) { continue }
+        if ($usual[$name] -ge 1) { $ratios.Add($here[$name] / $usual[$name]) }
     }
     if ($ratios.Count) { Get-SfLowerMedian -Values $ratios.ToArray() }
 }
@@ -330,19 +344,21 @@ function Get-SfRunTimings {
         file and each block. The help of the tool gives the rule.
     .DESCRIPTION
         The limit of 3 is between what was measured on 2026-12-26 in 48 jobs
-        of 6 runs: 47 jobs took 0.69 to 1.49 times as long as the other runs,
-        and the job on the slow machine 6.3 times.
+        of 6 runs: 47 jobs took 0.70 to 1.51 times as long as the other runs,
+        and the job on the slow machine 6.4 times.
     .OUTPUTS
         Logs (those that count), Out (those that are left out), Odd (those far
-        faster than the others), Slowness (by log name), Value (the seconds by
-        name) and Runs (by system, then by name: how many runs gave a time).
+        faster than the others), Value (the seconds by name) and Runs (by system, then by name: how many runs gave a time). Each log
+        gets the property Slowness.
     #>
     param([Parameter(Mandatory)][object[]]$Logs)
     $limit = 3.0
-    $slowness = @{}
-    foreach ($log in $Logs) { $slowness[$log.Name] = Get-SfJobSlowness -Log $log -Logs $Logs }
-    $out = @($Logs | Where-Object { $null -ne $slowness[$_.Name] -and $slowness[$_.Name] -ge $limit })
-    $kept = @($Logs | Where-Object { $out -notcontains $_ })
+    # On the log itself, not in a table by its name: a.log and A.log are two
+    # logs on Linux, and a table here ignores case.
+    foreach ($log in $Logs) { Add-Member -InputObject $log -NotePropertyName Slowness -NotePropertyValue (Get-SfJobSlowness -Log $log -Logs $Logs) -Force }
+    $isSlow = { param($Log) $null -ne $Log.Slowness -and $Log.Slowness -ge $limit }
+    $out = @($Logs | Where-Object { & $isSlow $_ })
+    $kept = @($Logs | Where-Object { -not (& $isSlow $_) })
     # Compared again without the slow jobs: a job that is far faster than most
     # says that most machines were slow, or that the tests became faster.
     $odd = @(foreach ($log in $kept) {
@@ -366,7 +382,7 @@ function Get-SfRunTimings {
             if (-not $value.ContainsKey($key) -or $value[$key] -lt $median) { $value[$key] = $median }
         }
     }
-    [pscustomobject]@{ Logs = $kept; Out = $out; Odd = $odd; Slowness = $slowness; Value = $value; Runs = $runs }
+    [pscustomobject]@{ Logs = $kept; Out = $out; Odd = $odd; Value = $value; Runs = $runs }
 }
 
 function Read-SfRunFolder {
@@ -395,18 +411,45 @@ function Read-SfRunFolder {
     $logs
 }
 
+function Get-SfUntimedBlocks {
+    <#
+    .SYNOPSIS
+        SF-CI-FAST-TIMES-1: the Describe blocks that no log has a time for, as
+        "<file> (<block>)". Only a file with the time of another block: a file
+        of under 30 s that ran whole writes no block time. -Timed has the names
+        "<file><tab><block>", and -Blocks the blocks of each file now.
+    #>
+    param([Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$Timed, [Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$Blocks)
+    $files = [string[]]@($Blocks.Keys)
+    [Array]::Sort($files, [System.StringComparer]::Ordinal)
+    foreach ($file in $files) {
+        $all = @($Blocks[$file] | Where-Object { $_ })
+        $gone = @($all | Where-Object { -not $Timed.ContainsKey("$file`t$_") })
+        if ($gone.Count -lt $all.Count) { foreach ($block in $gone) { "$file ($block)" } }
+    }
+}
+
+function Format-SfNameList {
+    <# The first 10 names, in ordinal order, and how many more there are. #>
+    param([Parameter(Mandatory)][string[]]$Names)
+    $sorted = [string[]]@($Names)
+    [Array]::Sort($sorted, [System.StringComparer]::Ordinal)
+    ($sorted | Select-Object -First 10 | Join-String -Separator ', ') + $(if ($sorted.Count -gt 10) { " and $($sorted.Count - 10) more" })
+}
+
 function Get-SfRunReport {
     <#
     .SYNOPSIS
         SF-CI-FAST-TIMES-1: what the tool says about the runs. Text, and Warn
         for what the reader must look at. -Blocks gives the names of the blocks
-        that each file has now.
+        that each file has now, and -Cut the files that a log that counts has
+        in parts.
     #>
-    param([Parameter(Mandatory)]$Result, [Parameter(Mandatory)][object[]]$All, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Present, [Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$Blocks)
+    param([Parameter(Mandatory)]$Result, [Parameter(Mandatory)][object[]]$All, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Present, [Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$Blocks, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Cut)
     $inv = [System.Globalization.CultureInfo]::InvariantCulture
     $say = { param([string]$Text, [bool]$Warn = $true) [pscustomobject]@{ Warn = $Warn; Text = $Text } }
     foreach ($log in $Result.Out) {
-        & $say "$($log.Job) took $(([double]$Result.Slowness[$log.Name]).ToString('0.0', $inv)) times as long as the same tests in the other runs: a slow machine. Its times are left out."
+        & $say "$($log.Job) took $(([double]$log.Slowness).ToString('0.0', $inv)) times as long as the same tests in the other runs: a slow machine. Its times are left out."
     }
     foreach ($log in $Result.Odd) {
         & $say "$($log.Job) was over 3 times faster than the same tests in most runs. Most of those machines were slow, or the tests became faster. Look at the logs, and give other runs."
@@ -428,22 +471,28 @@ function Get-SfRunReport {
         $counts = @{}
         foreach ($file in $Present) {
             if ($runs.ContainsKey($file)) { $counts[$file] = $runs[$file]; continue }
-            # A file that ran in parts: the block with the least runs. A block
-            # that is gone from the file does not count.
-            $ofBlocks = @(foreach ($block in @($Blocks[$file])) { if ($block -and $runs.ContainsKey("$file`t$block")) { $runs["$file`t$block"] } })
-            if ($ofBlocks.Count) { $counts[$file] = ($ofBlocks | Measure-Object -Minimum).Minimum }
+            # A file that ran in parts: each of its blocks. A block that is
+            # gone from the file does not count.
+            foreach ($block in @($Blocks[$file])) { if ($block -and $runs.ContainsKey("$file`t$block")) { $counts["$file ($block)"] = $runs["$file`t$block"] } }
         }
         if (-not $counts.Count) { continue }
         $span = $counts.Values | Measure-Object -Minimum -Maximum
-        $few = [string[]]@($counts.Keys | Where-Object { $counts[$_] -eq $span.Minimum })
-        [Array]::Sort($few, [System.StringComparer]::Ordinal)
-        $least = if ($span.Minimum -lt $span.Maximum) { " The least: $($few -join ', ')." } else { '' }
-        $from = if ($least) { "$($span.Minimum) to $($span.Maximum)" } else { "$($span.Maximum)" }
+        $few = Format-SfNameList -Names @($counts.Keys | Where-Object { $counts[$_] -eq $span.Minimum })
+        $uneven = $span.Minimum -lt $span.Maximum
+        $least = if ($uneven -and $span.Minimum -gt 1) { " The least: $few." } else { '' }
+        $from = if ($uneven) { "$($span.Minimum) to $($span.Maximum)" } else { "$($span.Maximum)" }
         & $say "${system}: each time is the median of $from runs.$least" $false
+        if ($uneven -and $span.Minimum -eq 1) { & $say "The $system times of these rest on 1 run, so a slow machine cannot be found there: $few." }
         if ($span.Maximum -eq 1) { & $say "The $system times rest on 1 run, so a slow machine cannot be found. Give 3 runs or more." }
         if ($span.Maximum -eq 2) { & $say "The $system times rest on 2 runs, so two slow machines cannot be found. Give 3 runs or more." }
         $missing = @(Get-SfMissingTimings -Texts ([string[]]@($Result.Logs | Where-Object System -EQ $system | ForEach-Object Text)) -Present $Present)
         if ($missing.Count) { & $say "The $system logs that count have no time for $($missing.Count) test files or parts: $($missing -join ', ')." }
+        $untimed = @(Get-SfUntimedBlocks -Timed $runs -Blocks $Blocks)
+        if ($untimed.Count) { & $say "The $system logs that count have no time for $($untimed.Count) Describe blocks: $(Format-SfNameList -Names $untimed)." }
+        foreach ($file in $Cut) {
+            $lost = @($Result.Logs | Where-Object { $_.System -eq $system -and $_.Times.ContainsKey($file) -and -not @($_.Times.Keys -like "$([WildcardPattern]::Escape($file))`t*").Count })
+            if ($lost.Count) { & $say "$file ran in parts in some runs, so its time is the sum of its blocks. On $system, these runs ran it whole with no time for a block, so they do not count for it: $($lost.Run -join ', ')." }
+        }
     }
 }
 
@@ -550,13 +599,17 @@ $fullOut = [System.IO.Path]::GetFullPath($OutPath)
 $measuredHere = @($present | Where-Object { $measured.ContainsKey($_) }).Count
 Write-Host ('{0}: {1} test files measured, {2} kept from before, {3} with no time.' -f $fullOut, $measuredHere, (@($seconds.Keys).Count - $measuredHere), ($present.Count - @($seconds.Keys).Count))
 if ($result) {
-    foreach ($line in @(Get-SfRunReport -Result $result -All $runLogs -Present $present -Blocks $presentBlocks)) {
+    foreach ($line in @(Get-SfRunReport -Result $result -All $runLogs -Present $present -Blocks $presentBlocks -Cut ([string[]]@($cutFiles.Keys | Where-Object { $presentBlocks.ContainsKey($_) } | Sort-Object)))) {
         if ($line.Warn) { Write-Host (Format-SfWarningLine -InActions $false -Text $line.Text) -ForegroundColor Yellow } else { Write-Host $line.Text }
     }
 }
 if ($ciShare) { Write-Host 'These are the logs of one run, so the tool cannot see a slow machine. Give several runs with -RunPath for the plan of CI.' }
-# With -RunPath the report names them for each system.
+# With -RunPath the report names these for each system.
 $missing = @(if (-not $result) { Get-SfMissingTimings -Texts $texts -Present $present })
+$timed = @{}
+foreach ($file in $blockSeconds.Keys) { foreach ($block in $blockSeconds[$file].Keys) { $timed["$file`t$block"] = $true } }
+$untimed = @(if (-not $result) { Get-SfUntimedBlocks -Timed $timed -Blocks $presentBlocks })
+if ($untimed.Count) { Write-Host (Format-SfWarningLine -InActions $false -Text "The logs have no time for $($untimed.Count) Describe blocks: $(Format-SfNameList -Names $untimed).") -ForegroundColor Yellow }
 if ($missing.Count) {
     Write-Host (Format-SfWarningLine -InActions $false -Text "The logs have no time for $($missing.Count) test files or parts: $($missing -join ', '). Give the logs of all the shares.") -ForegroundColor Yellow
 }

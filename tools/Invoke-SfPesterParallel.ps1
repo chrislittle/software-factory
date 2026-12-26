@@ -885,9 +885,12 @@ function Get-SfTimingWarnings {
           times its plan. The plan is scaled first by the median of measured
           to planned time in this run, so a slower machine alone gives no
           warning. The second part is for a machine that is many times slower:
-          there 60 s is a small part of a file's time. In CI run 51995134978 a
-          file of 371 s with a scaled plan of 296 s gave a warning, with a
-          plan that was right (SF-CI-FAST-TIMES-1);
+          there 60 s is a small part of a file's time. Measured on such a
+          machine (CI run 51995134978): AppSnapshot.Tests.ps1 took 371 s.
+          Computed from the times of six runs, its scaled plan is 296 s, so 60
+          s alone would name it. The log of that run names two other files,
+          with the old times: they took 1.8 and 2.1 times their plan, and are
+          still named (SF-CI-FAST-TIMES-1);
         - a unit is heavier than the even part of one group, so it limits CI.
         The last two need measured times, so a split by size gives neither.
     .PARAMETER Units

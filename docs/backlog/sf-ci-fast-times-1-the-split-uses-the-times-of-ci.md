@@ -49,9 +49,9 @@ The run passed. Its times would have become the plan of every later run.
 
 `Update-SfTestTimings.ps1 -RunPath` takes one folder for each run.
 
-1. Each job is compared with the other runs of its system: for each test, its
-   time divided by the median time in the other runs, then the median of
-   those. A job at 3 times or more is left out, by name.
+1. Each job is compared with the other runs of its system: for each test file,
+   its time divided by the median time in the other runs, then the median of
+   those. Each file counts one time, however many blocks it has. A job at 3 times or more is left out, by name.
 2. Each file and each block gets the median of the runs that are left, for each
    system. For an even count it is the lower of the two middle times.
 3. The larger of the two systems is written.
@@ -62,8 +62,8 @@ Why this rule:
 - **Step 1** is needed for two slow machines among 3 runs, where the median is
   a slow one. It is also what names the machine. It cannot find 3 among 4. Then
   the one quick job is named, and the reader must look.
-- **The limit of 3:** 47 of the 48 real jobs were at 0.69 to 1.49 times the
-  other runs, and the slow one at 6.3 times.
+- **The limit of 3:** 47 of the 48 real jobs were at 0.70 to 1.51 times the
+  other runs, and the slow one at 6.4 times.
 - **The lower middle time:** a machine fault only makes a time longer. With 2
   runs, the quick one counts.
 - **A speed factor on every job** (each time divided by the speed of its
@@ -97,8 +97,9 @@ The plan for the tree of main at 7a88fe7b, in seconds:
 The last two differ by 5%. For the files of 10 s or more, the median difference
 is 1%, and the largest is 46%, for one file. To leave out another run in its
 place gives totals of 3162 to 3252 s, and the same largest difference for two
-of them. So the slow machine has no more effect than any other run. The old
-rule gave files 1.1 to 8.4 times the time of the new rule.
+of them. So the slow machine has no more effect than any other run. For the
+files of 10 s or more, the old rule gave 1.1 to 8.4 times the time of the new
+rule.
 
 ### Would the plan have been better?
 
@@ -154,9 +155,12 @@ The target of 5 minutes was reached in 1 of 6 runs.
 ### The warnings of the runner
 
 - **A late file:** with the new times, the 47 usual jobs give no such warning.
-  The job on the slow machine named two files at 1.25 times their scaled plan,
-  because 60 s is little on that machine. The plan of both was right. So a file
-  must now also take over one and a half times its plan. A file of more than
+  The job on the slow machine would name two files at 1.25 times their scaled
+  plan, because 60 s is little on that machine. This is computed: the times of
+  the files are measured, and the plan is from the new times. So a file must now
+  also take over one and a half times its plan. The real log of that job names
+  two other files, with the times of today, at 1.8 and 2.1 times their plan.
+  They are still named. A file of more than
   120 s is named later than before. With the times of today, a warning that is
   right stays: `Bootstrap.Tests.ps1` took 131 s, with a plan of 54 s.
 - **A part that limits the run:** it stands in all 48 logs, and it is right.

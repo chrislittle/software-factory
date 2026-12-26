@@ -198,7 +198,8 @@ Describe 'the times of several runs: one slow machine cannot spoil them' {
         $old = @{ 'A.Tests.ps1' = 10 }
         $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $old, $old, @{ 'A.Tests.ps1' = 10; 'New.Tests.ps1' = 33 } -Windows $old, @{ 'A.Tests.ps1' = 10; 'New.Tests.ps1' = 21 }, @{ 'A.Tests.ps1' = 10; 'New.Tests.ps1' = 20 }) }
         $r.Data.seconds.'New.Tests.ps1' | Should -Be 33
-        $r.Text | Should -Match 'Linux: each time is the median of 1 to 3 runs\. The least: New\.Tests\.ps1\.'
+        $r.Text | Should -Match 'Linux: each time is the median of 1 to 3 runs\.\n'
+        $r.Text | Should -Match 'WARNING The Linux times of these rest on 1 run, so a slow machine cannot be found there: New\.Tests\.ps1\.'
         $r.Text | Should -Match 'Windows: each time is the median of 2 to 3 runs\. The least: New\.Tests\.ps1\.'
     }
 
@@ -255,6 +256,123 @@ Describe 'the times of several runs: one slow machine cannot spoil them' {
         $r.Text | Should -Match 'WARNING Run 201 has no log of Windows\.'
         $r.Text | Should -Match 'WARNING Linux share 3 of 3 of run 201 has no time in its log\.'
         $r.Data.source | Should -Match 'then the larger of Linux$'
+    }
+}
+
+Describe 'the review of the several runs (SF-CI-FAST-TIMES-1)' {
+    BeforeAll {
+        $script:quick = @{ 'A.Tests.ps1' = 5 }
+    }
+
+    It 'keeps two logs apart whose names differ only in case: the slow one is <Slow>' -ForEach @(@{ Slow = 'a.log'; Usual = 'A.log' }, @{ Slow = 'A.log'; Usual = 'a.log' }) {
+        $suite = New-SfSuiteFolder -Files 'A.Tests.ps1', 'B.Tests.ps1'
+        $runs = @(foreach ($n in 1..3) {
+                $commit = [string]$n * 40
+                $times = if ($n -eq 1) { 100, 10 } else { 10, 10 }
+                New-SfRunFolder -Root $suite.Top -Run "10$n" -Logs ([hashtable]::new(@{
+                            $Slow = Get-SfFakeLog -Share '1 of 2' -Commit $commit -Times @{ 'A.Tests.ps1' = $times[0] }
+                        }, [System.StringComparer]::Ordinal))
+                [System.IO.File]::WriteAllText((Join-Path $suite.Top "10$n" $(if ($n -eq 1) { $Usual } else { 'z.log' })), (Get-SfFakeLog -Share '2 of 2' -Commit $commit -Times @{ 'B.Tests.ps1' = $times[1] }))
+            })
+        if (@(Get-ChildItem -LiteralPath $runs[0]).Count -lt 2) { Set-ItResult -Skipped -Because 'this file system ignores case, so it cannot hold the two files'; return }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = $runs }
+        $r.Text | Should -Match 'Linux share 1 of 2 of run 101 took 10\.0 times'
+        $r.Text | Should -Not -Match 'Linux share 2 of 2 of run 101 took'
+        $r.Data.seconds.'A.Tests.ps1' | Should -Be 10
+        $r.Data.seconds.'B.Tests.ps1' | Should -Be 10
+        $r.Text | Should -Match 'Linux: each time is the median of 2 to 3 runs\. The least: A\.Tests\.ps1\.'
+    }
+
+    It 'counts a file one time for the speed of a machine, however many blocks it has' {
+        # H became 10 times slower and has two blocks. B and C did not change.
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1', 'B.Tests.ps1', 'C.Tests.ps1'
+        $was = @{ 'B.Tests.ps1' = 20; 'C.Tests.ps1' = 20; 'H.Tests.ps1 (part 1 of 1)' = 9; "H.Tests.ps1`tone" = 2; "H.Tests.ps1`ttwo" = 6; "H.Tests.ps1`tthree" = 3; "H.Tests.ps1`tfour" = 4 }
+        $now = @{ 'B.Tests.ps1' = 20; 'C.Tests.ps1' = 21; 'H.Tests.ps1 (part 1 of 1)' = 90; "H.Tests.ps1`tone" = 20; "H.Tests.ps1`ttwo" = 60; "H.Tests.ps1`tthree" = 30; "H.Tests.ps1`tfour" = 40 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, $now -Windows $was, $was, $was) }
+        $r.Text | Should -Not -Match 'slow machine'
+    }
+
+    It 'compares the sum of the blocks when the other runs cut the file: <Now> s of 30 s' -ForEach @(@{ Now = 45; Slow = $false }, @{ Now = 100; Slow = $true }) {
+        # Block one is 10 times slower in both cases. The sum decides.
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1'
+        $was = @{ 'H.Tests.ps1 (part 1 of 1)' = 40; "H.Tests.ps1`tone" = 1; "H.Tests.ps1`ttwo" = 29 }
+        $new = @{ 'H.Tests.ps1' = 999; "H.Tests.ps1`tone" = 10; "H.Tests.ps1`ttwo" = ($Now - 10); "H.Tests.ps1`tonly here" = 900 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, $new -Windows $was, $was, $was) }
+        ($r.Text -match 'took \d+\.\d times') | Should -Be $Slow
+    }
+
+    It 'calls a job far faster from a third of the time on: <Fast> of 10 s' -ForEach @(@{ Fast = 3.4; Said = $false }, @{ Fast = 3.3; Said = $true }) {
+        $suite = New-SfSuiteFolder -Files 'A.Tests.ps1'
+        $ten = @{ 'A.Tests.ps1' = 10 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $ten, $ten, $ten, @{ 'A.Tests.ps1' = $Fast } -Windows $quick, $quick, $quick, $quick) }
+        ($r.Text -match 'faster than') | Should -Be $Said
+    }
+
+    It 'uses a file for the speed from 1 s on: <Usual> s' -ForEach @(@{ Usual = 0.9; Slow = $false }, @{ Usual = 1; Slow = $true }) {
+        $suite = New-SfSuiteFolder -Files 'A.Tests.ps1'
+        $was = @{ 'A.Tests.ps1' = $Usual }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, @{ 'A.Tests.ps1' = 10 } -Windows $quick, $quick, $quick) }
+        ($r.Text -match 'took \d+\.\d times') | Should -Be $Slow
+    }
+
+    It 'keeps the whole time of a file that only a slow machine ran in parts' {
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1'
+        $whole = @{ 'H.Tests.ps1' = 100; "H.Tests.ps1`tone" = 40; "H.Tests.ps1`ttwo" = 40 }
+        $cut = @{ 'H.Tests.ps1 (part 1 of 1)' = 1000; "H.Tests.ps1`tone" = 400; "H.Tests.ps1`ttwo" = 400 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $whole, $whole, $cut -Windows $whole, $whole, $whole) }
+        $r.Text | Should -Match 'Linux share 1 of 1 of run 103 took 10\.0 times'
+        $r.Data.seconds.'H.Tests.ps1' | Should -Be 100
+    }
+
+    It 'warns for a file and a block that rest on 1 run among others with 3, and not for the whole system' {
+        $suite = New-SfSuiteFolder -Files 'A.Tests.ps1', 'H.Tests.ps1', 'New.Tests.ps1'
+        $was = @{ 'A.Tests.ps1' = 10; 'H.Tests.ps1 (part 1 of 1)' = 60; "H.Tests.ps1`tone" = 50 }
+        $now = $was + @{ 'New.Tests.ps1' = 9; "H.Tests.ps1`ttwo" = 5 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, $now -Windows $now, $now, $was) }
+        $r.Text | Should -Match 'WARNING The Linux times of these rest on 1 run, so a slow machine cannot be found there: H\.Tests\.ps1 \(two\), New\.Tests\.ps1\.'
+        $r.Text | Should -Not -Match 'The Linux times rest on'
+        $r.Text | Should -Not -Match 'The Windows times of these'
+        $r.Text | Should -Match 'Windows: each time is the median of 2 to 3 runs\. The least: H\.Tests\.ps1 \(two\), New\.Tests\.ps1\.'
+    }
+
+    It 'names at most 10 in one line, and says how many more there are' {
+        $names = @(foreach ($n in 10..21) { "N$n.Tests.ps1" })
+        $suite = New-SfSuiteFolder -Files (@('A.Tests.ps1') + $names)
+        $was = @{ 'A.Tests.ps1' = 10 }
+        $now = @{ 'A.Tests.ps1' = 10 }
+        foreach ($name in $names) { $now[$name] = 4 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $was, $was, $now -Windows $now, $now, $now) }
+        $r.Text | Should -Match 'cannot be found there: N10\.Tests\.ps1, .*, N19\.Tests\.ps1 and 2 more\.'
+        $r.Text | Should -Not -Match 'N20'
+    }
+
+    It 'says why a file that some runs cut rests on fewer runs' {
+        # Two runs ran it whole, in under 30 s, so they wrote no block times.
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1', 'A.Tests.ps1'
+        $whole = @{ 'H.Tests.ps1' = 28; 'A.Tests.ps1' = 5 }
+        $cut = @{ 'H.Tests.ps1 (part 1 of 1)' = 70; "H.Tests.ps1`tone" = 30; "H.Tests.ps1`ttwo" = 30; 'A.Tests.ps1' = 5 }
+        $both = @{ 'H.Tests.ps1' = 70; "H.Tests.ps1`tone" = 30; "H.Tests.ps1`ttwo" = 30; 'A.Tests.ps1' = 5 }
+        $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $whole, $whole, $cut -Windows $both, $both, $cut) }
+        $r.Data.seconds.'H.Tests.ps1' | Should -Be 60
+        $r.Text | Should -Match 'WARNING H\.Tests\.ps1 ran in parts in some runs, so its time is the sum of its blocks\. On Linux, these runs ran it whole with no time for a block, so they do not count for it: 101, 102\.'
+        $r.Text | Should -Not -Match 'On Windows, '
+    }
+
+    It 'names a Describe that no log has, for <Way>' -ForEach @(@{ Way = '-RunPath' }, @{ Way = '-LogPath' }) {
+        $suite = New-SfSuiteFolder -Files 'H.Tests.ps1', 'A.Tests.ps1'
+        $times = @{ 'H.Tests.ps1' = 40; "H.Tests.ps1`tone" = 30; 'A.Tests.ps1' = 5 }
+        $runs = @(New-SfRuns -Suite $suite -Linux $times, $times, $times -Windows ($times + @{ "H.Tests.ps1`ttwo" = 9 }), $times, $times)
+        # A has no block time in any log: a file of under 30 s writes none.
+        if ($Way -eq '-RunPath') {
+            $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = $runs }
+            $r.Text | Should -Match 'WARNING The Linux logs that count have no time for 1 Describe blocks: H\.Tests\.ps1 \(two\)\.'
+            $r.Text | Should -Not -Match 'The Windows logs that count'
+        }
+        else {
+            $r = Invoke-SfTimings -Suite $suite -With @{ LogPath = (Join-Path $runs[1] '1.log') }
+            $r.Text | Should -Match 'WARNING The logs have no time for 1 Describe blocks: H\.Tests\.ps1 \(two\)\.'
+            (Invoke-SfTimings -Suite $suite -With @{ LogPath = (Join-Path $runs[0] '2.log') }).Text | Should -Not -Match 'Describe blocks'
+        }
     }
 }
 

@@ -7580,8 +7580,9 @@ owner's target is a CI run of less than 5 minutes.
   last job, `CI result`, passes only when every share passed.
 - **The split uses measured times,** from `tests/test-timings.json`. That file
   is in the repository, so every job reads the same times. It becomes old, so a
-  run gives a warning when it no longer fits. The times come from several CI
-  runs, and a job on a slow machine does not count (SF-CI-FAST-TIMES-1).
+  run gives a warning when it no longer fits. New times are made
+  with a tool from the logs of several CI runs, and the tool leaves out a job
+  on a slow machine (SF-CI-FAST-TIMES-1).
 - **The cut stays at the file.** Only a very heavy file runs in parts.
 - **More work on each machine first, more jobs last.** A job runs one group of
   tests for each of its 4 processors, and the analyzer runs beside them. The
