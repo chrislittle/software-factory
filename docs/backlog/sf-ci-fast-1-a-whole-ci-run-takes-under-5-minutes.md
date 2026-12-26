@@ -166,8 +166,8 @@ counted two times.
   of a function is not compared. No check for a missing function. A replaced
   function from before the load is accepted. The search finds no function
   definition, or no assignment. Two files define one name. Another load line.
-- **Schema check, 15 of 15.** The key without its length, its schema or its
-  JSON text. The compare ignores case. A refused text is kept, or an accepted
+- **Schema check, 15 of 15.** The key without its length, without its length
+  and its schema, or without its JSON text. The compare ignores case. A refused text is kept, or an accepted
   one is not. An error with the answer True, or a refusal with no message, gives
   no problem. No limit of 200. The schema text is not kept, all schemas share
   one text, or the path does not come from the resolver. The decider input, the
@@ -225,11 +225,14 @@ SF-BOOTSTRAP-FOLDER-CASE-1 is new, for the gap that stayed.
 On commit fef24bb8, with main at 440d0143 in it, two full runs with 4 groups
 and nothing beside them: 11148 passed, 0 failed, 4 skipped each time, in 471 s
 and 466 s. These cannot be compared with the table above: main has about 1,200
-tests more. The commit after it changes only this file. On that one, only the
-tests of the ledger, the identifiers and the source hygiene ran.
+tests more.
 
-Not measured: that commit with 2 groups (the run was stopped before its end),
-that commit with 3 groups, and main at 440d0143 with any count of groups. So
+After the fixes of the review, on commit 59c956c0, the reviewer ran the full
+suite with 4 groups: 11150 passed, 0 failed, 4 skipped, in 439 s. The pull
+request has the run on the last commit.
+
+Not measured: fef24bb8 with 2 groups (the run was stopped before its end),
+fef24bb8 with 3 groups, and main at 440d0143 with any count of groups. So
 the time saved on the newest main is not known.
 
 Both runs gave a warning: part 1 of the coordinator tests took 186 s and 182 s,
