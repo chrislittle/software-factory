@@ -2400,6 +2400,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $(if ($Shown -ceq 'merged') { 'schemas/samples/job-status.merged.json' } else { 'schemas/samples/job-status.json' }))) | ConvertFrom-Json -AsHashtable
         $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = $Shown; $doc.round = 1; $doc.needsOwner = $false
         $doc.failedReadRuns = 3; $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T11:30:00Z'
+        # The merged sample has no sentences: the ones of the other sample.
+        $doc.doneMeans = ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable).doneMeans
         $change = @{ labels = @("factory:$State", 'round:1', 'worker:pc-claude') + @(if ($On) { 'factory:needs-owner' }); statusComment = (Write-SfBody $doc) }
         if (-not $Titled) { $change.item = $null; $change.noItemNote = 'posted' }
         foreach ($cause in 'stop', 'part') {
@@ -2417,10 +2419,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             ($w.merge | ConvertTo-Json -Compress) | Should -BeExactly ($doc.merge | ConvertTo-Json -Compress)
             # A title that was read and has no item ID drops the sentences
             # (design section 4; DoneMeans.Tests.ps1 holds the same rule).
-            if (-not $Titled) {
-                $doc.doneMeans.answer | Should -BeExactly 'written'
-                $w.doneMeans.answer | Should -BeExactly 'none'
-            }
+            $doc.doneMeans.answer | Should -BeExactly 'written'
+            $w.doneMeans.answer | Should -BeExactly $(if ($Titled) { 'written' } else { 'none' })
             { Write-SfBody $w } | Should -Not -Throw
         }
     }
