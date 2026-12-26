@@ -9381,6 +9381,46 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
         }
 
+        # The count of a run with a failed read stays beside a wait for the
+        # owner when that run also finds a part it cannot read.
+        It 'an old count beside a wait that the owner ended, and the dispatch gets HTTP 502: the count and the wait both end (-Lock <Lock>)' -ForEach @(@{ Lock = 'none' }, @{ Lock = 'comments' }) {
+            $gh = New-SfDeciderGitHub -ActionsHost:($Lock -ceq 'none')
+            $gh.failStatus = 502
+            $gh.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/issues/7/events' }
+            Use-SfFakeGitHub $gh
+            $after = { param([double]$Minutes) $gh.clock = $gh.clock.AddMinutes($Minutes); $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' -Lock $Lock }
+            & $after 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            # An end record that somebody edited: the state of the workers is
+            # Not known, and the job waits for the owner.
+            $edited = Add-SfFakeComment -Gh $gh -Issue 7 -Body 'end worker builder round 1 commit none result finished' -App $null
+            $edited.updated_at = $gh.clock.AddMinutes(1).UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
+            & $after 2
+            Add-SfOwnerWaitEvent $gh
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the coordinator could not read the state of the workers.'
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1 -Because 'a read of that run failed'
+            # The owner deletes the record and removes the label.
+            [void]$gh.issues['7'].comments.Remove($edited)
+            $gh.clock = $gh.clock.AddMinutes(1)
+            Remove-SfOwnerWait $gh
+            $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/dispatches' }
+            & $after 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 0
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
+            (Get-SfStatusDoc $gh).failedReadSince | Should -BeNullOrEmpty
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            (Get-SfStatusDoc $gh).reason | Should -BeLike 'Not known: GitHub did not confirm the question*'
+            Get-SfLabelsSorted $gh | Should -BeExactly 'factory:to-sort'
+            # The dispatch works later: the same question, one time.
+            $gh.failOn = $null
+            & $after 4
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            $gh.deciderDispatches.Count | Should -Be 1
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+        }
+
         It 'the question gets an answer with no comment id: Not known, no second question, and no wait for the owner' {
             $gh = New-SfDeciderGitHub
             Use-SfFakeGitHub $gh
