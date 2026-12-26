@@ -144,12 +144,14 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
         }
     }
 
-    It 'the count goes, and every other field stays; the reason is <Want> (needsOwner <Shown>, the step ends the owner wait: <Ends>)' -ForEach @(
-        @{ Shown = $false; Ends = $false; Want = 'The reason of the step.'; After = $false }
-        @{ Shown = $true; Ends = $false; Want = 'The old wait.'; After = $true }
-        @{ Shown = $true; Ends = $true; Want = 'The reason of the step.'; After = $false }
+    It 'the count goes, and every other field stays; the reason is <Want> (needsOwner <Shown>, the step ends the owner wait: <Ends>, label on: <On>)' -ForEach @(
+        @{ Shown = $false; Ends = $false; On = $true; Want = 'The reason of the step.'; After = $false }
+        @{ Shown = $true; Ends = $false; On = $true; Want = 'The old wait.'; After = $true }
+        @{ Shown = $true; Ends = $true; On = $false; Want = 'The reason of the step.'; After = $false }
+        # With the label on, no step ended the wait that the comment shows.
+        @{ Shown = $true; Ends = $true; On = $true; Want = 'The old wait.'; After = $true }
     ) {
-        $out = Get-SfResetOf @{ needsOwner = $Shown; reason = 'The old wait.' } -Ends:$Ends
+        $out = Get-SfResetOf @{ needsOwner = $Shown; reason = 'The old wait.' } -Ends:$Ends -Labels $(if ($On) { 'factory:needs-owner' } else { 'factory:ready' })
         $out.failedReadRuns | Should -Be 0
         $out.failedReadSince | Should -BeNullOrEmpty
         $out.readWaitAt | Should -BeNullOrEmpty

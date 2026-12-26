@@ -2372,12 +2372,92 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         $w = (Get-SfDo $out 'write-status')[0].status
         $w.failedReadRuns | Should -Be 0
         $w.state | Should -Be $State
-        $w.reason | Should -BeExactly $doc.reason
+        # Changed on purpose (review of bda2da90): with a count, the old reason
+        # is the one of a failed read, and all reads work now.
+        $w.reason | Should -BeExactly $(switch ($State) { 'merged' { 'The job is merged.' } 'stopped' { 'The job is stopped.' } default { $done.reason } })
         ($w.merge | ConvertTo-Json -Compress) | Should -BeExactly ($doc.merge | ConvertTo-Json -Compress)
         { Write-SfBody $w } | Should -Not -Throw
         # With the count already 0, nothing is written.
         $doc.failedReadRuns = 0
         @((Get-SfStep (New-SfJob @{ labels = $labels; statusComment = (Write-SfBody $doc); facts = $done; branch = @{ head = $(if ($State -eq 'merged') { $doc.merge.commit } else { $null }) } })).Actions).Count | Should -Be 0
+    }
+
+    # Review of bda2da90: at Merged, and at Stopped with no item ID in the
+    # title, a new status document is refused, so a stop wrote no status. The
+    # one place left is a title with no item ID, where the title is the reason.
+    It 'a stop at <State> (item ID in the title: <Titled>, the comment shows <Shown>, label on: <On>): <What>' -ForEach @(
+        foreach ($s in 'to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped') {
+            foreach ($t in $true, $false) {
+                foreach ($shown in $(if ($s -ceq 'merged') { 'ci', 'merged' } else { $s })) {
+                    foreach ($on in $false, $true) {
+                        $none = (-not $t -and $s -cne 'stopped' -and $shown -cne 'merged')
+                        @{ State = $s; Titled = $t; Shown = $shown; On = $on; None = $none; What = $(if ($none) { 'only the label' } else { 'the status gives the reason of the stop, with no count' }) }
+                    }
+                }
+            }
+        }
+    ) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $(if ($Shown -ceq 'merged') { 'schemas/samples/job-status.merged.json' } else { 'schemas/samples/job-status.json' }))) | ConvertFrom-Json -AsHashtable
+        $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = $Shown; $doc.round = 1; $doc.needsOwner = $false
+        $doc.failedReadRuns = 3; $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T11:30:00Z'
+        $change = @{ labels = @("factory:$State", 'round:1', 'worker:pc-claude') + @(if ($On) { 'factory:needs-owner' }); statusComment = (Write-SfBody $doc) }
+        if (-not $Titled) { $change.item = $null; $change.noItemNote = 'posted' }
+        foreach ($cause in 'stop', 'part') {
+            $out = Get-SfStep (New-SfJob ($change + $(if ($cause -ceq 'stop') { @{ stopReason = 'The step stopped.' } } else { @{ readErrors = @('the state of the workers') } })))
+            if ($None) { @($out.Actions | Where-Object { $_['do'] -ceq 'write-status' }).Count | Should -Be 0; continue }
+            $w = (Get-SfDo $out 'write-status')[0].status
+            $w.reason | Should -BeExactly $(if ($cause -ceq 'stop') { 'The step stopped.' } else { 'Not known: the coordinator could not read the state of the workers.' })
+            $out.Reason | Should -BeExactly $w.reason
+            $w.needsOwner | Should -BeTrue
+            $w.failedReadRuns | Should -Be 0
+            $w.failedReadSince | Should -BeNullOrEmpty
+            $w.readWaitAt | Should -BeNullOrEmpty
+            $w.state | Should -BeExactly $Shown
+            $w.item | Should -BeExactly 'SF-DEMO-1'
+            ($w.merge | ConvertTo-Json -Compress) | Should -BeExactly ($doc.merge | ConvertTo-Json -Compress)
+            if (-not $Titled) { ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($doc.doneMeans | ConvertTo-Json -Compress) }
+            { Write-SfBody $w } | Should -Not -Throw
+        }
+    }
+
+    It 'a work type label that no status document can hold: the job waits for the owner, the status comment says it, and the count goes away' {
+        $body = New-SfCountedBody 2 -Labels @('factory:building', 'round:1', 'worker:pc-claude')
+        $job = New-SfJob @{ labels = @('factory:building', 'round:1', 'worker:PC Claude'); statusComment = $body; workers = @((New-SfWorker -State 'running')) }
+        $out = Get-SfStep $job
+        Get-SfDoOrder $out | Should -Be 'labels,write-status'
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Status.reason | Should -BeExactly 'Not known: the coordinator could not make a new status document from what it read of the job.'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Status.failedReadRuns | Should -Be 0
+        $out.Status.workType | Should -BeExactly 'pc-claude'
+        # With no status comment there is no document to keep.
+        $job.statusComment = $null
+        $none = Get-SfStep $job
+        Get-SfDoOrder $none | Should -Be 'labels'
+        $none.Reason | Should -BeExactly 'Not known: the coordinator could not write the status comment.'
+    }
+
+    It 'a stop at Merged with a reason that no status document can hold: the job still gets the label' {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.merged.json')) | ConvertFrom-Json -AsHashtable
+        $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.round = 1
+        $out = Get-SfStep (New-SfJob @{ labels = @('factory:merged', 'worker:pc-claude'); statusComment = (Write-SfBody $doc); stopReason = ('x' * 1001) })
+        Get-SfDoOrder $out | Should -Be 'labels'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        $out.Reason | Should -BeExactly 'Not known: the coordinator could not write the status comment.'
+    }
+
+    It 'the owner removed the label at <State>: the status comment shows no wait for the owner any more, one time' -ForEach @(@{ State = 'merged' }, @{ State = 'stopped' }) {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $(if ($State -eq 'merged') { 'schemas/samples/job-status.merged.json' } else { 'schemas/samples/job-status.json' }))) | ConvertFrom-Json -AsHashtable
+        $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.state = $State; $doc.round = 1; $doc.needsOwner = $true; $doc.reason = 'The step stopped.'
+        $job = New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude'); statusComment = (Write-SfBody $doc) }
+        $out = Get-SfStep $job
+        Get-SfDoOrder $out | Should -Be 'write-status'
+        $out.NeedsOwner | Should -BeFalse
+        $out.Status.needsOwner | Should -BeFalse
+        $out.Status.reason | Should -BeExactly $out.Reason
+        $job.statusComment = Write-SfBody $out.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
     }
 
     It 'labels that could not be read: the count is written from the status comment as it was, and the state is kept' {

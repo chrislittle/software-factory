@@ -200,7 +200,12 @@ function Build-SfNextStepResult {
         actions, and the status document. It adds the write-status action when
         the status may be written and its text changed. If the status document
         cannot be written (the schema refuses it), the answer becomes Not known
-        and every other action is dropped.
+        and every other action is dropped. The schema refuses a new document
+        at Merged with no merge record, at Stopped with no item ID in the
+        title, and with a work type label that is no work type key. When the
+        context has shownStatus (the status comment as it is), that document
+        then holds the wait: its item, state and merge record stay, and the
+        owner gets the reason of the step (SF-READ-WAIT-TIME-1).
 
         THE PAUSE (design section 14.2; SF-PAUSE-WORKERS-1). Every step that
         starts a worker comes through here, so the rule is in one place: when
@@ -309,12 +314,29 @@ function Build-SfNextStepResult {
         try { $body = ConvertTo-SfStatusComment -Status $doc }
         catch {
             if ($readWait) { return (& $nothingWritten "$Reason The coordinator could not write the status comment, so it wrote nothing.") }
-            return [pscustomobject]@{
-                Step = 'wait-for-owner'; Wait = $true; NeedsOwner = $true
-                Reason = 'Not known: the coordinator could not write the status comment.'
-                Actions = @([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() })
-                Status = $null
+            $flag = [ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }
+            $body = $null
+            if ($null -ne $Context['shownStatus']) {
+                if (-not $owner) {
+                    $owner = $true
+                    $Step = 'wait-for-owner'
+                    $Reason = 'Not known: the coordinator could not make a new status document from what it read of the job.'
+                }
+                $doc = Copy-SfStatusWithReadWait -Status $Context['shownStatus'] -Context $Context
+                $doc['needsOwner'] = $true
+                $doc['reason'] = $Reason
+                try { $body = ConvertTo-SfStatusComment -Status $doc } catch { $body = $null }
             }
+            if ($null -eq $body) {
+                return [pscustomobject]@{
+                    Step = 'wait-for-owner'; Wait = $true; NeedsOwner = $true
+                    Reason = 'Not known: the coordinator could not write the status comment.'
+                    Actions = @($flag)
+                    Status = $null
+                }
+            }
+            $all.Clear()
+            $all.Add($flag)
         }
         # Compare up to the end marker only: Claude Code adds a footer to every
         # comment a routine posts (measured in the routine probes, 2026-11-29),
@@ -699,6 +721,12 @@ function Get-SfNextStep {
     # With no item ID in the title, no step writes the status comment. The run
     # only takes an old count of failed reads away (Get-SfReadCountReset).
     $base = if ($read.Result -eq 'ok' -and -not $noItem) { $read.Status } else { $null }
+    # The same document for a step whose new one the schema refuses. Not for a
+    # merge that the status comment does not show, beside a title with no item
+    # ID: the merge record needs that ID, so the reason of the title stays the
+    # one the owner gets (design section 4, Merged and Stopped).
+    $mergeNotShown = ($state -ceq 'merged' -and $Job.Contains('noItemNote') -and $null -ne $base -and $base['state'] -cne 'merged')
+    $ctx['shownStatus'] = $(if ($mergeNotShown) { $null } else { $base })
     $notKnown = { param($why) Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $why -BaseStatus $base }
 
     # The coordinator stopped the run (a step failed, or the step limit came
@@ -712,8 +740,8 @@ function Get-SfNextStep {
     # The job already waits for the owner: nothing moves.
     # - If the status comment shows the wait (needsOwner true), nothing is
     #   written here (the run takes an old count of failed reads away,
-    #   Get-SfReadCountReset): it keeps the reason the owner was asked for, even when that
-    #   cause is gone on a later run (a guard Not known, a read error).
+    #   Get-SfReadCountReset): it keeps the reason the owner was asked for,
+    #   even when that cause is gone on a later run (a guard Not known, a read error).
     # - If it does not show the wait (a run stopped after the label and before
     #   the status write, found by review), the status is written: with the
     #   reason of the owner wait the step table works out without the label,
@@ -745,7 +773,8 @@ function Get-SfNextStep {
     #   a start, a move, another ask, record-merge, merge
     #                         the general sentence, needsOwner true: with this
     #                         label nothing does that step, so the answer stays.
-    # At Merged the status needs its merge record, so nothing is written.
+    # At Merged a wait by hand writes no new status. A stop, and a part that
+    # nobody can read, write their reason on the status comment as it is.
     # A failed read is not in this list: with a part of the job not read, no
     # answer is sure. The block of the failed reads (below) writes the count
     # and the read wait mark, with needsOwner false. So a failed read never
@@ -962,13 +991,18 @@ function Get-SfNextStep {
     # intake answer (SF-INTAKE-READY-1).
     # A state the step table does not move still starts the count of failed
     # reads again: a run whose reads all work writes 0 (design section 14.1;
-    # review finding 2). The rest of the status comment stays as it was.
+    # review finding 2). The reason was the one of a failed read, so it
+    # becomes the reason of this wait. At Merged and Stopped it also ends a
+    # wait for the owner that the comment shows: the label is off here, and no
+    # later step writes the status. The rest of the comment stays as it was.
     $nothing = {
         param($why)
         $reset = @()
         $resetDoc = $null
-        if (-not $failedReads.Count -and $read.Result -eq 'ok' -and $oldCount -gt 0) {
+        if (-not $failedReads.Count -and $read.Result -eq 'ok' -and ($oldCount -gt 0 -or $read.Status['needsOwner'] -eq $true)) {
             $resetDoc = Copy-SfStatusWithReadWait -Status $read.Status -Context $ctx
+            $resetDoc['needsOwner'] = $false
+            $resetDoc['reason'] = $why
             $reset = @([ordered]@{ do = 'write-status'; status = $resetDoc })
         }
         [pscustomobject]@{ Step = 'wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = $reset; Status = $resetDoc }

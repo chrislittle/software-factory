@@ -1136,13 +1136,15 @@ function Stop-SfCoordinatorJob {
         }
         catch { $all = $false }
     }
-    # A stop with no status to write (a title with no item ID) leaves no old
-    # count of failed reads. A status write of the stop that failed is not
-    # sent again: GitHub can have accepted it, and a write from the old text
-    # would take the stop's reason away.
+    # A stop with no status to write leaves no old count of failed reads. That
+    # is a title with no item ID (Get-SfNextStep): the title is then the
+    # reason. In every other case the reason is the one of the stop. A status
+    # write of the stop that failed is not sent again: GitHub can have accepted
+    # it, and a write from the old text would take the stop's reason away.
     $countWords = ''
     if (-not @($next.Actions | Where-Object { $_['do'] -ceq 'write-status' }).Count) {
-        $countWords = Clear-SfCoordinatorReadCount -Context $Context -Job $Job -Read $read -Words (Get-SfNoItemWords)
+        $byTitle = $read.Job.Contains('noItemNote')
+        $countWords = Clear-SfCoordinatorReadCount -Context $Context -Job $Job -Read $read -Words $(if ($byTitle) { Get-SfNoItemWords } else { $Reason }) -EndsOwnerWait:$byTitle
     }
     [pscustomobject]@{ Written = $all; OwnerLabel = $ownerLabel; CountWords = $countWords }
 }
@@ -1226,7 +1228,7 @@ function Invoke-SfCoordinatorJobRound {
                 $preGuard = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $pre -Next $preNext
                 # An old count of failed reads is still there: the run claims,
                 # and takes it away after the claim (SF-READ-WAIT-TIME-1).
-                if ($preGuard.Stale -and $null -eq (Get-SfReadCountReset -Job $pre.Job -Words (Get-SfCoordinatorStaleGuardWords))) { return (& $done "$(Get-SfCoordinatorStaleGuardWords) It posted no claim." 0 0) }
+                if ($preGuard.Stale -and $null -eq (Get-SfReadCountReset -Job $pre.Job -Words (Get-SfCoordinatorStaleGuardWords) -EndsOwnerWait)) { return (& $done "$(Get-SfCoordinatorStaleGuardWords) It posted no claim." 0 0) }
                 $preNext = $preGuard.Next
                 # The scripts of the work type can be the one read that
                 # fails. While the status comment counts failed reads, the
@@ -1242,7 +1244,7 @@ function Invoke-SfCoordinatorJobRound {
             $need = Get-SfCoordinatorClaimNeed -Read $pre -Next $preNext -Counted $counted
             # A step that writes nothing, beside an old count of failed reads
             # (SF-READ-WAIT-TIME-1): the run claims to take the count away.
-            if ($null -ne $preNext -and $preNext.Step -cne 'read-wait' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason)) { $need = $null }
+            if ($null -ne $preNext -and $preNext.Step -cne 'read-wait' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason -EndsOwnerWait:($pre.Job.Contains('noItemNote')))) { $need = $null }
         }
         catch { $need = $null }
         if ($null -ne $need -and -not $need.Act) { return (& $done $need.Line 0 0) }
@@ -1353,6 +1355,7 @@ function Invoke-SfCoordinatorJobRound {
 
         $leftRead = $read
         $leftWords = 'All reads of this job work again.'
+        $endsOwnerWait = $false
 
         # A run with a failed read repairs no label: its one write is the
         # count of failed reads (design section 14.1; review note b). The
@@ -1370,13 +1373,14 @@ function Invoke-SfCoordinatorJobRound {
 
         $next = Get-SfNextStep -Job $read.Job
         # Beside a late comment too, the reason is only the one of the title.
-        $leftWords = if ($read.Job.Contains('noItemNote')) { Get-SfNoItemWords } else { $next.Reason }
+        $endsOwnerWait = $read.Job.Contains('noItemNote')
+        $leftWords = if ($endsOwnerWait) { Get-SfNoItemWords } else { $next.Reason }
         if (@($next.Actions | Where-Object { $_.do -eq 'ask-guard' }).Count) {
             # SF-COORDINATOR-GUARD-1: the guard on the merge proof of this
             # read. A decision on a head that moved writes nothing.
             try { $resolved = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $read -Next $next }
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'ask-guard' }) }; break }
-            if ($resolved.Stale) { $leftWords = Get-SfCoordinatorStaleGuardWords; $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
+            if ($resolved.Stale) { $leftWords = Get-SfCoordinatorStaleGuardWords; $endsOwnerWait = $true; $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
             $next = $resolved.Next
         }
         if (@($next.Actions | Where-Object { $_.do -eq 'ask-scripts' }).Count) {
