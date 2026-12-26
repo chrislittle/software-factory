@@ -20,6 +20,17 @@ document then has no item ID.
 Measured 2026-12-25 with the fake GitHub of `Coordinator.Tests.ps1`, two runs
 for each case. No comment was written.
 
+## What is left (measured 2026-12-26 on the step table, by SF-READ-WAIT-TIME-1)
+
+- At Merged with the label set by hand, the answer is now "The job waits for
+  the owner." No status document is made, and the merge record stays.
+- At Stopped with no item ID in the title, the reason now goes on the status
+  comment as it is. The next runs write nothing.
+- Still wrong: a stopped job with no item ID in the title and **no status
+  comment**. Each run answers "Not known: the coordinator could not write the
+  status comment."
+- The tests of the first two cases for a label set by hand are not written.
+
 ## What it must prove
 
 - With the label set by hand on a merged job, the step table makes no status

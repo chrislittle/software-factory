@@ -68,10 +68,16 @@ Describe 'job status comment: the writer' {
         @{ What = 'merged with no merge'; Change = { param($d) $d.state = 'merged' } }
         @{ What = 'a missing field';      Change = { param($d) $d.Remove('ciResult') } }
         @{ What = 'schema version 1';     Change = { param($d) $d.schemaVersion = 1 } }
-        # Changed on purpose by SF-DONE-MEANS-1: the writer writes version 3
-        # now, so versions 2 and 4 are the ones it refuses.
+        # Changed on purpose by SF-READ-WAIT-TIME-1: the writer writes
+        # version 4 now, so versions 3 and 5 are refused too.
         @{ What = 'schema version 2';     Change = { param($d) $d.schemaVersion = 2 } }
-        @{ What = 'schema version 4';     Change = { param($d) $d.schemaVersion = 4 } }
+        @{ What = 'schema version 3';     Change = { param($d) $d.schemaVersion = 3 } }
+        @{ What = 'schema version 5';     Change = { param($d) $d.schemaVersion = 5 } }
+        @{ What = 'no time field';        Change = { param($d) $d.Remove('failedReadSince') } }
+        @{ What = 'no read wait mark field'; Change = { param($d) $d.Remove('readWaitAt') } }
+        @{ What = 'a time with an offset'; Change = { param($d) $d.failedReadRuns = 1; $d.failedReadSince = '2026-12-24T10:00:00+01:00' } }
+        @{ What = 'a read wait mark with the count 2'; Change = { param($d) $d.failedReadRuns = 2; $d.failedReadSince = '2026-12-24T10:00:00Z'; $d.readWaitAt = '2026-12-24T12:00:00Z' } }
+        @{ What = 'a read wait mark with no first time'; Change = { param($d) $d.failedReadRuns = 3; $d.readWaitAt = '2026-12-24T12:00:00Z' } }
         @{ What = 'no failed read count'; Change = { param($d) $d.Remove('failedReadRuns') } }
         @{ What = 'a count of 4';         Change = { param($d) $d.failedReadRuns = 4 } }
         @{ What = 'a count below 0';      Change = { param($d) $d.failedReadRuns = -1 } }
@@ -131,9 +137,11 @@ Describe 'job status comment: the reader' {
         @{ What = 'broken JSON';            Body = 'JSON:{"schemaVersion": 1,';                               Want = '*not valid JSON*' }
         @{ What = 'a JSON array';           Body = 'JSON:[1,2]';                                              Want = '*not one JSON object*' }
         @{ What = 'no schemaVersion';       Body = 'JSON:{"state":"ready"}';                                  Want = '*schema version*' }
-        @{ What = 'schemaVersion 4';        Body = 'V4';                                                      Want = '*schema version 4*' }
+        @{ What = 'schemaVersion 5';        Body = 'V5';                                                      Want = '*schema version 5*' }
+        @{ What = 'version 3 with a time';  Body = 'V3TIME';                                                  Want = '*version 3*failedReadSince*version 4*' }
+        @{ What = 'version 3 with a mark';  Body = 'V3MARK';                                                  Want = '*version 3*readWaitAt*version 4*' }
         @{ What = 'version 1 with a count'; Body = 'V1COUNT';                                                 Want = '*version 1*failedReadRuns*' }
-        @{ What = 'version 3 with no count'; Body = 'V3NOCOUNT';                                              Want = '*does not match the job-status schema*' }
+        @{ What = 'version 4 with no count'; Body = 'V3NOCOUNT';                                              Want = '*does not match the job-status schema*' }
         @{ What = 'schemaVersion "1"';      Body = 'VSTRING';                                                 Want = '*schema version*' }
         @{ What = 'a field the schema refuses'; Body = 'BADSTATE';                                            Want = '*does not match the job-status schema*' }
         @{ What = 'an empty body';          Body = '';                                                        Want = '*no status block*' }
@@ -144,8 +152,10 @@ Describe 'job status comment: the reader' {
             'REVERSED' { "$script:end`n" + '```json' + "`n$script:sampleText`n" + '```' + "`n$script:start" }
             'NOFENCE' { "$script:start`n$script:sampleText`n$script:end" }
             'JSON:*' { New-SfBody $Body.Substring(5) }
-            'V4' { $good.schemaVersion = 4; New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V1COUNT' { $good.schemaVersion = 1; $good.Remove('doneMeans'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V5' { $good.schemaVersion = 5; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3TIME' { $good.schemaVersion = 3; $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3MARK' { $good.schemaVersion = 3; $good.Remove('failedReadSince'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V1COUNT' { $good.schemaVersion = 1; $good.Remove('doneMeans'); $good.Remove('failedReadSince'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'V3NOCOUNT' { $good.Remove('failedReadRuns'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'VSTRING' { $good.schemaVersion = '1'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'BADSTATE' { $good.state = 'flying'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
@@ -161,7 +171,7 @@ Describe 'job status comment: the reader' {
     It 'the not-known reason for an unknown version names the version this factory reads' {
         $good = $script:sampleText | ConvertFrom-Json -AsHashtable
         $good.schemaVersion = 7
-        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike '*schema version 7*reads versions 1, 2 and 3*'
+        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike '*schema version 7*reads versions 1, 2, 3 and 4*'
     }
 }
 
@@ -169,7 +179,7 @@ Describe 'job status comment: version 1 comments (SF-READ-WAIT-1)' {
 
     BeforeAll {
         # A status comment that the coordinator wrote before version 2: the
-        # old sample, kept as a fixture (the samples are version 3 now).
+        # old sample, kept as a fixture (the samples are version 4 now).
         $script:v1Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-1.json'))
     }
 
@@ -204,6 +214,37 @@ Describe 'job status comment: version 1 comments (SF-READ-WAIT-1)' {
 
     It 'the writer writes the newest version only: a version 1 document is refused' {
         { Write-SfStatus ($script:v1Text | ConvertFrom-Json -AsHashtable) } | Should -Throw '*job-status schema*'
+    }
+}
+
+Describe 'job status comment: version 3 comments and the two times (SF-READ-WAIT-TIME-1)' {
+
+    It 'reads a version 3 comment as it is: version 3, every field, no times' {
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-3.json'))
+        $doc = $text | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 3
+        $doc.Contains('failedReadSince') | Should -BeFalse
+        $r = Read-SfStatus (New-SfBody $text)
+        $r.Result | Should -Be 'ok' -Because $r.Reason
+        ($r.Status | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly ($doc | ConvertTo-Json -Depth 10 -Compress)
+        InModuleScope SoftwareFactory -Parameters @{ s = $r.Status } { param($s) Get-SfStatusTimeText -Status $s -Field failedReadSince; Test-SfReadWaitShown -Status $s } | Should -Be @($null, $false)
+    }
+
+    It 'a version 3 comment is checked against the schema: a missing doneMeans is Not known' {
+        $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-3.json')) | ConvertFrom-Json -AsHashtable
+        $doc.Remove('doneMeans')
+        (Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))).Result | Should -Be 'not-known'
+    }
+
+    It 'the two times come back as the text that was written, and a copy keeps them' {
+        $doc = Get-SfSample
+        $doc.failedReadRuns = 3
+        $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T12:00:05Z'
+        $status = (Read-SfStatus (Write-SfStatus $doc)).Status
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion4 -Status $s -Item $s.item }
+        $copy.failedReadSince | Should -BeExactly '2026-12-24T09:30:00Z'
+        $copy.readWaitAt | Should -BeExactly '2026-12-24T12:00:05Z'
+        InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Test-SfReadWaitShown -Status $s } | Should -BeTrue
     }
 }
 

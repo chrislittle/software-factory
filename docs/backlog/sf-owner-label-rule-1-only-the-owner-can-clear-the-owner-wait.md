@@ -81,6 +81,10 @@ run. A join that lets the coordinator's removal give `ownerWait` false loosens
 a refusal of the guard. It needs its own rule in the design and the owner's
 branch scan.
 
+Joined on 2026-12-25 by SF-READ-WAIT-TIME-1: a wait for failed reads now has
+its own mark in the status comment and no label, so the coordinator never
+removes `factory:needs-owner`. This rule and the guard did not change.
+
 **Limits.** A worker on the owner's PC writes as the owner, and GitHub gives
 nothing that tells them apart (SF-WORKER-ADMIN-TOKEN-1). With a cloud
 scheduled task as the coordinator, a cloud worker has the same identity: it

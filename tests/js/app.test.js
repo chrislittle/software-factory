@@ -119,7 +119,7 @@ test('a version 1 status comment is still shown: the reader still reads it (SF-R
   // reader accepts it and leaves it as it was, so a snapshot can hold one.
   const v1 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-1.json'), 'utf8'));
   eq(v1.schemaVersion, 1, 'the fixture is version 1');
-  eq(JOB_STATUS.schemaVersion, 3, 'the sample is version 3');
+  eq(JOB_STATUS.schemaVersion, 4, 'the sample is version 4');
   const s = app.statusOf({ result: 'ok', document: v1, reason: null, commentLink: null, updatedAt: null });
   eq(s.known, true, 'known');
   eq(s.doc.reason, v1.reason, 'reason');
@@ -136,22 +136,32 @@ test('a version 2 status comment is still shown: the reader still reads it (SF-D
   eq(s.doc.reason, v2.reason, 'reason');
 });
 
-test('a version 3 status comment, with what "done" means, is shown (SF-DONE-MEANS-1)', () => {
-  // Changed on purpose by SF-DONE-MEANS-1: version 3 was a shape the app did
-  // not read. The step table writes version 3 now.
-  eq(JOB_STATUS.schemaVersion, 3, 'the sample is version 3');
+test('a version 3 status comment is still shown: the reader still reads it (SF-READ-WAIT-TIME-1)', () => {
+  // The coordinator wrote version 3 before SF-READ-WAIT-TIME-1, with no times.
+  const v3 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-3.json'), 'utf8'));
+  eq(v3.schemaVersion, 3, 'the fixture is version 3');
+  eq(Object.prototype.hasOwnProperty.call(v3, 'readWaitAt'), false, 'the fixture has no readWaitAt');
+  const s = app.statusOf({ result: 'ok', document: v3, reason: null, commentLink: null, updatedAt: null });
+  eq(s.known, true, 'known');
+  eq(s.doc.reason, v3.reason, 'reason');
+});
+
+test('a version 4 status comment, with what "done" means, is shown (SF-DONE-MEANS-1, SF-READ-WAIT-TIME-1)', () => {
+  // Changed on purpose by SF-READ-WAIT-TIME-1: version 4 was a shape the app
+  // did not read. The step table writes version 4 now.
+  eq(JOB_STATUS.schemaVersion, 4, 'the sample is version 4');
   eq(JOB_STATUS.doneMeans.answer, 'written', 'the sample holds a written answer');
   const s = app.statusOf({ result: 'ok', document: JOB_STATUS, reason: null, commentLink: null, updatedAt: null });
   eq(s.known, true, 'known');
   eq(s.doc.reason, JOB_STATUS.reason, 'reason');
-  eq(JOB_MERGED.schemaVersion, 3, 'the merged sample is version 3');
+  eq(JOB_MERGED.schemaVersion, 4, 'the merged sample is version 4');
   eq(app.statusOf({ result: 'ok', document: JOB_MERGED, reason: null }).known, true, 'the merged sample');
 });
 
 test('a status with a shape the app does not read is Not known', () => {
   for (const bad of [
-    Object.assign({}, JOB_STATUS, { schemaVersion: 4 }),
-    Object.assign({}, JOB_STATUS, { schemaVersion: '3' }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: 5 }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: '4' }),
     Object.assign({}, JOB_STATUS, { schemaVersion: 0 }),
     Object.assign({}, JOB_STATUS, { state: 'flying' }),
     Object.assign({}, JOB_STATUS, { needsOwner: 'yes' }),
@@ -589,6 +599,86 @@ test('the button closes its own part', () => {
   app.wireParts(doc, { open: ['picker'] }, x => closed.push(x));
   doc.fire('click', { target: { closest: () => null } });
   eq(closed, [], 'a click elsewhere closes nothing');
+});
+
+// ---- a read wait (SF-READ-WAIT-TIME-1, design sections 11 and 14.1) --------
+
+const READ_WAIT = 'Not known: the coordinator could not read its branch. The reads of this job failed in each run since 2026-12-24 09:30 UTC. When GitHub answers and all reads work, the job goes on by itself.';
+
+// The sample's job 47 with the read wait mark, as the step table writes it.
+function readWaitEntry(change) {
+  const entry = repo();
+  const job = jobOf(entry, 47);
+  job.labels = ['factory:building', 'worker:pc-claude', 'round:1'];
+  job.open = true;
+  // The title names the item: a title with none is a reason of its own.
+  job.title = 'SF-DEMO-47: a demo item';
+  job.status = { result: 'ok', reason: null, commentLink: null, updatedAt: '2026-12-24T12:00:00Z',
+    document: Object.assign({}, JOB_STATUS, { issue: 47, state: 'building', needsOwner: false, failedReadRuns: 3,
+      failedReadSince: '2026-12-24T09:30:00Z', readWaitAt: '2026-12-24T12:00:00Z', reason: READ_WAIT }) };
+  if (change) { change(job); }
+  return entry;
+}
+const ALL_JOBS = { workType: 'all', show: 'problems', q: '' };
+
+test('a job with the read wait mark is in Problems, in the filter and in the job panel, and not in Your actions', () => {
+  const entry = readWaitEntry();
+  const board = app.boardOf(entry);
+  const v = board.jobs.find(j => j.issue === 47);
+  const rows = app.problemsOf(board, entry).filter(p => p.issue === 47);
+  eq(rows, [{ text: 'Job #47: ' + READ_WAIT, link: v.link, issue: 47 }], 'one row in Problems, with the reason');
+  eq(app.matchJob(v, ALL_JOBS), true, 'the filter Problems');
+  eq(app.actionsOf(board).some(a => a.issue === 47), false, 'not in Your actions: the owner does nothing');
+  eq(v.needsOwner, false, 'no mark Waits for the owner');
+  const html = app.jobDrawerBody(v, entry, 'overview');
+  ok(html.includes('<b>The reads of this job fail</b><p>' + READ_WAIT + '</p>'), 'the job panel says it at the top');
+  eq(html.includes('Your action'), false, 'the job panel has no Your action');
+});
+
+test('no read wait shows without its mark, for a status that shows the wait for the owner, or for a job that is over', () => {
+  const cases = {
+    'failed reads under the limit': j => { j.status.document.readWaitAt = null; j.status.document.failedReadRuns = 2; },
+    'a version 3 document': j => { delete j.status.document.readWaitAt; delete j.status.document.failedReadSince; j.status.document.schemaVersion = 3; },
+    'a status that says the job waits for the owner': j => { j.status.document.needsOwner = true; },
+    'a closed issue': j => { j.open = false; },
+    'a merged job': j => { j.labels = ['factory:merged']; j.status.document.state = 'merged'; },
+    'a stopped job': j => { j.labels = ['factory:stopped']; j.status.document.state = 'stopped'; }
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const entry = readWaitEntry(change);
+    const board = app.boardOf(entry);
+    const v = board.jobs.find(j => j.issue === 47);
+    eq(app.problemsOf(board, entry).filter(p => p.issue === 47), [], name + ': no row in Problems');
+    eq(app.matchJob(v, ALL_JOBS), false, name + ': the filter');
+    eq(app.jobDrawerBody(v, entry, 'overview').includes('<b>The reads of this job fail</b>'), false, name + ': the job panel');
+  }
+});
+
+// Changed on purpose at the merge with SF-OWNER-WAIT-REASON-1: a failed read
+// leaves needsOwner false beside the label, and its reason is in the comment.
+test('a job with the owner label and the read wait mark is in Your actions and in Problems', () => {
+  const both = readWaitEntry(j => { j.labels.push('factory:needs-owner'); });
+  const board = app.boardOf(both);
+  const v = board.jobs.find(j => j.issue === 47);
+  eq(app.actionsOf(board).filter(a => a.issue === 47).map(a => a.text), ['The job waits for the owner. The status comment gives no reason.'], 'Your actions: the reason of that wait is not found yet');
+  eq(app.problemsOf(board, both).filter(p => p.issue === 47).map(p => p.text), ['Job #47: ' + READ_WAIT], 'Problems: the read that fails');
+  eq(app.matchJob(v, ALL_JOBS), true, 'the filter Problems');
+  const html = app.jobDrawerBody(v, both, 'overview');
+  ok(html.includes('Your action') && html.includes('<b>The reads of this job fail</b>'), 'the job panel has both');
+});
+
+// The join with SF-STATUS-NO-ITEM-1: the hourly run does not look at a job that
+// waits for its title, so the mark can be old.
+test('a job that waits for its title does not show an old read wait', () => {
+  const change = title => j => { j.labels.push('factory:needs-owner'); j.title = title; };
+  for (const [title, shown] of [['a demo item', false], ['SF-DEMO-1: a demo item', true]]) {
+    const entry = readWaitEntry(change(title));
+    const board = app.boardOf(entry);
+    const v = board.jobs.find(j => j.issue === 47);
+    eq(app.problemsOf(board, entry).some(p => p.issue === 47), shown, title + ': Problems');
+    eq(app.jobDrawerBody(v, entry, 'overview').includes('<b>The reads of this job fail</b>'), shown, title + ': the job panel');
+    eq(app.actionsOf(board).some(a => a.issue === 47 && a.text.includes('names no backlog item')), !shown, title + ': Your actions');
+  }
 });
 
 run('app');

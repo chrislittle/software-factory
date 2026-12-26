@@ -142,23 +142,29 @@ function ConvertFrom-SfStatusComment {
     $version = $doc['schemaVersion']
     if ($null -eq $version) { return (& $notKnown 'the status block has no schema version.') }
     if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the status block has a schema version that is not a number.') }
-    if ($version -ne 1 -and $version -ne 2 -and $version -ne 3) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1, 2 and 3.") }
+    if ($version -lt 1 -or $version -gt 4) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1, 2, 3 and 4.") }
 
-    # Version 2 (SF-READ-WAIT-1) added failedReadRuns, and version 3
-    # (SF-DONE-MEANS-1) added doneMeans. A version 1 or 2 comment is still
-    # read: it is a version 3 document with the count 0 and the doneMeans
-    # answer none, so it is checked against the one schema that way, after a
+    # Version 2 (SF-READ-WAIT-1) added failedReadRuns, version 3
+    # (SF-DONE-MEANS-1) added doneMeans, and version 4 (SF-READ-WAIT-TIME-1)
+    # added failedReadSince and readWaitAt. An older comment is still read:
+    # it is a version 4 document with the count 0, the doneMeans answer none
+    # and no time, so it is checked against the one schema that way, after a
     # check that it holds no field of a later version. The document comes
     # back as it was written, with its own version.
     $schemaJson = $json
-    if ($version -ne 3) {
+    if ($version -ne 4) {
         if ($version -eq 1 -and $doc.Contains('failedReadRuns')) { return (& $notKnown 'the status block has schema version 1 and the field failedReadRuns of version 2.') }
-        if ($doc.Contains('doneMeans')) { return (& $notKnown "the status block has schema version $version and the field doneMeans of version 3.") }
-        $asThree = $json | ConvertFrom-Json -AsHashtable
-        $asThree['schemaVersion'] = 3
-        if ($version -eq 1) { $asThree['failedReadRuns'] = 0 }
-        $asThree['doneMeans'] = Get-SfDoneMeansNone
-        $schemaJson = $asThree | ConvertTo-Json -Depth 10
+        foreach ($later in 'failedReadSince', 'readWaitAt') {
+            if ($doc.Contains($later)) { return (& $notKnown "the status block has schema version $version and the field $later of version 4.") }
+        }
+        if ($version -ne 3 -and $doc.Contains('doneMeans')) { return (& $notKnown "the status block has schema version $version and the field doneMeans of version 3.") }
+        $asFour = $json | ConvertFrom-Json -AsHashtable
+        $asFour['schemaVersion'] = 4
+        if ($version -eq 1) { $asFour['failedReadRuns'] = 0 }
+        if ($version -ne 3) { $asFour['doneMeans'] = Get-SfDoneMeansNone }
+        $asFour['failedReadSince'] = $null
+        $asFour['readWaitAt'] = $null
+        $schemaJson = $asFour | ConvertTo-Json -Depth 10
     }
     if (@(Test-SfJobStatusDocument -Json $schemaJson).Count) {
         return (& $notKnown 'the status block does not match the job-status schema.')
@@ -167,7 +173,7 @@ function ConvertFrom-SfStatusComment {
     # Test-SfDoneMeansSentence but the length and the line break. The writer refuses such a sentence, so a
     # comment that holds one did not come from the writer. Without this check
     # each step copied the field and the writer threw on every run.
-    if ($version -eq 3) {
+    if ($version -ge 3) {
         foreach ($sentence in @($doc['doneMeans']['sentences'])) {
             if (Test-SfDoneMeansSentence -Sentence $sentence) { return (& $notKnown 'the status block holds a sentence of what "done" means that breaks a rule.') }
         }

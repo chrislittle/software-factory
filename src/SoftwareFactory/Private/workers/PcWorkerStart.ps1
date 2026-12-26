@@ -294,7 +294,8 @@ function Get-SfPcWorkerJobPlan {
         and Items, one for each start record of a PC work type that runs (no
         end record). Each item has Action, Worker, Entry, Claimed (a claim
         that counts), Claim (the lowest such claim, or $null) and Reason:
-          start      no claim, and the job is not stopped;
+          start      no claim, and the job is not stopped and has no read
+                     wait;
           status     a claim older than the grace time, and the job is not
                      stopped;
           stop       a claim, and the job is stopped;
@@ -305,9 +306,10 @@ function Get-SfPcWorkerJobPlan {
                      the reader cannot read): the worker can be starting;
           untrusted  no claim, and the PC's own comments would not count
                      for that kind;
-          nothing    no claim, and the job is stopped: nothing started. Or
-                     no claim, and the start record is past the time limit
-                     or its time is Not known: nothing starts.
+          nothing    no claim, and the job is stopped, or has a read wait
+                     (SF-READ-WAIT-TIME-1): nothing started. Or no claim,
+                     and the start record is past the time limit or its time
+                     is Not known: nothing starts.
         Limit is the answer of Get-SfWorkerTimeLimitState. A worker with a
         claim whose limit is Not known is never stopped for it: the status
         script reads it, and the coordinator makes the job wait for the owner.
@@ -333,6 +335,9 @@ function Get-SfPcWorkerJobPlan {
     $mineIds = @($mine | ForEach-Object { [long]$_['id'] })
     $others = @($read.Workers | Where-Object { $_['state'] -ceq 'running' -and $_['kind'] -ceq 'builder' -and $mineIds -notcontains [long]$_['id'] })
     $claims = Get-SfWorkerClaims -Comments $Comments -Workers @($mine + $others) -TrustedSources $TrustedSources -Owners $Owners
+    # No new worker while the reads of the job fail (design section 14.1;
+    # SF-READ-WAIT-TIME-1). A worker that runs goes on.
+    $readWait = Get-SfReadWaitStop -Comments $Comments -Sources $CoordinatorSources
     $items = foreach ($w in $mine) {
         $entry = $entryOf[[string]$w['workType']]
         $list = @($claims[[long]$w['id']])
@@ -361,6 +366,7 @@ function Get-SfPcWorkerJobPlan {
             $kindWord = Get-SfPcWorkerKindWord -Kind ([string]$w['kind'])
             $why = "The PC posts as $Login with no GitHub App. The settings file does not trust that account for the $kindWord, so the command starts no $kindWord."
         }
+        elseif ($readWait) { $action = 'nothing'; $why = $readWait }
         else { $action = 'start' }
         [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why; Limit = $limit }
     }

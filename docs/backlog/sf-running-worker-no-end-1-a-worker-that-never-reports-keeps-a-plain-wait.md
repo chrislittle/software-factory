@@ -70,7 +70,7 @@ failed read comes first. No refusal of the guard changed, and no class in
 |---|---|
 | The builder, a reviewer or a security reviewer runs; "A worker runs for this job."; the guard's refusal for a missing security pass while its reviewer runs | the time limit of the worker, or its end |
 | The decider was asked, or its question is new (To sort) | the answer, or the limit of 30 minutes |
-| A read of the job failed | a good read, or the third run in a row: then the owner. SF-READ-WAIT-TIME-1 changes this |
+| A read of the job failed | a good read. The reads never make the job wait for the owner. After 2 hours and 3 runs in a row the app shows the job in Problems (SF-READ-WAIT-TIME-1) |
 | The count of failed reads cannot be read, so nothing is written | a good read; else no limit: SF-READ-WAIT-UNCOUNTED-1 |
 | Another run holds the lock | its release, or the next run after the stale limit. A lock issue that no run can read: SF-LOCK-UNREADABLE-1 |
 | At Ready, the work type label names a type that is only off or not built. Or there is no label, and each type that can take the job is only off or not built | the owner sets a type on, or writes or replaces the label. Or a factory version builds the type. This wait has no owner flag, by the design (section 7) |
@@ -103,9 +103,9 @@ row: the worker past its limit shows in the first run whose reads all work.
 `StepTable.Tests.ps1`: 4 tests, 3 of them for the test record step, because a run does not
 reach that send back yet (SF-GUARD-SCRIPTS-LOOP-1).
 
-**After SF-READ-WAIT-TIME-1.** One line changes: `$ownerAfterThree = $true`
-becomes `$false` in the failed read test. The 52 tests passed with that change
-on a trial merge with that branch (1d4a1702), outside the repository.
+**After SF-READ-WAIT-TIME-1** (2026-12-25). One line changed: `$ownerAfterThree`
+is `$false` in the failed read test, and the table row of a failed read has
+the new rule.
 
 **Mutation checks.** 25 applied. 24 were caught at once. One was not: the first
 check for a time that is Not known, left out at Building. The worker start

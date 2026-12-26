@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-24 by SF-OWNER-LABEL-RULE-1 (review round 4). Kind: code.
 
-> **Open board** | Open work | 145 | **SF-WAIT-REASON-NO-ROUND-1** | **A job that waits because it has two round labels, two state labels or no round label keeps its old reason in the status comment** |
+> **Open board** | Open work | 145 | **SF-WAIT-REASON-NO-ROUND-1** | **When the labels of a job do not fit, the user guide does not tell the owner what to do** |
 
 ## What is wrong
 
@@ -21,6 +21,15 @@ keeps its state and round, and gets the reason. The code for that
 (`-BaseStatus` of `Build-SfNextStepResult`) can serve the other stops too.
 
 No worker starts and no merge opens in this case.
+
+**Smaller since 2026-12-25** (SF-READ-WAIT-TIME-1). The step table now writes
+the label problem in the status comment, with `needsOwner` true and the state
+and round that the comment had. Step table tests hold that for two state
+labels, no state label, two round labels, no round label and two work type
+labels. Whole runs hold it after a read wait for two round, two work type and
+two state labels. What is left: the rows of the user guide, a whole run for
+the other mixes, and a job ticket with no status comment. There the app still
+says that the status comment gives no reason.
 
 ## What it must prove
 

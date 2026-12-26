@@ -9,6 +9,31 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-status v3 -> v4 (2026-12-25, SF-READ-WAIT-TIME-1)
+
+**Change.** `schemaVersion` is 4. Two new required fields, each a UTC time
+(`2026-12-24T10:00:00Z`) or null. `failedReadSince` is the time from which
+the coordinator counts the failed reads of `failedReadRuns`. `readWaitAt` is
+the read wait mark: the time at which the failed reads passed the limit. A
+document with `readWaitAt` must have `failedReadRuns` 3 and a
+`failedReadSince`. The mark says nothing about `needsOwner`: failed reads
+never set it. No other field changed.
+
+**Why.** Failed reads counted runs, so a burst of events reached the limit in
+minutes. The wait for the owner then never ended, also when GitHub answered
+again. The limit is now a time, and the wait has its own mark. The
+coordinator sets it and clears it, and the owner does nothing (design section
+14.1).
+
+**Old documents.** The reader reads versions 1, 2 and 3 too. An older
+document has null for the two times. An older count with no time is counted
+from the next failed read, and an older wait for the owner stays, because
+nothing proves its cause. An older document that holds one of the two fields
+is Not known. The next status write is version 4. The fixture
+`tests/fixtures/job-status/version-3.json` is the sample as it was. The app
+reads versions 1 to 4. An app from before this change shows Not known for a
+version 4 comment.
+
 ## merge-proof v8 -> v9 (2026-12-25, SF-CI-CALLED-FILES-1)
 
 **Change.** `schemaVersion` is 9. `ciCalledFiles` is a new necessary field:

@@ -7,10 +7,10 @@
 # SF-STEP-INPUT-1; hard rule 13). The step table needs the branch, the pull
 # request, the CI result runs, the review verdicts and the state of each
 # worker. A read that GitHub did not answer is a failedReads entry: the job
-# waits for the next run, and for the owner after 3 runs in a row (design
-# section 14.1; SF-READ-WAIT-1). A document the reader cannot read (two open
-# pull requests, an edited record) is a readErrors entry, and the job waits
-# for the owner at once.
+# waits for the next run, never for the owner (design section 14.1;
+# SF-READ-WAIT-1, SF-READ-WAIT-TIME-1). A document the reader cannot read
+# (two open pull requests, an edited record) is a readErrors entry, and the
+# job waits for the owner at once.
 # A part the step table does not read for the job's state is not read
 # (Get-SfJobReadNeed), and that is safe only because the step table's answer
 # cannot depend on it:
@@ -53,7 +53,8 @@ function Get-SfCoordinatorLimits {
         - LockNotKnownRuns: the lock notes of one job (runs that ended with
           a lock that is Not known) that make the job wait for the owner
           (design section 5, A lock read that fails; SF-LOCK-UNKNOWN-1). It
-          is the 3 runs of the failed read count (design section 14.1).
+          is the 3 runs of the failed read count (Get-SfReadWaitLimit,
+          design section 14.1).
     #>
     [CmdletBinding()]
     param()

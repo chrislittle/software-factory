@@ -799,9 +799,9 @@ joins them: one merge closes the issue and marks the item DONE.
   starts). It only makes a label event, and no part reads it as state.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
-  the count of runs in a row with a failed read (section 14.1), what "done"
-  means for the job, and for a merge the links to the review, the CI run and
-  the commit checked.
+  the count of runs in a row with a failed read and its times (section
+  14.1), what "done" means for the job, and for a merge the links to the
+  review, the CI run and the commit checked.
 - The pull request says `Closes #<issue>` and, at merge, sets the item DONE with
   its Done section and release note line.
 - No state file is committed (two jobs must never change the same file).
@@ -1172,7 +1172,10 @@ version 3). The field has an answer and a list of sentences.
   and each writer of the field uses that function. So a write that puts a new
   item in the status comment drops the old sentences in the same write, and
   no write gives them the name of the new item. A title with other words and
-  the same item ID keeps the answer.
+  the same item ID keeps the answer. One write is an exception: the write that
+  only takes an old count of failed reads away after a step or a stop with no
+  status (section 14.1). It is not about the item. The item in the status
+  comment stays, and the sentences stay with it.
   - **The item changes at To sort.** The coordinator sorts the job as a new
     job. The answer of the decider for the new item is stored.
   - **The item changes after To sort.** The job does not go back. Each worker
@@ -1354,11 +1357,14 @@ still removes the old state label of a move that stopped halfway.
   title that is only a time, which PowerShell reads as a time and not as text.
 - **Spaces** before the item ID do not count, in the module and in the app.
 - **Another failed read does not hide it.** The title was read, so this comes
-  before the count of failed reads. That count needs a status comment, which a
-  job ticket with no item ID does not have.
+  before the count of failed reads. A new status comment for that count needs
+  an item ID. One that is there from an earlier title gets one kind of write:
+  a run whose reads all work takes an old count and a read wait mark away
+  (section 14.1; SF-READ-WAIT-TIME-1).
 - **Merged and Stopped.** A job there gets no comment and no label. One case is
   different: the label says Merged and the status comment does not show the
-  merge. The merge record needs the item ID, so the owner gets the reason. The
+  merge. The merge record needs the item ID, so the owner gets the reason. A
+  stop of the job there has the same reason, for the same cause. The
   app gives it when the status comment is not there, or shows another state
   and no wait. The app does not read the proof of the merge, as the
   coordinator does.
@@ -1547,8 +1553,10 @@ Merged and Stopped are not checked: the step table moves nothing there.
   work type label that no event shows as on is Not known. So is the removal
   of a label that a Not known author set, because that label can be the one
   that counted. GitHub can list an event late (not verified). So each of these is a
-  failed read (section 14.1): the job waits for the next run, and for the
-  owner after 3 runs in a row. An owner's own event on the label makes a Not
+  failed read (section 14.1): the job waits for the next run. After 2 hours
+  and 3 runs in a row the status comment has the read wait mark, and the app
+  shows the job in Problems. The coordinator does not set
+  `factory:needs-owner` for it. An owner's own event on the label makes a Not
   known author clear. The guard reads each of them as Not known and refuses.
 - **The coordinator's own change of the round.** The coordinator adds the new
   round label first, and then removes the old one. If the events show only the
@@ -1883,7 +1891,9 @@ worker whose scripts it cannot see:
   name of the default branch once. Then it reads the start, status and stop
   script of the entry from the default branch, with the file read of
   routing (`Get-SfMergeProofFile`). So a builder start adds 4 GET calls, and
-  the start of the reviewer and the security reviewer adds 7.
+  the start of the reviewer and the security reviewer adds 7. If the status
+  comment holds a count of failed reads, the read before the claim makes
+  these calls too (section 14.1).
 - **The rule.** The rule of the readiness check (section 7, The check
   before a job starts): each path is a `.ps1` file under `.factory/`, and
   each is a file on the default branch. A path outside `.factory/` is never
@@ -1901,8 +1911,7 @@ worker whose scripts it cannot see:
 - **Not known** (hard rule 13). The registry has no entry for the kind, or
   an answer is not in the check's shape. The job waits for the owner. A
   read that GitHub does not answer is a failed read (section 14.1): the job
-  waits for the next run, and for the owner after 3 runs in a row. A failed
-  read is never "the script is missing", and never "present".
+  waits for the next run (a read wait, section 14.1). A failed read is never "the script is missing", and never "present".
 - **Safe to run again** (hard rule 3). The answers count only in the run
   that read them, and are never stored. Each run reads the scripts again
   before each start. A run that stops after the label move to Building and
@@ -1910,7 +1919,7 @@ worker whose scripts it cannot see:
   writes no start record while a script is missing. A run that stops after
   the needs-owner label and before the status reads the scripts again, so
   the status gets the check's reason. Two runs at once: only the run that
-  holds the lock reads the scripts and steps the job.
+  holds the lock steps the job.
 - **The owner's way on.** Add the scripts, then remove "Waits for the
   owner" from the job ticket. The next run reads the scripts again and
   starts the worker.
@@ -1939,6 +1948,12 @@ choice here.
   the role of the worker (section 7, A work type taken out of the registry).
   The worker gets the default limit of 1440 minutes. So its job can finish,
   and the wait still has an end.
+- **A failed read comes first** (section 14.1; SF-READ-WAIT-TIME-1). In a run
+  with a failed read, no worker reads as past its limit, and the read alone
+  never makes the job wait for the owner. After the reads work again, the
+  next step reads the time limit. The time of the worker does not stop during
+  a read wait. A job with the read wait mark starts no worker. The command on
+  the PC still runs the stop script of a worker past its limit.
 - **A builder past its limit can still run and push.** So the job waits for
   the owner, and the coordinator starts no worker for the job in any state.
   This holds also when the branch has a new head commit: a push does not
@@ -2036,7 +2051,7 @@ the label, and a status comment that does not show the wait:
   reason is never about the removed label itself.
 - With the label on, a Not known author of the round or of the work type does
   not stop the search: no label moves on the answer. A failed read of the
-  label events is a failed read, as in the table below.
+  label events is a failed read (below).
 - If the guard gives no other reason that needs the owner, the status comment
   says "The job waits for the owner." and does not name the guard. This is
   the case when the owner set the label.
@@ -2049,12 +2064,19 @@ the label, and a status comment that does not show the wait:
   writes. `needsOwner` false beside the label means: the reason is not found
   yet. The app then says that the job waits for the owner and that the status
   comment gives no reason.
+- A failed read (section 14.1) writes the count of failed reads and its own
+  reason, and past the limit the read wait mark, as without the label. The
+  field `needsOwner` stays false in each of these runs, so a failed read never
+  ends the search. The label stays. The first run of the job whose reads all
+  work takes the mark away and goes on with the search. The reason also says
+  that the job waits for the owner, and it does not say that the job goes on
+  by itself. A part that the coordinator cannot read (a document, section
+  14.1) is not a failed read: it is a reason of the wait.
 - A run writes the status comment only when it changes.
 
 | The step table's answer without the label | What the run writes |
 |---|---|
 | waits for the owner | its reason, `needsOwner` true |
-| a failed read (section 14.1) | the count of failed reads and its reason, as without the label: `needsOwner` false in runs 1 and 2, true in run 3. So a read that keeps failing reaches the owner with its reason, and one good read starts the search again |
 | ask the guard | nothing; the coordinator asks the guard. If the guard refuses only for this label: "The job waits for the owner.", `needsOwner` true |
 | ask for the scripts | nothing; the coordinator reads them. After the guard's answer: "The job waits for the owner.", `needsOwner` true |
 | a wait at Ready, Building, Review or CI (CI runs, a worker runs, no room, the pause) | "The job waits for the owner.", `needsOwner` false |
@@ -3985,9 +4007,8 @@ time limit). A claim after the release is not voided: its own run acts. A
 step that fails stops the run, and the job waits for the owner. A read that
 fails is different (decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can
 reverse it; section 14.1): the job waits for the next run, and it waits for
-the owner only after 3 runs in a row. SF-READ-WAIT-1 builds that rule; until
-it merges, the coordinator of SF-COORDINATOR-1 makes the job wait for the
-owner on the first failed read.
+no owner. When the reads fail for 2 hours, in 3 runs in a row or more, the
+app shows the job in Problems (SF-READ-WAIT-1, SF-READ-WAIT-TIME-1).
 
 A claim with no release after a time limit is stale. The limit is longer than
 the longest run the coordinator allows itself, and a run stops before it
@@ -4191,7 +4212,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
 - steps, in the hourly run, every open job ticket at To sort, Ready,
   Building, Review or CI, or with state labels the step table cannot read.
   A job that waits for the owner is never picked, and nor is a job at
-  Merged or Stopped. To sort is in the list since SF-INTAKE-HOURLY-1: a job
+  Merged or Stopped. A job with a read wait (section 14.1) has no label of
+  its own, so the run steps it. To sort is in the list since SF-INTAKE-HOURLY-1: a job
   ticket that no event reaches gets its job facts all the same. Two causes
   are known. Intake writes with `GITHUB_TOKEN` on the GitHub Actions host,
   and that write starts no run (section 14.5). An event over the hourly cap
@@ -6889,7 +6911,8 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   job ticket. A read that fails is Not known, and the command starts
   nothing. The command reads the pause as the coordinator does (section
   14.2). While the factory is paused, or the pause is Not known, it starts
-  nothing.
+  nothing. The same is true while the job has a read wait, or
+  while nobody can say if it has one (section 14.1).
 - **Two events at once start one worker.** Each run posts one claim
   comment on the job ticket. Its first line is `claim worker <kind> round
   <n> commit <commit or none> type <work type> token <token>`. The run
@@ -7600,6 +7623,20 @@ thing: the pause. Every other value comes from `.factory/settings.json` or
 - An optional field that the file leaves out says "Not set". Words after it
   say what the reader's default does. A required field
   that is missing, and a value of a wrong form, says "Not known".
+
+**A read wait in the app (SF-READ-WAIT-TIME-1).** A job whose status comment
+has the read wait mark (section 14.1) is in Problems, in the filter
+"Problems", and in the job panel, with the reason of the status comment. The
+reason says which read failed, since when, and that the job goes on by itself.
+The job is not in Your actions, and it has no mark "Waits for the owner": Your
+actions holds what the owner must do, and here the owner does nothing. A job
+that also has the label "Waits for the owner" is in Your actions too. If its
+status comment shows that wait (`needsOwner` true), Your actions gives that
+reason, and Problems does not show the read wait. If not, the reason is not
+found yet (section 5, A wait whose reason needs the guard), and Problems shows
+the read that fails. A closed, merged or stopped job shows no read wait. A job
+that waits because its title has no item ID (section 4) shows none too: the
+hourly run does not look at that job, so the mark can be old.
 
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
@@ -8523,14 +8560,21 @@ The 2, 4 and 8 second waits are the factory's choice. SF-RETRY-1 built it.
 **A failed read.** A read that fails after its retries gives Not known. Then:
 
 - The job waits for the next run. It does not get the owner flag.
-- If a read for one job fails in 3 runs in a row, the job waits for the
-  owner, with the read that failed as the reason.
-- One good read starts the count again.
+- If the reads of one job fail for 2 hours, in 3 runs in a row or more, the
+  status comment gets the read wait mark. The reason says which read failed,
+  since when, and that the job goes on by itself. Both the time and the runs
+  must be true (SF-READ-WAIT-TIME-1, below).
+- One run whose reads all work starts the count and the time again, takes the
+  mark away, and the job goes on. The owner does nothing.
+- The coordinator never sets and never removes `factory:needs-owner` because
+  a read failed, at any state.
 - The count lives on GitHub, never in a session (design rule 4).
 
 **Where the count lives** (SF-READ-WAIT-1). The job's status comment holds
 it, as `failedReadRuns` (schema `job-status`, from version 2): the runs in a row
-with a failed read for the job, from 0 to 3.
+with a failed read for the job, from 0 to 3. From version 4 it also holds
+`failedReadSince`, the time from which the coordinator counts, and
+`readWaitAt`, the read wait mark (SF-READ-WAIT-TIME-1, below).
 
 - A failed read is a read of the job that GitHub did not answer after the
   retries: the job ticket (or its title), its comments, its branch, the open job tickets
@@ -8545,33 +8589,90 @@ with a failed read for the job, from 0 to 3.
   in a run with a failed read: the count cannot live in a status comment
   that the coordinator does not know.
 - If a run has a failed read, it adds 1 to the count. It writes the status
-  comment first, and the reason names the read. Under 3, the status comment
-  is the only write: no label, and no worker.
-- At 3, the run writes the status comment with the owner flag. Then it adds
-  `factory:needs-owner`.
+  comment first, and the reason names the read. Under the limit, the status
+  comment is the only write: no label, and no worker.
+- Past the limit, the status comment also has the read wait mark. It is the
+  same one write. There is no owner flag and no label.
 - If the reads of a run all work, the step writes the count 0. At a state
   that the step table does not move (To sort, Stopped, Merged), the run
-  writes the count 0 on the status comment as it was.
+  writes the count 0 on the status comment as it was. The reason was the one of
+  a failed read, so it becomes the reason of this wait.
 - A run with a failed read repairs no label that a stopped run left half
   done. The status comment is its only write.
-- While the job waits for the owner, the count does not change. If the owner
-  removes `factory:needs-owner` while GitHub still fails, the count stays at
-  3: the next run with a failed read makes the job wait for the owner again.
-  The first run whose reads all work writes 0. A run that writes no status
-  leaves the count as it is, and the next run whose reads all work writes 0
-  (for example: GitHub did not confirm the question to the decider, section
-  6).
+- While the status comment shows a wait for the owner (`needsOwner` true), a
+  failed read does not change the count, its time or the mark. Runs that did
+  not look at the job do not count as good reads.
+- **A run whose reads all work never leaves a count** (SF-READ-WAIT-TIME-1).
+  Some steps write no status: a wait for the owner that the status comment
+  shows, a title with no item ID, a question to the decider that GitHub did
+  not confirm (section 6), and a guard decision on a head commit that moved
+  (section 5). With no item ID in the title, a stop of the job also writes no
+  status, only the label (the list is below). If a count or a mark is there
+  after such a step or such a stop, the run takes it away in one more status
+  write, on the status comment as it was (`Get-SfReadCountReset`). Else a later failed read would
+  continue the old count, and the reason would say that each run since then
+  failed. The rules of that write:
+  - The item, the state, the round and what "done" means stay. This is the one
+    exception to the rule that a title with no item ID drops the sentences
+    (section 4). A wait for the owner that the comment shows keeps its reason and `needsOwner`. Else the
+    reason was the one of a failed read, and it becomes the reason of the step.
+  - Three steps end an old wait for the owner in the status comment, but only
+    when the label is off: a question that GitHub did not confirm (section 6),
+    a guard decision on a head commit that moved, and a title with no item ID.
+    The first two come only after the owner ended that wait. The third gives
+    the owner a new reason. It does not check who took the label off
+    (SF-OWNER-WAIT-ENDED-BY-1).
+  - It is the last write of the run, after the comment and the label of the
+    step. A run that stops before it leaves it to the next run that looks at
+    the job. If the write fails, the run writes nothing more, and a later run
+    tries again. If that write fails in each run, each of those runs also posts
+    its claim and its release on the lock issue.
+  - A stop whose own status write failed gets no second write in that run.
+    GitHub can have accepted the write, and the old text would take the reason
+    of the stop away. A later run whose reads all work takes the count away.
+  - With no count and no mark, or with no status comment that can be read,
+    nothing is written, and the run posts no claim for it.
+  - If the comment shows a wait for the owner and the label is off, the write
+    waits for the job's next step: a new time on that wait would make the
+    removal by the owner look old. If the owner removes the label between the
+    read and this write, that removal does not count. The label comes back, and
+    the owner removes it again.
+- **The reason of a stop, at each state** (SF-READ-WAIT-TIME-1). A stop sets
+  the label and writes its reason with `needsOwner` true, so the next runs keep
+  that reason. The job status schema refuses a new status document in three
+  cases: at Merged, because a stop has no merge record to give; at Stopped with
+  no item ID in the title; and with a work type label that is no work type
+  key. The stop then writes its reason on the status comment as it was. The
+  item, the state and the merge record stay, and the count goes away. With no
+  item ID in the title, the sentences of what "done" means go (section 4). A part of
+  the job that the coordinator cannot read does the same. So a stop has no
+  status to write only here:
+  - The title has no item ID, and the state is To sort, Ready, Building, Review
+    or CI. The reason is the one of the title.
+  - The title has no item ID, the label says Merged, and the status comment
+    does not show the merge. The reason is the one of the title (section 4).
+  - The job ticket has no status comment, or not one that can be read, and the
+    schema refuses a new one. Then there is no count.
+- **At Merged and Stopped with the label off**, the first run that steps the
+  job writes the count 0, and the sentence of the state as the reason. It also
+  ends a wait for the owner that the status comment shows, because no later
+  step writes the status. Nothing checks who took the label off, or if the
+  label was ever there. Only the reason is lost: no job moves at these states
+  (SF-OWNER-WAIT-ENDED-BY-1).
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
   and starts nothing. It does not add `factory:needs-owner`. The next run
   reads the count as it is. So a long outage never moves a job, and the count
   goes on when GitHub answers again.
-- If the count is written and the needs-owner label after it fails, the run
-  writes nothing more, and its line says that the label failed.
-- If the title of the job ticket has no item ID, no status document can hold
-  the count. The job waits for the owner at once, also in a run with a failed
-  read (section 4, A title with no item ID; SF-STATUS-NO-ITEM-1).
+- If the title of the job ticket has no item ID, the job waits for the owner at
+  once, also in a run with a failed read (section 4, A title with no item ID;
+  SF-STATUS-NO-ITEM-1). Such a failed read adds nothing to the count. A run
+  whose reads all work takes away a count and a mark that are there, as above.
+  Neither is an answer of the owner.
+- A title that GitHub did not give is a failed read. The status comment holds
+  the count then, with the item that it had. With no status comment, the run
+  writes nothing.
 - If the comments of the job ticket could not be read, the run cannot read
   the count. A new status comment would be a second one, so the run writes
   nothing for the job. SF-COORDINATOR-HEARTBEAT-1 tells the owner that the
@@ -8584,10 +8685,155 @@ with a failed read for the job, from 0 to 3.
   lock read cannot use this count. It has its own count: lock notes on the
   lock issue (section 5, A lock read that fails; SF-LOCK-UNKNOWN-1).
 
-Why: a short GitHub outage must not ask the owner. A read that keeps
-failing must still reach the owner (CLAUDE.md hard rule 13). A step whose
+Why: a short GitHub outage must not ask the owner. A read that keeps failing
+stays Not known (CLAUDE.md hard rule 13), and the owner can see it: the app
+shows the job in Problems and in the job panel, not in Your actions. A cause
+that does not end by itself shows only there too, with the same sentence, for
+example a script path that is a folder (SF-WORKTYPE-SCRIPTS-NOT-FILE-1). The
+owner can reverse this (SF-READ-WAIT-TIME-1). A step whose
 write fails, in a run with no failed read, still stops the run, and the job
-waits for the owner (section 5).
+waits for the owner (section 5). So does a step or a guard whose own read
+fails: that is not a read of the job (SF-READ-WAIT-STEP-READS-1).
+
+**The limit is a time** (SF-READ-WAIT-TIME-1, decided 2026-12-24; the owner
+can reverse it). Runs alone do not measure a fault: a burst of events makes
+three runs in a few minutes.
+
+- The limit is 2 hours since `failedReadSince` and 3 runs in a row
+  (`Get-SfReadWaitLimit`). The time alone is not enough: with no run between
+  them, two short faults that are hours apart look like one long fault. The 2
+  hours are the factory's choice. They let the hourly run look 3 times.
+- Not known time: the count is more than 0 and `failedReadSince` is null, is
+  not a time, or is after the time now (a clock that went back). Then the
+  coordinator counts the time from now and keeps the count. The reason says
+  that the time is Not known. Such a run never passes the limit; the runs
+  after it can. A read wait mark that is already there stays, with the first
+  time that the status comment holds: only a run whose reads all work ends the
+  wait.
+- A status comment of version 1, 2 or 3 has no time, so its count follows
+  that rule. If it shows a wait for the owner, the wait stays until the owner
+  removes the label.
+- `Get-SfRunCount` holds the rule. It knows nothing about reads, so another
+  count of runs in a row can use it.
+
+**The read wait has its own mark** (SF-READ-WAIT-TIME-1, decided 2026-12-25;
+the owner can reverse it). A wait for the owner and a read wait are two
+things. Only an owner clears `factory:needs-owner` (section 4,
+SF-OWNER-LABEL-RULE-1). So a wait that must end by itself does not use that
+label.
+
+- The mark is `readWaitAt` in the status comment: the time at which the
+  failed reads passed the limit. There is no label for it. One status write
+  sets it, and one status write takes it away, so a run cannot stop half way.
+- While the reads fail, each run finds the mark there and writes nothing new.
+  When another read fails, only the reason changes.
+- All reads work: the step `end-read-wait` writes the status comment with the
+  count 0 and no mark, as the first write of the job. Then the run steps the
+  job. The step comes after each rule that makes the job wait for the owner
+  (a part that the coordinator cannot read, the label rules of section 4),
+  and before each step that starts a worker, asks the decider or asks for a
+  merge.
+- The reason of that write is true at each state. A merged or stopped job gets
+  the sentence of its state. A job with nothing to do now gets the reason why
+  it waits. A failed read at Merged or Stopped names the read and the state,
+  and never says that the job waits or goes on.
+- Labels that do not fit (such as two round labels, two work type labels or
+  two state labels) stop the job before `end-read-wait`. The status comment
+  keeps its state and its round. It gets the label problem as the reason,
+  `needsOwner` true, the count 0 and no mark. So the first run whose reads all
+  work takes the mark away at each state that it steps. At Merged and Stopped
+  these labels ask the owner nothing: the comment gets the sentence of the
+  state.
+- If the write of that step fails, the run writes nothing more for the job.
+  The next run tries again. This is never a wait for the owner.
+- The scripts of the work type are read only before a worker start (section 5,
+  The scripts check before a worker start), and they can be the read that
+  fails. So if the next step starts a worker, the run reads the scripts before
+  it ends the read wait. If the job starts no worker now (the pause is on, or
+  there is no room for a builder), nothing reads the scripts, and the wait
+  ends. A read of the scripts that fails later starts a new count.
+- A job that only waits gets no lock comment (section 5). So if the status
+  comment holds a count of failed reads, the run reads these scripts before
+  the claim too. After a claim, it reads them again on its lock.
+- The hourly run steps a job with the mark, because it has no owner label.
+- The mark is on the comment of a coordinator source. The part that reads it
+  takes the one status comment by that rule, as every reader of the status.
+- At Merged and Stopped the hourly run does not step the job, so an old mark
+  can stay in the status comment until an event of the job. Nothing can start
+  or merge there, and the app does not show it (SF-READ-WAIT-END-MERGED-1).
+
+**A read wait beside a wait for the owner.** The two do not touch each other.
+
+- A wait for any other reason uses `factory:needs-owner` as before, also when
+  the status comment has the mark. That write keeps the mark while a read
+  still fails.
+- A label that the owner sets before, during or after a read wait stays until
+  the owner removes it. The end of a read wait writes no label.
+- If the status comment shows the wait for the owner, its reason stays while
+  the label is on, whatever the reads do.
+- If it does not show that wait yet, the read wait writes its own reason, with
+  `needsOwner` false. When the reads work, the search for the reason goes on
+  in the next run for the job (section 5, A wait whose reason needs the
+  guard). So a run that stopped before its status write, and then failed reads
+  for hours, still end with the true reason and the label on.
+- On the GitHub Actions host, that next run is a run for an event of the job.
+  The hourly run never steps a job with the owner's label. So the mark, the
+  words of the failed read and the missing reason stay after GitHub answers
+  again, until such an event comes. Nothing starts and nothing merges
+  (SF-OWNER-FLAG-NO-RUN-1).
+- When the owner removes the label and a read still fails, the reason of the
+  read wait is there or comes back.
+- Another account removes the owner's label during a read wait: with a failed
+  read, nothing moves. When the reads work, the label rules come first, and
+  the coordinator finds the reason again and sets the label again (section 4).
+  A reason that the step table cannot work out again is lost, for example a
+  step that failed (SF-READ-WAIT-OLD-REASON-1).
+
+**Nothing merges and nothing starts on a job with the mark.** The
+coordinator's own steps cannot: a failed read comes before every step, and
+`end-read-wait` comes before the others. The parts outside the coordinator
+read the mark themselves (`Get-SfReadWaitStop`). They answer Not known, write
+nothing on GitHub, and never remove the mark:
+
+| Part | When it reads the mark |
+|---|---|
+| The merge command, for the owner and in the merge job | After the guard allowed the commit, and before the merge call or the dispatch. The guard and its proof do not change. |
+| The start of a worker in Anthropic's cloud, and of the Copilot cloud agent | On the first read of the job ticket, before its claim. |
+| The start of a worker on the PC | On the read of each job, before the claim. The next run of the command tries again. A worker that runs already goes on. |
+
+- A mark that cannot be read is Not known, never "no wait": two status
+  comments from the coordinator, or one that the reader refuses. A job ticket
+  with no status comment has no mark.
+- A read wait can come only 2 hours after the first failed read. So two cases
+  need a run that was in a queue for that time. A merge run that GitHub starts
+  so late merges nothing, and the coordinator then reads a merge run that
+  ended with no merge: the job waits for the owner (section 5, The merge
+  identity). An event run of a cloud worker that comes so late starts nothing,
+  and no new event comes for that start record
+  (SF-CLOUD-START-RETRY-1).
+
+**How it reaches the owner.** The status comment says: "Not known: the
+coordinator could not read <the read>. The reads of this job failed in each
+run since <time> UTC." Then it says that no worker starts and nothing merges.
+The app shows the job in Problems (section 11). What comes next depends on
+what the run knows:
+
+- The reason says that the job goes on by itself when GitHub answers only if
+  the run read the labels and who changed them, and they stop nothing.
+- The label "Waits for the owner" is on, or an account that is not an owner
+  removed it: the reason says that the job also waits for the owner.
+- The labels or who changed them were not read, or they do not fit: the reason
+  does not say what the job does next.
+
+One read can fail also when GitHub answers: who changed the labels of the job
+ticket (section 4). An account that is Not known, or labels and events that
+do not agree, stay so. For this read the reason also gives the owner's way
+out: add "Waits for the owner", remove each round and work type label, add the
+correct ones, and then remove "Waits for the owner". These are the owner's
+own events, so they settle each label. The label goes on first, so no run
+steps the job between two of these changes. The steps are also in the
+user guide, because the reason in the status comment changes when the label
+goes on.
 
 ### 14.2 The pause stops new workers
 
@@ -9576,9 +9822,10 @@ says why.
   workflow that the target has (SF-ACTIONS-WORKFLOW-UPDATE-1). The owner
   merges that pull request himself, and the guard does not check it.
 - Each reader refuses a schema version that it does not know. The settings
-  reader reads versions 2, 3 and 4 (`Read-SfTargetSettings`). The registry
-  reader reads versions 1 and 2 (`WorkTypeRegistry.ps1`). The status
-  comment reader reads versions 1, 2 and 3 (`JobStatusComment.ps1`).
+  reader reads each version from 2 to the newest (`Read-SfTargetSettings`;
+  `docs/schema-changes.md` names the newest). The registry
+  reader reads versions 1 to 3 (`WorkTypeRegistry.ps1`). The status
+  comment reader reads versions 1 to 4 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
 
 ### The version number
@@ -9927,8 +10174,8 @@ security reviewer, CI and the guard. It has no way round any of them.
 
 | Part of the target | How it changes | Built today |
 |---|---|---|
-| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a version 2 or 3 file yet: the reader reads versions 2 and 3. |
-| The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads version 1. |
+| The settings file | One move for each schema version step, in order. A move keeps each field that the owner wrote, in his order. It adds a field only when a rule gives the value. The new reader must accept the result. | The moves to version 2, to version 3 and to version 4. The bootstrap runs them, in order, for a version 1 file. Nothing runs the moves for a file of version 2 or later yet: the reader reads each version from 2 to the newest. |
+| The work-type registry | The same, with its own moves. A work type that is new in the catalogue goes in by the rules of section 13, step 3. | No move. The reader reads versions 1 to 3. |
 | The module copy (GitHub Actions coordinator) | Each file of the new commit: added, changed or removed (section 14.5). | In the bootstrap |
 | The coordinator workflow | An unchanged copy of the older template gets the new template. A workflow that the owner changed is never written over. | Not built (SF-ACTIONS-WORKFLOW-UPDATE-1) |
 | The `CI result` job | No change, if the target has one. | In the bootstrap |

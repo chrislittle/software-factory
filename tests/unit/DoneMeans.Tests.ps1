@@ -62,7 +62,7 @@ BeforeAll {
             issue = 7; item = 'SF-DEMO-1'; labels = @('factory:ready', 'worker:pc-claude'); statusComment = $null
             branch = @{ head = $null }; pullRequest = $null; ciRuns = @(); verdicts = @(); workers = @()
             builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @()
-            mergeCall = 'allowed'; paused = $false; failedReads = @()
+            mergeCall = 'allowed'; paused = $false; failedReads = @(); now = [DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)
             labelRules = [ordered]@{ ownerWait = $false; round = $null; workType = $null }
             branchRisk = [ordered]@{ result = 'normal'; reason = $null }
             # SF-ROUTE-PIN-1: the type of the work type label can take the job.
@@ -269,7 +269,7 @@ Describe 'what "done" means: the answer is stored one time (CLAUDE.md hard rule 
         $out = Set-SfTestDoneMeans $before 'written' $script:first
         $out.Changed | Should -BeTrue
         $out.NeedsOwner | Should -BeFalse
-        $out.Status.schemaVersion | Should -Be 3
+        $out.Status.schemaVersion | Should -Be 4
         $out.Status.doneMeans.answer | Should -BeExactly 'written'
         @($out.Status.doneMeans.sentences) | Should -BeExactly $script:first
         # The comment holds them, and the reader gives them back.
@@ -287,6 +287,19 @@ Describe 'what "done" means: the answer is stored one time (CLAUDE.md hard rule 
         foreach ($field in 'review', 'security', 'ciResult') {
             ($out.Status[$field] | ConvertTo-Json -Compress) | Should -BeExactly ($before[$field] | ConvertTo-Json -Compress) -Because $field
         }
+    }
+
+    It 'the answer <Answer> on a status comment with a read wait mark keeps the mark: only the end of the read wait removes it (SF-READ-WAIT-TIME-1)' -ForEach @(@{ Answer = 'written' }, @{ Answer = 'not sure' }) {
+        $marked = Get-SfSample
+        $marked.doneMeans = [ordered]@{ answer = 'none'; sentences = @() }
+        $marked.failedReadRuns = 3
+        $marked.failedReadSince = '2026-12-24T09:30:00Z'; $marked.readWaitAt = '2026-12-24T12:00:00Z'
+        $before = (Read-SfStatus (Write-SfStatus $marked)).Status
+        InModuleScope SoftwareFactory -Parameters @{ s = $before } { param($s) Test-SfReadWaitShown -Status $s } | Should -BeTrue
+        $out = Set-SfTestDoneMeans $before $Answer $script:first
+        $out.Changed | Should -BeTrue
+        $out.Status.readWaitAt | Should -BeExactly '2026-12-24T12:00:00Z'
+        (Read-SfStatus (Write-SfStatus $out.Status)).Result | Should -Be 'ok'
     }
 
     It 'the document given is not changed' {
@@ -373,7 +386,7 @@ Describe 'what "done" means: the answer is stored one time (CLAUDE.md hard rule 
     It 'a version 1 status gets the count 0 with the sentences, and the writer takes it' {
         $v1 = (Read-SfStatus (New-SfBody $script:v1Text)).Status
         $out = Set-SfTestDoneMeans $v1 'written' $script:first
-        $out.Status.schemaVersion | Should -Be 3
+        $out.Status.schemaVersion | Should -Be 4
         $out.Status.failedReadRuns | Should -Be 0
         { Write-SfStatus $out.Status } | Should -Not -Throw
     }
@@ -489,9 +502,9 @@ Describe 'what "done" means: the reader (CLAUDE.md hard rule 13)' {
 
 Describe 'what "done" means: the status comment (schema job-status version 3)' {
 
-    It 'the samples are version 3 and hold the field: one written, one none' {
+    It 'the samples are version 4 and hold the field: one written, one none' {
         $sample = Get-SfSample
-        $sample.schemaVersion | Should -Be 3
+        $sample.schemaVersion | Should -Be 4
         $sample.doneMeans.answer | Should -BeExactly 'written'
         @($sample.doneMeans.sentences).Count | Should -Be 3
         $merged = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.merged.json')) | ConvertFrom-Json -AsHashtable
@@ -543,13 +556,13 @@ Describe 'what "done" means: the status comment (schema job-status version 3)' {
 
     It 'the reader refuses a version it does not know by name, and names the versions it reads' {
         $doc = Get-SfSample
-        $doc.schemaVersion = 4
+        $doc.schemaVersion = 5
         $r = Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))
         $r.Result | Should -Be 'not-known'
-        $r.Reason | Should -BeExactly 'Not known: the status block has schema version 4. This factory reads versions 1, 2 and 3.'
+        $r.Reason | Should -BeExactly 'Not known: the status block has schema version 5. This factory reads versions 1, 2, 3 and 4.'
     }
 
-    It 'the reader refuses by name a version 3 comment with a sentence that breaks a rule the schema cannot check: <What>' -ForEach @(
+    It 'the reader refuses by name a comment with a sentence that breaks a rule the schema cannot check: <What>' -ForEach @(
         @{ What = '26 words';             Bad = { New-SfWords 26 } }
         @{ What = 'a tab';                Bad = { "One`tsentence." } }
         @{ What = 'only spaces';          Bad = { '   ' } }
@@ -580,7 +593,7 @@ Describe 'what "done" means: the status comment (schema job-status version 3)' {
         (Get-SfStep (New-SfJob @{ statusComment = (New-SfBody ($good | ConvertTo-Json -Depth 10)) })).Step | Should -Be 'start-builder'
     }
 
-    It 'the writer writes version 3 only: a version 2 document is refused, with the field of version 3 also' {
+    It 'the writer writes version 4 only: a version 2 document is refused, with the field of version 3 also' {
         { Write-SfStatus ($script:v2Text | ConvertFrom-Json -AsHashtable) } | Should -Throw '*job-status schema*'
         $doc = New-SfJobStatus
         { Write-SfStatus $doc } | Should -Not -Throw
@@ -756,7 +769,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $out = Get-SfStep (New-SfJob @{ statusComment = $body })
         $out.Step | Should -Be 'start-builder'
         $w = Get-SfWrittenStatus $out
-        $w.schemaVersion | Should -Be 3
+        $w.schemaVersion | Should -Be 4
         $w.state | Should -Be 'building'
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($field | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
@@ -764,13 +777,13 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
 
     It 'a job with no status comment gets the answer none' {
         $w = Get-SfWrittenStatus (Get-SfStep (New-SfJob))
-        $w.schemaVersion | Should -Be 3
+        $w.schemaVersion | Should -Be 4
         $w.doneMeans.answer | Should -BeExactly 'none'
         @($w.doneMeans.sentences).Count | Should -Be 0
         { Write-SfStatus $w } | Should -Not -Throw
     }
 
-    It 'a job with a version <Version> status comment gets version 3 with the answer none' -ForEach @(
+    It 'a job with a version <Version> status comment gets version 4 with the answer none' -ForEach @(
         @{ Version = 1 }
         @{ Version = 2 }
     ) {
@@ -779,7 +792,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $body = New-SfBody ($old | ConvertTo-Json -Depth 10)
         (Read-SfStatus $body).Result | Should -Be 'ok'
         $w = Get-SfWrittenStatus (Get-SfStep (New-SfJob @{ statusComment = $body }))
-        $w.schemaVersion | Should -Be 3
+        $w.schemaVersion | Should -Be 4
         $w.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfStatus $w } | Should -Not -Throw
     }
@@ -801,7 +814,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         (Get-SfWrittenStatus $out).item | Should -BeExactly 'SF-DEMO-1'
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 1
-        $w.schemaVersion | Should -Be 3
+        $w.schemaVersion | Should -Be 4
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($script:stored | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
     }
@@ -812,12 +825,12 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $w.doneMeans.answer | Should -BeExactly 'none'
     }
 
-    It 'a failed read with no labels and a version 2 status comment writes version 3 with the answer none' {
+    It 'a failed read with no labels and a version 2 status comment writes version 4 with the answer none' {
         $old = $script:v2Text | ConvertFrom-Json -AsHashtable
         $old.issue = 7; $old.item = 'SF-DEMO-1'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = (New-SfBody ($old | ConvertTo-Json -Depth 10)) })
         $w = Get-SfWrittenStatus $out
-        $w.schemaVersion | Should -Be 3
+        $w.schemaVersion | Should -Be 4
         $w.failedReadRuns | Should -Be 1
         $w.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfStatus $w } | Should -Not -Throw
@@ -838,7 +851,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $out = Get-SfStep (New-SfJob @{ labels = @('factory:to-sort'); statusComment = (Write-SfStatus $doc); facts = [ordered]@{ add = @(); needsOwner = $false; reason = 'The decider runs. The job waits for its answer.' } })
         $w = Get-SfWrittenStatus $out
         $w.failedReadRuns | Should -Be 0
-        $w.schemaVersion | Should -Be 3
+        $w.schemaVersion | Should -Be 4
         ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($script:stored | ConvertTo-Json -Compress)
         { Write-SfStatus $w } | Should -Not -Throw
     }
@@ -857,6 +870,9 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
                 }
                 @{ Answer = $answer; Item = $item; What = 'a read wait with no labels'; Change = @{ labels = @(); failedReads = @('the branch') }; Status = @{}; Step = 'read-wait' }
                 @{ Answer = $answer; Item = $item; What = 'the stop of the label rules with two rounds'; Change = @{ labels = @('factory:building', 'round:1', 'round:2'); labelRules = [ordered]@{ ownerWait = $true; round = $null; workType = $null } }; Status = @{}; Step = 'wait-for-owner' }
+                # SF-READ-WAIT-TIME-1: labels that do not fit, and the end of a read wait.
+                @{ Answer = $answer; Item = $item; What = 'the wait for two round labels'; Change = @{ labels = @('factory:building', 'round:1', 'round:2') }; Status = @{}; Step = 'wait-for-owner' }
+                @{ Answer = $answer; Item = $item; What = 'the end of a read wait'; Change = @{}; Status = @{ failedReadRuns = 3; failedReadSince = '2026-12-24T09:30:00Z'; readWaitAt = '2026-12-24T11:30:00Z' }; Step = 'end-read-wait' }
                 @{ Answer = $answer; Item = $item; What = 'the count 0 at Stopped'; Change = @{ labels = @('factory:stopped') }; Status = @{ state = 'stopped'; failedReadRuns = 2 }; Step = 'wait' }
             }
         }

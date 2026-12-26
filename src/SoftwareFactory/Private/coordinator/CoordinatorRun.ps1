@@ -15,7 +15,8 @@
 #      the owner with the reason; the step limit does the same. A failed
 #      read is a read wait (design section 14.1; SF-READ-WAIT-1): its one
 #      write is the count of failed reads in the status comment, and if that
-#      write fails, the run writes nothing more for the job;
+#      write fails, the run writes nothing more for the job. The same holds
+#      for the end of a read wait (SF-READ-WAIT-TIME-1);
 #   5. release the lock, unless the run lost it. A lock read that fails
 #      (design section 5, A lock read that fails; SF-LOCK-UNKNOWN-1): the
 #      run posts a lock note when it posts no release, and a run that holds
@@ -610,6 +611,9 @@ function Read-SfCoordinatorJob {
     $built | Add-Member -NotePropertyName LabelMissing -NotePropertyValue $labelMissing
     # Which labels: the summary names each one (Get-SfPostedMissingWords).
     $built | Add-Member -NotePropertyName MissingLabels -NotePropertyValue $missingLabels
+    # The time of this read, for the time of the failed reads
+    # (SF-READ-WAIT-TIME-1).
+    $built.Job['now'] = Get-SfCoordinatorClock
     $built
 }
 
@@ -1073,15 +1077,35 @@ function Get-SfCoordinatorStaleGuardWords {
     'The head commit moved while the coordinator asked the guard. The next run asks the guard again.'
 }
 
+function Clear-SfCoordinatorReadCount {
+    <#
+        Takes an old count of failed reads away after a step or a stop that
+        wrote no status, in one status write (Get-SfReadCountReset; design
+        section 14.1; SF-READ-WAIT-TIME-1). -Read is the last read of the job.
+        Returns the sentence for the run's line when the write failed, with a
+        space before it, else an empty string.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][object]$Read, [Parameter(Mandatory)][string]$Words, [Parameter()][switch]$EndsOwnerWait)
+    try {
+        $reset = Get-SfReadCountReset -Job $Read.Job -Words $Words -EndsOwnerWait:$EndsOwnerWait
+        if ($null -ne $reset) { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action ([ordered]@{ do = 'write-status'; status = $reset }) -Read $Read }
+    }
+    catch { return ' The coordinator could not take the old count of failed reads away. A later run tries again.' }
+    ''
+}
+
 function Stop-SfCoordinatorJob {
     <#
         Makes the job wait for the owner with the coordinator's reason: reads
         the job fresh, runs the step table with stopReason, and does its
         actions (the needs-owner label, then the status). Each write that
         fails is left: the run then says so in its result. Returns Written
-        ($true when every write worked) and OwnerLabel ($true when this stop
-        wrote the needs-owner label): the status write can fail after the
-        label write, so one answer cannot stand for the other.
+        ($true when every write worked), OwnerLabel ($true when this stop
+        wrote the needs-owner label: the status write can fail after the
+        label write, so one answer cannot stand for the other) and CountWords
+        (the answer of Clear-SfCoordinatorReadCount).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][string]$Reason)
@@ -1112,7 +1136,17 @@ function Stop-SfCoordinatorJob {
         }
         catch { $all = $false }
     }
-    [pscustomobject]@{ Written = $all; OwnerLabel = $ownerLabel }
+    # A stop with no status to write leaves no old count of failed reads. That
+    # is a title with no item ID (Get-SfNextStep): the title is then the
+    # reason. In every other case the reason is the one of the stop. A status
+    # write of the stop that failed is not sent again: GitHub can have accepted
+    # it, and a write from the old text would take the stop's reason away.
+    $countWords = ''
+    if (-not @($next.Actions | Where-Object { $_['do'] -ceq 'write-status' }).Count) {
+        $byTitle = $read.Job.Contains('noItemNote')
+        $countWords = Clear-SfCoordinatorReadCount -Context $Context -Job $Job -Read $read -Words $(if ($byTitle) { Get-SfNoItemWords } else { $Reason }) -EndsOwnerWait:$byTitle
+    }
+    [pscustomobject]@{ Written = $all; OwnerLabel = $ownerLabel; CountWords = $countWords }
 }
 
 function Invoke-SfCoordinatorJobStop {
@@ -1133,7 +1167,8 @@ function Invoke-SfCoordinatorJobStop {
     $stopError = ''
     try {
         $stop = Stop-SfCoordinatorJob -Context $Context -Job $Job -Reason $Reason
-        if ($stop.Written) { return [pscustomobject]@{ Written = $true; Words = ' The job waits for the owner.' } }
+        $stopError = $stop.CountWords
+        if ($stop.Written) { return [pscustomobject]@{ Written = $true; Words = " The job waits for the owner.$stopError" } }
         $waits = $stop.OwnerLabel
     }
     catch {
@@ -1191,11 +1226,25 @@ function Invoke-SfCoordinatorJobRound {
                 # that cannot be asked throws: the run claims, and the steps
                 # below decide.
                 $preGuard = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $pre -Next $preNext
-                if ($preGuard.Stale) { return (& $done "$(Get-SfCoordinatorStaleGuardWords) It posted no claim." 0 0) }
+                # An old count of failed reads is still there: the run claims,
+                # and takes it away after the claim (SF-READ-WAIT-TIME-1).
+                if ($preGuard.Stale -and $null -eq (Get-SfReadCountReset -Job $pre.Job -Words (Get-SfCoordinatorStaleGuardWords) -EndsOwnerWait)) { return (& $done "$(Get-SfCoordinatorStaleGuardWords) It posted no claim." 0 0) }
                 $preNext = $preGuard.Next
+                # The scripts of the work type can be the one read that
+                # fails. While the status comment counts failed reads, the
+                # read before the claim reads them too, so a job that only
+                # waits gets no claim in each run (SF-READ-WAIT-TIME-1). A
+                # job with no count reads them after the claim only.
+                $preStatus = ConvertFrom-SfStatusComment -Body $pre.Job['statusComment']
+                if ($preStatus.Result -eq 'ok' -and (Get-SfStatusFailedReadRuns -Status $preStatus.Status) -gt 0) {
+                    $preNext = Resolve-SfCoordinatorScriptStep -Context $Context -Job $Job -Read $pre -Next $preNext
+                }
             }
             $counted = ($Context.Contains('Counted') -and $Context.Counted.Contains($Job))
             $need = Get-SfCoordinatorClaimNeed -Read $pre -Next $preNext -Counted $counted
+            # A step that writes nothing, beside an old count of failed reads
+            # (SF-READ-WAIT-TIME-1): the run claims to take the count away.
+            if ($null -ne $preNext -and $preNext.Step -cne 'read-wait' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason -EndsOwnerWait:($pre.Job.Contains('noItemNote')))) { $need = $null }
         }
         catch { $need = $null }
         if ($null -ne $need -and -not $need.Act) { return (& $done $need.Line 0 0) }
@@ -1261,6 +1310,12 @@ function Invoke-SfCoordinatorJobRound {
 
     # ---- 2 to 4. the steps ----
     $steps = 0
+    # The last read of the job when all its reads worked and no status write
+    # came after it: an old count of failed reads can still be in the status
+    # comment (Get-SfReadCountReset; SF-READ-WAIT-TIME-1).
+    $leftRead = $null
+    $leftWords = ''
+    $endsOwnerWait = $false
     $seen = [long]$lock.LastClaim
     while (-not $reported) {
       try {
@@ -1280,6 +1335,7 @@ function Invoke-SfCoordinatorJobRound {
             # before the lock goes (Invoke-SfCoordinatorJob).
             $seen = [long]$again.LastClaim
         }
+        $leftRead = $null
         $read = Read-SfCoordinatorJob -Context $Context -Job $Job
         if ($read.PostedMissing) {
             # GitHub did not list a comment this run posted (a start record or
@@ -1297,6 +1353,9 @@ function Invoke-SfCoordinatorJobRound {
             break
         }
 
+        $leftRead = $read
+        $leftWords = 'All reads of this job work again.'
+
         # A run with a failed read repairs no label: its one write is the
         # count of failed reads (design section 14.1; review note b). The
         # step table reads the two state labels as Not known and writes the
@@ -1312,12 +1371,15 @@ function Invoke-SfCoordinatorJobRound {
         }
 
         $next = Get-SfNextStep -Job $read.Job
+        # Beside a late comment too, the reason is only the one of the title.
+        $endsOwnerWait = $read.Job.Contains('noItemNote')
+        $leftWords = if ($endsOwnerWait) { Get-SfNoItemWords } else { $next.Reason }
         if (@($next.Actions | Where-Object { $_.do -eq 'ask-guard' }).Count) {
             # SF-COORDINATOR-GUARD-1: the guard on the merge proof of this
             # read. A decision on a head that moved writes nothing.
             try { $resolved = Resolve-SfCoordinatorGuardStep -Context $Context -Job $Job -Read $read -Next $next }
             catch { $outcome = @{ failed = (Get-SfCoordinatorActionWords -Action @{ do = 'ask-guard' }) }; break }
-            if ($resolved.Stale) { $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
+            if ($resolved.Stale) { $leftWords = Get-SfCoordinatorStaleGuardWords; $endsOwnerWait = $true; $outcome = "$(Get-SfCoordinatorStaleGuardWords) The run stopped after $steps steps."; break }
             $next = $resolved.Next
         }
         if (@($next.Actions | Where-Object { $_.do -eq 'ask-scripts' }).Count) {
@@ -1329,6 +1391,8 @@ function Invoke-SfCoordinatorJobRound {
         if (-not $next.Wait -and $steps -ge $limits.MaxSteps) { $outcome = 'limit'; break }
 
         $readWait = ($next.Step -ceq 'read-wait')
+        # The scripts of the work type can be the one read that failed.
+        if ($readWait) { $leftRead = $null }
         if (-not $Context.Contains('Counted')) { $Context['Counted'] = [System.Collections.Generic.HashSet[long]]::new() }
         if ($readWait -and $Context.Counted.Contains($Job)) {
             # A run counts a job once (design section 14.1), also in a second
@@ -1342,7 +1406,6 @@ function Invoke-SfCoordinatorJobRound {
         $asked = $false
         $unsaid = $false
         $Context['MergeAsk'] = $null
-        $wroteStatus = $false
         foreach ($a in @($next.Actions)) {
             if ($a.do -eq 'ask-guard') { continue }
             try { Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read }
@@ -1354,25 +1417,27 @@ function Invoke-SfCoordinatorJobRound {
                 # Not confirmed: the status does not say that the coordinator
                 # asked. A later run reads what GitHub has.
                 $asked = Get-SfDeciderAskRunWords -Ask ([string]$Context['DeciderAsk'])
-                if ($Context['DeciderAsk'] -cne 'asked') { break }
+                if ($Context['DeciderAsk'] -cne 'asked') { $leftWords = $asked; $endsOwnerWait = $true; break }
             }
             # No label with no reason: a later run reads the comments first
             # (SF-STATUS-NO-ITEM-1).
             if ($a.do -eq 'say-no-item' -and -not $Context['NoItemSaid']) { $unsaid = $true; break }
-            # A status write is skipped when the status comment is not known.
-            if ($a.do -eq 'write-status' -and $read.StatusKnown) { $wroteStatus = $true }
+            # Each status write of the step table has the count of this read.
+            if ($a.do -eq 'write-status') { $leftRead = $null }
         }
+        # A step that failed writes no more, or its stop takes the count away.
+        if ($failed) { $leftRead = $null }
         if ($failed -and $readWait) {
             # A run that cannot write the count writes nothing more for the
-            # job and starts nothing: no needs-owner label either. The next
-            # run reads the count as it is (design section 14.1). At run 3 the
-            # count can be written and the label after it fail: the line says
-            # which (review note a).
-            if ($wroteStatus) {
-                $what = ($failed -replace '^The coordinator could not ', '') -replace ' The step stopped\.$', ''
-                $outcome = "$($next.Reason) It wrote the count of failed reads. It could not $what It wrote nothing more for the job."
-            }
-            else { $outcome = "$($next.Reason) The coordinator could not write the count of failed reads. It wrote nothing more for the job." }
+            # job and starts nothing. The next run reads the count as it is
+            # (design section 14.1). The status write is the one action.
+            $outcome = "$($next.Reason) The coordinator could not write the count of failed reads. It wrote nothing more for the job."
+            break
+        }
+        if ($failed -and $next.Step -ceq 'end-read-wait') {
+            # One more short fault, never a wait for the owner: the mark
+            # stays, and the next run tries again (SF-READ-WAIT-TIME-1).
+            $outcome = "All reads of this job work again. $($failed -replace ' The step stopped\.$', '') It wrote nothing more for the job. The next run tries again."
             break
         }
         if ($failed) { $outcome = @{ failed = $failed }; break }
@@ -1407,12 +1472,22 @@ function Invoke-SfCoordinatorJobRound {
       }
     }
 
+    # A run whose reads all worked leaves no old count of failed reads (design
+    # section 14.1; SF-READ-WAIT-TIME-1): the last write, while the run holds
+    # the lock. A stop does it itself (Stop-SfCoordinatorJob).
+    $resetCount = {
+        if ($null -eq $leftRead) { return '' }
+        Clear-SfCoordinatorReadCount -Context $Context -Job $Job -Read $leftRead -Words $leftWords -EndsOwnerWait:$endsOwnerWait
+    }
+
     if ($outcome -eq 'limit') {
+        $leftRead = $null
         $reason = "The coordinator stopped after $($limits.MaxSteps) steps in one run. The step table did not give a wait."
         $stop = Invoke-SfCoordinatorJobStop -Context $Context -Job $Job -Reason $reason
         $outcome = "The run reached the step limit of $($limits.MaxSteps).$($stop.Words)"
     }
     elseif ($outcome -is [hashtable]) {
+        $leftRead = $null
         $stop = Invoke-SfCoordinatorJobStop -Context $Context -Job $Job -Reason $outcome.failed
         $outcome = "$($outcome.failed)$($outcome.error) The run stopped after $steps steps.$($stop.Words)"
     }
@@ -1420,7 +1495,7 @@ function Invoke-SfCoordinatorJobRound {
     # ---- 5. the release, only while the run still holds the lock ----
     # With no lock there is nothing to release, and no second round
     # (Invoke-SfCoordinatorJob stops when Released is 0).
-    if ($noLock) { return (& $done $outcome 0 0) }
+    if ($noLock) { return (& $done ($outcome + (& $resetCount)) 0 0) }
     $final = Read-SfCoordinatorLock -Context $Context -Job $Job -ClaimId $claimId
     if ($final.Result -eq 'not-known' -and (Test-SfLockReleaseAfterNotKnown -LastHeld $lastHeld -ClaimedAt $claimedAt -Now (Get-SfCoordinatorClock) -StaleAfterSeconds $limits.StaleAfterSeconds)) {
         # A failed read is Not known, never a release by another run (hard
@@ -1437,6 +1512,7 @@ function Invoke-SfCoordinatorJobRound {
         elseif ($outcome -notmatch 'release came after') { $outcome += ' A release came after the claim of this run, so it posted no release.' }
         return (& $done $outcome 0 $seen)
     }
+    else { $outcome += (& $resetCount) }
     try {
         $posted = Add-SfCoordinatorComment -Repository $repo -Issue $Context.LockIssue -Body (New-SfLockLine -Release -Job $Job)
         return (& $done $outcome ([long]$posted['id']) $seen)

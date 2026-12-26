@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "issue": 42,
   "item": "SF-DEMO-1",
   "state": "review",
@@ -24,6 +24,8 @@
   },
   "needsOwner": false,
   "failedReadRuns": 0,
+  "failedReadSince": null,
+  "readWaitAt": null,
   "reason": "The security reviewer runs on the head commit.",
   "doneMeans": {
     "answer": "written",

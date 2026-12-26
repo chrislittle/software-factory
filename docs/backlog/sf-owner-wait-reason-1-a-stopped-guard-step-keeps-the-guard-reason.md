@@ -50,7 +50,8 @@ named exception at that stop point.
 - **An answer that a later run can change does not end the search** (review
   round 1). It writes `needsOwner` false: a failed read writes its count, and
   a wait writes "The job waits for the owner." Design section 5 has the table
-  of every answer.
+  of every answer. SF-READ-WAIT-TIME-1 changed the rule for failed reads (Merge
+  with SF-READ-WAIT-TIME-1, below).
 - **After the guard's answer the branch asks for no scripts.** The scripts
   step drops the guard's decision (SF-GUARD-SCRIPTS-LOOP-1), so the run would
   go to its step limit. That item is not part of this one.
@@ -86,8 +87,8 @@ before).
 - **MUST FIX, fixed.** In the run after the stop, one failed read, or CI in
   progress again, wrote `needsOwner` true with "The job waits for the owner."
   No later run asked the guard, so the reason was lost. Now a failed read
-  writes its count as without the label, and run 3 gives that read as the
-  reason. A wait that a later run can change writes `needsOwner` false. The
+  writes its count as without the label, and run 3 gave that read as the
+  reason (changed later, below). A wait that a later run can change writes `needsOwner` false. The
   design, this section and the board line claimed too much, and now say what
   is true.
 - One old test changed on purpose: the owner sets the label by hand while the
@@ -188,3 +189,11 @@ were applied again and caught.
 - Mutation checks: 3 applied, 3 caught: the label never added for the read; the
   label also added when the owner wait is Not known; the label added for each
   job.
+
+### Merge with SF-READ-WAIT-TIME-1 (2026-12-25)
+
+A failed read past its limit has its own mark now (`readWaitAt`), and never
+sets `needsOwner`. So the rule "run 3 gives that read as the reason, with
+`needsOwner` true" is gone. A failed read never ends the search, however long
+it lasts. The label stays, and the first run whose reads all work finds the
+reason. SF-READ-WAIT-TIME-1 holds the tests and the mutation checks of this.

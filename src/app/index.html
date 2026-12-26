@@ -895,8 +895,9 @@ function plainReason(reason) {
 /* The status comment of a job, as the factory's reader left it in the
  * snapshot. Only a document the reader accepted, in the shape this app reads,
  * is shown; anything else is Not known with why. The reader accepts the
- * job-status versions 1, 2 and 3 (SF-READ-WAIT-1 added failedReadRuns, and
- * SF-DONE-MEANS-1 added doneMeans), and leaves an older document as it was
+ * job-status versions 1 to 4 (SF-READ-WAIT-1 added failedReadRuns,
+ * SF-DONE-MEANS-1 added doneMeans, and SF-READ-WAIT-TIME-1 added
+ * failedReadSince and readWaitAt), and leaves an older document as it was
  * written. The app does not show doneMeans (SF-DONE-MEANS-OWNER-1). */
 function statusOf(status) {
   if (!status || typeof status !== 'object') {
@@ -907,7 +908,7 @@ function statusOf(status) {
     return { known: false, doc: null, why: plainReason(status.reason) || 'The app could not read the status comment.' };
   }
   const d = status.document;
-  if (!d || typeof d !== 'object' || ![1, 2, 3].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
+  if (!d || typeof d !== 'object' || ![1, 2, 3, 4].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
       typeof d.reason !== 'string' || typeof d.needsOwner !== 'boolean' || !Number.isInteger(d.round)) {
     return { known: false, doc: null, why: 'The status comment does not have the shape this app reads.' };
   }
@@ -953,6 +954,19 @@ function isRiskLabel(label) {
   return typeof label === 'string' && /^risk:/i.test(label);
 }
 
+/* Why the reads of an open job fail, or null (design section 14.1). The mark
+ * readWaitAt in the status comment says so. A status that shows the wait for
+ * the owner gives that reason, and a merged or stopped job waits for nothing
+ * (SF-READ-WAIT-TIME-1). Beside the owner label alone, the reason in the status
+ * comment is still the one of the failed read (SF-OWNER-WAIT-REASON-1). With
+ * no item ID in the title, the hourly run does not look at the job, so nobody
+ * can say that the reads still fail (ownerReasonOf gives the reason). */
+function readWaitOf(job, st, doc) {
+  if (!doc || typeof doc.readWaitAt !== 'string' || doc.needsOwner) { return null; }
+  if (st.needsOwner && typeof job.title === 'string' && !itemOfTitle(job.title)) { return null; }
+  return job.open !== false && st.stage !== 'merged' && st.stage !== 'stopped' ? doc.reason : null;
+}
+
 /* What the app shows for one job ticket. */
 function jobView(job, pulls) {
   const labels = Array.isArray(job.labels) ? job.labels : null;
@@ -986,6 +1000,7 @@ function jobView(job, pulls) {
     doc,
     reason: doc ? doc.reason : null,
     ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage, job.status && typeof job.status === 'object' ? job.status.result : null),
+    readWait: readWaitOf(job, st, doc),
     ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
     review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
     security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),
@@ -1036,8 +1051,8 @@ function actionsOf(board) {
   }));
 }
 
-/* Problems: each read that failed, each document a reader refused, and each
- * job whose state or status is Not known. A missing status comment alone is
+/* Problems: each read that failed, each document a reader refused, each job
+ * whose state or status is Not known, and each job with a read wait. A missing status comment alone is
  * not a problem: the coordinator writes it at the first step it takes. */
 function problemsOf(board, entry) {
   const out = [];
@@ -1074,6 +1089,7 @@ function problemsOf(board, entry) {
     if (j.statusResult !== 'none' && !j.statusKnown) {
       out.push({ text: 'Job #' + j.issue + ': the status is Not known. ' + j.statusWhy, link: j.link, issue: j.issue });
     }
+    if (j.readWait) { out.push({ text: 'Job #' + j.issue + ': ' + j.readWait, link: j.link, issue: j.issue }); }
     if (j.disagree) { out.push({ text: 'Job #' + j.issue + ': ' + j.disagree, link: j.link, issue: j.issue }); }
   }
   return out;
@@ -1224,7 +1240,7 @@ function matchJob(v, filter) {
   const f = filter || { workType: 'all', show: 'all', q: '' };
   if (f.workType && f.workType !== 'all' && v.workType !== f.workType) { return false; }
   if (f.show === 'you' && !v.needsOwner) { return false; }
-  if (f.show === 'problems' && !(v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) || v.disagree)) { return false; }
+  if (f.show === 'problems' && !(v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) || v.readWait || v.disagree)) { return false; }
   if (f.show === 'back' && !(v.round > 1 && ['building', 'review', 'ci'].includes(v.stage))) { return false; }
   if (f.show === 'risk' && !v.risky) { return false; }
   const q = typeof f.q === 'string' ? f.q.trim().toLowerCase() : '';
@@ -2312,6 +2328,7 @@ function jobDrawerBody(v, entry, tab, demo) {
       (v.needsOwner && v.open !== false ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
       '<p class="note">' + (demo === true ? esc(DEMO.yourAction) : 'The app cannot act on this job yet. Act on GitHub.') + '</p></div></div></div>' : '') +
       (!v.statusKnown && v.statusResult !== 'none' ? '<div class="nkbox"><b>Status: Not known</b><p>' + esc(v.statusWhy) + '</p></div>' : '') +
+      (v.readWait ? '<div class="nkbox"><b>The reads of this job fail</b><p>' + esc(v.readWait) + '</p></div>' : '') +
       '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
       '<dt>Where</dt><dd>' + esc(whereWords(v, entry)) + '</dd>' +
       '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Builder</dt><dd>' + esc(builderWords(v, entry)) + '</dd><dt>Model</dt><dd>' + jobModelHTML(v, entry) + '</dd>' +

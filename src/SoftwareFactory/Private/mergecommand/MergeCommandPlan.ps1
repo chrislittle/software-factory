@@ -118,7 +118,7 @@ function Find-SfMergeCommandStatusComment {
 
 function New-SfMergeCommandStatus {
     <#
-        The status document of a merged job (schema job-status v3) and its
+        The status document of a merged job (schema job-status v4) and its
         comment body, or Problem (a "Not known:" sentence) when it cannot be
         built. The reason is the step table's own sentence for a merge, so
         the coordinator finds nothing to write again. The count of failed
@@ -181,7 +181,7 @@ function New-SfMergeCommandStatus {
     $ticket = $Answers['jobIssue']
     $title = if ($ticket -is [System.Collections.IDictionary] -and $ticket['title'] -is [string]) { $ticket['title'] } else { $null }
     $doc = [ordered]@{
-        schemaVersion = 3
+        schemaVersion = 4
         issue         = $Issue
         item          = $Existing['item']
         state         = 'merged'
@@ -193,6 +193,8 @@ function New-SfMergeCommandStatus {
         ciResult      = [ordered]@{ result = 'passed'; commit = $Head; link = $ciLink }
         needsOwner    = [bool]($all -ccontains 'factory:needs-owner')
         failedReadRuns = 0
+        failedReadSince = $null
+        readWaitAt    = $null
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
         doneMeans     = Get-SfStatusDoneMeansField -Status $Existing -Item (Get-SfJobItemId -Title $title) -TitleNotRead:($null -eq $title)
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }
@@ -222,8 +224,8 @@ function Get-SfMergeCommandPlan {
           factory/job-<Job> in -Repository itself, the guard refused, the
           job is not at CI, the pull request is closed, or another part makes
           the merge call);
-        - not-known: a read failed or an answer is outside its known set;
-          nothing is written;
+        - not-known: a read failed, an answer is outside its known set, or
+          the job has a read wait (SF-READ-WAIT-TIME-1); nothing is written;
         - dispatch (SF-MERGE-WORKFLOW-1): the guard allowed, and mergeCall
           is merge-workflow, in the owner's run (-Mode owner). The merge
           command sends a dispatch to the merge workflow, and writes
@@ -406,6 +408,12 @@ function Get-SfMergeCommandPlan {
     if ($Decision['headCommit'] -cne $head -or $Decision['pullRequest'] -ne $PullRequest) {
         return (& $notKnown 'Not known: the guard decision is not for the head commit of this pull request.')
     }
+
+    # The read wait of the job (design section 14.1; SF-READ-WAIT-TIME-1): the
+    # guard does not know the mark, so the plan stops here, before the
+    # dispatch and before the merge call.
+    $readWait = Get-SfReadWaitStop -Comments $Answers['comments'] -Sources @($settings.trustedSources)
+    if ($readWait) { return (& $notKnown $readWait) }
 
     # SF-MERGE-WORKFLOW-1: the owner's run asks the merge workflow, which
     # runs on the head of the default branch. It writes nothing itself.

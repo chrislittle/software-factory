@@ -205,8 +205,9 @@ function Get-SfCloudWorkerStartDecision {
           nothing    there is nothing to start, and Reason says why. Lost is
                      $true when the claim of this run was not the lowest:
                      the run can then look for another start record;
-          not-known  a read failed, or GitHub did not list the claim of this
-                     run. The run starts nothing (CLAUDE.md hard rule 13).
+          not-known  a read failed, GitHub did not list the claim of this
+                     run, or the job has a read wait (SF-READ-WAIT-TIME-1).
+                     The run starts nothing (CLAUDE.md hard rule 13).
     #>
     [CmdletBinding()]
     param(
@@ -289,7 +290,12 @@ function Get-SfCloudWorkerStartDecision {
     }
     if ($ClaimId -le 0) {
         foreach ($w in $candidates) {
-            if (-not $claimsOf[[long]$w['id']].Count) { return (& $answer 'claim' $null $w $entry) }
+            if ($claimsOf[[long]$w['id']].Count) { continue }
+            # No new worker while the reads of the job fail (design section
+            # 14.1; SF-READ-WAIT-TIME-1).
+            $readWait = Get-SfReadWaitStop -Comments $Comments -Sources $CoordinatorSources
+            if ($readWait) { return (& $answer 'not-known' $readWait $w $entry) }
+            return (& $answer 'claim' $null $w $entry)
         }
         return (& $answer 'nothing' 'Another run claimed this worker.' $candidates[0] $entry)
     }

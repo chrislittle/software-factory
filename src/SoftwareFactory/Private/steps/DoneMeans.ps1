@@ -149,12 +149,14 @@ function Get-SfStatusDoneMeansField {
     Get-SfDoneMeansNone
 }
 
-function Copy-SfStatusAsVersion3 {
+function Copy-SfStatusAsVersion4 {
     <#
-        A copy of a status document that the reader accepted, as a version 3
+        A copy of a status document that the reader accepted, as a version 4
         document: the fields in the order of the step table's own write, the
-        count 0 where version 1 had none, and the doneMeans answer none where
-        version 1 or 2 had none. The answer of another item than -Item is
+        count 0 where version 1 had none, the doneMeans answer none where
+        version 1 or 2 had none, and null for the time of the first failed
+        read and the read wait mark where version 1, 2 or 3 had none
+        (SF-READ-WAIT-TIME-1). The answer of another item than -Item is
         dropped (Get-SfStatusDoneMeansField); the field item stays as it was.
         With -TitleNotRead the answer stays too.
         The document given is not changed.
@@ -166,11 +168,12 @@ function Copy-SfStatusAsVersion3 {
         [switch]$TitleNotRead
     )
     $order = @('schemaVersion', 'issue', 'item', 'state', 'round', 'workType', 'ciRunners', 'review', 'security', 'ciResult',
-        'needsOwner', 'failedReadRuns', 'reason', 'doneMeans', 'merge')
+        'needsOwner', 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'reason', 'doneMeans', 'merge')
     $copy = [ordered]@{}
     foreach ($key in $order) {
-        if ($key -ceq 'schemaVersion') { $copy[$key] = 3 }
+        if ($key -ceq 'schemaVersion') { $copy[$key] = 4 }
         elseif ($key -ceq 'failedReadRuns') { $copy[$key] = Get-SfStatusFailedReadRuns -Status $Status }
+        elseif ($key -cin 'failedReadSince', 'readWaitAt') { $copy[$key] = Get-SfStatusTimeText -Status $Status -Field $key }
         elseif ($key -ceq 'doneMeans') { $copy[$key] = Get-SfStatusDoneMeansField -Status $Status -Item $Item -TitleNotRead:$TitleNotRead }
         elseif ($Status.Contains($key)) { $copy[$key] = $Status[$key] }
     }
@@ -255,7 +258,7 @@ function Set-SfStatusDoneMeans {
         SF-DONE-MEANS-INTAKE-1).
         Returns Status (the document to write), Changed, NeedsOwner and Reason.
         - The document has no answer yet (none, or version 1 or 2): the answer
-          is stored, in a version 3 copy. A not sure answer also stores the
+          is stored, in a version 4 copy. A not sure answer also stores the
           wait for the owner and its reason.
         - The document has an answer: nothing changes. The first answer stays,
           so every round of a job is checked against the same sentences, and
@@ -279,7 +282,7 @@ function Set-SfStatusDoneMeans {
         return [pscustomobject]@{ Status = $Status; Changed = $false; NeedsOwner = ($current['answer'] -ceq 'not-sure'); Reason = $null }
     }
     $read = ConvertTo-SfDoneMeans -Answer $Answer -Sentences $Sentences
-    $doc = Copy-SfStatusAsVersion3 -Status $Status -Item $Item
+    $doc = Copy-SfStatusAsVersion4 -Status $Status -Item $Item
     $doc['item'] = $Item
     $doc['doneMeans'] = $read.DoneMeans
     if ($read.NeedsOwner) {
