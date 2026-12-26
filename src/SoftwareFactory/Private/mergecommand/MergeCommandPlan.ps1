@@ -118,7 +118,7 @@ function Find-SfMergeCommandStatusComment {
 
 function New-SfMergeCommandStatus {
     <#
-        The status document of a merged job (schema job-status v4) and its
+        The status document of a merged job (schema job-status v5) and its
         comment body, or Problem (a "Not known:" sentence) when it cannot be
         built. The reason is the step table's own sentence for a merge, so
         the coordinator finds nothing to write again. The count of failed
@@ -181,7 +181,7 @@ function New-SfMergeCommandStatus {
     $ticket = $Answers['jobIssue']
     $title = if ($ticket -is [System.Collections.IDictionary] -and $ticket['title'] -is [string]) { $ticket['title'] } else { $null }
     $doc = [ordered]@{
-        schemaVersion = 4
+        schemaVersion = 5
         issue         = $Issue
         item          = $Existing['item']
         state         = 'merged'
@@ -195,6 +195,7 @@ function New-SfMergeCommandStatus {
         failedReadRuns = 0
         failedReadSince = $null
         readWaitAt    = $null
+        staleHead     = $null
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
         doneMeans     = Get-SfStatusDoneMeansField -Status $Existing -Item (Get-SfJobItemId -Title $title) -TitleNotRead:($null -eq $title)
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }

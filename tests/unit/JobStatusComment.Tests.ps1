@@ -68,11 +68,19 @@ Describe 'job status comment: the writer' {
         @{ What = 'merged with no merge'; Change = { param($d) $d.state = 'merged' } }
         @{ What = 'a missing field';      Change = { param($d) $d.Remove('ciResult') } }
         @{ What = 'schema version 1';     Change = { param($d) $d.schemaVersion = 1 } }
-        # Changed on purpose by SF-READ-WAIT-TIME-1: the writer writes
-        # version 4 now, so versions 3 and 5 are refused too.
+        # Changed on purpose by SF-GUARD-STALE-LOOP-1: the writer writes
+        # version 5 now, so versions 4 and 6 are refused too.
         @{ What = 'schema version 2';     Change = { param($d) $d.schemaVersion = 2 } }
         @{ What = 'schema version 3';     Change = { param($d) $d.schemaVersion = 3 } }
-        @{ What = 'schema version 5';     Change = { param($d) $d.schemaVersion = 5 } }
+        @{ What = 'schema version 4';     Change = { param($d) $d.schemaVersion = 4 } }
+        @{ What = 'schema version 6';     Change = { param($d) $d.schemaVersion = 6 } }
+        @{ What = 'no stale head field';  Change = { param($d) $d.Remove('staleHead') } }
+        @{ What = 'a stale head with no time';       Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 1; since = $null } } }
+        @{ What = 'a stale head of 0 runs';          Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 0; since = '2026-12-24T10:00:00Z' } } }
+        @{ What = 'a stale head of 4 runs';          Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 4; since = '2026-12-24T10:00:00Z' } } }
+        @{ What = 'a stale head with a short commit'; Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 7; guardCommit = '2' * 40; runs = 1; since = '2026-12-24T10:00:00Z' } } }
+        @{ What = 'a stale head with no guard commit'; Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; runs = 1; since = '2026-12-24T10:00:00Z' } } }
+        @{ What = 'a stale head without the time field'; Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 1 } } }
         @{ What = 'no time field';        Change = { param($d) $d.Remove('failedReadSince') } }
         @{ What = 'no read wait mark field'; Change = { param($d) $d.Remove('readWaitAt') } }
         @{ What = 'a time with an offset'; Change = { param($d) $d.failedReadRuns = 1; $d.failedReadSince = '2026-12-24T10:00:00+01:00' } }
@@ -137,11 +145,13 @@ Describe 'job status comment: the reader' {
         @{ What = 'broken JSON';            Body = 'JSON:{"schemaVersion": 1,';                               Want = '*not valid JSON*' }
         @{ What = 'a JSON array';           Body = 'JSON:[1,2]';                                              Want = '*not one JSON object*' }
         @{ What = 'no schemaVersion';       Body = 'JSON:{"state":"ready"}';                                  Want = '*schema version*' }
-        @{ What = 'schemaVersion 5';        Body = 'V5';                                                      Want = '*schema version 5*' }
+        @{ What = 'schemaVersion 6';        Body = 'V6';                                                      Want = '*schema version 6*' }
+        @{ What = 'version 4 with a stale head'; Body = 'V4STALE';                                            Want = '*version 4*staleHead*version 5*' }
+        @{ What = 'version 2 with a stale head'; Body = 'V2STALE';                                            Want = '*version 2*staleHead*version 5*' }
         @{ What = 'version 3 with a time';  Body = 'V3TIME';                                                  Want = '*version 3*failedReadSince*version 4*' }
         @{ What = 'version 3 with a mark';  Body = 'V3MARK';                                                  Want = '*version 3*readWaitAt*version 4*' }
         @{ What = 'version 1 with a count'; Body = 'V1COUNT';                                                 Want = '*version 1*failedReadRuns*' }
-        @{ What = 'version 4 with no count'; Body = 'V3NOCOUNT';                                              Want = '*does not match the job-status schema*' }
+        @{ What = 'version 5 with no count'; Body = 'V3NOCOUNT';                                              Want = '*does not match the job-status schema*' }
         @{ What = 'schemaVersion "1"';      Body = 'VSTRING';                                                 Want = '*schema version*' }
         @{ What = 'a field the schema refuses'; Body = 'BADSTATE';                                            Want = '*does not match the job-status schema*' }
         @{ What = 'an empty body';          Body = '';                                                        Want = '*no status block*' }
@@ -152,10 +162,12 @@ Describe 'job status comment: the reader' {
             'REVERSED' { "$script:end`n" + '```json' + "`n$script:sampleText`n" + '```' + "`n$script:start" }
             'NOFENCE' { "$script:start`n$script:sampleText`n$script:end" }
             'JSON:*' { New-SfBody $Body.Substring(5) }
-            'V5' { $good.schemaVersion = 5; New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V3TIME' { $good.schemaVersion = 3; $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V3MARK' { $good.schemaVersion = 3; $good.Remove('failedReadSince'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V1COUNT' { $good.schemaVersion = 1; $good.Remove('doneMeans'); $good.Remove('failedReadSince'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V4STALE' { $good.schemaVersion = 4; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V2STALE' { $good.schemaVersion = 2; foreach ($k in 'doneMeans', 'failedReadSince', 'readWaitAt') { $good.Remove($k) }; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V6' { $good.schemaVersion = 6; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3TIME' { $good.schemaVersion = 3; $good.Remove('staleHead'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3MARK' { $good.schemaVersion = 3; $good.Remove('staleHead'); $good.Remove('failedReadSince'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V1COUNT' { $good.schemaVersion = 1; $good.Remove('staleHead'); $good.Remove('doneMeans'); $good.Remove('failedReadSince'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'V3NOCOUNT' { $good.Remove('failedReadRuns'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'VSTRING' { $good.schemaVersion = '1'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'BADSTATE' { $good.state = 'flying'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
@@ -168,10 +180,10 @@ Describe 'job status comment: the reader' {
         $r.Reason | Should -BeLike 'Not known:*'
     }
 
-    It 'the not-known reason for an unknown version names the version this factory reads' {
+    It 'the not-known reason for an unknown version names the versions this factory reads (version <V>)' -ForEach @(@{ V = 0 }, @{ V = 6 }, @{ V = 7 }) {
         $good = $script:sampleText | ConvertFrom-Json -AsHashtable
-        $good.schemaVersion = 7
-        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike '*schema version 7*reads versions 1, 2, 3 and 4*'
+        $good.schemaVersion = $V
+        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike "*schema version $V*reads versions 1, 2, 3, 4 and 5*"
     }
 }
 
@@ -179,7 +191,7 @@ Describe 'job status comment: version 1 comments (SF-READ-WAIT-1)' {
 
     BeforeAll {
         # A status comment that the coordinator wrote before version 2: the
-        # old sample, kept as a fixture (the samples are version 4 now).
+        # old sample, kept as a fixture (the samples are version 5 now).
         $script:v1Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-1.json'))
     }
 
@@ -241,7 +253,7 @@ Describe 'job status comment: version 3 comments and the two times (SF-READ-WAIT
         $doc.failedReadRuns = 3
         $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T12:00:05Z'
         $status = (Read-SfStatus (Write-SfStatus $doc)).Status
-        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion4 -Status $s -Item $s.item }
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion5 -Status $s -Item $s.item }
         $copy.failedReadSince | Should -BeExactly '2026-12-24T09:30:00Z'
         $copy.readWaitAt | Should -BeExactly '2026-12-24T12:00:05Z'
         InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Test-SfReadWaitShown -Status $s } | Should -BeTrue
@@ -263,5 +275,57 @@ Describe 'job status comment: the contract' {
         $good = $script:mergedText | ConvertFrom-Json -AsHashtable
         $good.state = 'ci'
         { Write-SfStatus $good } | Should -Throw '*job-status schema*'
+    }
+}
+
+Describe 'job status comment: version 4 comments and the stale head (SF-GUARD-STALE-LOOP-1)' {
+    BeforeAll {
+        $script:v4Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-4.json'))
+        function Get-SfStoredStale { param($Status) InModuleScope SoftwareFactory -Parameters @{ s = $Status } { param($s) Get-SfStatusStaleHead -Status $s } }
+        function New-SfStaleSample {
+            param([string]$Since = '2026-12-24T09:30:00Z')
+            $doc = Get-SfSample
+            $doc.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 2; since = $Since }
+            $doc
+        }
+    }
+
+    It 'reads a version 4 comment as it is: version 4, every field, no stale head' {
+        $doc = $script:v4Text | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 4
+        $doc.Contains('staleHead') | Should -BeFalse
+        $r = Read-SfStatus (New-SfBody $script:v4Text)
+        $r.Result | Should -Be 'ok' -Because $r.Reason
+        ($r.Status | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly ($doc | ConvertTo-Json -Depth 10 -Compress)
+        Get-SfStoredStale $r.Status | Should -BeNullOrEmpty
+    }
+
+    It 'a version 4 comment is checked against the schema: a missing failedReadSince is Not known' {
+        $doc = $script:v4Text | ConvertFrom-Json -AsHashtable
+        $doc.Remove('failedReadSince')
+        (Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))).Result | Should -Be 'not-known'
+    }
+
+    It 'the stale head comes back as it was written, and a copy keeps it' {
+        $status = (Read-SfStatus (Write-SfStatus (New-SfStaleSample))).Status
+        $want = '{"jobCommit":"' + ('1' * 40) + '","guardCommit":"' + ('2' * 40) + '","runs":2,"since":"2026-12-24T09:30:00Z"}'
+        Get-SfStoredStale $status | ConvertTo-Json -Compress | Should -BeExactly $want
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion5 -Status $s -Item $s.item }
+        $copy.staleHead | ConvertTo-Json -Compress | Should -BeExactly $want
+        { Write-SfStatus $copy } | Should -Not -Throw
+    }
+
+    It 'a stale head whose time is not a time is no stale head: nothing measured it' {
+        $status = (Read-SfStatus (Write-SfStatus (New-SfStaleSample '2026-13-45T09:30:00Z'))).Status
+        Get-SfStoredStale $status | Should -BeNullOrEmpty
+    }
+
+    It 'a copy of a version <V> document is version 5 with no stale head' -ForEach @(@{ V = 1 }, @{ V = 4 }) {
+        $status = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot "tests/fixtures/job-status/version-$V.json")) | ConvertFrom-Json -AsHashtable
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion5 -Status $s -Item $s.item }
+        $copy.schemaVersion | Should -Be 5
+        $copy.Contains('staleHead') | Should -BeTrue
+        $copy.staleHead | Should -BeNullOrEmpty
+        { Write-SfStatus $copy } | Should -Not -Throw
     }
 }

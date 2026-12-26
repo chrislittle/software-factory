@@ -9,6 +9,27 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-status v4 -> v5 (2026-12-26, SF-GUARD-STALE-LOOP-1)
+
+**Change.** `schemaVersion` is 5. One new required field, `staleHead`: null,
+or the stale head that stays. It holds `jobCommit` and `guardCommit` (the
+two commits), `runs` (the runs in a row with them, 1 to 3) and `since` (the
+UTC time from which the coordinator counts). The step table writes it. No
+other field changed. `failedReadSince` and `readWaitAt` came with version 4,
+from SF-READ-WAIT-TIME-1.
+
+**Why.** A job whose pull request gives the guard another head than the
+branch wrote nothing in each run. No count went up, and the owner was never
+asked (design section 5, A stale head that stays). A run whose reads all work
+and that finds no such head writes null.
+
+**Old documents.** The reader reads versions 1 to 4 too. An older document
+has no stale head, so its count starts at 1. An older document that holds
+`staleHead` is Not known. The next status write is version 5. The fixture
+`tests/fixtures/job-status/version-4.json` is the sample as it was. The app
+reads versions 1 to 5. An app from before this change shows Not known for a
+version 5 comment.
+
 ## job-status v3 -> v4 (2026-12-25, SF-READ-WAIT-TIME-1)
 
 **Change.** `schemaVersion` is 4. Two new required fields, each a UTC time

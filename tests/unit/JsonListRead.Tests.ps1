@@ -9,7 +9,7 @@
 # tests/js/app-server.test.js.
 BeforeDiscovery {
     $script:registryVersions = @(1, 2, 3, 5 | ForEach-Object { @{ Version = $_ } })
-    $script:statusVersions = @(1, 2, 3, 4 | ForEach-Object { @{ Version = $_ } })
+    $script:statusVersions = @(1, 2, 3, 4, 5 | ForEach-Object { @{ Version = $_ } })
     $script:settingsVersions = @(2..10 | ForEach-Object { @{ Version = $_ } })
     $script:moveVersions = @(1..10 | ForEach-Object { @{ Version = $_ } })
 }
@@ -43,6 +43,7 @@ BeforeAll {
         param([int]$Version)
         $doc = Get-SfSample 'job-status.json' | ConvertFrom-Json -AsHashtable
         $doc['schemaVersion'] = $Version
+        if ($Version -lt 5) { $doc.Remove('staleHead') }
         if ($Version -lt 4) { foreach ($field in 'failedReadSince', 'readWaitAt') { $doc.Remove($field) } }
         if ($Version -lt 3) { $doc.Remove('doneMeans') }
         if ($Version -lt 2) { $doc.Remove('failedReadRuns') }

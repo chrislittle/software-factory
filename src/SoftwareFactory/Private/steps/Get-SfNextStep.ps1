@@ -205,7 +205,8 @@ function Build-SfNextStepResult {
         title, and with a work type label that is no work type key. When the
         context has shownStatus (the status comment as it is), that document
         then holds the wait: its item, state and merge record stay, and the
-        owner gets the reason of the step (SF-READ-WAIT-TIME-1).
+        owner gets the reason of the step (SF-READ-WAIT-TIME-1). The order of
+        the writes stays the one of the step.
 
         THE PAUSE (design section 14.2; SF-PAUSE-WORKERS-1). Every step that
         starts a worker comes through here, so the rule is in one place: when
@@ -223,6 +224,11 @@ function Build-SfNextStepResult {
         wait that cannot write the status writes nothing at all. A wait for the owner takes
         -BaseStatus in the same way (SF-OWNER-LABEL-RULE-1): with labels that
         do not fit there is no round to write, and the owner needs the reason.
+
+        A STALE HEAD THAT STAYS (-Step stale-head; Get-SfStaleHeadStep) writes
+        the status comment first too, and with -OwnerFlag (past its limit) the
+        needs-owner label after it: a stop between the two keeps the count and
+        the reason with the two commits (SF-GUARD-STALE-LOOP-1).
     #>
     [CmdletBinding()]
     param(
@@ -233,7 +239,8 @@ function Build-SfNextStepResult {
         [string]$State,
         [int]$Round,
         [AllowNull()][object]$Merge = $null,
-        [AllowNull()][System.Collections.IDictionary]$BaseStatus = $null
+        [AllowNull()][System.Collections.IDictionary]$BaseStatus = $null,
+        [switch]$OwnerFlag
     )
     # The ask for a test record run stops in the same way
     # (SF-TEST-RECORD-WRITER-1): it starts a workflow run on the target. So
@@ -253,10 +260,12 @@ function Build-SfNextStepResult {
                 -Reason "Pause: Not known. The pause counts only from a label change by an owner, on the control issue that the settings file names. $none")
     }
     $readWait = ($Step -ceq 'read-wait')
-    $owner = ($Step -eq 'wait-for-owner')
+    $staleHead = ($Step -ceq 'stale-head')
+    $owner = ($Step -eq 'wait-for-owner' -or ($staleHead -and $OwnerFlag))
     $nothingWritten = { param($why) [pscustomobject]@{ Step = 'read-wait'; Wait = $true; NeedsOwner = $false; Reason = $why; Actions = @(); Status = $null } }
     $all = [System.Collections.Generic.List[object]]::new()
-    if ($owner) { $all.Add([ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }) }
+    $ownerLabelWrite = [ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }
+    if ($owner -and -not $staleHead) { $all.Add($ownerLabelWrite) }
     foreach ($a in $Actions) { $all.Add($a) }
 
     $doc = $null
@@ -278,7 +287,7 @@ function Build-SfNextStepResult {
         $sv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'security-reviewer' -Commit $head
         $ci = Get-SfCiResultOnCommit -Runs $Context.ciRuns -Commit $head
         $doc = [ordered]@{
-            schemaVersion = 4
+            schemaVersion = 5
             issue         = $Context.issue
             item          = $Context.item
             state         = $State
@@ -292,6 +301,7 @@ function Build-SfNextStepResult {
             failedReadRuns = [int]$Context.failedReadRuns
             failedReadSince = $Context['failedReadSince']
             readWaitAt    = $Context['readWaitAt']
+            staleHead     = $Context['staleHead']
             reason        = $Reason
             # What "done" means, as the status comment had it: the first
             # answer of the decider stays (design section 4; SF-DONE-MEANS-1).
@@ -317,12 +327,16 @@ function Build-SfNextStepResult {
             $flag = [ordered]@{ do = 'labels'; add = @('factory:needs-owner'); remove = @() }
             $body = $null
             if ($null -ne $Context['shownStatus']) {
+                # A stale head under its limit becomes this wait. Its reason is
+                # not the two commits, so the count goes (SF-GUARD-STALE-LOOP-1).
+                $keptCtx = $Context
                 if (-not $owner) {
+                    if ($staleHead) { $keptCtx = $Context.Clone(); $keptCtx['staleHead'] = $null; $staleHead = $false }
                     $owner = $true
                     $Step = 'wait-for-owner'
                     $Reason = 'Not known: the coordinator could not make a new status document from what it read of the job.'
                 }
-                $doc = Copy-SfStatusWithReadWait -Status $Context['shownStatus'] -Context $Context
+                $doc = Copy-SfStatusWithReadWait -Status $Context['shownStatus'] -Context $keptCtx
                 $doc['needsOwner'] = $true
                 $doc['reason'] = $Reason
                 try { $body = ConvertTo-SfStatusComment -Status $doc } catch { $body = $null }
@@ -337,7 +351,8 @@ function Build-SfNextStepResult {
             }
             # A new list: every other action of the step is dropped.
             $all = [System.Collections.Generic.List[object]]::new()
-            $all.Add($flag)
+            # A stale head past its limit adds the label after the status (below).
+            if (-not $staleHead) { $all.Add($flag) }
         }
         # Compare up to the end marker only: Claude Code adds a footer to every
         # comment a routine posts (measured in the routine probes, 2026-11-29),
@@ -346,9 +361,10 @@ function Build-SfNextStepResult {
         $cut = { param($text) if ($null -eq $text) { return $null }; $t = ([string]$text) -replace "`r`n", "`n"; $i = $t.IndexOf($endMarker, [System.StringComparison]::Ordinal); if ($i -lt 0) { $t } else { $t.Substring(0, $i + $endMarker.Length) } }
         if ((& $cut $body) -cne (& $cut $Context.statusComment)) { $all.Add([ordered]@{ do = 'write-status'; status = $doc }) }
     }
+    if ($owner -and $staleHead) { $all.Add($ownerLabelWrite) }
     [pscustomobject]@{
         Step       = $Step
-        Wait       = ($Step -in 'wait', 'wait-for-owner', 'read-wait')
+        Wait       = ($Step -in 'wait', 'wait-for-owner', 'read-wait', 'stale-head')
         NeedsOwner = [bool]$owner
         Reason     = $Reason
         Actions    = @($all)
@@ -553,8 +569,16 @@ function Get-SfNextStep {
                          @{ ownerWait; round; workType }. Read at To sort,
                          Ready, Building, Review and CI; missing there, it is
                          Not known.
-        One key is read only with failedReads: now, the time of this run
-        (DateTimeOffset). Without it the read wait writes nothing.
+        One key is read only with failedReads or staleHeadStays: now, the time
+        of this run (DateTimeOffset). Without it the read wait writes nothing,
+        and a stale head is Not known.
+        One more optional key, read only beside a guardDecision for another
+        commit than the branch head: staleHeadStays, $true when the
+        coordinator read the branch again and it did not move
+        (SF-GUARD-STALE-LOOP-1). The step stale-head then counts the run.
+        With any other value the answer is ask-guard, as for no decision.
+        staleHeadNoBranch comes with it: $true when that read showed no
+        branch, so the reason gives the owner other steps.
         One more optional key: noItemNote, only when the title was read and
         has no item ID: posted, missing or late (Get-SfNoItemNote;
         SF-STATUS-NO-ITEM-1). The job then waits for the owner, before every
@@ -629,7 +653,9 @@ function Get-SfNextStep {
 
         The steps read-wait (a failed read) and end-read-wait (all reads
         work again) make one status write. If it fails, the coordinator
-        writes nothing more for the job.
+        writes nothing more for the job. The step stale-head writes the status
+        comment first, and then, past the limit, the needs-owner label. If the
+        label write fails, the coordinator writes nothing more for the job.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Job)
@@ -696,6 +722,10 @@ function Get-SfNextStep {
         # run whose reads all work.
         failedReadSince = $(if ($failedReads.Count -and $oldCount) { Get-SfStatusTimeText -Status $read.Status -Field failedReadSince } else { $null })
         readWaitAt     = $(if ($failedReads.Count -and $oldCount) { Get-SfStatusTimeText -Status $read.Status -Field readWaitAt } else { $null })
+        # The stale head that the status comment holds stays in a run with a
+        # failed read: such a run proves nothing about the two heads. Every
+        # other status write takes it away (SF-GUARD-STALE-LOOP-1).
+        staleHead      = $(if ($failedReads.Count -and $read.Result -eq 'ok') { Get-SfStatusStaleHead -Status $read.Status } else { $null })
         # The count that the status comment shows now, for a step that writes
         # the status only to start the count again (SF-DECIDER-FIRE-1).
         oldFailedReadRuns = $oldCount
@@ -765,6 +795,9 @@ function Get-SfNextStep {
     #   ask-scripts           nothing: the coordinator reads the scripts. After
     #                         the guard's answer: the general sentence,
     #                         needsOwner true (SF-OWNER-WAIT-ALLOW-1).
+    #   stale-head            under its limit: the general sentence and the
+    #                         count, needsOwner false (SF-GUARD-STALE-LOOP-1).
+    #                         Past it: as wait-for-owner.
     #   wait                  the general sentence. needsOwner false at Ready,
     #                         Building, Review and CI. True at To sort and
     #                         Stopped. True after the guard's answer, when it
@@ -853,7 +886,7 @@ function Get-SfNextStep {
         # the sentence of the state (SF-READ-WAIT-TIME-1).
         if (-not $ctx.canWriteStatus -or $state -ceq 'merged') {
             $ended = $null
-            if ($null -ne $base -and $still.ContainsKey([string]$state) -and ((Test-SfReadWaitShown -Status $base) -or $oldCount -gt 0)) {
+            if ($null -ne $base -and $still.ContainsKey([string]$state) -and ((Test-SfReadWaitShown -Status $base) -or $oldCount -gt 0 -or $null -ne $base['staleHead'])) {
                 $ended = Copy-SfStatusWithReadWait -Status $base -Context $ctx
                 $ended['reason'] = $still[$state]
             }
@@ -861,6 +894,16 @@ function Get-SfNextStep {
                 Step = 'wait'; Wait = $true; NeedsOwner = $true; Reason = 'The job waits for the owner.'
                 Actions = @(if ($ended) { [ordered]@{ do = 'write-status'; status = $ended } }); Status = $ended
             }
+        }
+        # A stale head under its limit (SF-GUARD-STALE-LOOP-1): the label was
+        # there before the limit, so the two commits are not its reason. The
+        # run counts, so a later run finds the reason with the two commits.
+        if ($inner.Step -ceq 'stale-head') {
+            $countCtx = $ctx.Clone()
+            $countCtx['staleHead'] = $inner.Status['staleHead']
+            $counts = Build-SfNextStepResult -Context $countCtx -Step 'stale-head' -Reason 'The job waits for the owner.'
+            $counts.NeedsOwner = $true
+            return $counts
         }
         $guardLeft = $without['guardDecision']
         $longChecks = @('factoryPaused', 'releaseStop', 'version')
@@ -943,6 +986,9 @@ function Get-SfNextStep {
         # wait: the reason is found as for a job with the label (above), so
         # the guard or the scripts are asked first (SF-OWNER-WAIT-REASON-1).
         # A status comment that shows the wait gives its own reason there.
+        # The count of a stale head stays with that wait, so the next stale
+        # head does not start again at 1 (SF-GUARD-STALE-LOOP-1).
+        $labelCtx = $ctx
         if ($Job['labelRules'] -is [System.Collections.IDictionary] -and $Job['labelRules']['ownerWait'] -is [bool] -and $Job['labelRules']['ownerWait']) {
             $flagged = [ordered]@{}
             foreach ($k in $Job.Keys) { $flagged[$k] = $Job[$k] }
@@ -950,10 +996,12 @@ function Get-SfNextStep {
             $found = Get-SfNextStep -Job $flagged
             if ($found.Step -cin 'ask-guard', 'ask-scripts') { return $found }
             if ($found.Reason -cne 'The job waits for the owner.') { $shownReason = $found.Reason }
+            $labelCtx = $ctx.Clone()
+            $labelCtx['staleHead'] = if ($null -ne $found.Status) { $found.Status['staleHead'] } elseif ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { Get-SfStatusStaleHead -Status $read.Status } else { $null }
         }
         $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
         if ($labelStop) {
-            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $base)
+            return (Build-SfNextStepResult -Context $labelCtx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $base)
         }
     }
 
@@ -1373,6 +1421,12 @@ function Get-SfNextStep {
             if ($null -ne $guard -and $null -eq $guard['headCommit']) {
                 # The guard could not read the commit: asking again would loop.
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $refusedWords)
+            }
+            if ($null -ne $guard -and $guard['headCommit'] -cne $branchHead -and $Job.Contains('staleHeadStays') -and $Job['staleHeadStays'] -is [bool] -and $Job['staleHeadStays']) {
+                # SF-GUARD-STALE-LOOP-1: the branch did not move, so asking
+                # again can give the same answer in every run. Count it.
+                return (Get-SfStaleHeadStep -Context $ctx -Status $(if ($read.Result -eq 'ok') { $read.Status } else { $null }) -JobCommit $branchHead -GuardCommit $guard['headCommit'] -Now $(if ($Job.Contains('now')) { $Job['now'] } else { $null }) `
+                        -NoBranch:($Job['staleHeadNoBranch'] -is [bool] -and $Job['staleHeadNoBranch']))
             }
             if ($null -eq $guard -or $guard['headCommit'] -cne $branchHead) {
                 return (Build-SfNextStepResult -Context $ctx -Step 'ask-guard' -Reason 'CI result passed on the head commit. The coordinator asks the guard.' `

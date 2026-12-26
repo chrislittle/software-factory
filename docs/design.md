@@ -4361,10 +4361,19 @@ the head commit.
   each refusal is the guard's own.
 - The decision counts only in the same run. It is not stored: each run asks
   the guard again, and never reuses an earlier decision.
-- If the guard's head commit is not the head commit of the job read, the head
-  moved while the coordinator built the proof. The old decision is stale. The
-  coordinator writes nothing for the job, and the next run decides again. A
-  push starts CI on the new head, and its `CI result` wakes the next run.
+- If the guard's head commit is not the head commit of the job read, the
+  decision is stale, and it moves nothing. The coordinator reads the branch
+  again (SF-GUARD-STALE-LOOP-1):
+  - The branch shows another commit now: the head moved while the coordinator
+    built the proof. The coordinator writes nothing for the job, and the next
+    run decides again. A push starts CI on the new head, and its `CI result`
+    wakes the next run.
+  - The branch still shows the commit of the job read, or no commit: the
+    branch and the pull request do not give the same head. The run counts
+    this (A stale head that stays, below).
+  - The branch could not be read: the coordinator writes nothing for the job.
+    If that read keeps failing, the job read fails too, and section 14.1
+    counts it.
 - The coordinator asks the guard before it claims the lock too. The guard
   only reads, so the read before the claim can ask it. A job whose status
   comment already shows the guard's answer gets no lock comment in each
@@ -4426,6 +4435,95 @@ the head commit.
 - No code path in the coordinator makes a PUT. The merge action of the step
   table still throws in the coordinator, and only the merge command calls
   `Invoke-SfGitHubMergeCall`.
+
+**A stale head that stays** (SF-GUARD-STALE-LOOP-1, decided 2026-12-24; the
+owner can reverse it; `Private/steps/StaleHead.ps1`). If GitHub keeps giving
+the merge proof another head than the branch, each decision of the guard is
+stale. Without a count, the job would write nothing in each run and never
+reach the owner. Nobody has measured such a lag.
+
+- The coordinator reads the branch again after a stale decision. Only a branch
+  that did not move counts. So a push between the two reads makes no count and
+  no wait, and the run writes nothing. It takes an old count away, if one is
+  there (below).
+- The count lives in the status comment, never in a session (design rule 4).
+  `staleHead` (schema `job-status`, from version 5) holds the two commits, the
+  runs in a row with them, from 1 to 3, and the time of the first run.
+- The first run with a stale head that stays writes the count: a run that
+  writes nothing leaves nothing on GitHub that a later run could count. The
+  time of the `CI result` is on GitHub too, but it does not say how long the
+  two heads differ.
+- The limit is the limit of the failed reads (section 14.1): 2 hours since the
+  first run, and 3 runs in a row or more. So a burst of events does not make
+  the job wait for the owner. `Get-SfRunCount` holds the rule for both counts.
+- Another pair of commits is not the same stale head: the count and the time
+  start again.
+- Every other status write of a run whose reads all work sets `staleHead` to
+  null. So the next stale head starts at 1.
+- A run whose reads all work, and that finds no stale head, leaves no old
+  count, also when its step writes no status (`Get-SfReadCountReset`, section
+  14.1). Examples are a head commit that moved, a title with no item ID, a
+  stop of such a job, and a question to the decider that GitHub did not
+  confirm.
+  Else a later stale head would continue the old count, and its reason would
+  give a time from before the good run.
+- One count stays there: the one of a wait for the owner that the status
+  comment shows. No run asks the guard during that wait, so nothing is known
+  about the two heads. The reason of the wait stays correct with its count. The
+  count also stays when another account removed the label and the label rules
+  set it again.
+- The count and that reason go together when the wait ends or gets another
+  reason (section 14.1). Examples are a push or a title with no item ID after
+  the owner removed the label, a stop of the job, and Merged or Stopped with the
+  label off. The title, Merged and Stopped do not check who took the label off
+  (SF-OWNER-WAIT-ENDED-BY-1).
+- If the schema refuses the new status document, the reason goes on the status
+  comment as it was (section 14.1). Past the limit, the two commits and their
+  count go there. Under the limit, the job waits for another reason, so the
+  count goes.
+- A run with a failed read proves nothing about the two heads: it keeps
+  `staleHead` as it was, also beside the read wait mark. The second read of
+  the branch is such a read: if it fails, the run takes no count away.
+- The two counts are apart. A run that counts a stale head read all of the job,
+  so it writes `failedReadRuns` 0. The mark of a read wait and a stale head
+  never make each other's wait.
+- The end of a read wait (section 14.1) writes `staleHead` null too, because
+  all reads of that run work, and because such a wait can last for days. So a
+  stale head after it starts at 1.
+- With `factory:needs-owner` on the job ticket and no wait in the status
+  comment, a run for an event of the job counts too. The hourly run looks at
+  no job with that label. The label is there before the count reaches its
+  limit, so the two commits are not its reason. Until the limit, the status
+  comment has the general sentence "The job waits for the owner." and
+  `needsOwner` false. At the limit it gets the reason with the two commits and
+  `needsOwner` true (SF-OWNER-WAIT-REASON-1).
+- Under the limit, the status comment is the only write, and the job stays at
+  CI. The reason names the two commits.
+- Past the limit, the reason also says what the owner does. If the second read
+  shows no branch, the branch can never show the commit of the pull request.
+  Then the owner restores the branch at the head commit of the job, or closes
+  the job ticket to stop the job.
+- Past the limit, the run writes the status comment with the owner flag, then
+  adds `factory:needs-owner`. The status comes first, so a stop between the
+  two writes keeps the reason: the next run finds the same two commits and
+  adds the label.
+- If the label write fails, the run writes nothing more for the job, and the
+  next run tries again. If the status write fails, the step stops, and the job
+  waits for the owner, as for each other step.
+- The coordinator does not end this wait: the owner removes the label. If the
+  two commits still differ then, the next run makes the job wait again. If
+  another account removed the label, the label rules set it again with the same
+  reason (section 4; SF-OWNER-LABEL-RULE-1).
+- A run counts a job one time, also in a second round (section 5, the lock).
+- The read before the claim finds a stale head too. If the run must write, it
+  claims the lock, and it asks again on its fresh read. If the status comment
+  shows the same count and reason already, the run posts no claim.
+- The guard is not changed. No count opens the guard, and no merge call comes
+  from a stale decision.
+- This rule is for the head in the guard's decision only. The job read also
+  takes a head from the list of pull requests. If that head is not the head of
+  the branch, the job waits for the owner at once, also after a push between
+  the two reads (SF-PULL-HEAD-LIST-1, open).
 
 **How the coordinator opens the pull request** (SF-COORDINATOR-2,
 `Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). The step
@@ -8619,9 +8717,11 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   - Three steps end an old wait for the owner in the status comment, but only
     when the label is off: a question that GitHub did not confirm (section 6),
     a guard decision on a head commit that moved, and a title with no item ID.
-    The first two come only after the owner ended that wait. The third gives
-    the owner a new reason. It does not check who took the label off
-    (SF-OWNER-WAIT-ENDED-BY-1).
+    The question comes only after the owner ended that wait. The decision on a
+    moved head comes after that too, or after a stale head whose label write
+    failed (section 5): the label was never there, and the push makes the old
+    pair of commits void. The third gives the owner a new reason. It does not
+    check who took the label off (SF-OWNER-WAIT-ENDED-BY-1).
   - It is the last write of the run, after the comment and the label of the
     step. A run that stops before it leaves it to the next run that looks at
     the job. If the write fails, the run writes nothing more, and a later run
@@ -8630,8 +8730,11 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   - A stop whose own status write failed gets no second write in that run.
     GitHub can have accepted the write, and the old text would take the reason
     of the stop away. A later run whose reads all work takes the count away.
-  - With no count and no mark, or with no status comment that can be read,
-    nothing is written, and the run posts no claim for it.
+  - The same write takes an old stale head away (section 5, A stale head that
+    stays). Beside a wait for the owner that the comment shows, the stale head
+    stays.
+  - With no count, no mark and no such stale head, or with no status comment
+    that can be read, nothing is written, and the run posts no claim for it.
   - If the comment shows a wait for the owner and the label is off, the write
     waits for the job's next step: a new time on that wait would make the
     removal by the owner look old. If the owner removes the label between the
@@ -8713,8 +8816,8 @@ three runs in a few minutes.
 - A status comment of version 1, 2 or 3 has no time, so its count follows
   that rule. If it shows a wait for the owner, the wait stays until the owner
   removes the label.
-- `Get-SfRunCount` holds the rule. It knows nothing about reads, so another
-  count of runs in a row can use it.
+- `Get-SfRunCount` holds the rule. It knows nothing about reads. The count of
+  a stale head uses it too (section 5, A stale head that stays).
 
 **The read wait has its own mark** (SF-READ-WAIT-TIME-1, decided 2026-12-25;
 the owner can reverse it). A wait for the owner and a read wait are two
@@ -9825,7 +9928,7 @@ says why.
   reader reads each version from 2 to the newest (`Read-SfTargetSettings`;
   `docs/schema-changes.md` names the newest). The registry
   reader reads versions 1 to 3 (`WorkTypeRegistry.ps1`). The status
-  comment reader reads versions 1 to 4 (`JobStatusComment.ps1`).
+  comment reader reads versions 1 to 5 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
 
 ### The version number

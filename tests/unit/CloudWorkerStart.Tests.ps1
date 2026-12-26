@@ -216,12 +216,12 @@ BeforeAll {
         InModuleScope SoftwareFactory -Parameters @{ m = [bool]$Mark; i = $Issue } {
             param($m, $i)
             ConvertTo-SfStatusComment -Status ([ordered]@{
-                    schemaVersion = 4; issue = $i; item = 'SB-EXAMPLE-1'; state = 'building'; round = 1; workType = $null; ciRunners = $null
+                    schemaVersion = 5; issue = $i; item = 'SB-EXAMPLE-1'; state = 'building'; round = 1; workType = $null; ciRunners = $null
                     review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                     security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                     ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
                     needsOwner = $false; failedReadRuns = $(if ($m) { 3 } else { 2 }); failedReadSince = '2026-12-24T09:30:00Z'
-                    readWaitAt = $(if ($m) { '2026-12-24T12:00:00Z' } else { $null })
+                    readWaitAt = $(if ($m) { '2026-12-24T12:00:00Z' } else { $null }); staleHead = $null
                     reason = 'Not known: the coordinator could not read its branch.'
                     doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
                 })
@@ -506,7 +506,7 @@ Describe 'which start record a cloud run starts (Get-SfCloudWorkerStartDecision)
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         foreach ($b in $Bodies) {
             $text = New-SfTestStatusBody -Mark:($b -ceq 'mark')
-            if ($b -ceq 'broken') { $text = $text.Replace('"schemaVersion": 4', '"schemaVersion": 9') }
+            if ($b -ceq 'broken') { $text = $text.Replace('"schemaVersion": 5', '"schemaVersion": 9') }
             $null = Add-SfTestComment -Hub $script:h -Body $text
         }
         $d = Get-SfTestDecision -Hub $script:h

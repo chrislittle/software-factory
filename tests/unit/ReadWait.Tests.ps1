@@ -99,7 +99,7 @@ Describe 'the read wait mark, for a part that merges or starts a worker (Get-SfR
     It 'a mark that cannot be read is Not known, never "no wait": <What>' -ForEach @(
         @{ What = 'no list of comments'; Make = { $null } }
         @{ What = 'two status comments with no mark'; Make = { , @((New-SfStatusCommentOf -Mark $null -Runs 0), (New-SfStatusCommentOf -Mark $null -Runs 0)) } }
-        @{ What = 'a status comment that the reader refuses'; Make = { $c = New-SfStatusCommentOf -Mark $null -Runs 0; $c.body = $c.body.Replace('"schemaVersion": 4', '"schemaVersion": 99'); , @($c) } }
+        @{ What = 'a status comment that the reader refuses'; Make = { $c = New-SfStatusCommentOf -Mark $null -Runs 0; $c.body = $c.body.Replace('"schemaVersion": 5', '"schemaVersion": 99'); , @($c) } }
     ) {
         Get-SfStop (& $Make) | Should -BeExactly 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.'
     }
@@ -137,7 +137,7 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
             InModuleScope SoftwareFactory -Parameters @{ d = $doc; l = $Labels; f = $Failed; none = [bool]$NoComment; broken = [bool]$Broken; ends = [bool]$Ends } {
                 param($d, $l, $f, $none, $broken, $ends)
                 $body = ConvertTo-SfStatusComment -Status $d
-                if ($broken) { $body = $body.Replace('"schemaVersion": 4', '"schemaVersion": 99') }
+                if ($broken) { $body = $body.Replace('"schemaVersion": 5', '"schemaVersion": 99') }
                 if ($none) { $body = $null }
                 Get-SfReadCountReset -Job @{ item = $null; labels = $l; failedReads = $f; statusComment = $body } -Words 'The reason of the step.' -EndsOwnerWait:$ends
             }
@@ -164,6 +164,36 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
 
     It 'the mark goes too' {
         (Get-SfResetOf @{ failedReadRuns = 3; readWaitAt = '2026-12-24T12:00:00Z' }).readWaitAt | Should -BeNullOrEmpty
+    }
+
+    # SF-GUARD-STALE-LOOP-1 (design section 5, A stale head that stays).
+    It 'an old stale head goes too (count of failed reads <Reads>), with the reason of the step' -ForEach @(@{ Reads = 0 }, @{ Reads = 2 }) {
+        $stale = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 2; since = '2026-12-24T09:30:00Z' }
+        $out = Get-SfResetOf @{ failedReadRuns = $Reads; failedReadSince = $(if ($Reads) { '2026-12-24T09:30:00Z' }); staleHead = $stale }
+        $out | Should -Not -BeNullOrEmpty
+        $out.staleHead | Should -BeNullOrEmpty
+        $out.failedReadRuns | Should -Be 0
+        $out.reason | Should -BeExactly 'The reason of the step.'
+    }
+
+    It 'a stale head stays beside the wait for the owner that the comment shows' {
+        $stale = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 3; since = '2026-12-24T09:30:00Z' }
+        Get-SfResetOf @{ failedReadRuns = 0; failedReadSince = $null; staleHead = $stale; needsOwner = $true } | Should -BeNullOrEmpty
+        $out = Get-SfResetOf @{ staleHead = $stale; needsOwner = $true }
+        $out.failedReadRuns | Should -Be 0
+        $out.staleHead.runs | Should -Be 3
+        $out.staleHead.guardCommit | Should -BeExactly ('2' * 40)
+    }
+
+    It 'a step that ends the wait for the owner takes its stale head away too' {
+        $stale = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 3; since = '2026-12-24T09:30:00Z' }
+        $out = Get-SfResetOf @{ failedReadRuns = 0; failedReadSince = $null; staleHead = $stale; needsOwner = $true } -Labels @('factory:to-sort') -Ends
+        $out | Should -Not -BeNullOrEmpty
+        $out.staleHead | Should -BeNullOrEmpty
+        $out.needsOwner | Should -BeFalse
+        # With the label on, no step ended that wait: the stale head stays.
+        Get-SfResetOf @{ failedReadRuns = 0; failedReadSince = $null; staleHead = $stale; needsOwner = $true } -Ends | Should -BeNullOrEmpty
+        (Get-SfResetOf @{ staleHead = $stale; needsOwner = $true } -Ends).staleHead.runs | Should -Be 3
     }
 
     It 'nothing to write: <What>' -ForEach @(

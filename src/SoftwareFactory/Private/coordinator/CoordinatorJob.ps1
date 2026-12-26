@@ -162,15 +162,16 @@ function Get-SfCoordinatorClaimNeed {
     .DESCRIPTION
         -Read is Read-SfCoordinatorJob's answer, -Next the step table's
         answer on it ($null when the run did not ask: a read it cannot act
-        on), -Counted whether this run counted a failed read for the job.
+        on), -Counted whether this run counted the job before for that step
+        (Test-SfRunCounted: a failed read, or a stale head).
         Act is $true when the run would write something for the job: a label
         repair, a start label to write, the guard to ask, a step that is not a wait, or a wait with
         an action (a status write, the needs-owner label). The run then
         claims, and decides again on a fresh read after the claim. Act is
         $false, with Line, when the run would write nothing: GitHub did not
         list a comment this run posted, the comments could not be read, a
-        failed read this run already counted, or a wait with no action. A
-        job that only waits then gets no lock comment.
+        failed read or a stale head this run already counted, or a wait with
+        no action. A job that only waits then gets no lock comment.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Read, [Parameter()][AllowNull()][object]$Next, [Parameter()][bool]$Counted = $false)
@@ -184,11 +185,20 @@ function Get-SfCoordinatorClaimNeed {
     if ((@($Read.Repair).Count -or @(Get-SfReadStartLabel -Read $Read).Count) -and -not @($Read.Job['failedReads']).Count) { return $act }
     if ($null -eq $Next) { return $act }
     if (@($Next.Actions | Where-Object { $_['do'] -ceq 'ask-guard' }).Count) { return $act }
-    if ($Next.Step -ceq 'read-wait' -and $Counted) {
-        return (& $skip "The job waits: $($Next.Reason) This run counted the failed read before, so it wrote nothing more.")
+    if ($Next.Step -cin 'read-wait', 'stale-head' -and $Counted) {
+        return (& $skip "The job waits: $($Next.Reason) $(Get-SfRunCountedWords -Step $Next.Step)")
     }
     if (-not $Next.Wait -or @($Next.Actions).Count) { return $act }
     & $skip "The job waits: $($Next.Reason) It posted no claim."
+}
+
+function Get-SfRunCountedWords {
+    <# The words of a round that finds the job counted before in the same run (design sections 5 and 14.1). #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Step)
+    if ($Step -ceq 'stale-head') { return 'This run counted these two commits before, so it wrote nothing more.' }
+    'This run counted the failed read before, so it wrote nothing more.'
 }
 
 function Get-SfJobBranchName {

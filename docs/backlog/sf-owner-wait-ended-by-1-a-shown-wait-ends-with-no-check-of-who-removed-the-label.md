@@ -13,7 +13,8 @@ the status comment, and no code checks who took the label off:
 - **At Merged and at Stopped.** The next run that steps the job writes the
   sentence of the state in the place of the reason (`Get-SfNextStep.ps1`, the
   states that the step table does not move).
-- **A title with no item ID, with an old count of failed reads.** The run writes
+- **A title with no item ID, with an old count of failed reads or the count of a
+  stale head.** The run writes
   the reason of the title in the place of the old one (`Get-SfReadCountReset`
   with `-EndsOwnerWait`).
 
@@ -24,6 +25,10 @@ The label can be off for three reasons:
 - It was never there: the label write of a stop failed, and its status write
   worked.
 
+One case like these is correct and stays: the label write of a stale head past
+its limit failed, and then a push comes. The push makes the old pair of commits
+void, so the run ends that wait (design section 14.1).
+
 In the last two cases the owner loses the reason. No job moves and nothing
 merges because of it. In the case of the title, the owner still gets the label
 and the reason of the title.
@@ -33,7 +38,8 @@ and the reason of the title.
 - At Merged and at Stopped, a wait that another account ended keeps its reason,
   and the owner gets the label again.
 - The same for a stop whose label write failed and whose status write worked.
-- The same two cases for a title with no item ID and an old count: the count
+- The same two cases for a title with no item ID and an old count, one of failed
+  reads and one of a stale head: the count
   goes away, and the old reason is not lost.
 - A wait that the owner ended goes away as it does now.
 - A read of the issue events that failed is Not known: the reason stays.
