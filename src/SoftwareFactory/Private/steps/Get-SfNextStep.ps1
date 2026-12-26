@@ -349,7 +349,8 @@ function Build-SfNextStepResult {
                     Status = $null
                 }
             }
-            $all.Clear()
+            # A new list: every other action of the step is dropped.
+            $all = [System.Collections.Generic.List[object]]::new()
             # A stale head past its limit adds the label after the status (below).
             if (-not $staleHead) { $all.Add($flag) }
         }

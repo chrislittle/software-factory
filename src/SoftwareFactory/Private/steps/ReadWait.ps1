@@ -143,12 +143,13 @@ function Copy-SfStatusWithReadWait {
         and the read wait mark of the step table's context, and its stale head
         (kept only in a run with a failed read; SF-GUARD-STALE-LOOP-1). Every
         other field stays (SF-READ-WAIT-TIME-1). The answer for what "done" means follows
-        the item of the context (SF-DONE-MEANS-INTAKE-1). With no item there,
-        the title names no other item, so the answer stays.
+        the item of the context (SF-DONE-MEANS-INTAKE-1): a title that was
+        read and has no item ID, or another one, drops the answer. A title
+        that was not read keeps it.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context)
-    $doc = Copy-SfStatusAsVersion5 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'] -or -not $Context['item'])
+    $doc = Copy-SfStatusAsVersion5 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'])
     foreach ($field in 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'staleHead') { $doc[$field] = $Context[$field] }
     $doc
 }
@@ -194,8 +195,10 @@ function Get-SfReadCountReset {
     $oldStale = (-not $ownerWait -and $null -ne $read.Status['staleHead'])
     if ((Get-SfStatusFailedReadRuns -Status $read.Status) -eq 0 -and -not $oldStale) { return $null }
     if ($ownerWait -and -not $labelOn) { return $null }
-    # This write is not about the item, so what "done" means stays as it was,
-    # also when the title has no item ID.
+    # The one exception to the item rule of design section 4: this write is not
+    # about the item, and the item in the comment stays. So what "done" means
+    # stays too, also when the title has no item ID or another one. Each
+    # reader compares the item before it uses the answer.
     $doc = Copy-SfStatusAsVersion5 -Status $read.Status -Item $Job['item'] -TitleNotRead
     $doc['failedReadRuns'] = 0
     $doc['failedReadSince'] = $null

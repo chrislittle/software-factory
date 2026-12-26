@@ -1172,7 +1172,10 @@ version 3). The field has an answer and a list of sentences.
   and each writer of the field uses that function. So a write that puts a new
   item in the status comment drops the old sentences in the same write, and
   no write gives them the name of the new item. A title with other words and
-  the same item ID keeps the answer.
+  the same item ID keeps the answer. One write is an exception: the write that
+  only takes an old count of failed reads away after a step or a stop with no
+  status (section 14.1). It is not about the item. The item in the status
+  comment stays, and the sentences stay with it.
   - **The item changes at To sort.** The coordinator sorts the job as a new
     job. The answer of the decider for the new item is stored.
   - **The item changes after To sort.** The job does not go back. Each worker
@@ -4472,7 +4475,8 @@ reach the owner. Nobody has measured such a lag.
 - The count and that reason go together when the wait ends or gets another
   reason (section 14.1). Examples are a push or a title with no item ID after
   the owner removed the label, a stop of the job, and Merged or Stopped with the
-  label off.
+  label off. The title, Merged and Stopped do not check who took the label off
+  (SF-OWNER-WAIT-ENDED-BY-1).
 - If the schema refuses the new status document, the reason goes on the status
   comment as it was (section 14.1). Past the limit, the two commits and their
   count go there. Under the limit, the job waits for another reason, so the
@@ -8701,19 +8705,21 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   shows, a title with no item ID, a question to the decider that GitHub did
   not confirm (section 6), and a guard decision on a head commit that moved
   (section 5). With no item ID in the title, a stop of the job also writes no
-  status, only the label (the list is below). If a count or a mark is there after such a step or
-  such a stop, the run takes it away in one more status write, on the status
-  comment as it was (`Get-SfReadCountReset`). Else a later failed read would
+  status, only the label (the list is below). If a count or a mark is there
+  after such a step or such a stop, the run takes it away in one more status
+  write, on the status comment as it was (`Get-SfReadCountReset`). Else a later failed read would
   continue the old count, and the reason would say that each run since then
   failed. The rules of that write:
-  - The item, the state, the round and what "done" means stay. A wait for the
-    owner that the comment shows keeps its reason and `needsOwner`. Else the
+  - The item, the state, the round and what "done" means stay. This is the one
+    exception to the rule that a title with no item ID drops the sentences
+    (section 4). A wait for the owner that the comment shows keeps its reason and `needsOwner`. Else the
     reason was the one of a failed read, and it becomes the reason of the step.
   - Three steps end an old wait for the owner in the status comment, but only
     when the label is off: a question that GitHub did not confirm (section 6),
     a guard decision on a head commit that moved, and a title with no item ID.
     The first two come only after the owner ended that wait. The third gives
-    the owner a new reason.
+    the owner a new reason. It does not check who took the label off
+    (SF-OWNER-WAIT-ENDED-BY-1).
   - It is the last write of the run, after the comment and the label of the
     step. A run that stops before it leaves it to the next run that looks at
     the job. If the write fails, the run writes nothing more, and a later run
@@ -8738,7 +8744,8 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   cases: at Merged, because a stop has no merge record to give; at Stopped with
   no item ID in the title; and with a work type label that is no work type
   key. The stop then writes its reason on the status comment as it was. The
-  item, the state and the merge record stay, and the count goes away. A part of
+  item, the state and the merge record stay, and the count goes away. With no
+  item ID in the title, the sentences of what "done" means go (section 4). A part of
   the job that the coordinator cannot read does the same. So a stop has no
   status to write only here:
   - The title has no item ID, and the state is To sort, Ready, Building, Review
@@ -8749,8 +8756,10 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
     schema refuses a new one. Then there is no count.
 - **At Merged and Stopped with the label off**, the first run that steps the
   job writes the count 0, and the sentence of the state as the reason. It also
-  ends a wait for the owner that the status comment shows: the owner removed
-  the label, and no later step writes the status.
+  ends a wait for the owner that the status comment shows, because no later
+  step writes the status. Nothing checks who took the label off, or if the
+  label was ever there. Only the reason is lost: no job moves at these states
+  (SF-OWNER-WAIT-ENDED-BY-1).
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job

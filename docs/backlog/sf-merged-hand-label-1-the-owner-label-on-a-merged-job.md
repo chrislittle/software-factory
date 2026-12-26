@@ -24,7 +24,8 @@ SF-READ-WAIT-TIME-1 made these two rules. This item was filed for both cases,
 because each run gave the false reason there too. A third case is also solved:
 at Merged and Stopped with the label off, the comment kept the sentence of an
 ended wait. The whole-run tests of SF-GUARD-STALE-LOOP-1 measure it with the
-fake GitHub, for the reason with the two head commits.
+fake GitHub, for the reason with the two head commits. That end does not check
+who took the label off: SF-OWNER-WAIT-ENDED-BY-1 has this part.
 
 ## What it must prove
 
