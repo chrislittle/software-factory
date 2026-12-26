@@ -4437,16 +4437,166 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             Assert-SfOwnerWaits $gh
         }
 
-        It 'the title and the labels are both wrong during the read wait, and GitHub refuses the comment: the status comment does not change' {
+        It 'the title and the labels are both wrong during the read wait, and GitHub refuses the comment: the old count goes away, and nothing else changes' {
+            # Changed on purpose (review of 617a7142): the reads all worked, so
+            # the stop takes the count away. Before, nothing was written.
             $gh = New-SfReadWait $Lock
-            $before = Get-SfStatusBody $gh
+            $was = Get-SfStatusDoc $gh
             $gh.issues['7'].title = 'a demo item'
             foreach ($name in 'round:1', 'round:2') { Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name $name }
             $gh.failStatus = 422
             $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/comments' }
             $null = Invoke-SfHostRun $Lock '7'
             Assert-SfOwnerWaits $gh
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 0
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+            foreach ($same in 'item', 'state', 'round', 'workType') { $doc[$same] | Should -Be $was[$same] }
+        }
+
+        # Review of 617a7142: with no item ID in the title, a stop writes only
+        # the label. The old count stayed, and one later failed read said that
+        # each run since the old first one failed.
+        It 'a stop in a wait for the title with good reads takes the old count away (<Stop>)' -ForEach @(
+            @{ Stop = 'GitHub refuses the comment' }
+            @{ Stop = 'the step limit' }
+            # A run with no lock has no lock notes.
+            if ($Lock -ceq 'comments') { @{ Stop = 'the lock notes' } }
+        ) {
+            $gh = New-SfFakeGitHub
+            Set-SfReadsFail $gh
+            Use-SfFakeGitHub $gh
+            foreach ($n in 1..2) { $null = Invoke-SfHostRun $Lock; $gh.clock = $gh.clock.AddMinutes(61) }
+            Set-SfReadsFail $gh -Off
+            $was = Get-SfStatusDoc $gh
+            $was.failedReadRuns | Should -Be 2
+            $gh.issues['7'].title = 'a demo item'
+            $script:stopNow = $true
+            if ($Stop -ceq 'GitHub refuses the comment') {
+                $gh.failStatus = 422
+                $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/comments' }
+            }
+            elseif ($Stop -ceq 'the step limit') {
+                Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { $script:stopNow -and -not $Job.Contains('stopReason') } {
+                    [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('complexity:simple'); remove = @() }); Status = $null }
+                }
+            }
+            else { Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport -ParameterFilter { $script:stopNow } { 'Lock: Not known.' } }
+            $gh.calls.Clear()
+            $r = Invoke-SfHostRun $Lock '7'
+            $r.Summary | Should -Match $(switch ($Stop) { 'the step limit' { 'step limit' } 'the lock notes' { 'Lock: Not known' } default { 'The step stopped' } })
+            $r.Summary | Should -Not -Match 'could not take the old count'
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 0
+            $doc.failedReadSince | Should -BeNullOrEmpty
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+            foreach ($same in 'item', 'state', 'round', 'workType') { $doc[$same] | Should -Be $was[$same] }
+            # The next runs do not write the status comment again, and with
+            # the comment about the title on the job ticket they write nothing.
+            $script:stopNow = $false
+            $gh.failOn = $null
+            foreach ($n in 1..2) { $gh.clock = $gh.clock.AddMinutes(61); $null = Invoke-SfHostRun $Lock '7' }
+            @($gh.calls | Where-Object { $_ -like 'PATCH *' }).Count | Should -Be 1
+            $writes = $gh.writes
+            $gh.clock = $gh.clock.AddMinutes(61)
+            $null = Invoke-SfHostRun $Lock '7'
+            $gh.writes | Should -Be $writes
+            Assert-SfOwnerWaits $gh
+            $gh.issues['7'].title = 'SF-DEMO-1: a demo item'
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name $script:ownerLabel -Kind unlabeled
+            Set-SfReadsFail $gh
+            $null = Invoke-SfHostRun $Lock '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 1
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            ([datetime]$doc.failedReadSince).ToUniversalTime() | Should -Be $gh.clock.UtcDateTime
+            $doc.reason | Should -Not -Match 'each run since'
+            @(Get-SfStarts $gh).Count | Should -Be 0
+            Set-SfReadsFail $gh -Off
+            $null = Invoke-SfHostRun $Lock
+            @(Get-SfStarts $gh).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
+        }
+
+        It 'a stop in a wait for the title that ends before each of its writes, and then runs again: one end state, and the count is away' {
+            $k = 0
+            do {
+                $k++
+                ($k -le 10) | Should -BeTrue -Because 'the run has fewer writes than that'
+                $gh = New-SfReadWait $Lock
+                $gh.issues['7'].title = 'a demo item'
+                $gh.failStatus = 422
+                $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/comments' }
+                $gh.writes = 0
+                $gh.killAt = $k
+                $null = Invoke-SfHostRun $Lock '7'
+                $stopped = $gh.dead
+                $gh.dead = $false; $gh.killAt = 0
+                foreach ($n in 1..2) { $gh.clock = $gh.clock.AddMinutes(61); $null = Invoke-SfHostRun $Lock '7' }
+                Assert-SfOwnerWaits $gh
+                (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0 -Because "the stop was before write $k"
+                (Get-SfStatusDoc $gh).readWaitAt | Should -BeNullOrEmpty
+                @($gh.issues['7'].comments).Count | Should -Be 1 -Because 'GitHub refuses the comment about the title'
+            } while ($stopped)
+            $k | Should -Be $(if ($Lock -ceq 'none') { 4 } else { 6 }) -Because 'the refused comment, the label and the status, with a claim and a release when there is a lock'
+        }
+
+        It 'a stop in a wait for the title cannot take the count away: the run says so, and a later run does it' {
+            $gh = New-SfReadWait $Lock
+            $gh.issues['7'].title = 'a demo item'
+            $gh.failStatus = 422
+            $gh.failOn = { param($m, $p) $m -eq 'PATCH' -or ($m -eq 'POST' -and $p -like '*/issues/7/comments') }
+            $before = Get-SfStatusBody $gh
+            $gh.calls.Clear()
+            $r = Invoke-SfHostRun $Lock '7'
+            $r.Summary | Should -Match 'The job waits for the owner\. The coordinator could not take the old count away\. A later run tries again\.'
+            @($gh.calls | Where-Object { $_ -like 'PATCH *' }).Count | Should -Be 1
             Get-SfStatusBody $gh | Should -BeExactly $before
+            $gh.failOn = $null
+            $null = Invoke-SfHostRun $Lock '7'
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
+            Assert-SfOwnerWaits $gh
+        }
+
+        It 'a label repair fails with an old count there: the stop writes the status one time, and its reason stays' {
+            $gh = New-SfReadWait $Lock
+            $gh.issues['7'].labels.Add('factory:building')
+            $gh.failStatus = 422
+            $gh.failOn = { param($m, $p) $m -eq 'DELETE' }
+            $null = Invoke-SfHostRun $Lock '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 0
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeTrue
+            $doc.reason | Should -BeLike '*The step stopped.*'
+            @($gh.calls | Where-Object { $_ -like 'PATCH *' }).Count | Should -Be 1
+        }
+
+        # GitHub can have accepted a write that it answered with an error. A
+        # second write from the old text could take the stop's reason away.
+        It 'a stop whose own status write fails sends no second write, and the next run takes the count away' {
+            $gh = New-SfFakeGitHub
+            Set-SfReadsFail $gh
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfHostRun $Lock
+            $gh.clock = $gh.clock.AddMinutes(61)
+            $gh.failStatus = 422
+            $gh.failOn = { param($m, $p) $m -eq 'PATCH' -or ($m -eq 'POST' -and $p -like '*/issues/7/comments') }
+            $gh.calls.Clear()
+            $r = Invoke-SfHostRun $Lock '7'
+            $r.Summary | Should -Match 'The job waits for the owner\. The coordinator could not write that to the job ticket\.'
+            $r.Summary | Should -Not -Match 'old count'
+            @($gh.calls | Where-Object { $_ -like 'PATCH *' }).Count | Should -Be 1
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 1
+            $gh.issues['7'].labels | Should -Contain $script:ownerLabel
+            $gh.failOn = $null
+            $null = Invoke-SfHostRun $Lock '7'
+            (Get-SfStatusDoc $gh).failedReadRuns | Should -Be 0
+            $gh.issues['7'].labels | Should -Contain $script:ownerLabel
+            @(Get-SfStarts $gh).Count | Should -Be 0
         }
 
         It 'GitHub gives no title in later runs: the count goes on in the status comment that is there, up to the mark, and good reads end it' {
@@ -11656,6 +11806,36 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
             Invoke-SfHourly $gh $Lock 1
             (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 1
             $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+
+        It 'a stop in a wait for the title takes the old stale head away (<Stop>)' -ForEach @(
+            @{ Stop = 'GitHub refuses the comment' }
+            @{ Stop = 'the step limit' }
+            # A run with no lock has no lock notes.
+            if ($Lock -ceq 'comments') { @{ Stop = 'the lock notes' } }
+        ) {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 2
+            $gh.issues['7'].title = $script:noTitle
+            if ($Stop -ceq 'GitHub refuses the comment') {
+                $gh.failStatus = 422
+                $gh.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/comments' }
+            }
+            elseif ($Stop -ceq 'the step limit') {
+                Mock -ModuleName SoftwareFactory Get-SfNextStep -ParameterFilter { -not $Job.Contains('stopReason') } {
+                    [pscustomobject]@{ Step = 'start-builder'; Wait = $false; NeedsOwner = $false; Reason = 'x'; Actions = @([ordered]@{ do = 'labels'; add = @('complexity:simple'); remove = @() }); Status = $null }
+                }
+            }
+            else { Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport { 'Lock: Not known.' } }
+            $gh.calls.Clear()
+            $r = Invoke-SfStaleRun $Lock
+            $r.Summary | Should -Match $(switch ($Stop) { 'the step limit' { 'step limit' } 'the lock notes' { 'Lock: Not known' } default { 'The step stopped' } })
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+            @($gh.calls | Where-Object { $_ -like 'PATCH *' }).Count | Should -Be 1
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
         It 'the owner set the label by hand: the runs count, the reason is the general one, and at the limit the owner reads the two commits' {

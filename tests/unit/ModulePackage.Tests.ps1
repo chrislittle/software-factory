@@ -61,8 +61,21 @@ BeforeAll {
         param([string]$OutputFolder, [string]$Tool = $script:tool)
         $command = "try { & '{0}' -OutputFolder '{1}' } catch { [Console]::Out.WriteLine(`$_.Exception.Message); exit 1 }"
         $command = $command.Replace('{0}', $Tool.Replace("'", "''")).Replace('{1}', $OutputFolder.Replace("'", "''"))
-        $out = @(& pwsh -NoProfile -NonInteractive -Command $command 2>&1 | ForEach-Object { [string]$_ })
-        [pscustomobject]@{ ExitCode = $LASTEXITCODE; Text = ($out -join "`n") }
+        # With a limit: a git that waits for more input would hold the tool with no end.
+        $start = [System.Diagnostics.ProcessStartInfo]::new([System.Environment]::ProcessPath)
+        foreach ($word in '-NoProfile', '-NonInteractive', '-Command', $command) { $start.ArgumentList.Add($word) }
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $process = [System.Diagnostics.Process]::Start($start)
+        try {
+            $out = $process.StandardOutput.ReadToEndAsync()
+            $err = $process.StandardError.ReadToEndAsync()
+            if (-not $process.WaitForExit(120000)) { $process.Kill($true); throw 'The package tool did not end in 120 s.' }
+            [pscustomobject]@{ ExitCode = $process.ExitCode; Text = ($out.Result + $err.Result).Replace("`r`n", "`n").TrimEnd("`n") }
+        }
+        finally { $process.Dispose() }
     }
     function Get-SfRelFiles {
         param([string]$Folder)
@@ -171,9 +184,13 @@ Describe 'the package folder' {
         foreach ($entry in $map.Values) { Join-Path $script:package 'src/app' $entry.File | Should -Exist }
         $have = @(Get-SfRelFiles $script:package)
         $asked = 0
+        $passedOn = 0
         foreach ($file in Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory') -Recurse -Filter '*.ps1' -File) {
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$null, [ref]$null)
-            foreach ($call in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -eq 'Get-SfFactoryFilePath' }, $true)) {
+            foreach ($call in $ast.FindAll({ $args[0] -is [System.Management.Automation.Language.CommandAst] -and $args[0].GetCommandName() -in 'Get-SfFactoryFilePath', 'Read-SfFactorySchema' }, $true)) {
+                # The one call that passes on the path of its caller. Each
+                # caller of Read-SfFactorySchema is read here itself.
+                if ($file.Name -ceq 'SchemaCheck.ps1' -and $call.Extent.Text -ceq 'Get-SfFactoryFilePath -Path $Path') { $passedOn++; continue }
                 $call.CommandElements.Count | Should -Be 3 -Because "$($file.Name) calls it with -Path and one word"
                 # A word made at run time counts as any one name.
                 $pattern = [string]$call.CommandElements[2].Value -replace '\$\([^)]*\)', '*' -replace '\$\w+(\.\w+)?', '*'
@@ -182,6 +199,7 @@ Describe 'the package folder' {
             }
         }
         $asked | Should -BeGreaterThan 7
+        $passedOn | Should -Be 1
     }
 
     It 'the tool never writes into a folder that is there, or into the clone' {
@@ -196,6 +214,63 @@ Describe 'the package folder' {
             Test-Path -LiteralPath $inside | Should -BeFalse
         }
         finally { if (Test-Path -LiteralPath $inside) { Remove-Item -LiteralPath $inside -Recurse -Force } }
+    }
+}
+
+Describe 'Get-SfFactoryBlobSet: many blobs from one git process, each checked (SF-CI-FAST-1)' {
+    BeforeAll {
+        function Get-SfTestAnswer {
+            <# What git cat-file --batch writes for these texts, as text in Latin-1. #>
+            param([string[]]$Text)
+            -join @(foreach ($t in $Text) { "$(Get-SfTestBlobId $t) blob $($t.Length)`n$t`n" })
+        }
+        function Get-SfTestBlobId { param([string]$Text) InModuleScope SoftwareFactory -Parameters @{ t = $Text } { param($t) Get-SfGitBlobIdOfBytes -Bytes ([System.Text.Encoding]::Latin1.GetBytes($t)) } }
+        function Read-SfTestSet {
+            <# The set for -Text, by the paths p0, p1 and so on, when git gives -Answer. #>
+            param([string[]]$Text, [string]$Answer, [int]$Code = 0)
+            $blobs = [ordered]@{}
+            for ($i = 0; $i -lt $Text.Count; $i++) { $blobs["p$i"] = Get-SfTestBlobId $Text[$i] }
+            InModuleScope SoftwareFactory -Parameters @{ b = $blobs; a = $Answer; c = $Code } {
+                param($b, $a, $c)
+                Mock Invoke-SfGitBytes { @{ ExitCode = $c; Bytes = [System.Text.Encoding]::Latin1.GetBytes($a) } }
+                Get-SfFactoryBlobSet -Blobs $b
+                Should -Invoke Invoke-SfGitBytes -Times 1 -Exactly -ParameterFilter { ($Arguments -join ' ') -ceq 'cat-file --batch' -and $InputText -ceq ((@($b.Values) -join "`n") + "`n") }
+            }
+        }
+        $script:texts = 'one', '', "two`nlines`n", "a null $([char]0) and $([char]255)"
+        $script:good = Get-SfTestAnswer $script:texts
+    }
+
+    It 'gives the bytes of each file, an empty one and one with line feeds too, from one call' {
+        $set = Read-SfTestSet $script:texts $script:good
+        $set.Count | Should -Be 4
+        for ($i = 0; $i -lt 4; $i++) { [System.Text.Encoding]::Latin1.GetString($set["p$i"]) | Should -BeExactly $script:texts[$i] }
+    }
+
+    It 'throws when <Case>' -ForEach @(
+        @{ Case = 'git ends with an error'; Want = 'git could not read the files of the commit (code 128).'; Code = 128; Change = { param($a) $a } }
+        @{ Case = 'git gives nothing'; Want = 'git could not read p0.'; Code = 0; Change = { param($a) '' } }
+        @{ Case = 'the clone does not have a blob'; Want = 'git could not read p0.'; Code = 0; Change = { param($a) $a -replace '^([0-9a-f]{40}) blob 3\none', '$1 missing' } }
+        @{ Case = 'the answer is of another blob'; Want = 'git could not read p0.'; Code = 0; Change = { param($a) ('0' * 40) + $a.Substring(40) } }
+        @{ Case = 'the object is no blob'; Want = 'git could not read p0.'; Code = 0; Change = { param($a) $a -replace '^(\S+) blob', '$1 tree' } }
+        @{ Case = 'the size does not fit in a number'; Want = 'git could not read p0.'; Code = 0; Change = { param($a) $a -replace '^(\S+ blob) 3', '$1 99999999999' } }
+        @{ Case = 'other bytes come under the id'; Want = 'The bytes git gave for p0 are not its blob *'; Code = 0; Change = { param($a) $a -replace '\Aone|(?<=blob 3\n)one', 'eno' } }
+        @{ Case = 'the last bytes are cut off'; Want = 'git did not give all the bytes of p3.'; Code = 0; Change = { param($a) $a.Substring(0, $a.Length - 3) } }
+        @{ Case = 'the last line feed is cut off'; Want = 'git did not give all the bytes of p3.'; Code = 0; Change = { param($a) $a.Substring(0, $a.Length - 1) } }
+        @{ Case = 'the bytes do not end where the size says'; Want = 'git did not give all the bytes of p0.'; Code = 0; Change = { param($a) $a -replace '(?<=blob )3(?=\none)', '2' } }
+        @{ Case = 'the answer goes on after the last file'; Want = 'git gave more bytes than the files of the commit.'; Code = 0; Change = { param($a) $a + 'x' } }
+    ) {
+        $changed = & $Change $script:good
+        if (-not $Code) { $changed | Should -Not -BeExactly $script:good }
+        { Read-SfTestSet $script:texts $changed $Code } | Should -Throw -ExpectedMessage $Want
+    }
+
+    It 'runs no git for a value that is no blob id, and none for no file' {
+        InModuleScope SoftwareFactory {
+            Mock Invoke-SfGitBytes { throw 'git ran' }
+            { Get-SfFactoryBlobSet -Blobs @{ p = "HEAD`n" + ('0' * 40) } } | Should -Throw -ExpectedMessage 'p has no blob id.'
+            (Get-SfFactoryBlobSet -Blobs @{}).Count | Should -Be 0
+        }
     }
 }
 

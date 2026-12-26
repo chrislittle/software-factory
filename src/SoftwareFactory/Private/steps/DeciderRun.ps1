@@ -37,12 +37,11 @@ function Get-SfDeciderPromptText {
 }
 
 function Get-SfDeciderInputSchemaText {
-    <# The decider-input schema (Get-SfFactoryFilePath says where it is). #>
+    <# The decider-input schema (Read-SfFactorySchema). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/decider-input.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/decider-input.schema.json'
 }
 
 function Test-SfDeciderReason {
@@ -164,9 +163,7 @@ function New-SfDeciderInput {
     # Each angle bracket is written as its JSON escape, as in the answer
     # comment, so no text of the data looks like a marker to a reader.
     $json = $doc | ConvertTo-Json -Depth 5 -EscapeHandling EscapeHtml
-    $tjErrors = $null
-    $ok = Test-Json -Json $json -Schema (Get-SfDeciderInputSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
-    if (-not $ok -or @($tjErrors).Count) { throw 'The decider-input schema refuses the data. The decider gives no data to the model.' }
+    if (@(Get-SfSchemaProblem -Json $json -SchemaText (Get-SfDeciderInputSchemaText)).Count) { throw 'The decider-input schema refuses the data. The decider gives no data to the model.' }
     [pscustomobject]@{ Json = $json; Cause = $null }
 }
 

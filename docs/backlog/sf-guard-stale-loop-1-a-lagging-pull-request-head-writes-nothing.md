@@ -91,7 +91,8 @@ SF-READ-WAIT-TIME-1 was built again: a failed read no longer uses
   status left it: a head commit that moved, or a title with no item ID. A later
   stale head then continued the old count, and its reason gave a time from
   before the good run. The write that takes an old count of failed reads away
-  (`Get-SfReadCountReset`) now takes the stale head too. So a push still makes
+  (`Get-SfReadCountReset`) now takes the stale head too, also after a stop that
+  writes no status: a failed step, the step limit and the lock notes. So a push still makes
   no count and no wait, but it has one status write when an old count is there.
 - The stale head stays beside a wait for the owner that the status comment
   shows: no run asks the guard then.

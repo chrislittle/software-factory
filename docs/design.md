@@ -4458,7 +4458,9 @@ reach the owner. Nobody has measured such a lag.
   null. So the next stale head starts at 1.
 - A run whose reads all work, and that finds no stale head, leaves no old
   count, also when its step writes no status (`Get-SfReadCountReset`, section
-  14.1). Examples are a head commit that moved, and a title with no item ID.
+  14.1). Examples are a head commit that moved, a title with no item ID, a
+  stop of such a job, and a question to the decider that GitHub did not
+  confirm.
   Else a later stale head would continue the old count, and its reason would
   give a time from before the good run.
 - One count stays there: the one of a wait for the owner that the status
@@ -7549,6 +7551,28 @@ jobs still started, finished and merged; the batch merged more than it filed; th
 owner was asked things only through Your actions; every OPEN item has a version
 and none is past its limits; one release went through the Releases screen.
 
+### How the factory's own CI runs the tests (SF-CI-FAST-1)
+
+This is about the CI of this repository, not about the CI of a target. The
+owner's target is a CI run of less than 5 minutes.
+
+- **One share of the tests for each job of a matrix.** GitHub and Playwright
+  document this shape. Each job makes the split from the commit alone, and the
+  last job, `CI result`, passes only when every share passed.
+- **The split uses measured times,** from `tests/test-timings.json`. That file
+  is in the repository, so every job reads the same times. It becomes old, so a
+  run gives a warning when it no longer fits.
+- **The cut stays at the file.** Only a very heavy file runs in parts.
+- **More work on each machine first, more jobs last.** A job runs one group of
+  tests for each of its 4 processors, and the analyzer runs beside them. The
+  same rule is used on a PC and in a cloud session. Each job more takes a place
+  from another pull request, because GitHub limits the jobs that run at once.
+- **Pester stays at 5.9.1, with the factory's own runner.** Run.Parallel of
+  Pester 6 is marked experimental.
+
+The sources, the measurements and what is not measured are in
+[SF-CI-FAST-1](backlog/sf-ci-fast-1-a-whole-ci-run-takes-under-5-minutes.md).
+
 ## 11. The Software Factory app
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1 (the owner can reverse it; section
@@ -7906,7 +7930,7 @@ Content-Security-Policy. These things are different:
 | A paid read of the trust code by a person (SF-HUMAN-SECURITY-READ-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): no. A GitHub Copilot model of another family reads all the trust code once (SF-TRUST-CROSS-FAMILY-READ-1). The owner's words: "I have no funding to pay anyone". |
 | Code signing of the factory's releases (SF-SIGNING-1) | not decided. Put off by the owner on 2026-12-10 until a job goes through the sandbox (SF-FLOWS-1). Azure Artifact Signing was measured to accept the owner's credit subscription; the account was then deleted. |
 | A PowerShell Gallery account and its API key (section 14.6) | the owner makes them and publishes from his own PC, with the key in his own keeping, never in a repository secret; the build session never holds it |
-| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. The job is a matrix of 3 shares of the test files, as the Linux job is. It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
+| A Windows CI job for the factory (SF-CI-WINDOWS-1) | Decided 2026-12-10 by the owner (SF-OWNER-DECISIONS-1): one `windows-latest` job that `CI result` needs. The job is a matrix of shares of the test files, as the Linux job is (4 on each system since SF-CI-FAST-1). It costs no money: GitHub-hosted runners are free in a public repository (https://docs.github.com/en/billing/concepts/product-billing/github-actions, read 2026-12-10). |
 | What starts the PC workers (section 7, How a worker starts; SF-PC-WORKERS-DECISION-1) | Decided 2026-11-30. The owner's part: a work type on the PC is a valid choice, the catalogue keeps its PC work types, the owner presses nothing to start a worker, and nothing uses Windows Task Scheduler. The maintainer's part, not an owner decision: one local scheduled task of Claude Code Desktop runs a command of the factory module, on Windows or macOS. |
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions environment `factory-copilot-start`, which allows only the default branch, never a repository secret (the security pass of review round 1, 2026-12-15); a private target on GitHub Free has no environment secrets, so there the agent cannot start with no PC. The factory warns before the token expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
@@ -8660,11 +8684,12 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   Some steps write no status: a wait for the owner that the status comment
   shows, a title with no item ID, a question to the decider that GitHub did
   not confirm (section 6), and a guard decision on a head commit that moved
-  (section 5). If a count or a mark is there after such a step, the run takes
-  it away in one more status write, on the status comment as it was
-  (`Get-SfReadCountReset`). Else a later failed read would continue the old
-  count, and the reason would say that each run since then failed. The rules
-  of that write:
+  (section 5). With no item ID in the title, a stop of the job also writes no
+  status, only the label. If a count or a mark is there after such a step or
+  such a stop, the run takes it away in one more status write, on the status
+  comment as it was (`Get-SfReadCountReset`). Else a later failed read would
+  continue the old count, and the reason would say that each run since then
+  failed. The rules of that write:
   - The item, the state, the round and what "done" means stay. A wait for the
     owner that the comment shows keeps its reason and `needsOwner`. Else the
     reason was the one of a failed read, and it becomes the reason of the step.
@@ -8673,7 +8698,11 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   - It is the last write of the run, after the comment and the label of the
     step. A run that stops before it leaves it to the next run that looks at
     the job. If the write fails, the run writes nothing more, and a later run
-    tries again.
+    tries again. If that write fails in each run, each of those runs also posts
+    its claim and its release on the lock issue.
+  - A stop whose own status write failed gets no second write in that run.
+    GitHub can have accepted the write, and the old text would take the reason
+    of the stop away. A later run whose reads all work takes the count away.
   - The same write takes an old stale head away (section 5, A stale head that
     stays). Beside a wait for the owner that the comment shows, the stale head
     stays.
@@ -8681,7 +8710,9 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
     that can be read, nothing is written, and the run posts no claim for it.
   - If the comment shows a wait for the owner and the label is off, the write
     waits for the job's next step: a new time on that wait would make the
-    removal by the owner look old.
+    removal by the owner look old. If the owner removes the label between the
+    read and this write, that removal does not count. The label comes back, and
+    the owner removes it again.
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
@@ -9590,6 +9621,9 @@ package holds it when SF-RELEASE-RECORD-1 is built. The rules:
 - One function, `Get-SfFactoryFilePath`, gives the path of such a file. No
   other part of the module makes a path that leaves the module folder, and
   a test holds that.
+- `Read-SfFactorySchema` gives the text of a schema through that function. It
+  reads each schema one time in a process, as the module reads its own code
+  one time.
 - The function knows three places of the module, each from a sign. The name
   `src/SoftwareFactory` alone is no sign: any repository can have it.
 

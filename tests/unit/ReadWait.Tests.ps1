@@ -183,6 +183,14 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
         $out.staleHead.guardCommit | Should -BeExactly ('2' * 40)
     }
 
+    It 'a step that ends the wait for the owner takes its stale head away too' {
+        $stale = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 3; since = '2026-12-24T09:30:00Z' }
+        $out = Get-SfResetOf @{ failedReadRuns = 0; failedReadSince = $null; staleHead = $stale; needsOwner = $true } -Labels @('factory:to-sort') -Ends
+        $out | Should -Not -BeNullOrEmpty
+        $out.staleHead | Should -BeNullOrEmpty
+        $out.needsOwner | Should -BeFalse
+    }
+
     It 'nothing to write: <What>' -ForEach @(
         @{ What = 'no count'; Give = @{ Change = @{ failedReadRuns = 0; failedReadSince = $null } } }
         @{ What = 'a read of this run failed'; Give = @{ Failed = @('the branch') } }
