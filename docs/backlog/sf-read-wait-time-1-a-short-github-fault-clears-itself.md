@@ -299,3 +299,59 @@ the rule left out for each of the three kinds of stop; a second write after a
 stop that wrote its status; the old read kept after the step limit, and after a
 failed step; the wrong reason; a failed write that nothing catches; and a run
 line with no sentence about that write.
+
+**Review of bda2da90** (2026-12-26, FIX FIRST, one low finding).
+
+- **The finding.** A stop at Merged also had no status to write. The run then
+  gave the reason of the title, also when the title was correct. The next runs
+  kept that false reason.
+- **The cause is wider than the stop.** The job status schema refuses each new
+  status document at Merged with no merge record, at Stopped with no item ID
+  in the title, and with a work type label that is no work type key.
+- **The rule.** The step table then writes the wait on the status comment as it
+  was: its item, state and merge record stay. The reason is the one of the
+  stop, `needsOwner` is true, and the count goes away. The next runs keep it.
+- **Where a stop still has no status to write** (design section 14.1), and the
+  reason that the owner gets:
+
+| State | Title | Status comment | Reason |
+|---|---|---|---|
+| To sort, Ready, Building, Review, CI | no item ID | any | the title |
+| Merged | no item ID | does not show the merge | the title (section 4) |
+| Merged; Stopped with no item ID; a wrong work type label | any | none, or not readable | no count is there; the run's line gives the stop |
+
+- **The stop takes the words of the title only when the read job has
+  `noItemNote`.** Else it takes its own reason.
+
+The other places that pick a reason when a step wrote no status:
+
+- **A part of the job that nobody can read**, at Merged and at Stopped with no
+  item ID: the run wrote "could not write the status comment" there. It now
+  writes the true cause.
+- **To sort, Merged and Stopped with good reads:** the count went away, but the
+  words of the failed read stayed. The reason is now the one of the wait.
+- **The owner removes the label at Merged or Stopped:** the comment showed the
+  old wait for ever. The next run that steps the job ends it.
+- **A title with no item ID, and a guard decision on a head commit that moved**,
+  after the owner ended an old wait: the count stayed. It now goes away.
+
+Each path that ends a run with a count over 0, traced again: a failed read;
+comments that GitHub did not give; a run that did not get the lock or lost it;
+the time limit before a read; a status write that failed; and a stop that threw
+before it read the job. A later run whose reads all work takes the count away
+in each case. At Merged and Stopped that run is one for an event of the job
+(SF-READ-WAIT-END-MERGED-1).
+
+Changed in another item: SF-MERGED-HAND-LABEL-1 now says what is left of it.
+
+Tests: whole runs at Merged and Stopped, with the lock and with no lock, for a
+write that fails one time, a part that nobody can read, and the limit of the
+lock notes. Each looks at the reason, at two more runs, and at the removal of
+the label. The step table test has each state, with both titles and with the
+label on and off. The test of the count at To sort, Merged and Stopped held the
+old reason. It has the new one, with a comment.
+
+Mutation checks: 22 applied, 22 caught. Two were not caught at first, and each
+got a test: a worker start that stayed beside a refused status document, and a
+late comment beside a title with no item ID. A third one had no effect. It
+showed a line that did nothing, and that line is gone.

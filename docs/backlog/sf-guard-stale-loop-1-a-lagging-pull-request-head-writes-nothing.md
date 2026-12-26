@@ -140,8 +140,8 @@ The independent review of fb5feafb said SHIP. It gave three small points:
    With no branch, that never occurs. Now the reason names the branch, and says
    to restore it at the head commit of the job, or to close the job ticket.
    The coordinator gives the step table `staleHeadNoBranch` for this.
-3. **An old reason at Merged and Stopped.** It was there before this item. It
-   is now a case of SF-MERGED-HAND-LABEL-1.
+3. **An old reason at Merged and Stopped.** It was there before this item. The join
+   with SF-READ-WAIT-TIME-1 (below) solves it.
 
 Tests: the step table for each value of `staleHeadNoBranch`, for a removed
 label with the wait shown and not shown, and for a changed round. Whole runs
@@ -154,3 +154,26 @@ against the copy with only some groups of tests, as before.
 Checks of this part: `Coordinator.Tests.ps1` 1443 passed, `StepTable.Tests.ps1` 815,
 `ModuleWords.Tests.ps1` 207, `Boundary.Tests.ps1` 266, `NoLiveIdentifiers.Tests.ps1` 28,
 `Ledger.Tests.ps1` 20 and `SourceHygiene.Tests.ps1` 13, with no failure. The full suite did not run.
+
+### Second join with SF-READ-WAIT-TIME-1 (7ec5ceaa, 2026-12-26)
+
+- The stale head follows the same resets as the count of failed reads. It goes
+  when a push or a title with no item ID comes after the owner ended the wait,
+  at a stop, and at Merged and Stopped with the label off. It stays beside a wait
+  that the comment shows with the label on.
+- **A defect of the join.** When the schema refused the status document of a
+  stale head, the step table wrote the label two times, and before the status.
+  Now the order is the one of the step, with one label write. Under the limit,
+  the wait has another reason, so the count goes.
+- No whole run reaches that case today: the question to the guard has a status
+  document too, and the schema refuses that one first. The tests of that rule
+  are in the step table only.
+- The old reason at Merged and Stopped was measured with the fake GitHub, and it
+  is gone. SF-MERGED-HAND-LABEL-1 says what is still open.
+
+Tests: whole runs with the lock and with no lock, for a push and for a title
+with no item ID after the owner ended the wait; for Merged and Stopped with the
+label removed, with no label, and with a part that nobody can read; and for a
+work type label that no status document can hold.
+
+@@RES@@

@@ -143,11 +143,12 @@ function Copy-SfStatusWithReadWait {
         and the read wait mark of the step table's context, and its stale head
         (kept only in a run with a failed read; SF-GUARD-STALE-LOOP-1). Every
         other field stays (SF-READ-WAIT-TIME-1). The answer for what "done" means follows
-        the item of the context (SF-DONE-MEANS-INTAKE-1).
+        the item of the context (SF-DONE-MEANS-INTAKE-1). With no item there,
+        the title names no other item, so the answer stays.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context)
-    $doc = Copy-SfStatusAsVersion5 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'])
+    $doc = Copy-SfStatusAsVersion5 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'] -or -not $Context['item'])
     foreach ($field in 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'staleHead') { $doc[$field] = $Context[$field] }
     $doc
 }
@@ -169,26 +170,30 @@ function Get-SfReadCountReset {
         was: its item, state, round and what "done" means. A wait for the
         owner that it shows keeps its reason. Else the reason is the one of a
         failed read, and -Words, the reason of the step, takes its place.
-        -EndsOwnerWait: the step ended the old wait for the owner (a new
-        question to the decider), so the status does not show it again.
+        -EndsOwnerWait: the label is off, and the step comes only after the end
+        of the wait that the comment shows (a question to the decider, the
+        guard) or gives a new reason for the owner (the title). So the status
+        does not show the old wait again. With the label on, the wait stays.
 
         The stale head stays beside a wait for the owner that the comment
         shows: no run asks the guard then, so nothing is known about the two
         heads. The caller does not ask for a run that counted a stale head.
 
-        $null too when the comment shows a wait for the owner and the label
-        is off: the owner can have removed it, and a new time on the comment
-        would make that removal look older than the wait (Get-SfDeciderSeries).
+        $null too when the comment shows a wait for the owner, the label is
+        off and no step ended the wait: the owner can have removed it, and a
+        new time on the comment would make that removal look older than the
+        wait (Get-SfDeciderSeries).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Job, [Parameter(Mandatory)][string]$Words, [Parameter()][switch]$EndsOwnerWait)
     if (@($Job['failedReads'] | Where-Object { $_ }).Count) { return $null }
     $read = ConvertFrom-SfStatusComment -Body $Job['statusComment']
     if ($read.Result -cne 'ok') { return $null }
-    $ownerWait = ($read.Status['needsOwner'] -eq $true -and -not $EndsOwnerWait)
+    $labelOn = (@($Job['labels']) -ccontains 'factory:needs-owner')
+    $ownerWait = ($read.Status['needsOwner'] -eq $true -and ($labelOn -or -not $EndsOwnerWait))
     $oldStale = (-not $ownerWait -and $null -ne $read.Status['staleHead'])
     if ((Get-SfStatusFailedReadRuns -Status $read.Status) -eq 0 -and -not $oldStale) { return $null }
-    if ($ownerWait -and @($Job['labels']) -cnotcontains 'factory:needs-owner') { return $null }
+    if ($ownerWait -and -not $labelOn) { return $null }
     # This write is not about the item, so what "done" means stays as it was,
     # also when the title has no item ID.
     $doc = Copy-SfStatusAsVersion5 -Status $read.Status -Item $Job['item'] -TitleNotRead

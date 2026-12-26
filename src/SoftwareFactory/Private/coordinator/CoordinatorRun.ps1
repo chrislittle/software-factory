@@ -1172,13 +1172,15 @@ function Stop-SfCoordinatorJob {
         }
         catch { $all = $false }
     }
-    # A stop with no status to write (a title with no item ID) leaves no old
-    # count of failed reads. A status write of the stop that failed is not
-    # sent again: GitHub can have accepted it, and a write from the old text
-    # would take the stop's reason away.
+    # A stop with no status to write leaves no old count of failed reads. That
+    # is a title with no item ID (Get-SfNextStep): the title is then the
+    # reason. In every other case the reason is the one of the stop. A status
+    # write of the stop that failed is not sent again: GitHub can have accepted
+    # it, and a write from the old text would take the stop's reason away.
     $countWords = ''
     if (-not @($next.Actions | Where-Object { $_['do'] -ceq 'write-status' }).Count) {
-        $countWords = Clear-SfCoordinatorReadCount -Context $Context -Job $Job -Read $read -Words (Get-SfNoItemWords)
+        $byTitle = $read.Job.Contains('noItemNote')
+        $countWords = Clear-SfCoordinatorReadCount -Context $Context -Job $Job -Read $read -Words $(if ($byTitle) { Get-SfNoItemWords } else { $Reason }) -EndsOwnerWait:$byTitle
     }
     [pscustomobject]@{ Written = $all; OwnerLabel = $ownerLabel; CountWords = $countWords }
 }
@@ -1266,7 +1268,7 @@ function Invoke-SfCoordinatorJobRound {
                 # and takes it away after the claim (SF-READ-WAIT-TIME-1). A
                 # second read of the branch that failed takes nothing away.
                 if ($preGuard.Stale -and -not $preGuard.Moved) { return (& $done "$($preGuard.Stale) It posted no claim." 0 0) }
-                if ($preGuard.Stale -and $null -eq (Get-SfReadCountReset -Job $pre.Job -Words (Get-SfCoordinatorStaleGuardWords))) { return (& $done "$($preGuard.Stale) It posted no claim." 0 0) }
+                if ($preGuard.Stale -and $null -eq (Get-SfReadCountReset -Job $pre.Job -Words (Get-SfCoordinatorStaleGuardWords) -EndsOwnerWait)) { return (& $done "$($preGuard.Stale) It posted no claim." 0 0) }
                 $preNext = $preGuard.Next
                 # The scripts of the work type can be the one read that
                 # fails. While the status comment counts failed reads, the
@@ -1283,7 +1285,7 @@ function Invoke-SfCoordinatorJobRound {
             # A step that writes nothing, beside an old count of failed reads
             # (SF-READ-WAIT-TIME-1) or an old stale head
             # (SF-GUARD-STALE-LOOP-1): the run claims to take it away.
-            if ($null -ne $preNext -and $preNext.Step -cnotin 'read-wait', 'stale-head' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason)) { $need = $null }
+            if ($null -ne $preNext -and $preNext.Step -cnotin 'read-wait', 'stale-head' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason -EndsOwnerWait:($pre.Job.Contains('noItemNote')))) { $need = $null }
         }
         catch { $need = $null }
         if ($null -ne $need -and -not $need.Act) { return (& $done $need.Line 0 0) }
@@ -1411,7 +1413,8 @@ function Invoke-SfCoordinatorJobRound {
 
         $next = Get-SfNextStep -Job $read.Job
         # Beside a late comment too, the reason is only the one of the title.
-        $leftWords = if ($read.Job.Contains('noItemNote')) { Get-SfNoItemWords } else { $next.Reason }
+        $endsOwnerWait = $read.Job.Contains('noItemNote')
+        $leftWords = if ($endsOwnerWait) { Get-SfNoItemWords } else { $next.Reason }
         if (@($next.Actions | Where-Object { $_.do -eq 'ask-guard' }).Count) {
             # SF-COORDINATOR-GUARD-1: the guard on the merge proof of this
             # read. A decision on a head that moved writes nothing.
@@ -1420,7 +1423,7 @@ function Invoke-SfCoordinatorJobRound {
             if ($resolved.Stale) {
                 # A second read of the branch that failed is a failed read, so
                 # the run takes no old count away (SF-GUARD-STALE-LOOP-1).
-                if ($resolved.Moved) { $leftWords = $resolved.Stale } else { $leftRead = $null }
+                if ($resolved.Moved) { $leftWords = $resolved.Stale; $endsOwnerWait = $true } else { $leftRead = $null }
                 $outcome = "$($resolved.Stale) The run stopped after $steps steps."
                 break
             }

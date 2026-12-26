@@ -1360,7 +1360,8 @@ still removes the old state label of a move that stopped halfway.
   (section 14.1; SF-READ-WAIT-TIME-1).
 - **Merged and Stopped.** A job there gets no comment and no label. One case is
   different: the label says Merged and the status comment does not show the
-  merge. The merge record needs the item ID, so the owner gets the reason. The
+  merge. The merge record needs the item ID, so the owner gets the reason. A
+  stop of the job there has the same reason, for the same cause. The
   app gives it when the status comment is not there, or shows another state
   and no wait. The app does not read the proof of the merge, as the
   coordinator does.
@@ -4468,6 +4469,14 @@ reach the owner. Nobody has measured such a lag.
   about the two heads. The reason of the wait stays correct with its count. The
   count also stays when another account removed the label and the label rules
   set it again.
+- The count and that reason go together when the wait ends or gets another
+  reason (section 14.1). Examples are a push or a title with no item ID after
+  the owner removed the label, a stop of the job, and Merged or Stopped with the
+  label off.
+- If the schema refuses the new status document, the reason goes on the status
+  comment as it was (section 14.1). Past the limit, the two commits and their
+  count go there. Under the limit, the job waits for another reason, so the
+  count goes.
 - A run with a failed read proves nothing about the two heads: it keeps
   `staleHead` as it was, also beside the read wait mark. The second read of
   the branch is such a read: if it fails, the run takes no count away.
@@ -8680,7 +8689,8 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   same one write. There is no owner flag and no label.
 - If the reads of a run all work, the step writes the count 0. At a state
   that the step table does not move (To sort, Stopped, Merged), the run
-  writes the count 0 on the status comment as it was.
+  writes the count 0 on the status comment as it was. The reason was the one of
+  a failed read, so it becomes the reason of this wait.
 - A run with a failed read repairs no label that a stopped run left half
   done. The status comment is its only write.
 - While the status comment shows a wait for the owner (`needsOwner` true), a
@@ -8691,7 +8701,7 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   shows, a title with no item ID, a question to the decider that GitHub did
   not confirm (section 6), and a guard decision on a head commit that moved
   (section 5). With no item ID in the title, a stop of the job also writes no
-  status, only the label. If a count or a mark is there after such a step or
+  status, only the label (the list is below). If a count or a mark is there after such a step or
   such a stop, the run takes it away in one more status write, on the status
   comment as it was (`Get-SfReadCountReset`). Else a later failed read would
   continue the old count, and the reason would say that each run since then
@@ -8699,8 +8709,11 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   - The item, the state, the round and what "done" means stay. A wait for the
     owner that the comment shows keeps its reason and `needsOwner`. Else the
     reason was the one of a failed read, and it becomes the reason of the step.
-  - A question that GitHub did not confirm ends the old wait for the owner in
-    the status comment. The next run does the same (section 6).
+  - Three steps end an old wait for the owner in the status comment, but only
+    when the label is off: a question that GitHub did not confirm (section 6),
+    a guard decision on a head commit that moved, and a title with no item ID.
+    The first two come only after the owner ended that wait. The third gives
+    the owner a new reason.
   - It is the last write of the run, after the comment and the label of the
     step. A run that stops before it leaves it to the next run that looks at
     the job. If the write fails, the run writes nothing more, and a later run
@@ -8719,6 +8732,25 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
     removal by the owner look old. If the owner removes the label between the
     read and this write, that removal does not count. The label comes back, and
     the owner removes it again.
+- **The reason of a stop, at each state** (SF-READ-WAIT-TIME-1). A stop sets
+  the label and writes its reason with `needsOwner` true, so the next runs keep
+  that reason. The job status schema refuses a new status document in three
+  cases: at Merged, because a stop has no merge record to give; at Stopped with
+  no item ID in the title; and with a work type label that is no work type
+  key. The stop then writes its reason on the status comment as it was. The
+  item, the state and the merge record stay, and the count goes away. A part of
+  the job that the coordinator cannot read does the same. So a stop has no
+  status to write only here:
+  - The title has no item ID, and the state is To sort, Ready, Building, Review
+    or CI. The reason is the one of the title.
+  - The title has no item ID, the label says Merged, and the status comment
+    does not show the merge. The reason is the one of the title (section 4).
+  - The job ticket has no status comment, or not one that can be read, and the
+    schema refuses a new one. Then there is no count.
+- **At Merged and Stopped with the label off**, the first run that steps the
+  job writes the count 0, and the sentence of the state as the reason. It also
+  ends a wait for the owner that the status comment shows: the owner removed
+  the label, and no later step writes the status.
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job

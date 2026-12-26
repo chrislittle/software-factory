@@ -144,12 +144,14 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
         }
     }
 
-    It 'the count goes, and every other field stays; the reason is <Want> (needsOwner <Shown>, the step ends the owner wait: <Ends>)' -ForEach @(
-        @{ Shown = $false; Ends = $false; Want = 'The reason of the step.'; After = $false }
-        @{ Shown = $true; Ends = $false; Want = 'The old wait.'; After = $true }
-        @{ Shown = $true; Ends = $true; Want = 'The reason of the step.'; After = $false }
+    It 'the count goes, and every other field stays; the reason is <Want> (needsOwner <Shown>, the step ends the owner wait: <Ends>, label on: <On>)' -ForEach @(
+        @{ Shown = $false; Ends = $false; On = $true; Want = 'The reason of the step.'; After = $false }
+        @{ Shown = $true; Ends = $false; On = $true; Want = 'The old wait.'; After = $true }
+        @{ Shown = $true; Ends = $true; On = $false; Want = 'The reason of the step.'; After = $false }
+        # With the label on, no step ended the wait that the comment shows.
+        @{ Shown = $true; Ends = $true; On = $true; Want = 'The old wait.'; After = $true }
     ) {
-        $out = Get-SfResetOf @{ needsOwner = $Shown; reason = 'The old wait.' } -Ends:$Ends
+        $out = Get-SfResetOf @{ needsOwner = $Shown; reason = 'The old wait.' } -Ends:$Ends -Labels $(if ($On) { 'factory:needs-owner' } else { 'factory:ready' })
         $out.failedReadRuns | Should -Be 0
         $out.failedReadSince | Should -BeNullOrEmpty
         $out.readWaitAt | Should -BeNullOrEmpty
@@ -189,6 +191,9 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
         $out | Should -Not -BeNullOrEmpty
         $out.staleHead | Should -BeNullOrEmpty
         $out.needsOwner | Should -BeFalse
+        # With the label on, no step ended that wait: the stale head stays.
+        Get-SfResetOf @{ failedReadRuns = 0; failedReadSince = $null; staleHead = $stale; needsOwner = $true } -Ends | Should -BeNullOrEmpty
+        (Get-SfResetOf @{ staleHead = $stale; needsOwner = $true } -Ends).staleHead.runs | Should -Be 3
     }
 
     It 'nothing to write: <What>' -ForEach @(
