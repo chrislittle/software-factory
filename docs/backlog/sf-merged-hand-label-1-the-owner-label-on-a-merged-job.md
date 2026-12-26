@@ -1,44 +1,37 @@
-# SF-MERGED-HAND-LABEL-1: the owner label on a merged job makes a status write that the schema refuses
+# SF-MERGED-HAND-LABEL-1: a stopped job with no item ID and no status comment gives a false "could not write"
 
 **OPEN.** Filed 2026-12-25 by SF-STATUS-NO-ITEM-1 (review round 2). Kind: code.
 
-> **Open board** | Open work | 147 | **SF-MERGED-HAND-LABEL-1** | **The label `factory:needs-owner`, set by hand on a merged job, gives a false "could not write"** |
+> **Open board** | Open work | 147 | **SF-MERGED-HAND-LABEL-1** | **A stopped job with no item ID in the title and no status comment gives a false "could not write"** |
 
 ## What is wrong
 
-The owner can set `factory:needs-owner` by hand on an open job ticket with the
-label `factory:merged`. The step table then makes a status document with the
-reason "The job waits for the owner." (`Get-SfNextStep.ps1`, the block for a
-job that has the label). That document has no merge record. The `job-status`
-schema refuses the state `merged` with no merge record. Each run then answers
-"Not known: the coordinator could not write the status comment." The status
-comment stays as it was.
+A job ticket has the label `factory:stopped`, no item ID in its title and no
+status comment. The owner sets `factory:needs-owner` by hand. The step table
+makes a status document with no item ID, and the `job-status` schema refuses
+it. There is no status comment that can hold the reason. Each run then answers
+"Not known: the coordinator could not write the status comment." That reason is
+false. SF-READ-WAIT-TIME-1 measured this on the step table on 2026-12-26.
 
-A stopped job whose title has no item ID has the same result, because the
-document then has no item ID.
+Two rules have no test for a label that the owner set by hand:
 
-Measured 2026-12-25 with the fake GitHub of `Coordinator.Tests.ps1`, two runs
-for each case. No comment was written.
+- At Merged, the answer is "The job waits for the owner." No status document is
+  made, and the merge record stays.
+- At Stopped with no item ID in the title and with a status comment, the reason
+  goes on that comment as it is. The next runs write nothing.
 
-## What is left (measured 2026-12-26 on the step table, by SF-READ-WAIT-TIME-1)
-
-- At Merged with the label set by hand, the answer is now "The job waits for
-  the owner." No status document is made, and the merge record stays.
-- At Stopped with no item ID in the title, the reason now goes on the status
-  comment as it is. The next runs write nothing.
-- Still wrong: a stopped job with no item ID in the title and **no status
-  comment**. Each run answers "Not known: the coordinator could not write the
-  status comment."
-- The tests of the first two cases for a label set by hand are not written.
-- Solved, and not a part of this item: at Merged and Stopped, an ended wait for
-  the owner kept its sentence in the status comment. SF-READ-WAIT-TIME-1 ends it
-  in the first run that steps the job with the label off. The whole-run tests of
-  SF-GUARD-STALE-LOOP-1 show it for the reason with the two head commits.
+SF-READ-WAIT-TIME-1 made these two rules. This item was filed for both cases,
+because each run gave the false reason there too. A third case is also solved:
+at Merged and Stopped with the label off, the comment kept the sentence of an
+ended wait. The whole-run tests of SF-GUARD-STALE-LOOP-1 measure it with the
+fake GitHub, for the reason with the two head commits.
 
 ## What it must prove
 
-- With the label set by hand on a merged job, the step table makes no status
-  document that the schema refuses, and the merge record in the status comment stays.
-- The same for a stopped job whose title has no item ID.
-- The reason that the run gives is true, and it is not a failed write.
+- For a stopped job with no item ID in the title and no status comment, the
+  reason that the run gives is true, and it is not a failed write.
+- A test for the label set by hand on a merged job: no status document that the
+  schema refuses, and the merge record stays.
+- A test for the label set by hand on a stopped job whose title has no item ID,
+  with a status comment.
 - A mutation check for each rule.
