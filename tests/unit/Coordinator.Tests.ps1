@@ -4665,6 +4665,29 @@ Describe 'Invoke-SfCoordinatorRun: a read wait ends by itself, and a wait for th
             (Get-SfStatusDoc $gh).reason | Should -Not -Match 'each run since'
         }
 
+        It 'a title with no item ID beside a late comment, after the owner ended a shown wait: the run takes the old count away, and it writes no label' {
+            $gh = New-SfReadWait $Lock
+            $status = @($gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') })[0]
+            $status.body = InModuleScope SoftwareFactory -Parameters @{ b = [string]$status.body } {
+                param($b)
+                $s = (ConvertFrom-SfStatusComment -Body $b).Status
+                $s['needsOwner'] = $true; $s['reason'] = 'The builder stopped with an error.'
+                ConvertTo-SfStatusComment -Status $s
+            }
+            $gh.issues['7'].title = 'a demo item'
+            Mock -ModuleName SoftwareFactory Get-SfNoItemNote { 'late' }
+            $null = Invoke-SfHostRun $Lock '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.failedReadRuns | Should -Be 0
+            $doc.readWaitAt | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+            $gh.issues['7'].labels | Should -Not -Contain $script:ownerLabel
+            $writes = $gh.writes
+            $null = Invoke-SfHostRun $Lock '7'
+            $gh.writes | Should -Be $writes
+        }
+
         It 'a stop with no status to write and a correct title gives its own reason, never the one of the title' {
             # No state of the step table gives this now: the mock does.
             $gh = New-SfReadWait $Lock

@@ -2438,6 +2438,16 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         $none.Reason | Should -BeExactly 'Not known: the coordinator could not write the status comment.'
     }
 
+    It 'a step that starts a worker, and a status document that is refused: no worker starts, with or without a status comment' {
+        $good = New-SfJob @{ statusComment = (New-SfCountedBody 0 -Labels @('factory:ready', 'worker:pc-claude')) }
+        Get-SfDoOrder (Get-SfStep $good) | Should -Match 'start-worker'
+        $good.labels = @('factory:ready', 'worker:PC Claude')
+        Get-SfDoOrder (Get-SfStep $good) | Should -Be 'labels,write-status'
+        @((Get-SfDo (Get-SfStep $good) 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        $good.statusComment = $null
+        Get-SfDoOrder (Get-SfStep $good) | Should -Be 'labels'
+    }
+
     It 'a stop at Merged with a reason that no status document can hold: the job still gets the label' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.merged.json')) | ConvertFrom-Json -AsHashtable
         $doc.issue = 7; $doc.item = 'SF-DEMO-1'; $doc.round = 1

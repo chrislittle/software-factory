@@ -1355,7 +1355,6 @@ function Invoke-SfCoordinatorJobRound {
 
         $leftRead = $read
         $leftWords = 'All reads of this job work again.'
-        $endsOwnerWait = $false
 
         # A run with a failed read repairs no label: its one write is the
         # count of failed reads (design section 14.1; review note b). The
