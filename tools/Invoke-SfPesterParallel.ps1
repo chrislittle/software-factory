@@ -881,9 +881,13 @@ function Get-SfTimingWarnings {
         were old: 16 of 87 files had no time, and AppSnapshot.Tests.ps1 took 4
         times its time. So a run says it when:
         - more than a tenth of the units have no measured time;
-        - a unit took over 60 s more than planned. The plan is scaled first by
-          the median of measured to planned time in this run, so a slower
-          machine alone gives no warning;
+        - a unit took over 60 s more than planned, and over one and a half
+          times its plan. The plan is scaled first by the median of measured
+          to planned time in this run, so a slower machine alone gives no
+          warning. The second part is for a machine that is many times slower:
+          there 60 s is a small part of a file's time. In CI run 51995134978 a
+          file of 371 s with a scaled plan of 296 s gave a warning, with a
+          plan that was right (SF-CI-FAST-TIMES-1);
         - a unit is heavier than the even part of one group, so it limits CI.
         The last two need measured times, so a split by size gives neither.
     .PARAMETER Units
@@ -917,7 +921,7 @@ function Get-SfTimingWarnings {
         $late = @(foreach ($unit in $Units) {
                 if (-not $Ran.ContainsKey($unit.Key)) { continue }
                 $planned = $unit.Weight / 1000 * $ratio
-                if ([double]$Ran[$unit.Key] -gt $planned + 60) { '{0} ({1} s, planned {2} s)' -f $unit.Key, ([double]$Ran[$unit.Key]).ToString('0', $inv), $planned.ToString('0', $inv) }
+                if ([double]$Ran[$unit.Key] -gt [Math]::Max($planned + 60, $planned * 1.5)) { '{0} ({1} s, planned {2} s)' -f $unit.Key, ([double]$Ran[$unit.Key]).ToString('0', $inv), $planned.ToString('0', $inv) }
             })
         if ($late.Count) { "These took over 60 s more than the split planned: $($late -join ', '). $refresh" }
     }

@@ -590,6 +590,17 @@ Describe 'Get-SfTimingWarnings: an uneven split is said, and never fails a run' 
         $script:ran['U5'] = 40.0
     }
 
+    It 'does not name a unit on a machine many times slower, up to one and a half times its plan' {
+        # SF-CI-FAST-TIMES-1: 20 s planned, on a machine that is 8 times
+        # slower, so 160 s. 240 s is 80 s more, and 10 s at the usual speed.
+        $ran = @{}
+        foreach ($n in 0..9) { $ran["U$n"] = 160.0 }
+        $ran['U5'] = 240.0
+        @(Get-SfTimingWarnings -Units $script:units -Ran $ran -Groups 6) | Should -BeNullOrEmpty
+        $ran['U5'] = 240.1
+        @(Get-SfTimingWarnings -Units $script:units -Ran $ran -Groups 6) | Should -Match 'planned: U5 \(240 s, planned 160 s\)'
+    }
+
     It 'names AppSnapshot.Tests.ps1 at the speed of CI, where it made share 1 slow, and not on a fast machine' {
         # Planned: the timings file of 2026-12-24. Measured: a run of
         # 2026-12-25 on the build machine. Share 1 took 5.4 times as long in CI
