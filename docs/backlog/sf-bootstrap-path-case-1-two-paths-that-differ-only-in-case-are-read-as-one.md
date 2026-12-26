@@ -1,8 +1,8 @@
 # SF-BOOTSTRAP-PATH-CASE-1: the bootstrap reads two target files whose paths differ only in case as one
 
-**OPEN.** Filed 2026-12-24 by the review of SF-BOOTSTRAP-VOUCH-2. Kind: code.
+**DONE 2026-12-25.** PR: fix/sf-ci-called-files-1-called-files-are-read. Filed 2026-12-24 by the review of SF-BOOTSTRAP-VOUCH-2. Kind: code.
 
-> **Open board** | Open work | 30 | **SF-BOOTSTRAP-PATH-CASE-1** | **Two files of the target whose paths differ only in case count as one file** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-BOOTSTRAP-PATH-CASE-1** | 2026-12-25. **Two files of the target whose paths differ only in case count as two files** |
 
 ## What is wrong
 
@@ -28,3 +28,18 @@ the shape (traced, not measured on a real target):
 - A target that has only the path in another case gets the factory's file
   planned, or a stop that names both paths (test).
 - A mutation check: with a table that ignores case, the tests fail.
+
+## Done (2026-12-25)
+
+SF-CI-CALLED-FILES-1 built it, and SF-CI-FAST-1 checked it and closed this item
+on 2026-12-26, on main at 440d0143. The tables of the target's files, of the
+blob ids, of the imported entries and of the module copy see case. A target that
+has a file of the factory only in another case gets a stop or a line that names
+both paths.
+
+Mutations in a copy: 6 applied, 6 caught. Each of the five tables ignores case
+again (the module copy has two), and a file in another case counts as the
+exact file.
+
+The advice for a whole folder in another case names only one file:
+SF-BOOTSTRAP-FOLDER-CASE-1.

@@ -43,12 +43,11 @@ function Get-SfWorkerScriptKind {
 }
 
 function Get-SfWorkerScriptSchemaText {
-    <# The worker-script-input or worker-script-result schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The worker-script-input or worker-script-result schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][ValidateSet('input', 'result')][string]$Document)
-    $schemaPath = Get-SfFactoryFilePath -Path "schemas/worker-script-$Document.schema.json"
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path "schemas/worker-script-$Document.schema.json"
 }
 
 function New-SfWorkerScriptInput {

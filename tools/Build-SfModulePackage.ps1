@@ -112,11 +112,12 @@ foreach ($rel in $around) {
 }
 # Every file is read and checked before the first one is written, so a stop
 # here leaves no half package.
-$bytes = @{}
+$wanted = [ordered]@{}
 foreach ($rel in $copies.Keys) {
     if (-not $blobs.Contains($rel)) { throw "The package needs $rel, and commit $commit does not hold it." }
-    $bytes[$rel] = Get-SfFactoryBlobBytes -Blob $blobs[$rel] -Path $rel
+    $wanted[$rel] = $blobs[$rel]
 }
+$bytes = Get-SfFactoryBlobSet -Blobs $wanted
 
 $status = Invoke-SfGitBytes -Arguments @('status', '--porcelain', '-z', '--no-renames', '--', 'src/SoftwareFactory', 'schemas', 'src/app', 'docs/agent-guide.md', 'LICENSE')
 if ($status.ExitCode -ne 0) { throw "git status ended with code $($status.ExitCode) in $repoRoot." }

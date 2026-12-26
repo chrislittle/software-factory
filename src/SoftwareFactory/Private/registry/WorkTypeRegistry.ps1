@@ -12,29 +12,22 @@
 # one shared limit with two sizes is never read as a guess.
 
 function Get-SfWorkTypeSchemaText {
-    <# The work-types schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The work-types schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/work-types.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/work-types.schema.json'
 }
 
 function Test-SfWorkTypeDocument {
     <#
         Checks one JSON text against the work-types schema. Returns the
-        problems, one string each; empty means the schema accepts it.
-        Test-Json's answer alone is not enough: it can answer True and still
-        write an error (measured in tests/unit/Schemas.Tests.ps1, SF-MODULE-1),
-        so every error it writes counts.
+        problems, one string each; empty means the schema accepts it
+        (Get-SfSchemaProblem).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Json, [Parameter(Mandatory)][string]$SchemaText)
-    $tjErrors = $null
-    $ok = Test-Json -Json $Json -Schema $SchemaText -ErrorAction SilentlyContinue -ErrorVariable tjErrors
-    $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
-    if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
-    $messages
+    Get-SfSchemaProblem -Json $Json -SchemaText $SchemaText
 }
 
 function ConvertFrom-SfWorkTypeRegistry {
