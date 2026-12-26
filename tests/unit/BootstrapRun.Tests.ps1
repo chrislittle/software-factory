@@ -943,7 +943,7 @@ Describe 'Invoke-SfBootstrap: the run' {
     It 'writes nothing on a second run against a target that has everything' {
         InModuleScope SoftwareFactory {
             $first = New-SfBootstrapPlan -Target $script:runTarget -Tools @{ gh = $true; claudeCode = $true; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ acceptUnproven = @('routines-coordinator', 'routine-decider', 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
-            $files = @{}; foreach ($k in $script:runTarget.files.Keys) { $files[$k] = $script:runTarget.files[$k] }
+            $files = [hashtable]::new([System.StringComparer]::Ordinal); foreach ($k in $script:runTarget.files.Keys) { $files[$k] = $script:runTarget.files[$k] }
             foreach ($f in $first.Files) { $files[$f.path] = $f.text }
             $script:runTarget = @{
                 repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; headCommit = 'b' * 40; paths = @($files.Keys); files = $files

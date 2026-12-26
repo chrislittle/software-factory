@@ -19,8 +19,11 @@
     "mergeBaseCommit",
     "mainCiResult",
     "ciWorkflowPath",
+    "ciWorkflowsNotRead",
     "ciResultJob",
+    "ciCalledFiles",
     "labels",
+    "ownerWait",
     "factoryPaused",
     "version",
     "mergingStoppedForRelease",
@@ -28,7 +31,7 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). Version 6 added continueOnError to ciResultJob (SF-CI-CONTINUE-ON-ERROR-1). The guard reads only version 6.", "const": 6 },
+    "schemaVersion": { "description": "Version 3 added testRecord (SF-FAIL-BEFORE-PASS-AFTER-1). Version 4 added gaming (SF-GAMING-REVIEW-1). Version 5 reads the CI result runs from the jobs of the workflow runs, and a run has no GitHub App field (SF-CI-RESULT-READ-1). Version 6 added continueOnError to ciResultJob (SF-CI-CONTINUE-ON-ERROR-1). Version 7 added ownerWait (SF-OWNER-LABEL-RULE-1). Version 8 added differences to ciResultJob and the field ciWorkflowsNotRead, and found can be null (SF-CI-RESULT-STEP-1). Version 9 added ciCalledFiles (SF-CI-CALLED-FILES-1). The guard reads only version 9.", "const": 9 },
     "pullRequest": {
       "description": "The pull request number the merge call is for, or null when it could not be read. A null or a value that is not a whole number above 0 is Not known, and the guard refuses.",
       "type": ["integer", "null"],
@@ -96,24 +99,72 @@
       "type": ["string", "null"],
       "minLength": 1
     },
+    "ciWorkflowsNotRead": {
+      "description": "Each workflow file on main, at mainHeadCommit, that the factory could not read, so that it could hold the CI result job unseen (SF-CI-RESULT-STEP-1). Empty when it read each one. Null when GitHub did not give the files. ciWorkflowPath is null while the list has a file.",
+      "type": ["array", "null"],
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "ciResultJob": {
-      "description": "The CI result job of the CI workflow, as the head commit holds it (SF-CI-RESULT-NEEDS-1). found false: the file at the head commit has no job named CI result, or the file is not there. missingNeeds: each other job of the workflow that the CI result job does not need. hasAlways: the job runs with if: always(). continueOnError: each job of the workflow, the CI result job too, that has continue-on-error on the job or on a step with a value other than false (SF-CI-CONTINUE-ON-ERROR-1); null when the factory could not read that. Null when it could not be read.",
+      "description": "The CI result job of the CI workflow, as the head commit holds it (SF-CI-RESULT-NEEDS-1). found false: the file at the head commit has no job named CI result, or the file is not there. missingNeeds: each other job of the workflow that the CI result job does not need. hasAlways: the if of the job is exactly always(), with or without the braces of an expression. continueOnError: each job of the workflow, the CI result job too, that has continue-on-error on the job or on a step with a value other than false (SF-CI-CONTINUE-ON-ERROR-1); null when the factory could not read that. differences: what differs between the job, with the workflow around it, and the factory's own job (SF-CI-RESULT-STEP-1); an empty list says that nothing does. found null: the file is there, and its text does not show one clear CI result job. Null when the file could not be read.",
       "oneOf": [
         {
           "type": "object",
           "required": ["found"],
           "additionalProperties": false,
-          "properties": { "found": { "const": false } }
+          "properties": { "found": { "enum": [false, null] } }
         },
         {
           "type": "object",
-          "required": ["found", "missingNeeds", "hasAlways", "continueOnError"],
+          "required": ["found", "missingNeeds", "hasAlways", "continueOnError", "differences"],
           "additionalProperties": false,
           "properties": {
             "found": { "const": true },
             "missingNeeds": { "type": "array", "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" } },
             "hasAlways": { "type": "boolean" },
-            "continueOnError": { "type": ["array", "null"], "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" } }
+            "continueOnError": { "type": ["array", "null"], "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" } },
+            "differences": { "type": "array", "uniqueItems": true, "items": { "enum": ["workflowEnv", "workflowDefaults", "workflowKey", "jobKey", "runsOn", "timeout", "step", "laterStep"] } }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "ciCalledFiles": {
+      "description": "The files of the repository that the CI workflow calls at the head commit, directly or through another one: each reusable workflow and each action (SF-CI-CALLED-FILES-1). continueOnError: each place in such a file that has continue-on-error with a value other than false. notKnown: each call that the factory could not follow, and why. Both lists are empty when the CI workflow calls no file of its repository. Null when the files were not read, or when ciResultJob.found is not true.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["continueOnError", "notKnown"],
+          "additionalProperties": false,
+          "properties": {
+            "continueOnError": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["file", "job", "step"],
+                "additionalProperties": false,
+                "properties": {
+                  "file": { "$ref": "#/$defs/calledFile" },
+                  "job": { "$ref": "#/$defs/calledJob" },
+                  "step": { "$ref": "#/$defs/calledStep" }
+                }
+              }
+            },
+            "notKnown": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["why", "file", "job", "step", "called"],
+                "additionalProperties": false,
+                "properties": {
+                  "why": { "enum": ["usesNotClear", "thisRepository", "dotAction", "notThere", "twoFiles", "notRead", "notClear", "cycle", "limit", "tooSlow", "attributes", "attributesNotRead", "link"] },
+                  "file": { "$ref": "#/$defs/calledFile" },
+                  "job": { "$ref": "#/$defs/calledJob" },
+                  "step": { "$ref": "#/$defs/calledStep" },
+                  "called": { "description": "The workflow file, or the folder of the action (. for the root), that the place calls. For attributes and attributesNotRead: the .gitattributes file with a line that the factory cannot prove leaves that action unchanged, or that was not read. For link: the symbolic link or the submodule, which is the action file, a folder on its path or a .gitattributes file. Null when the entry is about the place itself.", "type": ["string", "null"], "minLength": 1 }
+                }
+              }
+            }
           }
         },
         { "type": "null" }
@@ -123,6 +174,10 @@
       "description": "Every label on the job ticket.",
       "type": ["array", "null"],
       "items": { "type": "string" }
+    },
+    "ownerWait": {
+      "description": "True while the job waits for the owner: the label factory:needs-owner is on the job ticket, or an account that is not an owner removed it (design section 4, The labels of a job ticket that gate a step). false when an owner removed it, or nobody set it. null when a read failed, or when nobody can say who removed it.",
+      "type": ["boolean", "null"]
     },
     "factoryPaused": {
       "description": "True when an owner set the label factory:paused on the control issue (design section 4, The control issue). null when the label was set or removed by another account, or a read failed.",
@@ -160,6 +215,9 @@
     }
   },
   "$defs": {
+    "calledFile": { "description": "The path of the file that holds the place, from the root of the repository.", "type": "string", "minLength": 1 },
+    "calledJob": { "description": "The id of the job in that workflow file. Null in an action, and when the whole file is meant.", "type": ["string", "null"], "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$" },
+    "calledStep": { "description": "The number of the step in the runs of that action, from 1. Null in a workflow, and when the whole file is meant.", "type": ["integer", "null"], "minimum": 1 },
     "commit": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$"

@@ -22,6 +22,21 @@ suite once, mutation checks). This skill holds the traps.
   found no test is a failure.
 - One file: `./tools/Invoke-SfTests.ps1 -TestsOnly -TestPath tests/unit/<File>.Tests.ps1`.
   The node tests: `./tools/Invoke-SfJsTests.ps1`.
+- A very heavy file runs in parts, one or more top-level `Describe` blocks in
+  each (SF-CI-BALANCE-1). Give each its name first, as plain text, and put no
+  loop, `if` or function at the top level: such a file cannot be cut. A
+  `Describe` that makes no test (`-ForEach @()`) passes whole and fails cut.
+- **A missing mandatory parameter asks for a value; it does not throw.**
+  `{ Get-SfX } | Should -Throw` waited for the keyboard with no end
+  (SF-TEST-ONE-FILE-PROMPT-1). The runner now gives every test
+  `-NonInteractive`, where the same call throws. Read the rule from
+  `(Get-Command Get-SfX).ParameterSets` instead of calling.
+- **A test that matches which line follows which in a tool's output can pass
+  here and fail in CI.** Pester writes `::group::Message` between a test's name
+  and its error when `GITHUB_ACTIONS` is `true`, and a child process inherits
+  that variable (SF-TEST-ONE-FILE-PROMPT-1). Start the child without
+  that variable. Run each test that reads the output of a
+  child Pester once with `GITHUB_ACTIONS=true`.
 
 ## The external-call guard
 
@@ -82,6 +97,10 @@ Each of these shapes has passed a broken change in an earlier project:
   writer.
 - **Test data must be able to disagree:** two jobs with the same commit id
   cannot show a guard that reads the wrong commit.
+- A stand-in process id that a real process can have, while the code under
+  test asks the real system about it. The test then fails by chance. Use an id
+  that no process has. Spot: set the id to a live process with a child, and
+  run the test.
 
 ## Mutation checks
 

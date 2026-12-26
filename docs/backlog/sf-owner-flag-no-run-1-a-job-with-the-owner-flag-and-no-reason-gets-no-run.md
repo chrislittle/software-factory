@@ -26,6 +26,16 @@ of an older status comment, until the owner acts on the job ticket. The
 test holds this as a named exception at that stop point. The job state and
 the labels are right.
 
+**A second case: a read wait beside the label** (SF-READ-WAIT-TIME-1, review
+of 46f07441). The status comment does not show the wait yet, because a run
+stopped between the two writes or the owner set the label by hand. Then the
+reads of an event run fail. The run writes the read wait: `needsOwner` false,
+the words of the failed read, and after the limit the mark (`readWaitAt`). When
+GitHub answers again, the hourly run does not step the job, because the label
+is on. So the mark, the words of the failed read and the missing reason stay
+until an event of the job comes. The app then shows the job in Problems for
+that time, although GitHub answers. Nothing starts and nothing merges.
+
 SF-STOP-REASON-KILL-1 is about the words of the next run for the job. This
 item is about the case where no next run comes.
 
@@ -36,4 +46,10 @@ item is about the case where no next run comes.
   flag, or a run with no issue that reads the status of a job with the flag).
 - The kill-resume test of SF-INTAKE-HOURLY-1 at write 3 ends with the reason
   in the status comment, with no named exception.
-- A mutation that drops the fix makes that test fail.
+- A whole-run test of the second case with the lock none: the label on,
+  `needsOwner` false, failed reads in event runs under and past the limit, and
+  then only hourly runs with good reads. The status comment has the reason of
+  the wait, no mark and the count 0, and the label is still on.
+- The count of GitHub reads that the hourly run makes for a job with the
+  label, in the test.
+- A mutation that drops the fix makes each of these tests fail.

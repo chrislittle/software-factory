@@ -25,6 +25,7 @@ BeforeAll {
     )
     $script:owners = @('contoso-owner')
     $script:settings = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) } { param($t) Read-SfTargetSettings -Json $t }
+    $script:registry = InModuleScope SoftwareFactory -Parameters @{ t = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json')) } { param($t) (ConvertFrom-SfWorkTypeRegistry -Json $t).Registry }
 
     function New-SfComment {
         <# One issue comment in GitHub's shape. -Edited gives it an updated_at after its created_at. #>
@@ -37,6 +38,15 @@ BeforeAll {
             created_at               = '2026-11-29T12:00:00Z'
             updated_at               = $(if ($Edited) { '2026-11-29T12:05:00Z' } else { '2026-11-29T12:00:00Z' })
             html_url                 = "https://github.com/contoso/target/issues/7#issuecomment-$Id"
+        }
+    }
+    function New-SfLabelEvent {
+        <# One label event of the job ticket in GitHub's shape (SF-OWNER-LABEL-RULE-1), by the coordinator unless -Login and -App say otherwise. #>
+        param([string]$Name, [string]$Kind = 'labeled', [string]$Login = 'contoso-owner', [AllowNull()][object]$App = 'claude', [string]$At = '2026-11-29T11:00:00Z')
+        $script:eventId = 1 + [long]$script:eventId
+        [ordered]@{
+            id = [long]$script:eventId; event = $Kind; label = [ordered]@{ name = $Name }; actor = [ordered]@{ login = $Login }; created_at = $At
+            performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
         }
     }
     function New-SfStart {
@@ -536,12 +546,15 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
             param([string]$State = 'building', [object[]]$Comments = @(), [AllowNull()][string]$Head = ('a' * 40))
             @{
                 number = 7; sources = @($script:sources | Where-Object { $_['kind'] -ceq 'coordinator' }); trustedSources = $script:sources; owners = $script:owners
-                registry = $null; mergeCall = 'not-allowed'
+                # SF-WORKER-TIME-LIMIT-1: the registry and the clock, one hour after the comments.
+                registry = $script:registry; now = [DateTimeOffset]'2026-11-29T13:00:00Z'; mergeCall = 'not-allowed'
                 issue = @{ title = 'SF-DEMO-1: x'; labels = @(@{ name = "factory:$State" }, @{ name = 'worker:claude-code-pc-builder' }, @{ name = 'round:1' }) }
                 comments = $Comments; branchHead = $Head; branchError = $false; running = $null; runningError = $false; paused = $false; pauseError = $false
                 pulls = @(); pullsError = $false; ciResultRuns = @{ workflowRuns = @(); runJobs = @{} }; ciError = $false; mainBranch = $null; compare = $null; mergedInError = $false
                 # SF-ROUTE-RISK-LABEL-1: main's settings and the compare of the branch, on no risky path.
                 settings = $script:settings; riskCompare = @{ files = @(@{ filename = 'docs/readme.md' }) }; riskError = $false
+                # SF-OWNER-LABEL-RULE-1: the coordinator set each label of the job ticket.
+                labelEvents = @(foreach ($n in "factory:$State", 'worker:claude-code-pc-builder', 'round:1') { New-SfLabelEvent -Name $n })
             }
         }
         function ConvertTo-SfJobOf { param($Read) InModuleScope SoftwareFactory -Parameters @{ r = $Read } { param($r) ConvertTo-SfCoordinatorJob -Read $r } }
@@ -553,6 +566,66 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         @($built.Job.failedReads).Count | Should -Be 0
         @($built.Job.workers).Count | Should -Be 1
         $built.Job.workers[0].state | Should -BeExactly 'running'
+    }
+
+    # SF-WORKER-TIME-LIMIT-1 (design section 14.3): the reader applies the
+    # time limit of the work type to a worker with no end record.
+    It 'the time limit, with a start record at 12:00 and a clock at <Now>: the worker reads as <Want>' -ForEach @(
+        @{ Now = '2026-11-30T12:00:00Z'; Want = 'running' }
+        @{ Now = '2026-11-30T12:01:00Z'; Want = 'failed' }
+        @{ Now = '2026-11-29T11:55:00Z'; Want = 'running' }
+        @{ Now = '2026-11-29T11:54:59Z'; Want = 'not-known' }
+    ) {
+        $rd = New-SfRead -Comments @(New-SfStart -Id 10)
+        $rd.now = [DateTimeOffset]$Now
+        (ConvertTo-SfJobOf $rd).Job.workers[0].state | Should -BeExactly $Want
+    }
+
+    It 'a start record with <Name> is Not known, and the step table makes the job wait for the owner' -ForEach @(
+        @{ Name = 'no time'; Change = { param($rd) $rd.comments[0].Remove('created_at') } }
+        @{ Name = 'an unreadable time'; Change = { param($rd) $rd.comments[0]['created_at'] = 'soon' } }
+        @{ Name = 'no clock in the read'; Change = { param($rd) $rd.Remove('now') } }
+        @{ Name = 'no registry in the read'; Change = { param($rd) $rd.registry = $null } }
+    ) {
+        $rd = New-SfRead -Comments @(New-SfStart -Id 10)
+        & $Change $rd
+        $built = ConvertTo-SfJobOf $rd
+        $built.Job.workers[0].state | Should -BeExactly 'not-known'
+        $next = InModuleScope SoftwareFactory -Parameters @{ j = $built.Job } { param($j) Get-SfNextStep -Job $j }
+        $next.Step | Should -BeExactly 'wait-for-owner'
+        $next.NeedsOwner | Should -BeTrue
+        $next.Reason | Should -BeLike 'Not known: *'
+        @($next.Actions | Where-Object { $_['do'] -eq 'start-worker' }).Count | Should -Be 0
+    }
+
+    It 'a late record that counts comes before the clock: <Name> reads as <Want>' -ForEach @(
+        @{ Name = 'an end record finished'; Kind = 'builder'; Late = 'finished'; Want = 'finished' }
+        @{ Name = 'an end record failed'; Kind = 'builder'; Late = 'failed'; Want = 'failed' }
+        @{ Name = 'a verdict on the start commit'; Kind = 'reviewer'; Late = 'verdict'; Want = 'finished' }
+    ) {
+        $start = if ($Kind -eq 'builder') { New-SfStart -Id 10 } else { New-SfStart -Id 10 -Kind reviewer -Commit $script:headA }
+        $late = if ($Late -eq 'verdict') { New-SfRecord -Id 30 -Kind 'reviewer' -Verdict 'SHIP' -Commit $script:headA -Login 'contoso-reviewer' -App 'claude' } else { New-SfComment -Id 11 -Body "end worker builder round 1 commit none result $Late" }
+        $rd = New-SfRead -State $(if ($Kind -eq 'builder') { 'building' } else { 'review' }) -Comments @($start, $late)
+        $rd.now = [DateTimeOffset]'2026-12-20T12:00:00Z'
+        $w = (ConvertTo-SfJobOf $rd).Job.workers[0]
+        $w.state | Should -BeExactly $Want
+        $w.Contains('pastLimit') | Should -BeFalse
+    }
+
+    It 'a late end record that does not count changes nothing: the worker stays past its limit' {
+        $rd = New-SfRead -Comments @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished' -Login 'stranger'))
+        $rd.now = [DateTimeOffset]'2026-12-20T12:00:00Z'
+        $w = (ConvertTo-SfJobOf $rd).Job.workers[0]
+        $w.state | Should -BeExactly 'failed'
+        $w.pastLimit | Should -BeTrue
+    }
+
+    It 'a cloud worker past its limit gets no start label again; one inside its limit does' {
+        $start = New-SfComment -Id 10 -Body "start worker builder round 1 commit none type claude-cloud-builder`n`nx" -App 'claude'
+        $rd = New-SfRead -Comments @($start)
+        @((ConvertTo-SfJobOf $rd).StartLabels) | Should -Be @('start:builder')
+        $rd.now = [DateTimeOffset]'2026-12-20T12:00:00Z'
+        @((ConvertTo-SfJobOf $rd).StartLabels).Count | Should -Be 0
     }
 
     It 'every key of the step table is there, and the step table answers on it' {
@@ -644,6 +717,73 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         (ConvertTo-SfJobOf $rd).Job.pullRequest.mainMergedIn | Should -BeTrue
         $rd.compare = @{ merge_base_commit = @{ sha = 'e' * 40 } }
         (ConvertTo-SfJobOf $rd).Job.pullRequest.mainMergedIn | Should -BeFalse
+    }
+
+    Context 'the labels that gate a step (SF-OWNER-LABEL-RULE-1)' {
+
+        It 'at <State>, labels that the coordinator set give the step table a clean answer' -ForEach @(@{ State = 'building' }, @{ State = 'review' }, @{ State = 'ci' }) {
+            $rules = (ConvertTo-SfJobOf (New-SfRead -State $State)).Job.labelRules
+            $rules.ownerWait | Should -BeFalse
+            $rules.ownerWait | Should -BeOfType [bool]
+            $rules.round | Should -BeNullOrEmpty
+            $rules.workType | Should -BeNullOrEmpty
+        }
+
+        It 'events that were not read are a failed read, and events not given are Not known' {
+            $rd = New-SfRead
+            $rd.labelEventsError = $true
+            @((ConvertTo-SfJobOf $rd).Job.failedReads) | Should -Be @('the label events of the job ticket')
+            $rd = New-SfRead
+            $rd.Remove('labelEvents')
+            @((ConvertTo-SfJobOf $rd).Job.readErrors) | Should -Be @('the label events of the job ticket')
+        }
+
+        It 'a label with no event is a failed read, and a change by another account is an answer' {
+            $rd = New-SfRead
+            $rd.labelEvents = @()
+            @((ConvertTo-SfJobOf $rd).Job.failedReads) | Should -Be @('who changed the labels of the job ticket')
+            $rd = New-SfRead
+            $rd.labelEvents = @($rd.labelEvents[0], $rd.labelEvents[1], (New-SfLabelEvent -Name 'round:1' -Login 'contoso-worker' -App $null))
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads).Count | Should -Be 0
+            $built.Job.labelRules.round | Should -Not -BeNullOrEmpty
+        }
+
+        It 'a removed wait is an answer also when another part is Not known' {
+            $rd = New-SfRead
+            $rd.labelEvents = @($rd.labelEvents[0], $rd.labelEvents[1], (New-SfLabelEvent -Name 'factory:needs-owner'), (New-SfLabelEvent -Name 'factory:needs-owner' -Kind unlabeled -Login 'contoso-worker' -App $null))
+            $built = ConvertTo-SfJobOf $rd
+            @($built.Job.failedReads).Count | Should -Be 0
+            $built.Job.labelRules.ownerWait | Should -BeTrue
+        }
+
+        It 'the events are needed: <What>: <Want>' -ForEach @(
+            @{ What = 'at To sort'; Labels = @('factory:to-sort'); Status = $null; Want = $true }
+            @{ What = 'at Ready'; Labels = @('factory:ready'); Status = $null; Want = $true }
+            @{ What = 'at CI'; Labels = @('factory:ci', 'round:1'); Status = $null; Want = $true }
+            @{ What = 'at Merged'; Labels = @('factory:merged'); Status = $null; Want = $false }
+            @{ What = 'at Stopped'; Labels = @('factory:stopped'); Status = $null; Want = $false }
+            @{ What = 'with no state'; Labels = @('round:1'); Status = $null; Want = $false }
+            @{ What = 'with the wait label and a status that shows the wait'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $true; Want = $false }
+            @{ What = 'with the wait label and a status that does not show it'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $false; Want = $true }
+            @{ What = 'with no wait label and a status that shows the wait: somebody removed it'; Labels = @('factory:ready'); Status = $true; Want = $true }
+            @{ What = 'with the wait label and no status'; Labels = @('factory:ready', 'factory:needs-owner'); Status = $null; Want = $true }
+            # The status shows Review and round 1: the label repair would
+            # remove round:1 here, so who set the rounds is needed.
+            @{ What = 'with two state labels and two rounds of a stopped step'; Labels = @('factory:review', 'factory:building', 'round:1', 'round:2'); Status = $false; Want = $true }
+            @{ What = 'with two state labels and one round'; Labels = @('factory:review', 'factory:building', 'round:1'); Status = $false; Want = $false }
+            @{ What = 'with a wait that the status shows, and two rounds of a stopped step'; Labels = @('factory:building', 'round:1', 'round:2', 'factory:needs-owner'); Status = $true; Want = $true }
+        ) {
+            $body = $null
+            if ($null -ne $Status) {
+                $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+                $doc.needsOwner = $Status
+                $doc.state = 'review'
+                $doc.round = 1
+                $body = InModuleScope SoftwareFactory -Parameters @{ s = $doc } { param($s) ConvertTo-SfStatusComment -Status $s }
+            }
+            InModuleScope SoftwareFactory -Parameters @{ l = $Labels; b = $body } { param($l, $b) Test-SfLabelRuleNeed -Labels $l -StatusBody $b } | Should -Be $Want
+        }
     }
 
     It 'a deleted head branch with a <State> pull request gives the branch head from the pull request' -ForEach @(@{ State = 'open'; Merged = $null }, @{ State = 'closed'; Merged = '2026-11-29T12:00:00Z' }) {

@@ -50,7 +50,7 @@ function Invoke-SfCopilotAgentStart {
     # The workflow sets GH_TOKEN from the secret. A secret that is not set
     # gives no token: the run then makes no call. The value is never shown.
     if ([string]::IsNullOrWhiteSpace($env:GH_TOKEN)) {
-        $why = 'Not known: the secret FACTORY_COPILOT_START_TOKEN is missing or empty in this run.'
+        $why = 'Not known: this run has no value in the secret FACTORY_COPILOT_START_TOKEN.'
         return [pscustomobject]@{ Start = $false; Outcome = 'not-known'; ExitCode = 1; Report = (Get-SfCopilotAgentStartReport -Reason $why) }
     }
     $moduleManifest = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'SoftwareFactory.psd1'))

@@ -248,7 +248,7 @@ function Select-SfStatusComment {
         return [ordered]@{ result = 'none'; document = $null; reason = $null; commentLink = $null; updatedAt = $null }
     }
     if ($null -eq $CoordinatorSources) {
-        return (& $notKnown 'the settings file was not read, so the factory cannot tell which comment the coordinator wrote.' $null)
+        return (& $notKnown 'the factory did not read the settings file, so it cannot tell which comment the coordinator wrote.' $null)
     }
     # One rule with the coordinator, which finds the comment it rewrites the
     # same way (Find-SfCoordinatorStatusComment, SF-COORDINATOR-1).

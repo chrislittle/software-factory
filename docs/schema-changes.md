@@ -9,15 +9,14 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
-## job-status v4 -> v5 (2026-12-24, SF-GUARD-STALE-LOOP-1)
+## job-status v4 -> v5 (2026-12-26, SF-GUARD-STALE-LOOP-1)
 
 **Change.** `schemaVersion` is 5. One new required field, `staleHead`: null,
 or the stale head that stays. It holds `jobCommit` and `guardCommit` (the
 two commits), `runs` (the runs in a row with them, 1 to 3) and `since` (the
 UTC time from which the coordinator counts). The step table writes it. No
 other field changed. `failedReadSince` and `readWaitAt` came with version 4,
-from SF-READ-WAIT-TIME-1. That is its own pull request, so a coordinator can
-write version 4 before this change merges: each item has its own version.
+from SF-READ-WAIT-TIME-1.
 
 **Why.** A job whose pull request gives the guard another head than the
 branch wrote nothing in each run. No count went up, and the owner was never
@@ -30,19 +29,21 @@ has no stale head, so its count starts at 1. An older document that holds
 reads versions 1 to 5. An app from before this change shows Not known for a
 version 5 comment.
 
-## job-status v3 -> v4 (2026-12-24, SF-READ-WAIT-TIME-1)
+## job-status v3 -> v4 (2026-12-25, SF-READ-WAIT-TIME-1)
 
 **Change.** `schemaVersion` is 4. Two new required fields, each a UTC time
 (`2026-12-24T10:00:00Z`) or null. `failedReadSince` is the time from which
 the coordinator counts the failed reads of `failedReadRuns`. `readWaitAt` is
-the read wait mark: the time at which failed reads alone made the job wait
-for the owner. A document with `readWaitAt` must have `needsOwner` true and a
-`failedReadSince`. No other field changed.
+the read wait mark: the time at which the failed reads passed the limit. A
+document with `readWaitAt` must have `failedReadRuns` 3 and a
+`failedReadSince`. The mark says nothing about `needsOwner`: failed reads
+never set it. No other field changed.
 
 **Why.** Failed reads counted runs, so a burst of events reached the limit in
 minutes. The wait for the owner then never ended, also when GitHub answered
-again. The limit is now a time, and the mark lets the coordinator find its
-own wait again (design section 14.1).
+again. The limit is now a time, and the wait has its own mark. The
+coordinator sets it and clears it, and the owner does nothing (design section
+14.1).
 
 **Old documents.** The reader reads versions 1, 2 and 3 too. An older
 document has null for the two times. An older count with no time is counted
@@ -52,6 +53,154 @@ is Not known. The next status write is version 4. The fixture
 `tests/fixtures/job-status/version-3.json` is the sample as it was. The app
 reads versions 1 to 4. An app from before this change shows Not known for a
 version 4 comment.
+
+## merge-proof v8 -> v9 (2026-12-25, SF-CI-CALLED-FILES-1)
+
+**Change.** `schemaVersion` is 9. `ciCalledFiles` is a new necessary field:
+what the files of the repository that the CI workflow calls hold at the head
+commit. `continueOnError` lists each place in such a file with
+`continue-on-error` (`file`, `job`, `step`). `notKnown` lists each call that
+the factory could not follow (`why`, `file`, `job`, `step`, `called`). `why`
+is one of a fixed list: `usesNotClear`, `thisRepository`, `dotAction`,
+`notThere`, `twoFiles`, `notRead`, `notClear`, `cycle`, `limit`, `tooSlow`,
+`attributes`, `attributesNotRead` and `link`. For the last three, `called` is
+the `.gitattributes` file or the link, and not the action. `attributes`
+says that a line of the file can change the action, or that the factory
+cannot prove the opposite.
+Two empty lists say that nothing is wrong. The field is null when the files
+were not read, or when `ciResultJob.found` is not true. The reader is
+`Read-SfCalledFile`, and the writer is `New-SfMergeProof`.
+
+**Why.** A step in a reusable workflow or in an action of the repository can
+have `continue-on-error`, and a test can fail there while `CI result` passes
+(design section 5, Merging). A version 8 proof did not show it. The guard
+refuses the merge for each such place, and refuses as Not known for each call
+that nobody could follow. A `.gitattributes` file can change the text of an
+action in a git archive, and a link can give the text of another path, so the
+stored text of such an action does not count as read. That GitHub uses an
+archive is not verified (SF-CI-CALLED-FILES-SANDBOX-1).
+
+**Old documents.** The guard refuses a version 8 proof as Not known ("The
+guard knows only merge proof version 9."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/CalledFiles.Tests.ps1`, `tests/unit/Guard.Tests.ps1` (versions 1
+to 8 and 10 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
+`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
+## job-facts-answer v2 -> v3 (2026-12-25, SF-DONE-MEANS-INTAKE-1)
+
+**Change.** A new required field, `doneMeans`: the answer `written` or
+`not-sure`, the list `sentences`, and its one-line reason. The decider's
+prompt asks for it, `New-SfDeciderAnswerComment` writes it, and
+`ConvertFrom-SfJobFactsAnswer` reads it. Two answers that differ in the
+answer word do not agree. Two answers that differ only in the sentences
+agree, and the sentences of the oldest answer count. The schema does not hold
+the rules for a sentence: `ConvertTo-SfDoneMeans` holds them.
+
+**Why.** No step asked the decider what "done" means, so each worker got Not
+known. The answer is one field of the same document, so one question to the
+decider still gives one answer (design section 4, What "done" means).
+
+**Old documents.** A document of version 1 or 2 has no such answer. The
+reader refuses it by its number. Then each fact and the intake answer are not
+sure, no sentence is stored, and the job waits for the owner. No decider
+workflow ran before version 3, so no target has such an answer.
+
+## work-types v3 -> v5 (2026-12-24, SF-WORKER-TIME-LIMIT-1)
+
+**Change.** `schemaVersion` is 5. A new field, `timeLimitMinutes`: the time
+limit of one worker run, a whole number from 1 to 10080. An entry with the
+role `builder`, `reviewer` or `security-reviewer` must have it. No other
+entry can have it. The bootstrap's catalogue, the two samples and the demo
+data of the app are version 5, with 1440 minutes in each such entry.
+`ConvertFrom-SfWorkTypeRegistry` gives back version 5.
+
+There is no version 4 on main. An open branch of SF-MODEL-CHOICE-1 uses that
+number, so this change does not take it. The reader refuses version 4 by
+name. That branch takes a later number when it merges.
+
+**Why.** A worker that never ends kept its job waiting with no end and no
+reason (design section 14.3). The coordinator, the command on the PC and the
+start of a cloud worker now read the limit.
+
+**Old documents.** The reader still reads versions 1, 2 and 3. It gives each
+builder, reviewer and security reviewer entry the default of 1440 minutes
+(`Get-SfWorkerTimeLimitDefault`), and never reads a missing limit as "no
+limit". A worker whose work type is no longer in the registry gets the same
+default. A document of version 1, 2 or 3 that holds the field is refused. A
+factory from before this change refuses a version 5 registry by name. So
+update the factory in each place where it runs before the registry of the
+target.
+
+## merge-proof v7 -> v8 (2026-12-24, SF-CI-RESULT-STEP-1)
+
+**Change.** `schemaVersion` is 8. `ciResultJob`, when `found` is true, has one
+more necessary field, `differences`: what differs between the `CI result` job
+at the head commit, with the workflow around it, and the factory's own job.
+Its values are a fixed list: `workflowEnv`, `workflowDefaults`, `workflowKey`,
+`jobKey`, `runsOn`, `timeout`, `step` and `laterStep`. An empty list says that
+nothing differs. `found` can also be null: the file is there, and its text
+does not show one clear `CI result` job. `ciWorkflowsNotRead` is a new
+necessary field: each workflow file on main that the factory could not read.
+It is null when GitHub did not give the files. `missingNeeds` and `hasAlways` now
+come from the tree of the file, and `hasAlways` is true only for exactly
+`always()`. The writer is `New-SfMergeProof` (`Get-SfCiResultJobState`).
+
+**Why.** A branch can change the job's script to `exit 0`, and `CI result`
+then passes when a job it needs fails (design section 5, Merging). A version 7
+proof did not show it. A line inside a value could also fake `needs` and `if`
+(SF-CI-RESULT-READ-TREE-1). The guard refuses the merge for each difference,
+and refuses as Not known when `found` is null. A file on main that the
+factory cannot read can hold the job, so the guard refuses as Not known when
+`ciWorkflowsNotRead` has a file, and names it.
+
+**Old documents.** The guard refuses a version 7 proof as Not known ("The
+guard knows only merge proof version 8."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/CiResultJob.Tests.ps1`, `tests/unit/Guard.Tests.ps1` (versions 1
+to 7 and 9 are Not known), `tests/unit/GuardAttacks.Tests.ps1`,
+`tests/unit/MergeProof.Tests.ps1` and `tests/unit/Schemas.Tests.ps1` (the
+samples).
+
+## job-facts-answer v1 -> v2 (2026-12-24, SF-INTAKE-READY-1)
+
+**Change.** A new required field, `intake`: the answer `eligible`,
+`not-for-the-factory` or `not-sure`, and its one-line reason. The decider's
+prompt asks for it, `New-SfDeciderAnswerComment` writes it, and
+`ConvertFrom-SfJobFactsAnswer` reads it. Two answers that differ in it do
+not agree.
+
+**Why.** Nothing said that a job is for the factory, so no job left To sort.
+The answer is one field of the same document, so one question to the decider
+still gives one answer (design section 4, The intake answer).
+
+**Old documents.** A document of version 1 has no intake answer. The reader
+refuses it by its number. Then each fact and the intake answer are not sure,
+and the job waits for the owner. No decider workflow ran before version 2,
+so no target has such an answer.
+
+## merge-proof v6 -> v7 (2026-12-24, SF-OWNER-LABEL-RULE-1)
+
+**Change.** `schemaVersion` is 7. The required field `ownerWait` is new: true,
+false or null. It is true while the job waits for the owner: the label
+`factory:needs-owner` is on the job ticket, or an account that is not an
+owner removed it. It is false when an owner removed the label, or nobody set
+it. It is null when nobody can say. The writer is `New-SfMergeProof`
+(`Get-SfOwnerWaitState`), from one new read, the issue events of the job
+ticket. No other field changed. The two samples are version 7.
+
+**Why.** The guard read the label only. Any account with write access could
+remove it, and the job then did not wait for the owner (finding SR-13 of the
+independent review). A new required field changes what a proof must hold, so
+the version goes up (hard rule 1).
+
+**Old documents.** The guard refuses a version 6 proof as Not known ("The
+guard knows only merge proof version 7."). A merge proof is built fresh for
+each guard call and never stored, so no stored document moves. The tests:
+`tests/unit/Guard.Tests.ps1` (versions 1 to 6 and 8 are Not known),
+`tests/unit/GuardAttacks.Tests.ps1`, `tests/unit/MergeProof.Tests.ps1` and
+`tests/unit/Schemas.Tests.ps1` (the samples).
 
 ## app-snapshot v1 -> v2 (2026-12-24, SF-CONTROL-ISSUE-JOBS-1)
 
@@ -97,7 +246,7 @@ when the list names a job, and refuses as Not known when it is null.
 **Old documents.** The guard refuses a version 5 proof as Not known ("The
 guard knows only merge proof version 6."). A merge proof is built fresh for
 each guard call and never stored, so no stored document moves. The tests:
-`tests/unit/Guard.Tests.ps1` (versions 1 to 5 and 7 are Not known),
+`tests/unit/Guard.Tests.ps1` (versions 1 to 5 are Not known),
 `tests/unit/MergeProof.Tests.ps1`, `tests/unit/CiContinueOnError.Tests.ps1`
 and `tests/unit/Schemas.Tests.ps1` (the samples).
 

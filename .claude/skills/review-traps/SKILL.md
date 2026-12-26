@@ -23,6 +23,15 @@ reviewer reports it under NEW TRAP KINDS).
 - A function's help block keeps the old behaviour beside the new contract.
   Spot: read the whole help block of each function whose body changed.
 - A schema `description` still describes the old field after the edit.
+- A decision table gets a row, or a narrower row, for a new case. An ordinary
+  history then fits no row, or the wrong row, while the code is correct. Spot:
+  take each ordinary sequence, the ones that worked before too, and read the
+  rows word for word. Better: a test that reads the table and holds each row
+  to the code for every short sequence.
+- A test that holds a table to the code leaves one row out, and checks only
+  the count of the unused rows. The answer of that row can then be wrong, and
+  the test passes. Spot: change the answer of each row in turn, also the row
+  of a failed read, and check that the test fails each time.
 - A reworded sentence leaves a negative assertion on the old words ("does not
   say X"). No code prints the old words now, so the test cannot fail. Spot:
   search tests/ for the old words. Make the code print the new sentence in
@@ -65,6 +74,10 @@ reviewer reports it under NEW TRAP KINDS).
 
 - Two open branches take the same next schema version. Spot: search the
   `schemaVersion` const in every open branch.
+- Two branches raise the same schema version, and the second one takes the
+  next number, but a document still gives the old number beside its field.
+  Spot: search the design and every document for each "version N" beside the
+  second branch's own field.
 - A schema narrowed to one writer: check every writer.
 - A field dropped as "legacy" has no entry in `docs/schema-changes.md`.
 - A generator that hard-codes a value passes tests that re-read the same
@@ -81,6 +94,17 @@ reviewer reports it under NEW TRAP KINDS).
 - A reader keys on a field that no writer writes, and its test passes because
   the test builds the record by hand with that field. Spot: for each field a
   reader takes from a stored document, find the line that writes it.
+- A stored sentence that is read back and written again through a writer that
+  appends a suffix: the suffix is in the stored text already, so the text
+  grows on each pass. Spot: for each writer that adds words to a field, find
+  every reader that gives the field back to it. Test the written document,
+  not the returned value, over at least two passes.
+- A loop reads until the thing it needs is in its table. The table `@{}`
+  ignores case, and the check that ends the loop does not. A name that differs
+  only in case then takes the place of the other one: the loop has no end, or
+  one file has the text of the other. Spot: compare how the table and the
+  check compare names, plant two names that differ only in case, and ask for a
+  fixed limit of turns that ends in Not known.
 - A paged listing read as if one page were the whole set (a GitHub list with
   a next link). Spot: each list call follows the pages, or throws on a next
   page it does not follow.
@@ -154,6 +178,8 @@ reviewer reports it under NEW TRAP KINDS).
   in for "all read".
 - A sentence that states an outcome or a count built from a proxy, not from
   the records it talks about ("merged nothing" from an exit code).
+- A report is said to name the cause of a failure, but two known causes give
+  the same report. Spot: make each cause on purpose, and compare the texts.
 - A "too new to say" branch that shares the words of the success branch, so
   Not known becomes "done" in the status. Spot: for each wait, ask what
   confirmed the sentence it writes.
@@ -206,10 +232,20 @@ reviewer reports it under NEW TRAP KINDS).
 - A periodic pass that writes the same line on every tick while nothing
   changes.
 - A time window checked as a length and never against the clock.
+- A wait loop reads the value, makes a slow second check, then tests its limit
+  and fails with no new read. The value came in between, so the failure is
+  false. Spot: make the value arrive during the second check.
 - **A list that a merge made incomplete.** A list in a Done section ("the tests
   that a system skips") was right when it was measured, and a later merge of
   `main` added one more. Spot: after the last merge of `main`, make each such
   list again from the head, and compare the skip counts of the head's CI run.
+- A merge of `main` with no text conflict that is still red: the branch changed
+  the rule of a shared function, and `main` brings a new caller with a test of
+  the old rule. Spot: after each merge of `main`, list every caller of each
+  function that the branch changed, and run the test files of those callers.
+- A test rewritten to a new rule, whose old assertion was the only one on a
+  second line of code. Spot: break each line that the old test held, and check
+  that a test still fails.
 - A limit, or a "once", counted from comments that others can delete or edit:
   removing the record resets the limit. Spot: delete one record, run again,
   and count the starts.
@@ -217,8 +253,30 @@ reviewer reports it under NEW TRAP KINDS).
   its own (a reset of a counter). The write moves a time that another rule
   reads as evidence. Spot: run each "no write" path with every counter above 0.
 
+- An approval matched by its words and its time, but not by the thing that was
+  approved. A new document with the same doubt then inherits the approval of
+  the old one. Spot: for each "the owner accepted X", replace X after the
+  approval, and stop the run before it writes the new state.
+- A value that is written one time and then kept ("the first answer stays") is
+  stored with no key for its subject. When the subject changes (the title of a
+  job ticket names another item), the old value counts for the new subject, or
+  blocks its value. Spot: change the subject after the store, then run each
+  reader and each writer that copies the value.
+- A compare key comes from a read that can fail. The empty key then means
+  "different", and the write deletes good data. Spot: for each caller of the
+  compare, make the read of the key fail. "Not read" needs its own answer,
+  apart from "read, and different".
+- The test model repairs the fault that the test puts in: a removed event comes
+  back, or a delay ends on a read of something else. The test passes and proves
+  nothing. Spot: check that the fault is still there when the code reads it.
+
 ## A guard reaches less, or more, than its rule
 
+- A "way out" test gives the person an action that the real page does not
+  offer, such as the removal of a label that is not on the job ticket. The
+  test passes, and the person who follows the words stays stopped. Spot:
+  build each repair step only from what is on the screen in that state, and
+  run the steps of the words one by one, also with one event missing.
 - A guard reads the main object only, while later steps act on siblings: it
   checks the pull request but not that main is green, or the branch but not
   the version.
@@ -231,7 +289,14 @@ reviewer reports it under NEW TRAP KINDS).
 - An exact comparison in PowerShell (`-ceq`, `-cin`, `-ccontains`) of text from
   outside. It ignores some characters that nobody sees, for example U+200B.
   Spot: run the comparison with U+200B in the passing word (the
-  powershell-traps skill).
+  powershell-traps skill). An identifier from outside is the same case: a
+  file path, a job name or a branch name that a pull request can choose. Spot:
+  add a second file whose name only looks like the trusted one, and see which
+  file each reader takes.
+- A table keyed by a path from outside, made with `@{}`: it ignores case, so
+  the entry of `ci.yml` takes the place of `CI.yml`, and a check reads the
+  wrong file. Spot: put two paths that differ only in case through the code,
+  the good one last.
 - An action that decides "is anybody working on this job" from the stored
   state, while its siblings ask the lock.
 - A hand-kept list of steps or labels that leaves out one with the same risk.
@@ -262,9 +327,21 @@ reviewer reports it under NEW TRAP KINDS).
   is "a word I cannot read" to a scan of the code, and "no word" at run time.
   Spot: run the old inputs of each reader through the merged rule, and compare
   the answers with the old rule.
+- A rule on repeated keys that runs on some mappings and not on the mapping
+  that holds them: a job's own keys, but not the job ids. Spot: list each
+  mapping the reader trusts, and plant one key two times in each.
+- A stricter reader put on files that it did not read before. One ordinary
+  file of the target then stops each merge, and the refusal names no file.
+  Spot: give the reader an unrelated file with a common shape, and read the
+  words that the owner gets.
 - A regular expression that reads tags or quotes out of mixed text loses its
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
+
+- A repair that proves a stopped step from label names alone, while a newer
+  rule trusts the same labels by who set them. Spot: for each rule about who
+  may set a label, list each other place that removes or keeps that label by
+  its name.
 
 ## Words built at run time
 
@@ -275,9 +352,23 @@ The plain-language rules do not read a string the code builds at run time.
 - One message chosen by state alone for a state with several causes.
 - A reason text written for the values a set had when it was made, not changed
   when a value was added.
+- Advice of the install with an option that a new refusal makes impossible
+  ("add the job by hand"). Spot: do each option of the advice in a test, and
+  give the result to the guard.
 - A refusal tells the owner how to rewrite a value, and the rewritten value is
   accepted but means less. Spot: apply the advice to each form of the value
   that worked before, and compare the results.
+- A reason that lists several places with no length limit, while its reader
+  keeps only whole reasons, so one long reason hides all of them. Spot: give
+  the list 200 entries, and one entry with the longest name that the code
+  accepts, with a second reason beside it. Then read the words through the
+  real reader.
+- A sample or a fixture made shorter until a length test passes. The test is
+  green, and the defect that it found stays in the product. Spot: read each
+  removal from a sample in the diff, and ask which failure it took away.
+- A text sends the reader to a second check for the full answer, and that check
+  reads another commit (`main`, not the head). Spot: for each such pointer,
+  compare the commit that each side reads.
 - A guide names a button by its name in the code, not by its text on the
   screen. Spot: search the page for the exact words of each button that a
   guide names.

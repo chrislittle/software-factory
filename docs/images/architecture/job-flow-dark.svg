@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="706" viewBox="0 0 960 706" role="img" aria-labelledby="title desc">
   <title id="title">How a job moves through the code</title>
-  <desc id="desc">How a job moves through the code. Each coordinator run reads the job fresh from GitHub, asks the step table, Get-SfNextStep, for one step, and does it. The states, each a label on the job ticket, in order: To sort, Ready, Building, Review, CI and Merged. Below them is Waits for the owner, the label factory:needs-owner, which goes beside the state label of a job at Ready, Building, Review or CI. The moves. 1: The decider is not built. Today the owner opens the job ticket and sets the label factory:ready. 2: Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready. 3: If a builder of the work type has room, and the factory is not paused, the coordinator starts the builder. 4: When the builder&apos;s end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer. If the branch changes a risky path, the coordinator first writes the risk label. 5: When the review says SHIP on the head commit, the coordinator opens the pull request. No probe measured this on either host. 6: A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner. 7: A failed CI result sends the job back to the builder, in the same round. 8: With the default merge call setting, the owner runs the merge command. The guard checks the head commit again. 9: The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed. 10: The owner flag goes beside the state after a fix in round 3, a failed step, a Not known fact or 3 failed reads. A solid line is built on main. A dashed line is not built yet: move 1, from To sort to Ready.</desc>
+  <desc id="desc">How a job moves through the code. Each coordinator run reads the job fresh from GitHub, asks the step table, Get-SfNextStep, for one step, and does it. The states, each a label on the job ticket, in order: To sort, Ready, Building, Review, CI and Merged. Below them is Waits for the owner, the label factory:needs-owner, which goes beside the state label of a job at To sort, Ready, Building, Review or CI. The moves. 1: When the decider says eligible and each job fact is known, the coordinator moves the job to Ready. No decider workflow runs yet, so today the owner moves it. 2: Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready. 3: If a builder of the work type has room, and the factory is not paused, the coordinator starts the builder. 4: When the builder&apos;s end record says finished, the coordinator starts the reviewer. A risk label adds the security reviewer. If the branch changes a risky path, the coordinator first writes the risk label. 5: When the review says SHIP on the head commit, the coordinator opens the pull request. No probe measured this on either host. 6: A FIX FIRST verdict sends the job back to the builder, in the next round. A fix in round 3 waits for the owner. 7: A failed CI result sends the job back to the builder, in the same round. 8: With the default merge call setting, the owner runs the merge command. The guard checks the head commit again. 9: The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed. 10: The owner flag goes beside the state after a fix in round 3, a failed step or a Not known fact.</desc>
   <defs>
     <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#4493f8"/>
@@ -14,7 +14,7 @@
   <rect x="1" y="1" width="958" height="704" rx="16" fill="#0d1117" stroke="#30363d" stroke-width="2"/>
   <g font-family="Segoe UI, -apple-system, Helvetica, Arial, sans-serif">
     <text x="28" y="38" font-size="14" fill="#9198a1">Each coordinator run reads the job fresh from GitHub, asks the step table (Get-SfNextStep) for one step, and does it.</text>
-    <rect x="28" y="104" width="104" height="52" rx="10" fill="#161b22" stroke="#4493f8" stroke-width="2" stroke-dasharray="6 4"/>
+    <rect x="28" y="104" width="104" height="52" rx="10" fill="#161b22" stroke="#4493f8" stroke-width="2"/>
     <text x="80" y="128" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle">To sort</text>
     <text x="80" y="146" font-size="10.5" fill="#9198a1" text-anchor="middle">factory:to-sort</text>
     <rect x="188" y="104" width="104" height="52" rx="10" fill="#161b22" stroke="#4493f8" stroke-width="2"/>
@@ -32,7 +32,7 @@
     <rect x="828" y="104" width="104" height="52" rx="10" fill="#161b22" stroke="#4493f8" stroke-width="2"/>
     <text x="880" y="128" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle">Merged</text>
     <text x="880" y="146" font-size="10.5" fill="#9198a1" text-anchor="middle">factory:merged</text>
-    <path d="M 134 130 L 186 130" fill="none" stroke="#4493f8" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#head)"/>
+    <path d="M 134 130 L 186 130" fill="none" stroke="#4493f8" stroke-width="2" marker-end="url(#head)"/>
     <circle cx="160" cy="130" r="11" fill="#1f6feb"/>
     <text x="160" y="134" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
     <path d="M 294 130 L 346 130" fill="none" stroke="#4493f8" stroke-width="2" marker-end="url(#head)"/>
@@ -66,10 +66,10 @@
     <rect x="330" y="300" width="300" height="52" rx="10" fill="#2e2a14" stroke="#d29922" stroke-width="2"/>
     <text x="480" y="324" font-size="15" font-weight="700" fill="#e6edf3" text-anchor="middle">Waits for the owner</text>
     <text x="480" y="342" font-size="10.5" fill="#9198a1" text-anchor="middle">factory:needs-owner, beside the state label</text>
-    <text x="244" y="248" font-size="11" fill="#9198a1">from Ready, Building, Review or CI</text>
+    <text x="244" y="248" font-size="11" fill="#9198a1">from To sort, Ready, Building, Review or CI</text>
     <circle cx="40" cy="391" r="11" fill="#1f6feb"/>
     <text x="40" y="395" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">1</text>
-    <text x="62" y="396" font-size="14" fill="#e6edf3">The decider is not built. Today the owner opens the job ticket and sets the label factory:ready.</text>
+    <text x="62" y="396" font-size="14" fill="#e6edf3">The decider says eligible and each job fact is known: to Ready. No decider workflow runs yet, so today the owner moves the job.</text>
     <circle cx="40" cy="417" r="11" fill="#1f6feb"/>
     <text x="40" y="421" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">2</text>
     <text x="62" y="422" font-size="14" fill="#e6edf3">Routing chooses the work type of a job with no worker label, and writes that label. The job stays at Ready.</text>
@@ -98,11 +98,7 @@
     <text x="62" y="630" font-size="14" fill="#e6edf3">The coordinator makes no merge call yet. It records a merge that GitHub shows, with SHIP and CI result passed.</text>
     <circle cx="40" cy="651" r="11" fill="#1f6feb"/>
     <text x="40" y="655" font-size="12" font-weight="700" fill="#ffffff" text-anchor="middle">10</text>
-    <text x="62" y="656" font-size="14" fill="#e6edf3">The owner flag goes beside the state after a fix in round 3, a failed step, a Not known fact or 3 failed reads.</text>
-    <line x1="30" y1="678" x2="60" y2="678" stroke="#4493f8" stroke-width="2"/>
-    <text x="68" y="682" font-size="13" fill="#9198a1">Built on main</text>
-    <line x1="190" y1="678" x2="220" y2="678" stroke="#4493f8" stroke-width="2" stroke-dasharray="6 4"/>
-    <text x="228" y="682" font-size="13" fill="#9198a1">Not built yet</text>
+    <text x="62" y="656" font-size="14" fill="#e6edf3">The owner flag goes beside the state after a fix in round 3, a failed step or a Not known fact.</text>
 
   </g>
 </svg>

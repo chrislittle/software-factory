@@ -23,29 +23,44 @@ function Invoke-SfPcWorkerRun {
              coordinator source, and one with its end record is not read;
           3. for a worker that the PC started (a claim older than the grace
              time): run the status script, or the stop script for a stopped
-             job. A worker that ended with no end record gets the end record
-             failed. The command reads the job ticket again before it writes;
+             job and for a worker past the time limit of its work type
+             (design section 14.3; SF-WORKER-TIME-LIMIT-1). A worker that
+             ended with no end record gets the end record failed. The command
+             reads the job ticket again before it writes.
+             A worker whose folder the command cannot find on this PC is Not
+             known: no script runs for it, and it gets no end record, also
+             past its time limit
+             (Test-SfPcWorkerFolderOwner, SF-PC-WORKER-FOLDER-MOVE-1);
           4. for a new start record: check the pause, the time limit of the
              run and the shared PC limit; find what runs for the tool of the
              work type, and ask it if it is signed in, once in a run for each
              tool (a batch file, signed out or Not known: no claim,
              SF-PC-TOOL-SIGNIN-1); read the start script from the
-             default branch; post a claim, wait, and read again (only the
+             default branch; write the token of the claim into the worker
+             folder; post the claim, wait, and read again (only the
              lowest claim starts); clone the default branch into the worker
              folder; run the start script there and read its answer:
              started          the worker runs;
              refused, failed  the command writes the end record with failed;
              already-running  nothing more;
-             Not known        the command writes nothing.
+             Not known        the command writes nothing;
+          5. delete the clone, and later the folder, of each worker that
+             ended, when its job ticket is closed (Invoke-SfPcFolderCleanup,
+             SF-PC-WORKER-FOLDERS-1).
         The status script of a Claude Code builder names the tool calls that
         Claude Code denied (SF-PC-BUILDER-GH-DENIED-1). Its reason goes into
         the report line of the worker, cleaned, and never into an end record.
+        A builder that posted its own end record has no status script any
+        more. Between 3 and 4, the command reads the logs of the ended workers
+        on this PC, and names their denials in one report, one time
+        (Add-SfPcDenialLines, SF-PC-OWN-END-DENIALS-1).
         The worker folder (SF-PC-WORKER-PATH-1): a path of the clone that is
         too long posts no claim (Get-SfPcWorkerPathProblem), and a clone that
         fails gives git's reason in the line of the worker.
     .OUTPUTS
         An object with Report (the lines for the session of the task), and
-        Started, Running, Ended and Stopped (the counts of the run).
+        Started, Running, Ended and Stopped (the counts of the run). Running
+        also counts a worker whose state is Not known (SF-PC-RUN-COUNT-1).
     .EXAMPLE
         (Invoke-SfPcWorkerRun -Repository contoso/target).Report
     #>
@@ -138,18 +153,30 @@ function Invoke-SfPcWorkerRun {
     $moduleManifest = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' 'SoftwareFactory.psd1'))
     $scriptEnv = @{ SF_MODULE_PATH = $moduleManifest }
 
+    # Why the command runs the stop script of a worker, for its line.
+    $stopWhy = { param($item) if ($item.Action -ceq 'past-limit') { "the worker is past its time limit of $($item.Limit.Minutes) minutes." } else { 'the job is stopped.' } }
+
     # Runs one script of a worker in its folder, and reads its answer.
     $runScript = {
         param($job, $item, [string]$name)
         $worker = $item.Worker
         $folder = Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $job -Worker $worker
+        # A folder that is missing, or not this worker's, says nothing of the
+        # worker. The words name the causes that are known. The command makes no
+        # folder here: an empty one reads as "no worker started"
+        # (SF-PC-WORKER-FOLDER-MOVE-1).
+        if (-not (Test-SfPcWorkerFolderOwner -Folder $folder -StartRecordId ([long]$worker['id']) -Claim $item.Claim)) {
+            $words = 'Not known: no folder on this PC shows that it is the folder of this worker. Possible causes: something moved or deleted the folder, or the command cannot read it. Or another PC started the worker, or an older factory version stopped just after its claim. The worker can still run and push.'
+            $did = 'The command wrote no end record.'
+            if ($name -ceq 'stop') { $words = "$(& $stopWhy $item) $words"; $did = 'The command stopped nothing and wrote no end record.' }
+            return [pscustomobject]@{ Answer = $null; Reason = "$words $did $(Get-SfPcWorkerEndByHandWords -Job $job -Worker $worker)" }
+        }
         $path = [string]$item.Entry['scripts'][$name]
         if (-not (Test-SfWorkerScriptPath -Path $path)) { return [pscustomobject]@{ Answer = $null; Reason = "Not known: the $name script of the work type $($item.Entry['name']) ($path) is not a .ps1 file under .factory/." } }
         try { $text = Read-SfCoordinatorTargetFile -Repository $Repository -Path $path }
         catch { return [pscustomobject]@{ Answer = $null; Reason = "Not known: the command could not read the $name script ($path) from the default branch." } }
         try { $inputJson = New-SfWorkerScriptInput -ScriptName $name -Repository $Repository -Job $job -StartRecord $worker }
         catch { return [pscustomobject]@{ Answer = $null; Reason = $_.Exception.Message } }
-        $null = [System.IO.Directory]::CreateDirectory($folder)
         try { $ran = Invoke-SfWorkerScript -ScriptText $text -InputJson $inputJson -TimeoutSeconds $limits.ScriptSeconds -WorkingDirectory $folder -Environment $scriptEnv }
         catch { return [pscustomobject]@{ Answer = $null; Reason = "Not known: the command could not run the $name script." } }
         $read = ConvertFrom-SfWorkerScriptResult -Json $ran.Json -ExitCode $ran.ExitCode -InputJson $inputJson
@@ -174,7 +201,7 @@ function Invoke-SfPcWorkerRun {
     }
 
     # ---- 3. the workers that the PC started ----
-    foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'status', 'stop', 'starting' })) {
+    foreach ($p2 in @($plans | Where-Object { $_.Item.Action -cin 'status', 'stop', 'past-limit', 'starting' })) {
         $job = $p2.Job
         $item = $p2.Item
         $head = & $lineOf $job $item.Worker
@@ -187,7 +214,10 @@ function Invoke-SfPcWorkerRun {
             $lines.Add("${head}: The run reached its time limit. The next run reads the worker.")
             continue
         }
-        $ran = & $runScript $job $item $item.Action
+        # A worker past its time limit gets the stop script too. It counts as
+        # running until that script answered that it is gone, so the PC limit
+        # never starts a builder in the place of one that still runs.
+        $ran = & $runScript $job $item $(if ($item.Action -ceq 'status') { 'status' } else { 'stop' })
         if ($null -eq $ran.Answer) { $count.Running++; $lines.Add("${head}: $($ran.Reason)"); continue }
         # Every reason that a status or stop script wrote is text from a
         # script: each line below cleans it (ConvertTo-SfPcToolText), so it
@@ -197,6 +227,10 @@ function Invoke-SfPcWorkerRun {
             if ($ran.Answer -ceq 'running') { $count.Running++; $lines.Add("${head}: the worker runs."); continue }
             if ($ran.Answer -cnotin 'finished', 'failed', 'not-running') { $count.Running++; $lines.Add("${head}: Not known: the status script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
             $done = & $endFailed $job $item "The $kindWord on the PC ended with no end record. Its status script answered $($ran.Answer)."
+        }
+        elseif ($item.Action -ceq 'past-limit') {
+            if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the worker is past its time limit of $($item.Limit.Minutes) minutes. The stop script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
+            $done = & $endFailed $job $item "$($item.Limit.Reason) The stop script of the $kindWord answered $($ran.Answer)."
         }
         else {
             if ($ran.Answer -cnotin 'stopped', 'not-running') { $count.Running++; $lines.Add("${head}: the job is stopped. The stop script answered $($ran.Answer). $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)"); continue }
@@ -211,7 +245,7 @@ function Invoke-SfPcWorkerRun {
         if ($item.Action -ceq 'status' -and $ran.Reason) { $said = " The status script said: $(ConvertTo-SfPcToolText -Text $ran.Reason -MaxChars 1000 -KeepQuotes)" }
         switch ($done) {
             'written' {
-                if ($item.Action -ceq 'stop') { $count.Stopped++; $lines.Add("${head}: the job is stopped. The command stopped the worker and wrote the end record with failed.") }
+                if ($item.Action -cin 'stop', 'past-limit') { $count.Stopped++; $lines.Add("${head}: $(& $stopWhy $item) $(if ($ran.Answer -ceq 'stopped') { 'The command stopped the worker and wrote' } else { 'The command found no worker process that runs. It wrote' }) the end record with failed.") }
                 else { $count.Ended++; $lines.Add("${head}: the worker ended with no end record. The command wrote the end record with failed.$said") }
                 if ($isBuilder -and $runningOf.ContainsKey($key)) { $runningOf[$key]-- }
             }
@@ -223,6 +257,12 @@ function Invoke-SfPcWorkerRun {
             default { $count.Running++; $lines.Add("${head}: Not known: the command could not write the end record.") }
         }
     }
+
+    # ---- the denied commands of the workers that ended (SF-PC-OWN-END-DENIALS-1) ----
+    $statusRead = @($plans | Where-Object { $_.Item.Action -ceq 'status' } | ForEach-Object {
+            [pscustomobject]@{ Head = (& $lineOf $_.Job $_.Item.Worker); Folder = (Get-SfPcWorkerFolder -Root $root -Repository $Repository -Job $_.Job -Worker $_.Item.Worker); StartRecordId = [long]$_.Item.Worker['id'] }
+        })
+    $denialMarks = @(Add-SfPcDenialLines -Root $root -Repository $Repository -Registry $registry -Lines $lines -Workers $statusRead -Began $began)
 
     # ---- 4. the new start records ----
     $claims = 0
@@ -308,10 +348,21 @@ function Invoke-SfPcWorkerRun {
         $pathProblem = Get-SfPcWorkerPathProblem -Folder $folder
         if ($pathProblem) { $lines.Add("${head}: $pathProblem"); continue }
 
+        # The token of the claim goes into the worker folder first: a run that
+        # stops after its claim leaves the proof that this PC posted it
+        # (SF-PC-WORKER-FOLDER-MOVE-1).
+        $token = New-SfLockToken
+        # A folder behind a link posts no claim: the move and the clone would
+        # act where the link points. Nor does a folder whose earlier worker
+        # can still run (SF-PC-WORKER-FOLDERS-1).
+        try { $stay = Write-SfPcWorkerClaimFile -Root $root -Folder $folder -Repository $Repository -Job $job -Worker $worker -Token $token }
+        catch { $lines.Add("${head}: Not known: the command could not write to the worker folder. It posted no claim."); continue }
+        if ($stay) { $lines.Add("${head}: $stay The command posted no claim."); continue }
+
         # The claim: two runs at once start one worker.
         $claims++
         try {
-            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
+            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token $token)
             $claimId = [long]$posted['id']
         }
         catch { $lines.Add("${head}: Not known: the command could not post its claim."); continue }
@@ -328,22 +379,23 @@ function Invoke-SfPcWorkerRun {
         if ($null -eq $same[0].Claim) { $lines.Add("${head}: Not known: GitHub did not list the claim of this run."); continue }
         if ([long]$same[0].Claim['id'] -ne $claimId) { $lines.Add("${head}: Another run claimed this worker first."); continue }
         if ($same[0].Action -ceq 'stop') { $lines.Add("${head}: The job is stopped. The command starts no worker."); continue }
+        if ($same[0].Limit.State -cne 'inside') { $lines.Add("${head}: $($same[0].Limit.Reason) The command starts no $(Get-SfPcWorkerKindWord -Kind ([string]$worker['kind'])) for this start record."); continue }
 
         # The worker folder (computed before the claim), with the full names
-        # of the worker and a new clone of the default branch.
+        # of the worker and a new clone of the default branch. What an earlier
+        # start left moves aside, and the file of the claim stays.
         try {
-            if ([System.IO.Directory]::Exists($folder)) { [System.IO.Directory]::Delete($folder, $true) }
-            $null = [System.IO.Directory]::CreateDirectory($folder)
-            Write-SfPcWorkerFolderFile -Folder $folder -Repository $Repository -Job $job -Worker $worker
+            $stay = New-SfPcWorkerFolder -Root $root -Folder $folder -Repository $Repository -Job $job -Worker $worker -Token $token
+            if ($stay) { $lines.Add("${head}: $stay The command moved nothing and wrote no end record."); continue }
         }
         catch {
-            $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not make the worker folder. It wrote no end record. A later run reads the worker.")
             continue
         }
         try { Copy-SfPcRepository -Repository $Repository -Branch $branch -Destination (Join-Path $folder 'clone') -TimeoutSeconds $limits.CloneSeconds }
         catch {
             # The text of git is shown, never obeyed (Get-SfPcCloneFailureWords).
-            $lines.Add("${head}: Not known: the command could not clone the default branch. $(Get-SfPcCloneFailureWords -Data $_.Exception.Data) It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not clone the default branch. $(Get-SfPcCloneFailureWords -Data $_.Exception.Data) It wrote no end record. The next run reads that the worker does not run.")
             continue
         }
         # The id of the start record that this run checked by its author: the
@@ -351,14 +403,14 @@ function Invoke-SfPcWorkerRun {
         # it is a file).
         try { Write-SfPcStartRecordFile -Folder $folder -Job $job -StartRecordId ([long]$worker['id']) }
         catch {
-            $lines.Add("${head}: Not known: the command could not write the start record file. It wrote no end record. The next run reads the worker as not running.")
+            $lines.Add("${head}: Not known: the command could not write the start record file. It wrote no end record. The next run reads that the worker does not run.")
             continue
         }
         # The clone can take minutes: read the labels again just before the
         # start, so that a job stopped meanwhile starts no worker.
         $labelsNow = $null
         try { $labelsNow = Read-SfCoordinatorIssue -Repository $Repository -Issue $job } catch { $labelsNow = $null }
-        if ($labelsNow -isnot [System.Collections.IDictionary]) { $lines.Add("${head}: Not known: the command could not read the job ticket before the start. It wrote no end record. The next run reads the worker as not running."); continue }
+        if ($labelsNow -isnot [System.Collections.IDictionary]) { $lines.Add("${head}: Not known: the command could not read the job ticket before the start. It wrote no end record. The next run reads that the worker does not run."); continue }
         if ([string[]](Get-SfAppLabelName -Issue $labelsNow) -ccontains 'factory:stopped') { $lines.Add("${head}: The job is stopped. The command starts no worker."); continue }
         if ([string]$worker['kind'] -ceq 'builder') { $runningOf[[string]$entry['key']] = 1 + $(if ($runningOf.ContainsKey([string]$entry['key'])) { $runningOf[[string]$entry['key']] } else { 0 }) }
 
@@ -387,5 +439,14 @@ function Invoke-SfPcWorkerRun {
             default { $lines.Add("${head}: Not known: the start script could not tell if the worker started. The command wrote no end record.") }
         }
     }
+
+    # ---- 5. the folders of the workers that ended ----
+    # Before the marks of this run: only a mark of an earlier run lets a log go.
+    $openJobs = [long[]]@(@($open) | Where-Object { $_ -is [System.Collections.IDictionary] } | ForEach-Object { $_['number'] })
+    foreach ($line in @(Invoke-SfPcFolderCleanup -Root $root -Repository $Repository -OpenJobs $openJobs -Registry $registry -TrustedSources $trusted -Owners $owners -Began $began)) { $lines.Add($line) }
+
+    # The last act: a run that stops before it leaves no mark, so the next run
+    # shows the denied commands again.
+    $lines = @(Complete-SfPcDenialLines -Root $root -Lines $lines -Pending $denialMarks)
     & $finish
 }

@@ -36,7 +36,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     }
 
     It 'gives the head commit, the pull request, the head of main and the merge base GitHub gave' {
-        $script:baseline.schemaVersion | Should -Be 6
+        $script:baseline.schemaVersion | Should -Be 9
         $script:baseline.pullRequest | Should -Be 16
         $script:baseline.headCommit | Should -BeExactly $script:head
         $script:baseline.mainHeadCommit | Should -BeExactly $script:mainHead
@@ -94,7 +94,7 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
         $null = Invoke-SfTestProof (New-SfTestAnswers)
         $script:calls.Count | Should -BeGreaterThan 10
         @($script:calls | Where-Object Method -NE 'GET').Count | Should -Be 0
-        foreach ($listKey in 'files', 'headJobsPull', 'headJobsPush', 'headRuns', 'mainJobs', 'mainRuns', 'comments', 'labels', 'controlLabels', 'controlEvents') {
+        foreach ($listKey in 'files', 'headJobsPull', 'headJobsPush', 'headRuns', 'mainJobs', 'mainRuns', 'comments', 'labels', 'jobEvents', 'controlLabels', 'controlEvents') {
             $call = @($script:calls | Where-Object Key -EQ $script:keys[$listKey])
             $call.Count | Should -Be 1 -Because "$listKey is read once"
             $call[0].Paginate | Should -BeTrue -Because "$listKey is a list with pages"
@@ -115,14 +115,15 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
     # SF-COORDINATOR-GUARD-1 review: the coordinator asks the guard for each
     # job at CI with a passed CI result and a SHIP, in each run, so the cost
     # of one question is counted here. With one workflow file the writer makes
-    # 19 calls; each workflow file more adds 2 (one at main's head, one at the
+    # 20 calls; each workflow file more adds 2 (one at main's head, one at the
     # pull request's head). SF-CI-RESULT-READ-1: the CI result is one read of
     # jobs for each workflow run of the head and of main (here 2 and 1), where
     # it was one read of check runs for each commit, so 18 became 19.
+    # SF-OWNER-LABEL-RULE-1 added the issue events of the job ticket: 20.
     # SF-GUARD-READ-COST-1 holds what this costs a run.
-    It 'one merge proof is 19 GitHub calls with one workflow file and three workflow runs: the cost of one guard question' {
+    It 'one merge proof is 20 GitHub calls with one workflow file and three workflow runs: the cost of one guard question' {
         $null = Invoke-SfTestProof (New-SfTestPassingAnswers)
-        $script:calls.Count | Should -Be 19
+        $script:calls.Count | Should -Be 20
         @($script:calls | Where-Object { $_.Key -like '*/jobs?*' }).Count | Should -Be 3
         @($script:calls | Where-Object { $_.Key -like '*check-runs*' }).Count | Should -Be 0 -Because 'GitHub refuses check runs to a fine-grained token'
         @($script:calls | Where-Object { $_.Key -like '*/contents/.github/workflows/*' }).Count | Should -Be 2
@@ -141,9 +142,9 @@ Describe 'the merge proof from the recorded answers of a sandbox pull request' {
 Describe 'the merge proof: a read that fails is null, never a guess' {
 
     It 'when the <What> read fails, exactly <Want> are null' -ForEach @(
-        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciResult, ciResultJob, ciWorkflowPath, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, pullRequest, review, securityPass, settings, testRecord, version' }
+        @{ What = 'pull request'; Key = 'pull'; Want = 'changedFiles, ciCalledFiles, ciResult, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, headCommit, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, pullRequest, review, securityPass, settings, testRecord, version' }
         @{ What = 'changed files'; Key = 'files'; Want = 'changedFiles, layer2ScanNeeded, version' }
-        @{ What = 'main branch'; Key = 'branch'; Want = 'ciResultJob, ciWorkflowPath, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'main branch'; Key = 'branch'; Want = 'ciCalledFiles, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead, factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mainCiResult, mainHeadCommit, mergeBaseCommit, mergingStoppedForRelease, ownerWait, review, securityPass, settings, testRecord, version' }
         @{ What = 'compare'; Key = 'compare'; Want = 'mergeBaseCommit' }
         @{ What = 'jobs of the pull request run on the head'; Key = 'headJobsPull'; Want = 'ciResult' }
         @{ What = 'jobs of the push run on the head'; Key = 'headJobsPush'; Want = 'ciResult' }
@@ -151,15 +152,16 @@ Describe 'the merge proof: a read that fails is null, never a guess' {
         @{ What = 'jobs of the run on main'; Key = 'mainJobs'; Want = 'mainCiResult' }
         @{ What = 'workflow runs on main'; Key = 'mainRuns'; Want = 'mainCiResult' }
         @{ What = 'job ticket comments'; Key = 'comments'; Want = 'gaming, layer2Scan, review, securityPass, testRecord' }
-        @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels' }
-        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, review, securityPass, settings, testRecord, version' }
+        @{ What = 'job ticket labels'; Key = 'labels'; Want = 'labels, ownerWait' }
+        @{ What = 'settings file on main'; Key = 'settings'; Want = 'factoryPaused, gaming, layer2Scan, layer2ScanNeeded, mergingStoppedForRelease, ownerWait, review, securityPass, settings, testRecord, version' }
         @{ What = 'job ticket'; Key = 'jobIssue'; Want = 'version' }
+        @{ What = 'job ticket events'; Key = 'jobEvents'; Want = 'ownerWait' }
         @{ What = 'control issue labels'; Key = 'controlLabels'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'control issue events'; Key = 'controlEvents'; Want = 'factoryPaused, mergingStoppedForRelease' }
         @{ What = 'item file on main'; Key = 'itemFile'; Want = 'version' }
-        @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciResultJob, ciWorkflowPath' }
-        @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciResultJob, ciWorkflowPath' }
-        @{ What = 'CI workflow file at the head'; Key = 'ciHead'; Want = 'ciResultJob' }
+        @{ What = 'workflow folder on main'; Key = 'workflows'; Want = 'ciCalledFiles, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
+        @{ What = 'CI workflow file on main'; Key = 'ciMain'; Want = 'ciCalledFiles, ciResultJob, ciWorkflowPath, ciWorkflowsNotRead' }
+        @{ What = 'CI workflow file at the head'; Key = 'ciHead'; Want = 'ciCalledFiles, ciResultJob' }
     ) {
         $baseline = Invoke-SfTestProof (New-SfTestAnswers)
         $answers = New-SfTestAnswers
@@ -469,7 +471,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         @($proof.ciResultJob.missingNeeds) -join ', ' | Should -BeExactly 'docs'
         $proof.ciResultJob.hasAlways | Should -BeTrue
         $decision = Invoke-SfTestGuardOn $proof
-        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: the CI result job on the head commit does not need these jobs: docs.'
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly 'CI result: the CI result job on the head commit does not need these jobs: docs. Add every other job of the workflow to the needs of the CI result job.'
     }
 
     # SF-CI-CONTINUE-ON-ERROR-1: from the workflow text at the head to the
@@ -489,26 +491,29 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         @($proof.ciResultJob.continueOnError) -join ', ' | Should -BeExactly $Want
         $decision = Invoke-SfTestGuardOn $proof
         $decision.decision | Should -BeExactly 'refuse'
-        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly "CI result: these jobs of the CI workflow on the head commit have continue-on-error: $Want. Such a job can pass when a test in it fails."
-        # The word false changes nothing.
+        @($decision.reasons | Where-Object check -EQ 'ciResult').text | Should -BeExactly "CI result: these jobs of the CI workflow on the head commit have continue-on-error: $Want. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow."
+        # The word false changes nothing on another job. On the CI result job
+        # it is a key that the factory's own job does not have.
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($bad -replace 'continue-on-error: .*', 'continue-on-error: false')
-        @((Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)).reasons | Where-Object check -EQ 'ciResult').Count | Should -Be 0
+        $proof = Invoke-SfTestProof $answers
+        @($proof.ciResultJob.continueOnError).Count | Should -Be 0
+        @($proof.ciResultJob.differences) -join ', ' | Should -BeExactly $(if ($Want -ceq 'soft') { '' } else { 'jobKey' })
+        @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult').Count | Should -Be $(if ($Want -ceq 'soft') { 0 } else { 1 })
     }
 
-    It 'gives null, never an empty list, when the workflow at the head has a shape the reader does not read, and the guard says Not known' {
+    It 'gives found null when the workflow at the head has a shape the reader does not read, and the guard says Not known' {
         $answers = New-SfTestPassingAnswers
         $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
         $find = "    name: CI result`n"
         $text.Contains($find) | Should -BeTrue
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace($find, "$find    `"continue\x2don-error`": true`n"))
         $proof = Invoke-SfTestProof $answers
-        $proof.ciResultJob.found | Should -BeTrue
-        $proof.ciResultJob.Contains('continueOnError') | Should -BeTrue
-        $proof.ciResultJob.continueOnError | Should -BeNullOrEmpty
-        (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeLike '*"continueOnError":null*'
+        # Before SF-CI-RESULT-STEP-1 only continueOnError was null here. The
+        # job itself is now read from the same tree.
+        (ConvertTo-Json -InputObject $proof.ciResultJob -Compress) | Should -BeExactly '{"found":null}'
         $reason = @((Invoke-SfTestGuardOn $proof).reasons | Where-Object check -EQ 'ciResult')
         $reason.outcome | Should -BeExactly 'notKnown'
-        $reason.text | Should -BeExactly 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
+        $reason.text | Should -BeExactly 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'
     }
 
     It 'reads the CI result job at the head commit, never at main' {
@@ -533,7 +538,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":false}'
     }
 
-    It 'gives a null CI result job, never found false, when the text can hide the job: <Case>' -ForEach @(
+    It 'gives found null, never found false, when the text can hide the job: <Case>' -ForEach @(
         # The line reader sees no job with that name in these texts.
         @{ Case = 'a name with no end quote'; Name = 'name: "CI result' }
         @{ Case = 'a name with a tag'; Name = 'name: !!str CI result' }
@@ -543,8 +548,7 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $text.Contains('name: CI result') | Should -BeTrue -Because 'the planted name must apply'
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace('name: CI result', $Name))
         $proof = Invoke-SfTestProof $answers
-        $proof.Contains('ciResultJob') | Should -BeTrue
-        $proof.ciResultJob | Should -BeNullOrEmpty
+        (ConvertTo-Json $proof.ciResultJob -Compress) | Should -BeExactly '{"found":null}'
     }
 
     It 'gives a null CI result job, never found false, when the answers hold no read of the CI workflow at the head' {
@@ -554,27 +558,27 @@ Describe 'the merge proof: the CI workflow and its CI result job' {
         $null = Invoke-SfTestProof (New-SfTestAnswers)
         $proof = InModuleScope SoftwareFactory {
             $answers = Read-SfMergeProofAnswer -Repository 'contoso/factory-sandbox' -PullRequest 16 -JobIssue 16
-            $answers.headWorkflowFiles = @{}
+            $answers.headWorkflowFiles = @()
             New-SfMergeProof -Answers $answers
         }
         $proof.ciWorkflowPath | Should -BeExactly $script:ciPath
         $proof.ciResultJob | Should -BeNullOrEmpty
     }
 
-    It 'gives a null CI result job when the file at the head has two jobs named CI result' {
+    It 'gives found null when the file at the head has two jobs named CI result' {
         $answers = New-SfTestAnswers
         $text = ConvertTo-SfTestText $answers[$script:keys.ciHead]
         $find = "  ci-result:`n"
         $text.Contains($find) | Should -BeTrue -Because 'the planted job must apply'
         $twin = "  ci-result-two:`n    name: CI result`n    needs: [tests, lint, ci-result]`n    if: `${{ always() }}`n    runs-on: ubuntu-latest`n    steps:`n      - run: exit 0`n`n"
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text ($text.Replace($find, $twin + $find))
-        (Invoke-SfTestProof $answers).ciResultJob | Should -BeNullOrEmpty
+        (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":null}'
     }
 
-    It 'gives a null CI result job when the file at the head is not readable' {
+    It 'gives found null when the file at the head is not readable' {
         $answers = New-SfTestAnswers
         $answers[$script:keys.ciHead] = New-SfTestContent -Path $script:ciPath -Text "jobs:`n`tci-result:`n"
-        (Invoke-SfTestProof $answers).ciResultJob | Should -BeNullOrEmpty
+        (ConvertTo-Json (Invoke-SfTestProof $answers).ciResultJob -Compress) | Should -BeExactly '{"found":null}'
     }
 
     It 'gives a null CI workflow when <What>' -ForEach @(
@@ -890,6 +894,48 @@ Describe 'the merge proof: the records on the job ticket' {
     }
 }
 
+# SF-OWNER-LABEL-RULE-1 (design section 4, The labels of a job ticket that
+# gate a step): only an owner's own event clears the owner wait.
+Describe 'the merge proof: the owner wait of the job ticket (SF-OWNER-LABEL-RULE-1)' {
+
+    It 'the label is off, and <What>: ownerWait <Want>, and the guard says "<Key>"' -ForEach @(
+        @{ What = 'nobody set it'; Events = @(); Want = 'false'; Key = '' }
+        @{ What = 'an owner removed it'; Events = @(@{ Kind = 'unlabeled' }); Want = 'false'; Key = '' }
+        @{ What = 'a worker removed it'; Events = @(@{ Kind = 'unlabeled'; Login = 'contoso-worker' }); Want = 'true'; Key = 'waitsForOwner:refused' }
+        @{ What = 'a GitHub App removed it with the owner''s login'; Events = @(@{ Kind = 'unlabeled'; App = 'claude' }); Want = 'true'; Key = 'waitsForOwner:refused' }
+        @{ What = 'no event removed it'; Events = $null; Want = 'null'; Key = 'waitsForOwner:notKnown' }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        $list = @()
+        if ($null -eq $Events -or @($Events).Count) { $list = @(New-SfTestEvent -Kind labeled -Label 'factory:needs-owner' -Id 6000000001 -App 'claude') }
+        foreach ($e in @($Events | Where-Object { $null -ne $_ })) { $list += New-SfTestEvent -Label 'factory:needs-owner' -Id 6000000002 -At '2026-11-29T03:00:00Z' @e }
+        $answers[$script:keys.jobEvents] = @(, @($list))
+        $proof = Invoke-SfTestProof $answers
+        ConvertTo-Json -InputObject $proof.ownerWait -Compress | Should -BeExactly $Want
+        (Get-SfTestReasonKey (Invoke-SfTestGuardOn $proof)) -join ', ' | Should -BeExactly $Key
+    }
+
+    It 'an owner that main''s settings do not name does not clear the wait' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.jobEvents] = @(, @(
+                New-SfTestEvent -Kind labeled -Label 'factory:needs-owner' -Id 6000000001
+                New-SfTestEvent -Kind unlabeled -Label 'factory:needs-owner' -Id 6000000002 -At '2026-11-29T03:00:00Z'))
+        (Invoke-SfTestProof $answers).ownerWait | Should -BeFalse
+        $settings = Get-SfTestSettings $answers
+        $settings.owners = @('contoso-second-owner')
+        Set-SfTestSettings -Answers $answers -Settings $settings
+        (Invoke-SfTestProof $answers).ownerWait | Should -BeTrue
+    }
+
+    It 'reads every page of the events of the job ticket' {
+        $answers = New-SfTestPassingAnswers
+        $answers[$script:keys.jobEvents] = @(
+            @(New-SfTestEvent -Kind labeled -Label 'factory:needs-owner' -Id 6000000001),
+            @(New-SfTestEvent -Kind unlabeled -Label 'factory:needs-owner' -Id 6000000002 -Login 'contoso-worker' -At '2026-11-29T03:00:00Z'))
+        (Invoke-SfTestProof $answers).ownerWait | Should -BeTrue
+    }
+}
+
 # SF-GAMING-REVIEW-1 (design section 5, The gaming answer; How the
 # coordinator builds the merge proof): the gaming answer is one line of the
 # review record, read by the one reader of record comments.
@@ -1109,6 +1155,14 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
                 @{ Case = 'off, set by O, removed by S, set by O, removed by O (the owner clears it)'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
                 @{ Case = 'off, set by O, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner')); Want = $null }
                 @{ Case = 'off, set by S, with no unlabeled event'; On = $false; Ev = @(@('labeled', $l, 'contoso-stranger')); Want = $false }
+                # SF-CONTROL-LABEL-REMOVAL-1: a removal that no event explains.
+                @{ Case = 'off, the only event is a removal by S'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, the only event is a removal by an account with no login (a deleted account)'; On = $false; Ev = @(@('unlabeled', $l, '')); Want = $null }
+                @{ Case = 'off, the only event is a removal by O'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'off, set and removed by O, then removed by S with no event that set it'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, removed by S with no event that set it, then set and removed by S (it stays Not known)'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-stranger'), @('unlabeled', $l, 'contoso-stranger')); Want = $null }
+                @{ Case = 'off, removed by S with no event that set it, then set and removed by O (the way out)'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
+                @{ Case = 'on, removed by S with no event that set it, then set by O'; On = $true; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Want = $true }
                 @{ Case = 'off, removed by S, then set and removed by O'; On = $false; Ev = @(@('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner'), @('unlabeled', $l, 'contoso-owner')); Want = $false }
                 @{ Case = 'off, set by O and removed by S, listed in the other order'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T03:00:00Z', '2026-11-29T02:00:00Z'); Want = $null }
                 @{ Case = 'off, set by O and removed by S in one second, in the order of their ids'; On = $false; Ev = @(@('unlabeled', $l, 'contoso-stranger'), @('labeled', $l, 'contoso-owner')); Times = @('2026-11-29T02:00:00Z', '2026-11-29T02:00:00Z'); Ids = @(2, 1); Want = $null }
@@ -1149,6 +1203,40 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         @($decision.reasons).text | Should -BeExactly $Text
     }
 
+    # SF-CONTROL-LABEL-REMOVAL-1: whole guard answers, for both labels. S is
+    # an account that is not an owner, U an event with no
+    # performed_via_github_app (the author is Not known).
+    It 'the guard on a <Label> that is off, <Case>: <Want>' -ForEach @(
+        foreach ($pair in @(@{ Label = 'factory:paused'; Check = 'factoryPaused' }, @{ Label = 'factory:release-stop'; Check = 'releaseStop' })) {
+            $refuse = "refuse $($pair.Check):notKnown"
+            @(
+                @{ Case = 'no event of it'; Ev = @(); Want = 'allow ' }
+                @{ Case = 'S set and removed it, and no owner touched it'; Ev = @('S labeled', 'S unlabeled'); Want = 'allow ' }
+                @{ Case = 'only a removal by S'; Ev = @('S unlabeled'); Want = $refuse }
+                @{ Case = 'a removal by S, and then S set and removed it'; Ev = @('S unlabeled', 'S labeled', 'S unlabeled'); Want = $refuse }
+                @{ Case = 'the owner set and removed it, and then only a removal by S'; Ev = @('O labeled', 'O unlabeled', 'S unlabeled'); Want = $refuse }
+                @{ Case = 'only a removal by the owner'; Ev = @('O unlabeled'); Want = 'allow ' }
+                @{ Case = 'a removal by S, and then the owner set and removed it'; Ev = @('S unlabeled', 'O labeled', 'O unlabeled'); Want = 'allow ' }
+                @{ Case = 'only a removal by U'; Ev = @('U unlabeled'); Want = $refuse }
+                # Less strict here is the owner's decision (SF-CONTROL-LABEL-AUTHOR-1).
+                @{ Case = 'a removal by U, and then the owner set and removed it'; Ev = @('U unlabeled', 'O labeled', 'O unlabeled'); Want = $refuse }
+            ) | ForEach-Object { $_.Label = $pair.Label; $_ }
+        }
+    ) {
+        $answers = New-SfTestPassingAnswers
+        $n = 0
+        $events = @(foreach ($line in $Ev) {
+                $n++
+                $by, $kind = $line.Split(' ')
+                $e = New-SfTestEvent -Kind $kind -Label $Label -Id (50000000000 + $n) -Login $(if ($by -ceq 'S') { 'contoso-stranger' } else { 'contoso-owner' }) -At ('2026-11-29T02:0{0}:00Z' -f $n)
+                if ($by -ceq 'U') { $e.Remove('performed_via_github_app') }
+                $e
+            })
+        Set-SfTestControl -Answers $answers -Labels @() -Events $events
+        $decision = Invoke-SfTestGuardOn (Invoke-SfTestProof $answers)
+        "$($decision.decision) $((Get-SfTestReasonKey $decision) -join ', ')" | Should -BeExactly $Want
+    }
+
     It 'counts only the owners that main''s settings name' {
         $answers = New-SfTestAnswers
         $settings = Get-SfTestSettings $answers
@@ -1187,6 +1275,15 @@ Describe 'the merge proof: the pause and the release stop on the control issue (
         $proof = Invoke-SfTestProof $answers
         $proof.factoryPaused | Should -BeNullOrEmpty
         $proof.mergingStoppedForRelease | Should -BeExactly $false
+    }
+
+    It 'gives null, not off, when the label is gone and an event of it has no performed_via_github_app field (SF-OWNER-LABEL-RULE-1)' {
+        $answers = New-SfTestAnswers
+        $set = New-SfTestEvent -Kind labeled -Label 'factory:paused' -Id 50000000001
+        $gone = New-SfTestEvent -Kind unlabeled -Label 'factory:paused' -Id 50000000002
+        $set.Remove('performed_via_github_app')
+        Set-SfTestControl -Answers $answers -Labels @() -Events @($set, $gone)
+        (Invoke-SfTestProof $answers).factoryPaused | Should -BeNullOrEmpty
     }
 
     It 'compares the owner login with its case' {

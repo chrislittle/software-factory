@@ -107,7 +107,8 @@ BeforeAll {
     function Invoke-SfApplyPlan {
         <# The target after the bootstrap pull request is merged. #>
         param($Target, $Plan)
-        $files = @{}
+        # As the boundary reader makes it: a table that sees case.
+        $files = [hashtable]::new([System.StringComparer]::Ordinal)
         foreach ($k in $Target.files.Keys) { $files[$k] = $Target.files[$k] }
         foreach ($f in $Plan.Files) { if ($f.change -eq 'delete') { $files.Remove($f.path) } else { $files[$f.path] = $f.text } }
         New-SfTestTarget -Files $files -Private $Target.private
@@ -486,5 +487,93 @@ Describe 'one rule for "the Copilot cloud agent is on"' {
             $registry = InModuleScope SoftwareFactory -Parameters @{ j = $json } { param($j) (ConvertFrom-SfWorkTypeRegistry -Json $j).Registry }
         }
         InModuleScope SoftwareFactory -Parameters @{ r = $registry } { param($r) Test-SfCopilotAgentOn -Registry $r } | Should -Be $Want
+    }
+}
+
+Describe 'a factory file whose name differs only in capital letters (SF-CI-CALLED-FILES-1)' {
+    BeforeAll {
+        function Get-SfTestOther {
+            <# The path with its file name in capital letters, or with -Folder its first folder. #>
+            param([Parameter(Mandatory)][string]$Path, [switch]$Folder)
+            $parts = $Path.Split('/')
+            $at = if ($Folder) { 0 } else { $parts.Count - 1 }
+            $parts[$at] = $parts[$at].ToUpperInvariant()
+            $parts -join '/'
+        }
+        function Get-SfTestCaseSentence {
+            param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][string]$Other)
+            "The target has no $Path. It has $Other, and the factory reads only the exact name. Change the name of that file to $Path."
+        }
+    }
+
+    It 'with -Tools <Choice>, the plan writes no file beside it and says so, for each file that the bootstrap writes' -ForEach @(
+        @{ Choice = 'both' }
+        @{ Choice = 'copilot' }
+    ) {
+        $first = Get-SfPlan -Choice $Choice
+        $written = @($first.Files | ForEach-Object { [string]$_.path })
+        # Every kind of file is one of the cases.
+        foreach ($like in '.factory/settings.json', '.factory/work-types.json', '.factory/work-types/*/start.ps1', '.factory/module/factory-commit.txt', '.factory/module/src/*', '.github/workflows/factory-copilot-start.yml', 'docs/backlog/README.md') { @($written | Where-Object { $_ -clike $like }).Count | Should -BeGreaterThan 0 -Because $like }
+        if ($Choice -eq 'copilot') { $written | Should -Contain '.github/workflows/factory-merge.yml'; $written | Should -Contain '.github/workflows/factory-coordinator.yml' }
+        else { @($written | Where-Object { $_ -clike '.claude/agents/*' }).Count | Should -BeGreaterThan 0 }
+        foreach ($file in $first.Files) {
+            # A new CI workflow takes a free name, so it is beside no file.
+            if ($file.path -ceq '.github/workflows/ci.yml') { continue }
+            foreach ($folder in $false, $true) {
+                $other = Get-SfTestOther $file.path -Folder:$folder
+                $plan = Get-SfPlan -Choice $Choice -Target (New-SfTestTarget -Files @{ 'README.md' = "# App`n"; $other = $file.text })
+                @($plan.Files | Where-Object { [string]$_.path -ieq $other }) | Should -BeNullOrEmpty -Because $other
+                # Two names that the plan does not have to give: the folder docs/backlog is there,
+                # and the module copy is there with a commit that is not known.
+                if (-not $folder -and ($file.path -ceq 'docs/backlog/README.md' -or $file.path -clike '.factory/module/*/*')) { continue }
+                (@($plan.StopReasons) + @($plan.YourActions)) -join "`n" | Should -MatchExactly ([regex]::Escape((Get-SfTestCaseSentence $file.path $other))) -Because $other
+            }
+        }
+    }
+
+    It 'a module copy in a folder with other capital letters: the Copilot start is not written, and no line blames the factory clone' {
+        $plan = Get-SfPlan -Choice 'both' -Target (New-SfTestTarget -Files @{ 'README.md' = "# App`n"; '.factory/Module/factory-commit.txt' = ('a' * 40) })
+        $plan.Stop | Should -BeFalse
+        @($plan.Files | Where-Object { $_.path -like '.factory/module/*' -or $_.path -like '*copilot*' }) | Should -BeNullOrEmpty
+        $line = Get-SfTestCaseSentence '.factory/module/factory-commit.txt' '.factory/Module/factory-commit.txt'
+        $plan.YourActions | Should -Contain "$line The bootstrap does not write .github/workflows/factory-copilot-start.yml and the scripts of the Copilot cloud agent. Then run the bootstrap again."
+    }
+
+    It 'the module copy with its commit file in capital letters is Not known, and nothing of it is written' {
+        $after = Invoke-SfApplyPlan (New-SfTestTarget) (Get-SfPlan -Choice 'copilot')
+        $files = $after.files.Clone(); $path = '.factory/module/factory-commit.txt'; $other = Get-SfTestOther $path
+        $files[$other] = $files[$path]; $files.Remove($path)
+        $plan = Get-SfPlan -Choice 'copilot' -Target (New-SfTestTarget -Files $files)
+        $plan.Stop | Should -BeFalse
+        @($plan.Files | Where-Object { $_.path -like '.factory/module/*' }) | Should -BeNullOrEmpty
+        $plan.YourActions | Should -Contain "Module copy: Not known. $(Get-SfTestCaseSentence $path $other)"
+    }
+
+    It 'one file of the module copy in capital letters is a changed copy, and nothing of the copy is written' {
+        $after = Invoke-SfApplyPlan (New-SfTestTarget) (Get-SfPlan -Choice 'copilot')
+        $files = $after.files.Clone(); $path = '.factory/module/src/SoftwareFactory/SoftwareFactory.psd1'
+        $files[(Get-SfTestOther $path)] = $files[$path]; $files.Remove($path)
+        $plan = Get-SfPlan -Choice 'copilot' -Target (New-SfTestTarget -Files $files)
+        @($plan.Files | Where-Object { $_.path -like '.factory/module/*' }) | Should -BeNullOrEmpty
+        @($plan.YourActions | Where-Object { $_ -clike '*.factory/module/*' }) -join "`n" | Should -MatchExactly 'changed|differ|not the copy'
+    }
+
+    It 'the readiness line <Check> is Missing and names the file: <Path>' -ForEach @(
+        @{ Check = 'Coordinator'; Path = '.github/workflows/factory-coordinator.yml'; More = ' The GitHub Actions coordinator needs it.' }
+        @{ Check = 'Coordinator'; Path = '.factory/module/factory-commit.txt'; More = ' The GitHub Actions coordinator needs it.' }
+        @{ Check = 'Merge environment'; Path = '.github/workflows/factory-merge.yml'; More = '' }
+        @{ Check = 'Work-type scripts'; Path = '.factory/work-types/copilot-coding-agent/status.ps1'; More = '' }
+    ) {
+        $ready = { param($files) InModuleScope SoftwareFactory -Parameters @{ t = (New-SfTestTarget -Files $files); check = $Check } { param($t, $check) @(Get-SfFactoryReadiness -Target $t | Where-Object Check -CEQ $check)[0] } }
+        $after = Invoke-SfApplyPlan (New-SfTestTarget) (Get-SfPlan -Choice 'copilot')
+        $files = $after.files.Clone(); $other = Get-SfTestOther $Path
+        $sentence = (Get-SfTestCaseSentence $Path $other) + $More
+        (& $ready $files).Detail.Contains('only the exact name') | Should -BeFalse
+        $files[$other] = $files[$Path]
+        (& $ready $files).Detail.Contains('only the exact name') | Should -BeFalse -Because 'the exact file is there too'
+        $files.Remove($Path)
+        $line = & $ready $files
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail.Contains($sentence) | Should -BeTrue -Because $line.Detail
     }
 }

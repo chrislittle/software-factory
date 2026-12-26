@@ -86,7 +86,7 @@ function ConvertTo-SfStatusComment {
     }
     $reasonText = [string]$Status['reason']
     if ($reasonText.Contains('<!--') -or $reasonText.Contains('-->')) {
-        throw 'The status reason holds a comment marker. The status comment is not written.'
+        throw 'The status reason holds a comment marker. The factory writes no status comment.'
     }
     $doneLines = Get-SfDoneMeansStatusLine -Status $Status
 
@@ -178,8 +178,8 @@ function ConvertFrom-SfStatusComment {
     if (@(Test-SfJobStatusDocument -Json $schemaJson).Count) {
         return (& $notKnown 'the status block does not match the job-status schema.')
     }
-    # The rules of a sentence that the schema cannot check (25 words, a control
-    # character, a comment marker). The writer refuses such a sentence, so a
+    # The rules of a sentence that the schema cannot check: all the rules of
+    # Test-SfDoneMeansSentence but the length and the line break. The writer refuses such a sentence, so a
     # comment that holds one did not come from the writer. Without this check
     # each step copied the field and the writer threw on every run.
     if ($version -ge 3) {

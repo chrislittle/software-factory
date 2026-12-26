@@ -131,7 +131,7 @@ The top bar has these parts, from the left:
 | Part | What it shows |
 |---|---|
 | The repository | The target that the page shows. Click it to choose a repository or a source. |
-| Released · Working on | The version that the factory works on, from the settings file. The released version is Not known yet. |
+| Released · In work | The version that the factory works on, from the settings file. The released version is Not known yet. |
 | Pause | On, Off or Not known. Click the Pause button beside it to pause the factory or remove the pause. |
 | Coordinator | When the coordinator last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old. |
 | Problems | The count of problems that the page found in what it read. Click it to see each problem. |
@@ -192,7 +192,7 @@ On a wider window, Your actions, Problems and Activity are in a side panel besid
 ![The Your actions tab of the Live view. Three jobs wait for the owner. Each row shows the job, its stage, its title and the reason.](images/guide/your-actions.png)
 
 - **Your actions** lists each job that waits for you, with its reason. Click "Open job" to open the job panel.
-- **Problems** lists each thing that the page could not read, for example a job ticket with two state labels.
+- **Problems** lists each thing that the page could not read, for example a job ticket with two state labels. It also lists each job whose reads failed for 2 hours.
 - **Activity** lists the newest status comments and merges.
 
 ![The Problems tab of the Live view. Two problems: one job has a status block that is not valid JSON, and one job has two state labels.](images/guide/problems.png)
@@ -210,11 +210,11 @@ The Backlog shows each job ticket that the factory made, by its state.
 
 ### Versions
 
-Versions shows which version is released, which version the factory works on, and the planned versions.
+The Versions screen is for the released version, the version in work, and the planned versions.
 
-![The Versions screen of the demo. Released is Not known yet. Being worked on is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
+![The Versions screen of the demo. Released is Not known yet. In work is 1.1.2, from the settings file. Planned versions is Not known yet.](images/guide/versions.png)
 
-- **Being worked on** comes from the settings file, field `versionInWork`.
+- **In work** comes from the settings file, field `versionInWork`.
 - **Not known yet:** the released versions and the plan of versions. The page reads no tags and no plan. [Coming](backlog/sf-app-versions-data-1-the-app-shows-versions-and-releases.md).
 - The limits of each version are on the Version rules screen.
 
@@ -271,6 +271,10 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 - **To prove** means that no probe measured the work type yet.
 - The factory does not use the product, the CI runners, who pays, or the probes of a work type yet.
 - Click **Details** to open the work type panel. It shows every field of that work type, for example what you need for it, its agent file and its scripts.
+- **Time limit** is the longest time for one run of a worker. The time starts when the coordinator writes the start record. A worker with no end record after that time reads as failed, and the job waits for the owner. The reason on the job ticket says what to do:
+  - For a builder, make sure that it stopped, and post its end record if the job ticket has none. Then remove the label `factory:needs-owner`. If the branch has no new commit, the job waits for you again.
+  - For a reviewer or a security reviewer, the job needs its verdict or a new commit on the branch. After one of them, remove the label `factory:needs-owner`. If you only remove the label, the job waits again.
+- If you take a work type out of the registry while its worker runs, that worker gets a time limit of 1440 minutes.
 - The page cannot change these values. The file `.factory/work-types.json` in the target holds them, and the screen names each field. To change a value, change that file with a pull request.
 
 ![The work type panel of the demo. It shows the key, the product, the model, where it runs, what it can take, who pays, the state and the limit of one work type.](images/guide/work-type-panel.png)
@@ -407,7 +411,7 @@ The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
 It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
 The job ticket gets the label `factory:to-sort`, and its text names the item file.
 When GitHub already lists the new job ticket, the coordinator writes the job facts that the risk rules give in the same run. If not, the next run writes them.
-The decider gives the other job facts. Until it is built, the job waits for you.
+The decider gives the other job facts, and it says if the job is for the factory. When it says yes, the coordinator moves the job to Ready. Until the decider workflow is built, the job waits for you.
 If an issue already names the item file, and it has a `factory:` label, the coordinator makes no second job ticket.
 If two item files have one item ID, the coordinator makes no job ticket for them. Give each item its own ID.
 [Coming](backlog/sf-decider-1-the-decider.md): the decider sorts the job.
@@ -420,6 +424,7 @@ Until then, sort the job yourself.
 5. Add the label `scope:one-job`.
 6. Add one complexity label: `complexity:simple` or `complexity:complex`. The Routing rules screen shows the definition of each.
 7. If the job is risky, add the label `risk:risky`. The coordinator also adds it when the branch changes a risky path. A risky job goes only to a builder on your PC or in Anthropic's cloud. If no such builder is on, the job waits. If the job becomes risky after its builder started elsewhere, the job waits for you. Replace its `worker:` label with one of a builder on your PC or in Anthropic's cloud. If the coordinator cannot read the changed files of the branch, the job waits for you. Add the label `risk:risky`, and the security reviewer reads the branch. [Coming](backlog/sf-route-runner-host-1-a-builder-on-a-runner-takes-risky-and-complex-jobs-after-its-probe.md): a builder on a runner for a risky job.
+8. If the job ticket has the label `factory:needs-owner`, remove that label last.
 
 You can do the same with `gh`:
 
@@ -429,6 +434,11 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 
 - Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).
 - At Ready, routing chooses the work type. Then the coordinator starts the builder when the builder has room.
+- You can set the `worker:` label yourself. If that work type cannot start the job, the job waits. The reason on the job ticket says why, and what to do.
+  - If the work type is only off, set it on. The job then goes on by itself.
+  - If the work type is not built, replace the label with the label of another builder. The job then goes on by itself.
+  - For each other cause, the job waits for you. Do what the reason says, then remove the label `factory:needs-owner`.
+- If you set the label of a builder in the cloud or on a runner, the job needs an item file that the factory can read. Write its path in the job ticket text. The item file needs a Paths line and a Needs line.
 
 ### Watch the jobs
 
@@ -446,7 +456,7 @@ While a job waits for the owner, the step table does not move it.
 2. Read the reason of each job. The reason says what the factory needs from you.
 3. Click "Open job" to see the job panel, or open the job ticket on GitHub.
 4. Do the task on GitHub. For example: read the findings of the reviewer, or fix the item file. Some of these tasks still need a programmer ([an open work item](backlog/sf-guide-owner-tasks-1-the-user-guide-gives-the-owner-tasks-that-need-a-programmer.md)).
-5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner".
+5. On the job ticket, remove the label `factory:needs-owner`. On screen, this label is "Waits for the owner". Remove it yourself on the GitHub page. Do not ask Claude or another account to remove it for you.
 6. The coordinator reads the job again on its next run.
 
 Some frequent reasons:
@@ -454,12 +464,35 @@ Some frequent reasons:
 | Reason | What to do |
 |---|---|
 | The reviewer asked for a fix in round 3. | Round 4 never starts. Read the findings. Then stop the job, or write a new item for the rest. |
-| GitHub did not answer for 2 hours. | Look at Connections. When the reads work again, the coordinator removes the label itself on its next run. If the label stays, remove it. If you remove it while GitHub still fails, the job waits again. |
 | The coordinator starts no builder. The work type has no start script on the default branch. | Add each script that the reason names to the default branch. Then remove the label. The next run reads the scripts again and starts the worker. |
+| An account that is not an owner removed the label "Waits for the owner". | Read the reason after that sentence, and do its task. Then remove the label yourself on the GitHub page of the job ticket. |
+| A change of the round label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `round:` label, and close the list of labels. Then open the list again, and add the correct one. If no builder has started, add `round:1`. Then remove the label `factory:needs-owner`. |
+| A change of the work type label does not count. | Another account changed the label. On the GitHub page of the job ticket, remove each `worker:` label, and close the list of labels. Then open the list again, and add the correct one. Then remove the label `factory:needs-owner`. |
 | The paths line or the needs line of the item file is missing. | Add the line to the item file on `main`. Then remove the label. |
+| The job ticket names no backlog item. | Write the title of the job ticket as `<ITEM-ID>: <sentence>`. Then remove the label. |
 | The job ticket has two status comments, or a status comment that the coordinator cannot read. | Open the job ticket on GitHub and look at its comments. |
 
 The page cannot act on a job yet. Act on GitHub.
+
+### Read a job that waits for GitHub
+
+GitHub sometimes does not answer the coordinator. After 2 hours of failed reads, the job is in **Problems**.
+It is not in Your actions, because there is no task for you while GitHub does not answer.
+A job that also has the label "Waits for the owner" is in both places.
+Until then, the factory starts no worker and merges nothing for the job.
+
+1. Read the reason. It says which read failed, and since when.
+2. Look at Connections.
+
+For one reason you have a task: "the coordinator could not read who changed the labels of the job ticket".
+GitHub can answer, but the factory cannot tell who changed a label. Settle the labels yourself on the GitHub page of the job ticket:
+
+1. Add the label `factory:needs-owner`. On screen, this label is "Waits for the owner".
+2. Remove each `round:` label and each `worker:` label, and close the list of labels.
+3. Open the list again, and add one label of each kind. Do this also if the job ticket had none.
+4. Remove the label `factory:needs-owner`.
+
+If the job is in Problems again for this reason, add an item, and close the job ticket.
 
 ### Merge a job
 
@@ -543,7 +576,7 @@ The Settings file line names the schema version of the file. It also says if the
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
 Reviewer identity is Missing when the reviewer posts as an account that a builder, the coordinator or the decider also uses.
 Decider identity is Missing when the settings file has no decider source, or when the decider posts as an account that another role also uses.
-Then no comment counts as an answer of the decider, and each new job with a missing job fact waits for you. [The owner's steps](owner-actions.md), action 16, make a decider GitHub App.
+Then no comment counts as an answer of the decider, and each new job waits for you, also when all its job facts are on labels. [The owner's steps](owner-actions.md), action 16, make a decider GitHub App.
 Merge identity is Passed only when GitHub lets one GitHub App alone change the default branch, and only by a pull request.
 When it is Missing, any account with write access can merge past the guard. The guard is a rule of the factory, not a rule of GitHub.
 Passed does not stop a worker that uses an account with admin rights on the target. That worker can change the rules or take the App's key ([the item](backlog/sf-worker-admin-token-1-a-pc-worker-can-change-the-ruleset.md)).
@@ -632,7 +665,7 @@ None of your three decisions asks you to read code. Today some tasks in this gui
 The factory asks you for three decisions, each in plain words.
 None of the three is built yet. Each one will show in Your actions.
 
-1. **What "done" means.** The decider writes what "done" means for each job. [Coming](backlog/sf-done-means-intake-1-intake-asks-the-decider-what-done-means.md). If the decider is not sure, you say it. [Coming](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
+1. **What "done" means.** The decider writes what "done" means for each job. [Coming](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md). If the decider is not sure, you say it. [Coming](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
 2. **A proposed rule.** You say yes or no to each proposed rule of the memory loop. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
 3. **A judgement question.** You choose one answer. For example: "Was this behaviour a defect, or did you want it?" [Coming](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
 

@@ -154,6 +154,77 @@ function ConvertTo-SfControlEventTime {
     $null
 }
 
+function Get-SfLabelEventList {
+    <#
+        The one parser of the label events of an issue: the pause and the
+        release stop (Get-SfControlLabelState), the owner's answer to a stop
+        (Get-SfOwnerLabelRemovedTime), and the owner wait, the round and the
+        work type of a job ticket (JobLabelRules.ps1; design section 4;
+        SF-OWNER-LABEL-RULE-1).
+
+        -Events: every issue event of the issue, all pages. -Name: one label,
+        or -Prefix: each label that starts with it. A label name compares
+        with no case. Gives the labeled and unlabeled events of those labels
+        in the order of their time, then of their id (measured: the events of
+        one second came in the order of their ids), each with Kind, Label,
+        Time, Id and By:
+        - owner: the login is one of -Owners, with its case, and the event was
+          not made through a GitHub App (performed_via_github_app is null). A
+          Claude Code cloud scheduled task writes with the owner's login
+          through an App (SF-OWNER-LABEL-APP-1; measured on comments, not on
+          label events: SF-OWNER-LABEL-SANDBOX-1). Measured 2026-11-29 in
+          factory-sandbox (issues 8 and 17): every issue event carries the
+          field, null for the owner's own label writes;
+        - coordinator: the login and the GitHub App are those of one source
+          in -CoordinatorSources (Test-SfTrustedCommentAuthor). A source
+          login that ends in [bot] also matches with a null App: such a login
+          belongs to a GitHub App, and the App field of a label event that
+          GITHUB_TOKEN made is not measured (SF-OWNER-LABEL-SANDBOX-1);
+        - unknown: the event has no performed_via_github_app;
+        - other: every other author, and an event with no actor (a deleted
+          account).
+
+        $null when the events or the owners are not read, or when an event
+        that can be of these labels is not in GitHub's shape (no label name,
+        no id, no time).
+    #>
+    [CmdletBinding(DefaultParameterSetName = 'Name')]
+    param(
+        [Parameter()][AllowNull()][object]$Events,
+        [Parameter()][AllowNull()][string[]]$Owners,
+        [Parameter(Mandatory, ParameterSetName = 'Name')][string]$Name,
+        [Parameter(Mandatory, ParameterSetName = 'Prefix')][string]$Prefix,
+        [Parameter()][AllowNull()][object[]]$CoordinatorSources = @()
+    )
+    if ($Events -isnot [System.Collections.IList] -or $null -eq $Owners) { return $null }
+    $found = [System.Collections.Generic.List[object]]::new()
+    foreach ($issueEvent in $Events) {
+        if ($issueEvent -isnot [System.Collections.IDictionary] -or $issueEvent['event'] -isnot [string]) { return $null }
+        $kind = $issueEvent['event']
+        if ($kind -cne 'labeled' -and $kind -cne 'unlabeled') { continue }
+        $label = if ($issueEvent['label'] -is [System.Collections.IDictionary]) { $issueEvent['label']['name'] } else { $null }
+        # An event with no label name could be of this label: Not known.
+        if ($label -isnot [string]) { return $null }
+        if ($Prefix) { if (-not $label.StartsWith($Prefix, [System.StringComparison]::OrdinalIgnoreCase)) { continue } }
+        elseif ($label -ine $Name) { continue }
+        $id = $issueEvent['id']
+        $time = ConvertTo-SfControlEventTime $issueEvent['created_at']
+        if (($id -isnot [int] -and $id -isnot [long]) -or $null -eq $time) { return $null }
+        $login = if ($issueEvent['actor'] -is [System.Collections.IDictionary] -and $issueEvent['actor']['login'] -is [string]) { $issueEvent['actor']['login'] } else { $null }
+        $by = 'other'
+        if (-not $issueEvent.Contains('performed_via_github_app')) { $by = 'unknown' }
+        elseif ($null -ne $login) {
+            $noApp = ($null -eq $issueEvent['performed_via_github_app'])
+            $sources = @($CoordinatorSources | Where-Object { $_ -is [System.Collections.IDictionary] })
+            if ($noApp -and $Owners -ccontains $login) { $by = 'owner' }
+            elseif (Test-SfTrustedCommentAuthor -Comment @{ user = @{ login = $login }; performed_via_github_app = $issueEvent['performed_via_github_app'] } -Sources $sources -Kind 'coordinator') { $by = 'coordinator' }
+            elseif ($noApp -and $login.EndsWith('[bot]', [System.StringComparison]::Ordinal) -and @($sources | Where-Object { $_['kind'] -ceq 'coordinator' -and $_['login'] -ceq $login }).Count) { $by = 'coordinator' }
+        }
+        $found.Add([pscustomobject]@{ Kind = $kind; Label = $label; Time = $time; Id = [long]$id; By = $by })
+    }
+    , @($found | Sort-Object Time, Id)
+}
+
 function Get-SfControlLabelState {
     <#
         Whether one label of the control issue is set by an owner (design
@@ -176,10 +247,15 @@ function Get-SfControlLabelState {
           the events say the label is on; otherwise $null.
         - Not on the issue: $false, unless the events say an owner set it and
           no owner removed it: another account removed it ($null), or no
-          unlabeled event follows the owner's ($null). A removal by another
-          account stays Not known until an owner's own event.
+          unlabeled event follows the owner's ($null). Also $null: another
+          account removed it, and no event shows that it was on
+          (SF-CONTROL-LABEL-REMOVAL-1). A removal proves that the label was
+          on, so an event is missing, and an owner can have set it. A removal
+          by another account stays Not known until an owner's own event.
         - Any list not readable, or an event of this label not in GitHub's
-          shape (no id, no time): $null.
+          shape (no id, no time, no performed_via_github_app): $null, also
+          when an owner's own event comes after it
+          (SF-CONTROL-LABEL-AUTHOR-1).
     #>
     [CmdletBinding()]
     param(
@@ -195,46 +271,26 @@ function Get-SfControlLabelState {
         if ($label['name'] -ieq $Name) { $on = $true }
     }
 
-    $mine = [System.Collections.Generic.List[object]]::new()
-    foreach ($issueEvent in $Events) {
-        if ($issueEvent -isnot [System.Collections.IDictionary] -or $issueEvent['event'] -isnot [string]) { return $null }
-        $kind = $issueEvent['event']
-        if ($kind -cne 'labeled' -and $kind -cne 'unlabeled') { continue }
-        $labelName = if ($issueEvent['label'] -is [System.Collections.IDictionary]) { $issueEvent['label']['name'] } else { $null }
-        # A labeled or unlabeled event with no label name could be this
-        # label: Not known.
-        if ($labelName -isnot [string]) { return $null }
-        if ($labelName -ine $Name) { continue }
-        $id = $issueEvent['id']
-        $time = ConvertTo-SfControlEventTime $issueEvent['created_at']
-        if (($id -isnot [int] -and $id -isnot [long]) -or $null -eq $time) { return $null }
-        # An event with no actor (a deleted account) is not an owner's.
-        $login = if ($issueEvent['actor'] -is [System.Collections.IDictionary] -and $issueEvent['actor']['login'] -is [string]) { $issueEvent['actor']['login'] } else { $null }
-        # Only the owner's own write counts, never one made through a GitHub
-        # App such as a Claude Code routine (SF-OWNER-LABEL-APP-1, option 1).
-        # Measured 2026-11-29 in factory-sandbox (issues 8 and 17): every
-        # issue event carries performed_via_github_app, null for the owner's
-        # own label writes. An event of this label with no such field is not
-        # in the measured shape: Not known.
-        if (-not $issueEvent.Contains('performed_via_github_app')) { return $null }
-        $viaApp = $null -ne $issueEvent['performed_via_github_app']
-        $mine.Add([pscustomobject]@{ Kind = $kind; Time = $time; Id = [long]$id; ByOwner = ($null -ne $login -and $Owners -ccontains $login -and -not $viaApp) })
-    }
+    $mine = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $Name
+    # An event of this label with no performed_via_github_app is not in the
+    # measured shape: Not known, whoever made it.
+    if ($null -eq $mine -or @($mine | Where-Object { $_.By -ceq 'unknown' }).Count) { return $null }
 
     $eventsOn = $false
     $ownerSet = $false
     $removedByOther = $false
     $newestLabeledByOwner = $false
-    foreach ($one in @($mine | Sort-Object Time, Id)) {
+    foreach ($one in $mine) {
+        $byOwner = ($one.By -ceq 'owner')
         # removedByOther is sticky (SF-MERGE-PROOF-2 review): only an owner's
         # event clears it. Otherwise another account could remove the owner's
         # label, set it again and remove it again, and it would read as off.
-        if ($one.ByOwner) { $removedByOther = $false }
-        elseif ($one.Kind -ceq 'unlabeled' -and $ownerSet) { $removedByOther = $true }
+        if ($byOwner) { $removedByOther = $false }
+        elseif ($one.Kind -ceq 'unlabeled' -and ($ownerSet -or -not $eventsOn)) { $removedByOther = $true }
         if ($one.Kind -ceq 'labeled') {
             $eventsOn = $true
-            $newestLabeledByOwner = $one.ByOwner
-            if ($one.ByOwner) { $ownerSet = $true }
+            $newestLabeledByOwner = $byOwner
+            if ($byOwner) { $ownerSet = $true }
         }
         else {
             $eventsOn = $false
@@ -253,6 +309,8 @@ function Get-SfControlLabelState {
         if ($ownerSet -or $removedByOther) { return $null }
         return $false
     }
+    # Another account removed an owner's label, or a label that no event shows
+    # as on: nobody can say that the owner's label is not gone.
     if ($removedByOther) { return $null }
     $false
 }

@@ -140,8 +140,11 @@ function Get-SfMergeRunLink {
 function Get-SfOwnerLabelRemovedTime {
     <#
         The time an owner last removed one label from an issue, from the
-        issue's events (every page), for the merge workflow ask of the
-        coordinator (review round 1 of SF-MERGE-WORKFLOW-1).
+        issue's events (every page): the owner's answer to a stop. Its
+        readers are the merge workflow ask (review round 1 of
+        SF-MERGE-WORKFLOW-1), the count of the lock notes
+        (Get-SfLockNotKnownReport) and the decider's series
+        (Get-SfDeciderSeries).
 
         The rules of an owner's event are the ones of Get-SfControlLabelState:
         the actor's login is one of -Owners (with its case), and the event was
@@ -149,9 +152,13 @@ function Get-SfOwnerLabelRemovedTime {
         label name compares with no case.
 
         Returns Known and Time. Time is $null when no owner removed the
-        label. Known is $false when the events or the owners are not read,
-        or when an event that can be of this label is not in GitHub's shape
-        (no label name, no id, no time, no performed_via_github_app).
+        label. An owner's own removal counts, whatever came before it
+        (SF-CONTROL-LABEL-REMOVAL-1). Known is $false when:
+        - the events or the owners are not read;
+        - an event that can be of this label has no label name, no id or no
+          time;
+        - a removal has no performed_via_github_app, and no owner's own
+          removal comes after it: it can be the owner's newest answer.
     #>
     [CmdletBinding()]
     param(
@@ -160,21 +167,16 @@ function Get-SfOwnerLabelRemovedTime {
         [Parameter(Mandatory)][string]$Name
     )
     $unknown = [pscustomobject]@{ Known = $false; Time = $null }
-    if ($Events -isnot [System.Collections.IList] -or $null -eq $Owners) { return $unknown }
+    # The one parser of label events (SF-OWNER-LABEL-RULE-1).
+    $list = Get-SfLabelEventList -Events $Events -Owners $Owners -Name $Name
+    if ($null -eq $list) { return $unknown }
     $newest = $null
-    foreach ($issueEvent in $Events) {
-        if ($issueEvent -isnot [System.Collections.IDictionary] -or $issueEvent['event'] -isnot [string]) { return $unknown }
-        $kind = $issueEvent['event']
-        if ($kind -cne 'labeled' -and $kind -cne 'unlabeled') { continue }
-        $labelName = if ($issueEvent['label'] -is [System.Collections.IDictionary]) { $issueEvent['label']['name'] } else { $null }
-        if ($labelName -isnot [string]) { return $unknown }
-        if ($labelName -ine $Name -or $kind -cne 'unlabeled') { continue }
-        $time = ConvertTo-SfControlEventTime $issueEvent['created_at']
-        if ($null -eq $time -or -not $issueEvent.Contains('performed_via_github_app')) { return $unknown }
-        $login = if ($issueEvent['actor'] -is [System.Collections.IDictionary] -and $issueEvent['actor']['login'] -is [string]) { $issueEvent['actor']['login'] } else { $null }
-        $byOwner = ($null -ne $login -and $Owners -ccontains $login -and $null -eq $issueEvent['performed_via_github_app'])
-        if ($byOwner -and ($null -eq $newest -or $time -gt $newest)) { $newest = $time }
+    $known = $true
+    foreach ($one in @($list | Where-Object { $_.Kind -ceq 'unlabeled' })) {
+        if ($one.By -ceq 'unknown') { $known = $false }
+        if ($one.By -ceq 'owner') { $newest = $one.Time; $known = $true }
     }
+    if (-not $known) { return $unknown }
     [pscustomobject]@{ Known = $true; Time = $newest }
 }
 

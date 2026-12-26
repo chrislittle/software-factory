@@ -1,8 +1,14 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "issue": 41,
   "item": "SB-DEMO-1",
+  "intake": { "answer": "eligible", "reason": "The item asks for one change of code in this repository." },
   "scope": { "answer": "one-job", "reason": "The item changes one function and its test." },
   "complexity": { "answer": "simple", "reason": "The item says exactly what to change, and the change follows a pattern that the repository has." },
-  "risk": { "answer": "normal", "reason": "The item changes no file that the settings call risky." }
+  "risk": { "answer": "normal", "reason": "The item changes no file that the settings call risky." },
+  "doneMeans": {
+    "answer": "written",
+    "sentences": ["The command prints one line for each open job ticket.", "A test proves the line for zero, one and two job tickets."],
+    "reason": "The item says what the command prints and which test proves it."
+  }
 }

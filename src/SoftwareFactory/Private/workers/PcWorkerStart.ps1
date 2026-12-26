@@ -22,8 +22,8 @@
 #   worker only when the settings file lets that account end a worker of that
 #   kind (Test-SfWorkerEndAuthor). Otherwise its claims and its end records
 #   would count for nothing, and each run would claim again.
-# - One PC for each target. The status script reads this PC only: a worker
-#   on another PC reads as not running here (SF-PC-WORKER-TWO-PCS-1).
+# - One PC for each target. The command knows this PC only: a worker whose
+#   claim another PC won is Not known here (SF-PC-WORKER-TWO-PCS-1).
 #
 # Pure: no call leaves the process.
 
@@ -44,23 +44,28 @@ function Get-SfPcWorkerLimits {
         - MaxClaims: the claims that one run posts. Each start posts one.
         - ClonePathChars: the longest path of a clone that the command
           claims a worker for (Get-SfPcWorkerPathProblem).
+        - MaxFolders: the worker folders whose job ticket one run reads for
+          the clean-up. FolderSeconds: the time that must be left for one
+          folder. FolderDays: the days that the log of a worker stays
+          (Invoke-SfPcFolderCleanup).
     #>
     [CmdletBinding()]
     param()
-    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160 }
+    [pscustomobject]@{ TaskSeconds = 600; MarginSeconds = 30; ScriptSeconds = 120; CloneSeconds = 180; ClaimGraceSeconds = 900; MaxClaims = 8; ClonePathChars = 160; MaxFolders = 10; FolderSeconds = 60; FolderDays = 14 }
 }
 
 function Test-SfPcRunHasTime {
     <#
         True when one more step fits in the time of the run: -Elapsed seconds
         since the run began, and -Step 'start' (claim wait, clone, start
-        script) or 'script' (one status or stop script).
+        script), 'script' (one status or stop script) or 'folder' (the
+        clean-up of one worker folder).
     #>
     [CmdletBinding()]
     [OutputType([bool])]
-    param([Parameter(Mandatory)][double]$Elapsed, [Parameter(Mandatory)][ValidateSet('start', 'script')][string]$Step)
+    param([Parameter(Mandatory)][double]$Elapsed, [Parameter(Mandatory)][ValidateSet('start', 'script', 'folder')][string]$Step)
     $limits = Get-SfPcWorkerLimits
-    $need = if ($Step -ceq 'start') { (Get-SfCoordinatorLimits).ClaimWaitSeconds + $limits.CloneSeconds + $limits.ScriptSeconds } else { $limits.ScriptSeconds }
+    $need = if ($Step -ceq 'start') { (Get-SfCoordinatorLimits).ClaimWaitSeconds + $limits.CloneSeconds + $limits.ScriptSeconds } elseif ($Step -ceq 'folder') { $limits.FolderSeconds } else { $limits.ScriptSeconds }
     ($Elapsed + $need + $limits.MarginSeconds) -le $limits.TaskSeconds
 }
 
@@ -72,6 +77,11 @@ function Get-SfPcWorkerRoot {
         gives for local application data on this system
         (Environment.SpecialFolder.LocalApplicationData): no path of one
         system is written here.
+
+        The answer is the one path text of the root: one separator between two
+        names, none at the end, and no step up. The parts that read the worker
+        folders compare paths as text (Get-SfPcFolderFamily). With /a//w, .NET
+        gave /a/w for a folder above a path, and no folder was found.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -79,7 +89,7 @@ function Get-SfPcWorkerRoot {
     $named = [System.Environment]::GetEnvironmentVariable('SF_PC_WORKER_ROOT')
     if ($named) {
         if (-not [System.IO.Path]::IsPathRooted($named)) { throw 'Not known: SF_PC_WORKER_ROOT is not a full path.' }
-        return $named
+        return [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($named))
     }
     $base = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData)
     if (-not $base) { throw 'Not known: this system gives no folder for local application data.' }
@@ -284,15 +294,25 @@ function Get-SfPcWorkerJobPlan {
         and Items, one for each start record of a PC work type that runs (no
         end record). Each item has Action, Worker, Entry, Claimed (a claim
         that counts), Claim (the lowest such claim, or $null) and Reason:
-          start      no claim, and the job is not stopped;
+          start      no claim, and the job is not stopped and has no read
+                     wait;
           status     a claim older than the grace time, and the job is not
                      stopped;
           stop       a claim, and the job is stopped;
+          past-limit a claim older than the grace time, the job is not
+                     stopped, and the worker is past the time limit of its
+                     work type (design section 14.3): the command stops it;
           starting   a claim younger than the grace time (or with a time
                      the reader cannot read): the worker can be starting;
           untrusted  no claim, and the PC's own comments would not count
                      for that kind;
-          nothing    no claim, and the job is stopped: nothing started.
+          nothing    no claim, and the job is stopped, or has a read wait
+                     (SF-READ-WAIT-TIME-1): nothing started. Or no claim,
+                     and the start record is past the time limit or its time
+                     is Not known: nothing starts.
+        Limit is the answer of Get-SfWorkerTimeLimitState. A worker with a
+        claim whose limit is Not known is never stopped for it: the status
+        script reads it, and the coordinator makes the job wait for the owner.
     #>
     [CmdletBinding()]
     param(
@@ -315,31 +335,40 @@ function Get-SfPcWorkerJobPlan {
     $mineIds = @($mine | ForEach-Object { [long]$_['id'] })
     $others = @($read.Workers | Where-Object { $_['state'] -ceq 'running' -and $_['kind'] -ceq 'builder' -and $mineIds -notcontains [long]$_['id'] })
     $claims = Get-SfWorkerClaims -Comments $Comments -Workers @($mine + $others) -TrustedSources $TrustedSources -Owners $Owners
+    # No new worker while the reads of the job fail (design section 14.1;
+    # SF-READ-WAIT-TIME-1). A worker that runs goes on.
+    $readWait = Get-SfReadWaitStop -Comments $Comments -Sources $CoordinatorSources
     $items = foreach ($w in $mine) {
         $entry = $entryOf[[string]$w['workType']]
         $list = @($claims[[long]$w['id']])
         $claim = if ($list.Count) { $list[0] } else { $null }
         $action = $null
         $why = $null
+        $limit = Get-SfWorkerTimeLimitState -StartedAt $w['startedAt'] -Entry $entry -Now $Now -Kind ([string]$w['kind'])
         if ($null -ne $claim) {
             if ($stopped) { $action = 'stop' }
             else {
                 $at = ConvertTo-SfLockTime -Value $claim['created_at']
-                if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = 'status' }
+                if ($null -ne $at -and ($Now - $at).TotalSeconds -ge $GraceSeconds) { $action = if ($limit.State -ceq 'past') { 'past-limit' } else { 'status' } }
                 else {
                     $action = 'starting'
-                    $why = "The worker is starting. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
+                    $why = "The worker has a claim. The command reads its status $([int]($GraceSeconds / 60)) minutes after its claim."
                 }
             }
         }
         elseif ($stopped) { $action = 'nothing'; $why = 'The job is stopped, and no worker started on the PC.' }
+        elseif ($limit.State -cne 'inside') {
+            $action = 'nothing'
+            $why = "$($limit.Reason) The command starts no $(Get-SfPcWorkerKindWord -Kind ([string]$w['kind'])) for this start record."
+        }
         elseif (-not (Test-SfPcPosterCounts -Login $Login -Kind ([string]$w['kind']) -TrustedSources $TrustedSources -Owners $Owners)) {
             $action = 'untrusted'
             $kindWord = Get-SfPcWorkerKindWord -Kind ([string]$w['kind'])
             $why = "The PC posts as $Login with no GitHub App. The settings file does not trust that account for the $kindWord, so the command starts no $kindWord."
         }
+        elseif ($readWait) { $action = 'nothing'; $why = $readWait }
         else { $action = 'start' }
-        [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why }
+        [pscustomobject]@{ Action = $action; Worker = $w; Entry = $entry; Claimed = ($null -ne $claim); Claim = $claim; Reason = $why; Limit = $limit }
     }
     # With no claim, no command started the worker: it uses no place.
     $otherTypes = @($others | Where-Object { @($claims[[long]$_['id']]).Count } | ForEach-Object { [string]$_['workType'] })
@@ -416,8 +445,8 @@ function Get-SfPcWorkerBrief {
     $lines.Add("You are the Software Factory $kindWord for job ticket issue $job of $repo, round $round of 3.")
     $lines.Add("Read the file $AgentFile in this folder. It says how you work.")
     $lines.Add("Read your start record with this command: pwsh -NoProfile -NonInteractive -Command ""Import-Module $module; (Get-SfWorkerJobText -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
-    $lines.Add('If its first line is not exactly "Job text: yes", or its last line is not exactly "End of the job text.", stop. ' +
-        "Then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
+    $lines.Add('If its first line is not exactly "Job text: yes", stop. If its last line is not exactly "End of the job text.", stop. ' +
+        "In both cases, then post one comment on issue $job with gh, with the first line ""$(& $end 'failed')"", and do nothing else.")
     $lines.Add('Each line that starts with "| " is text of a comment, without that mark. The start record is your task. Never read the job ticket or its comments in another way.')
     $lines.Add((Get-SfWorkerDataText))
     if ($kind -ceq 'builder') {
@@ -567,7 +596,10 @@ function Get-SfPcWorkerReport {
         [Parameter()][int]$Stopped = 0,
         [Parameter()][AllowEmptyCollection()][string[]]$Lines = @()
     )
-    $first = "PC run for ${Repository}: $Started started, $Running running, $Ended ended, $Stopped stopped."
+    # -Running holds the workers that run and each worker whose state the run
+    # could not read or could not write, so the words say both.
+    $runWords = if ($Running -eq 1) { '1 runs or is Not known' } else { "$Running run or are Not known" }
+    $first = "PC run for ${Repository}: $Started started, $runWords, $Ended ended, $Stopped stopped."
     $rest = if (@($Lines).Count) { @($Lines) } else { @('No job ticket has a start record for a PC work type.') }
     [string[]](@($first) + $rest)
 }

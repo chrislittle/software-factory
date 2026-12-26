@@ -43,12 +43,13 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'securityPass'; textEnd = $null; clears = 'never'; why = 'At CI the step table starts no security reviewer.' }
         [ordered]@{ check = 'layer2Scan'; textEnd = $null; clears = 'never'; why = 'The owner runs the layer-2 scan.' }
         [ordered]@{ check = 'mainMergedIn'; textEnd = $null; clears = 'always'; why = 'The next run reads that main is not merged in, and the step table''s own row for it answers.' }
+        [ordered]@{ check = 'waitsForOwner'; textEnd = ' An account that is not an owner removed the label from the job ticket.'; clears = 'never'; why = 'Only an owner can clear the wait (SF-OWNER-LABEL-RULE-1).' }
         [ordered]@{ check = 'waitsForOwner'; textEnd = $null; clears = 'always'; why = 'The job already waits for the owner, and the step table moves nothing while the label is set.' }
         [ordered]@{ check = 'factoryPaused'; textEnd = $null; clears = 'always'; why = 'The owner set the pause, and the guard allows again when the pause ends.' }
         [ordered]@{ check = 'mainGreen'; textEnd = ' did not finish.'; clears = 'always'; why = 'The run on main ends, and the next run asks the guard again.' }
         [ordered]@{ check = 'mainGreen'; textEnd = $null; clears = 'never'; why = 'Nothing in the factory makes main green while the guard refuses every merge.' }
         [ordered]@{ check = 'version'; textEnd = $null; clears = 'while-item-version-is-later'; why = 'An item for a later version waits until the version in work moves up to it. An item for an earlier version never clears: nothing moves the version in work back.' }
-        [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merging starts again after the Release press.' }
+        [ordered]@{ check = 'releaseStop'; textEnd = $null; clears = 'always'; why = 'Merges start again after the Release press.' }
         # The test record step (SF-TEST-RECORD-WRITER-1): the step table asks
         # for the test record run on the head commit, or sends the job back
         # to the builder (Get-SfNextStep). The texts are the guard's
@@ -60,7 +61,7 @@ function Get-SfGuardRefusalRows {
         [ordered]@{ check = 'testRecord'; textPattern = '^Test record: each new or changed test passed on the base commit [0-9a-f]{7,40}\. At least one must fail on that commit\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
         [ordered]@{ check = 'testRecord'; textPattern = '^Test record: a new or changed test failed on commit [0-9a-f]{7,40}\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
         [ordered]@{ check = 'testRecord'; textPattern = '^Test record: commit [0-9a-f]{7,40} adds or changes no test, and the branch changes a path that needs a test record\.$'; textEnd = $null; clears = 'test-record-step'; why = 'The step table sends the job back to the builder, or asks for the run on the head commit when the record is old.' }
-        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'A source that is not trusted, an account that another role can also use, another base commit, or a verdict outside the four: no step of the factory clears it.' }
+        [ordered]@{ check = 'testRecord'; textEnd = $null; clears = 'never'; why = 'No step of the factory clears a source that is not trusted, or an account that another role can also use. No step clears another base commit, or a verdict outside the four.' }
         [ordered]@{ check = 'gaming'; textEnd = $null; clears = 'never'; why = 'No reviewer runs at CI, and no step sends the job back to the builder for a gaming answer (SF-GAMING-REVIEW-1).' }
         [ordered]@{ check = 'proof'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
         [ordered]@{ check = 'pullRequest'; textEnd = $null; clears = 'never'; why = 'Each reason of this check is Not known.' }
@@ -137,6 +138,21 @@ function Test-SfGuardRefusalIsTestRecordStep {
     param([Parameter()][AllowNull()][object]$Reason)
     $row = Find-SfGuardRefusalRow -Reason $Reason
     ($null -ne $row -and $row.clears -ceq 'test-record-step')
+}
+
+function Test-SfGuardRefusalIsOwnerFlag {
+    <#
+        True only for the guard's two refusals about the label
+        factory:needs-owner itself, in the guard's exact words
+        (Get-SfGuardDecision): the label is on the job ticket, or an account
+        that is not an owner removed it (SF-OWNER-LABEL-RULE-1). Neither is
+        why the job waits (Get-SfNextStep; SF-OWNER-WAIT-REASON-1).
+        Every other reason of the check waitsForOwner gives false.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Reason)
+    ($Reason -is [System.Collections.IDictionary] -and $Reason['check'] -ceq 'waitsForOwner' -and $Reason['outcome'] -ceq 'refused' -and $Reason['text'] -cin 'The job waits for the owner.', 'The job waits for the owner. An account that is not an owner removed the label from the job ticket.')
 }
 
 function Test-SfItemVersionIsLater {

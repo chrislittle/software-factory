@@ -81,6 +81,10 @@ function Start-SfPcWorkerProcess {
         process id of the wrapper) and StartTicks (its start time in UTC, in
         ticks). Test-SfPcWorkerProcess needs both: a process id alone can
         belong to another process later.
+
+        When it throws, run-worker.ps1 stays in -Folder only when a process
+        began. The start and the status script read that file as "a worker
+        process began here" (SF-PC-WORKER-FOLDER-MOVE-1).
     #>
     [CmdletBinding()]
     param(
@@ -109,8 +113,16 @@ function Start-SfPcWorkerProcess {
     # variables", measured with PowerShell 7.6 on .NET 10 on 2026-12-08), and
     # the new process gets the environment of this process. So this process
     # removes them for the start only, and puts them back.
-    $process = Invoke-SfPcWithoutSessionVariable -Action { [System.Diagnostics.Process]::Start($start) }
-    if ($null -eq $process) { throw 'The worker process did not start.' }
+    $began = @{ Process = $null }
+    try {
+        Invoke-SfPcWithoutSessionVariable -Action { $began.Process = [System.Diagnostics.Process]::Start($start) }
+        if ($null -eq $began.Process) { throw 'The worker process did not start.' }
+    }
+    catch {
+        if ($null -eq $began.Process) { [System.IO.File]::Delete($wrapper) }
+        throw
+    }
+    $process = $began.Process
     try {
         [pscustomobject]@{ Id = [int]$process.Id; StartTicks = [long]$process.StartTime.ToUniversalTime().Ticks }
     }
@@ -189,7 +201,7 @@ function Select-SfPcWorkerProcess {
         $Process.Dispose()
         if ($exited) { return $null }
         if ($null -ne $readError) { throw $readError }
-        throw "The start time of process $processId cannot be read."
+        throw "The factory cannot read the start time of process $processId."
     }
     if ([long]$startTime.ToUniversalTime().Ticks -ne $StartTicks) { $Process.Dispose(); return $null }
     $Process
@@ -228,4 +240,18 @@ function Stop-SfPcWorkerProcess {
         'stopped'
     }
     finally { $process.Dispose() }
+}
+
+function Test-SfPcProcessId {
+    <#
+        True when any process has the id -Id now, whatever its start time. The
+        clean-up of the worker folders asks it before a delete
+        (Get-SfPcFolderProcessProblem). Throws when it cannot tell.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][int]$Id)
+    try { $process = [System.Diagnostics.Process]::GetProcessById($Id) }
+    catch [System.ArgumentException] { return $false }
+    try { -not $process.HasExited } finally { $process.Dispose() }
 }

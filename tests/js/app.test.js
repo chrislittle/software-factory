@@ -214,6 +214,58 @@ test('a job with no status comment shows Not known for every status field', () =
   eq(v.review, 'Not known', 'review');
 });
 
+test('the item ID of a title is the same as the coordinator reads, case by case (SF-STATUS-NO-ITEM-1)', () => {
+  // tests/unit/StepTable.Tests.ps1 holds Get-SfJobItemId to the same cases.
+  const doc = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-ticket-titles.json'), 'utf8'));
+  ok(doc.cases.length > 5, 'the fixture has its cases');
+  for (const c of doc.cases) { eq(app.itemOfTitle(c.title), c.item, c.name); }
+});
+
+test('a job that waits for the owner and names no backlog item shows that reason (SF-STATUS-NO-ITEM-1)', () => {
+  const words = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-ticket-titles.json'), 'utf8')).words;
+  const entry = repo();
+  const job = jobOf(entry, 45);
+  job.labels = ['factory:ready', 'factory:needs-owner'];
+  const view = title => { job.title = title; return app.jobView(job, entry.pullRequests); };
+  const text = title => { job.title = title; return app.actionsOf(app.boardOf(entry)).find(a => a.issue === 45).text; };
+  eq(view('a demo item').ownerReason, words, 'the job panel');
+  eq(text('a demo item'), words, 'Your actions');
+  eq(view('SF-DEMO-1: a demo item').ownerReason, null, 'a title with an item ID');
+  eq(view('').ownerReason, words, 'an empty title that GitHub gave');
+  eq(view(null).ownerReason, null, 'a title that was not read is not "no item"');
+  job.labels = ['factory:ready'];
+  eq(view('a demo item').ownerReason, null, 'a job that does not wait for the owner');
+});
+
+// Changed on purpose in review round 1: the stored reason came first. The
+// coordinator cannot write a new status while the title has no item ID, so the
+// app went on to show a reason that the owner had solved.
+test('the reason of a job that waits for the owner, one rule with the step table (SF-STATUS-NO-ITEM-1)', () => {
+  // tests/unit/StepTable.Tests.ps1 holds Get-SfNextStep to the same cases.
+  const doc = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-ticket-titles.json'), 'utf8'));
+  ok(doc.reasons.length > 4, 'the fixture has its cases');
+  for (const c of doc.reasons) {
+    const entry = repo();
+    const job = entry.jobs.find(j => j.status && j.status.document);
+    job.labels = ['factory:' + c.state, 'round:1', 'factory:needs-owner'];
+    job.title = c.title;
+    Object.assign(job.status.document, { state: c.state, needsOwner: true, reason: c.statusReason });
+    if (c.status === 'merged' || c.status === 'ci') { Object.assign(job.status.document, { state: c.status, needsOwner: c.waits === true }); }
+    else if (c.status) { Object.assign(job.status, { result: c.status, document: null }); }
+    eq(app.jobView(job, entry.pullRequests).ownerReason, c.reason, c.name);
+  }
+  const entry = repo();
+  const job = entry.jobs.find(j => j.status && j.status.document);
+  job.labels = ['factory:ci', 'round:2', 'factory:needs-owner'];
+  job.title = 'a demo item';
+  job.status.document.needsOwner = false;
+  eq(app.jobView(job, entry.pullRequests).ownerReason, doc.words, 'a status that shows no wait');
+  job.labels = ['factory:stopped', 'round:2', 'factory:needs-owner'];
+  eq(app.jobView(job, entry.pullRequests).ownerReason, null, 'the title is no reason for a stopped job');
+  job.labels = ['factory:merged', 'round:2', 'factory:needs-owner'];
+  eq(app.jobView(job, entry.pullRequests).ownerReason, doc.words, 'a merge that no status comment shows');
+});
+
 test('a status that names another state than the label is a problem', () => {
   const entry = repo();
   const job = jobOf(entry, 42);
@@ -221,6 +273,26 @@ test('a status that names another state than the label is a problem', () => {
   const v = app.jobView(job, entry.pullRequests);
   eq(v.stage, 'ci', 'the label holds the state (design section 4)');
   eq(v.disagree, 'The status comment says Review. The labels say CI.', 'disagree');
+});
+
+// SF-OWNER-WAIT-REASON-1: the status keeps needsOwner false beside the label
+// while the reason of the wait is not found yet, so the label gives the wait.
+test('the status record takes the wait for the owner from the label', () => {
+  const entry = repo();
+  const line = (labels, field) => {
+    const job = jobOf(entry, 42);
+    job.labels = labels;
+    job.status.document.needsOwner = field;
+    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('waits for the owner: '));
+  };
+  const plain = ['factory:review', 'round:2'];
+  const waits = plain.concat('factory:needs-owner');
+  eq(line(waits, false), 'waits for the owner: yes', 'label on, field false');
+  eq(line(waits, true), 'waits for the owner: yes', 'label on, field true');
+  eq(line(plain, true), 'waits for the owner: no', 'label off, field true');
+  eq(line(plain, false), 'waits for the owner: no', 'label off, field false');
+  eq(line(null, true), 'waits for the owner: Not known', 'labels not read, field true');
+  eq(line(null, false), 'waits for the owner: Not known', 'labels not read, field false');
 });
 
 test('a work type comes from one worker label, then the status', () => {
@@ -278,13 +350,16 @@ test('the Live view marks a job that waits for the owner', () => {
 test('Your actions holds exactly the jobs that wait for the owner', () => {
   const acts = app.actionsOf(app.boardOf(repo()));
   eq(acts.map(a => a.issue), [44], 'issues');
-  eq(acts[0].text, 'The CI result run on the head commit was cancelled. The job waits for the owner.', 'the reason from the status');
+  eq(acts[0].text, 'The CI result run on the head commit ended as cancelled. The job waits for the owner.', 'the reason from the status');
 });
 
 test('a job that waits with no readable status still reaches Your actions', () => {
   const entry = repo();
   const job = jobOf(entry, 45);
   job.labels.push('factory:needs-owner');
+  // Changed on purpose by SF-STATUS-NO-ITEM-1: a title with no item ID is a
+  // reason of its own, so this job ticket gets one.
+  job.title = 'SF-DEMO-45: ' + job.title;
   const acts = app.actionsOf(app.boardOf(entry));
   const a = acts.find(x => x.issue === 45);
   ok(a, 'job #45 is in Your actions');
@@ -385,7 +460,7 @@ test('a source that read nothing is a problem; no repository chosen yet is not',
   const why = 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.';
   eq(app.problemsOf(app.boardOf(null, why), null), [{ text: why, link: null }], 'a read that failed');
   eq(app.problemsOf(app.boardOf(null), null), [], 'nothing chosen');
-  eq(app.boardOf(null).why, 'No repository is chosen.', 'the Live view still says why it is empty');
+  eq(app.boardOf(null).why, 'The app has no chosen repository.', 'the Live view still says why it is empty');
 });
 
 test('the tab counts say Not known when the jobs could not be read', () => {
@@ -413,12 +488,12 @@ test('Connections gives each read its time, and Not known for a failed read', ()
   const rows = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z'));
   const by = Object.fromEntries(rows.map(r => [r.name, r]));
   eq(by['Snapshot file'].state, 'Read', 'snapshot');
-  eq(by['Snapshot file'].detail, 'GitHub was read at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
+  eq(by['Snapshot file'].detail, 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
   eq(by['Issues'].state, 'Read', 'issues');
   eq(by['Work-type registry'].state, 'Not known', 'registry');
   eq(by['Work-type registry'].detail, 'GitHub answered HTTP 502 for the work-type registry.', 'registry detail');
   eq(by['Coordinator'].state, 'Wrote in the last hour', 'coordinator');
-  eq(by['Coordinator'].detail, 'The newest status comment was written at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
+  eq(by['Coordinator'].detail, 'The newest write of a status comment was at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
 });
 
 test('the coordinator with no write in the last hour says so', () => {
@@ -433,7 +508,7 @@ test('the coordinator is Not known when no status comment was read', () => {
   for (const j of entry.jobs) { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }
   const c = app.connectionsOf('snapshot', null, entry, Date.now()).find(r => r.name === 'Coordinator');
   eq(c.state, 'Not known', 'state');
-  eq(c.detail, 'No status comment was read.', 'detail');
+  eq(c.detail, 'The app read no status comment.', 'detail');
 });
 
 test('the live source shows Not known with why', () => {
@@ -534,6 +609,86 @@ test('the button closes its own part', () => {
   app.wireParts(doc, { open: ['picker'] }, x => closed.push(x));
   doc.fire('click', { target: { closest: () => null } });
   eq(closed, [], 'a click elsewhere closes nothing');
+});
+
+// ---- a read wait (SF-READ-WAIT-TIME-1, design sections 11 and 14.1) --------
+
+const READ_WAIT = 'Not known: the coordinator could not read its branch. The reads of this job failed in each run since 2026-12-24 09:30 UTC. When GitHub answers and all reads work, the job goes on by itself.';
+
+// The sample's job 47 with the read wait mark, as the step table writes it.
+function readWaitEntry(change) {
+  const entry = repo();
+  const job = jobOf(entry, 47);
+  job.labels = ['factory:building', 'worker:pc-claude', 'round:1'];
+  job.open = true;
+  // The title names the item: a title with none is a reason of its own.
+  job.title = 'SF-DEMO-47: a demo item';
+  job.status = { result: 'ok', reason: null, commentLink: null, updatedAt: '2026-12-24T12:00:00Z',
+    document: Object.assign({}, JOB_STATUS, { issue: 47, state: 'building', needsOwner: false, failedReadRuns: 3,
+      failedReadSince: '2026-12-24T09:30:00Z', readWaitAt: '2026-12-24T12:00:00Z', reason: READ_WAIT }) };
+  if (change) { change(job); }
+  return entry;
+}
+const ALL_JOBS = { workType: 'all', show: 'problems', q: '' };
+
+test('a job with the read wait mark is in Problems, in the filter and in the job panel, and not in Your actions', () => {
+  const entry = readWaitEntry();
+  const board = app.boardOf(entry);
+  const v = board.jobs.find(j => j.issue === 47);
+  const rows = app.problemsOf(board, entry).filter(p => p.issue === 47);
+  eq(rows, [{ text: 'Job #47: ' + READ_WAIT, link: v.link, issue: 47 }], 'one row in Problems, with the reason');
+  eq(app.matchJob(v, ALL_JOBS), true, 'the filter Problems');
+  eq(app.actionsOf(board).some(a => a.issue === 47), false, 'not in Your actions: the owner does nothing');
+  eq(v.needsOwner, false, 'no mark Waits for the owner');
+  const html = app.jobDrawerBody(v, entry, 'overview');
+  ok(html.includes('<b>The reads of this job fail</b><p>' + READ_WAIT + '</p>'), 'the job panel says it at the top');
+  eq(html.includes('Your action'), false, 'the job panel has no Your action');
+});
+
+test('no read wait shows without its mark, for a status that shows the wait for the owner, or for a job that is over', () => {
+  const cases = {
+    'failed reads under the limit': j => { j.status.document.readWaitAt = null; j.status.document.failedReadRuns = 2; },
+    'a version 3 document': j => { delete j.status.document.readWaitAt; delete j.status.document.failedReadSince; j.status.document.schemaVersion = 3; },
+    'a status that says the job waits for the owner': j => { j.status.document.needsOwner = true; },
+    'a closed issue': j => { j.open = false; },
+    'a merged job': j => { j.labels = ['factory:merged']; j.status.document.state = 'merged'; },
+    'a stopped job': j => { j.labels = ['factory:stopped']; j.status.document.state = 'stopped'; }
+  };
+  for (const [name, change] of Object.entries(cases)) {
+    const entry = readWaitEntry(change);
+    const board = app.boardOf(entry);
+    const v = board.jobs.find(j => j.issue === 47);
+    eq(app.problemsOf(board, entry).filter(p => p.issue === 47), [], name + ': no row in Problems');
+    eq(app.matchJob(v, ALL_JOBS), false, name + ': the filter');
+    eq(app.jobDrawerBody(v, entry, 'overview').includes('<b>The reads of this job fail</b>'), false, name + ': the job panel');
+  }
+});
+
+// Changed on purpose at the merge with SF-OWNER-WAIT-REASON-1: a failed read
+// leaves needsOwner false beside the label, and its reason is in the comment.
+test('a job with the owner label and the read wait mark is in Your actions and in Problems', () => {
+  const both = readWaitEntry(j => { j.labels.push('factory:needs-owner'); });
+  const board = app.boardOf(both);
+  const v = board.jobs.find(j => j.issue === 47);
+  eq(app.actionsOf(board).filter(a => a.issue === 47).map(a => a.text), ['The job waits for the owner. The status comment gives no reason.'], 'Your actions: the reason of that wait is not found yet');
+  eq(app.problemsOf(board, both).filter(p => p.issue === 47).map(p => p.text), ['Job #47: ' + READ_WAIT], 'Problems: the read that fails');
+  eq(app.matchJob(v, ALL_JOBS), true, 'the filter Problems');
+  const html = app.jobDrawerBody(v, both, 'overview');
+  ok(html.includes('Your action') && html.includes('<b>The reads of this job fail</b>'), 'the job panel has both');
+});
+
+// The join with SF-STATUS-NO-ITEM-1: the hourly run does not look at a job that
+// waits for its title, so the mark can be old.
+test('a job that waits for its title does not show an old read wait', () => {
+  const change = title => j => { j.labels.push('factory:needs-owner'); j.title = title; };
+  for (const [title, shown] of [['a demo item', false], ['SF-DEMO-1: a demo item', true]]) {
+    const entry = readWaitEntry(change(title));
+    const board = app.boardOf(entry);
+    const v = board.jobs.find(j => j.issue === 47);
+    eq(app.problemsOf(board, entry).some(p => p.issue === 47), shown, title + ': Problems');
+    eq(app.jobDrawerBody(v, entry, 'overview').includes('<b>The reads of this job fail</b>'), shown, title + ': the job panel');
+    eq(app.actionsOf(board).some(a => a.issue === 47 && a.text.includes('names no backlog item')), !shown, title + ': Your actions');
+  }
 });
 
 run('app');

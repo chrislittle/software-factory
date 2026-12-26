@@ -1,6 +1,6 @@
 # SF-READ-WAIT-TIME-1 (design section 14.1): the pure rules of the read wait.
-# The count of runs in a row with its time, and who set the label
-# factory:needs-owner of a read wait.
+# The count of runs in a row with its time, and the reader of the read wait
+# mark for the parts outside the coordinator.
 BeforeAll {
     $script:repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
@@ -59,79 +59,118 @@ Describe 'the count of runs in a row, with a time' {
         $l = InModuleScope SoftwareFactory { Get-SfReadWaitLimit }
         $l.Minutes | Should -Be 120
         $l.Runs | Should -Be 3
-        $l.LabelMinutes | Should -Be 5
     }
 }
 
-Describe 'who set factory:needs-owner of a read wait' {
+Describe 'the read wait mark, for a part that merges or starts a worker (Get-SfReadWaitStop)' {
     BeforeAll {
-        function New-SfLabelEvent {
-            param([string]$Kind = 'labeled', [string]$Name = 'factory:needs-owner', [string]$At = '2026-12-24T12:00:01Z', [string]$Login = 'contoso-owner', [AllowNull()][string]$App = 'claude')
-            [ordered]@{ event = $Kind; label = @{ name = $Name }; created_at = $At; actor = @{ login = $Login }; performed_via_github_app = $(if ($App) { @{ slug = $App } } else { $null }) }
+        $script:sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' })
+        function New-SfStatusCommentOf {
+            param([AllowNull()][object]$Mark = '2026-12-24T12:00:00Z', [bool]$NeedsOwner = $false, [string]$App = 'claude', [int]$Runs = 3, [string]$Since = '2026-12-24T09:30:00Z')
+            $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+            $doc.failedReadRuns = $Runs; $doc.failedReadSince = $(if ($Runs) { $Since } else { $null }); $doc.readWaitAt = $Mark; $doc.needsOwner = $NeedsOwner
+            $body = InModuleScope SoftwareFactory -Parameters @{ d = $doc } { param($d) ConvertTo-SfStatusComment -Status $d }
+            @{ id = 1; body = $body; user = @{ login = 'contoso-owner' }; performed_via_github_app = @{ slug = $App } }
         }
-        function Get-SfSetter {
-            param([AllowNull()][object]$Events, [AllowNull()][object]$WrittenAt = '2026-12-24T12:00:00Z', [object[]]$Sources = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }))
-            InModuleScope SoftwareFactory -Parameters @{ e = $Events; s = $Sources; w = $WrittenAt } { param($e, $s, $w) Get-SfReadWaitLabelSetter -Events $e -Sources $s -WrittenAt $w }
+        function Get-SfStop { param([AllowNull()][object[]]$Comments) InModuleScope SoftwareFactory -Parameters @{ c = $Comments; s = $script:sources } { param($c, $s) Get-SfReadWaitStop -Comments $c -Sources $s } }
+    }
+
+    It 'the mark is there (the owner flag is <Flag>): the words say since when' -ForEach @(@{ Flag = $false }, @{ Flag = $true }) {
+        Get-SfStop @((New-SfStatusCommentOf -NeedsOwner $Flag)) | Should -BeExactly 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.'
+    }
+
+    # The schema holds the shape of a time, not a real date.
+    It 'a mark whose <What> is no real date still stops: Not known, and no throw' -ForEach @(
+        @{ What = 'first time'; Change = @{ Since = '2026-13-45T09:30:00Z' }; Want = 'Not known: since when the reads of this job fail. When all reads work again, the coordinator ends this wait.' }
+        @{ What = 'own time'; Change = @{ Mark = '2026-13-45T12:00:00Z' }; Want = 'Not known: the reads of this job failed in each run since 2026-12-24 09:30 UTC. When all reads work again, the coordinator ends this wait.' }
+    ) {
+        Get-SfStop @((New-SfStatusCommentOf @Change)) | Should -BeExactly $Want
+    }
+
+    It 'no read wait: <What>' -ForEach @(
+        @{ What = 'no comment at all'; Make = { , @() } }
+        @{ What = 'a status comment with no mark'; Make = { , @((New-SfStatusCommentOf -Mark $null -Runs 0)) } }
+        @{ What = 'failed reads under the limit'; Make = { , @((New-SfStatusCommentOf -Mark $null -Runs 2)) } }
+        @{ What = 'a mark in a comment that is not from the coordinator'; Make = { , @((New-SfStatusCommentOf -App 'other-app')) } }
+    ) {
+        Get-SfStop (& $Make) | Should -BeNullOrEmpty
+    }
+
+    It 'a mark that cannot be read is Not known, never "no wait": <What>' -ForEach @(
+        @{ What = 'no list of comments'; Make = { $null } }
+        @{ What = 'two status comments with no mark'; Make = { , @((New-SfStatusCommentOf -Mark $null -Runs 0), (New-SfStatusCommentOf -Mark $null -Runs 0)) } }
+        @{ What = 'a status comment that the reader refuses'; Make = { $c = New-SfStatusCommentOf -Mark $null -Runs 0; $c.body = $c.body.Replace('"schemaVersion": 5', '"schemaVersion": 99'); , @($c) } }
+    ) {
+        Get-SfStop (& $Make) | Should -BeExactly 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.'
+    }
+}
+
+Describe 'the words of a read wait never accept a risk (SF-READ-WAIT-TIME-1, SF-STATUS-NO-ITEM-1)' {
+    It 'no reason of a read wait holds a sentence that a removal of the label reads (over the limit: <Over>)' -ForEach @(@{ Over = $true }, @{ Over = $false }) {
+        $found = InModuleScope SoftwareFactory -Parameters @{ over = $Over } {
+            param($over)
+            $names = 'the job ticket', 'the title of the job ticket', 'the item file', 'the answer of the decider', 'the issue events of the job ticket', 'who changed the labels of the job ticket'
+            foreach ($known in $true, $false) {
+                $counted = [pscustomobject]@{ Count = 3; Since = '2026-12-24T09:30:00Z'; TimeKnown = $known; OverLimit = $over }
+                foreach ($end in $null, 'The job is merged.') {
+                    foreach ($label in $true, $false) {
+                        foreach ($next in $true, $false) { Get-SfReadWaitWords -Names $names -Counted $counted -Limit (Get-SfReadWaitLimit) -Over $end -OwnerLabel:$label -NextNotKnown:$next }
+                    }
+                }
+            }
         }
-        $script:hostSource = @(@{ kind = 'coordinator'; login = 'github-actions[bot]'; performedViaGitHubApp = 'github-actions' })
+        @($found).Count | Should -Be 16
+        $read = InModuleScope SoftwareFactory { Get-SfRiskNotSureWords; Get-SfRiskAcceptWords; (Get-SfTitleChangedWords -At ([DateTimeOffset]::UnixEpoch)) -replace ' at .*$', '' }
+        $read.Count | Should -Be 3
+        foreach ($words in $found) { foreach ($one in $read) { $words.Contains($one) | Should -BeFalse } }
+    }
+}
+
+Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME-1, design section 14.1)' {
+    BeforeAll {
+        function Get-SfResetOf {
+            param([hashtable]$Change = @{}, [string[]]$Labels = @('factory:needs-owner'), [string[]]$Failed = @(), [switch]$NoComment, [switch]$Broken, [switch]$Ends)
+            $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
+            $doc.failedReadRuns = 2; $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = $null; $doc.needsOwner = $false
+            foreach ($k in $Change.Keys) { $doc[$k] = $Change[$k] }
+            $script:was = $doc
+            InModuleScope SoftwareFactory -Parameters @{ d = $doc; l = $Labels; f = $Failed; none = [bool]$NoComment; broken = [bool]$Broken; ends = [bool]$Ends } {
+                param($d, $l, $f, $none, $broken, $ends)
+                $body = ConvertTo-SfStatusComment -Status $d
+                if ($broken) { $body = $body.Replace('"schemaVersion": 5', '"schemaVersion": 99') }
+                if ($none) { $body = $null }
+                Get-SfReadCountReset -Job @{ item = $null; labels = $l; failedReads = $f; statusComment = $body } -Words 'The reason of the step.' -EndsOwnerWait:$ends
+            }
+        }
     }
 
-    It 'own: <What>' -ForEach @(
-        @{ What = 'one label event of the coordinator right after the status comment'; Events = { , @((New-SfLabelEvent)) } }
-        @{ What = 'in the same second'; Events = { , @((New-SfLabelEvent -At '2026-12-24T12:00:00Z')) } }
-        @{ What = '5 minutes after'; Events = { , @((New-SfLabelEvent -At '2026-12-24T12:05:00Z')) } }
-        @{ What = 'older events of the label, by the owner, do not count'; Events = { , @((New-SfLabelEvent -At '2026-12-24T11:00:00Z' -App ''), (New-SfLabelEvent -Kind unlabeled -At '2026-12-24T11:30:00Z' -App ''), (New-SfLabelEvent)) } }
-        @{ What = 'events of other labels and other kinds do not count'; Events = { , @((New-SfLabelEvent), (New-SfLabelEvent -Name 'risk:risky' -App ''), @{ event = 'assigned' }) } }
+    It 'the count goes, and every other field stays; the reason is <Want> (needsOwner <Shown>, the step ends the owner wait: <Ends>)' -ForEach @(
+        @{ Shown = $false; Ends = $false; Want = 'The reason of the step.'; After = $false }
+        @{ Shown = $true; Ends = $false; Want = 'The old wait.'; After = $true }
+        @{ Shown = $true; Ends = $true; Want = 'The reason of the step.'; After = $false }
     ) {
-        Get-SfSetter (& $Events) | Should -BeExactly 'own'
+        $out = Get-SfResetOf @{ needsOwner = $Shown; reason = 'The old wait.' } -Ends:$Ends
+        $out.failedReadRuns | Should -Be 0
+        $out.failedReadSince | Should -BeNullOrEmpty
+        $out.readWaitAt | Should -BeNullOrEmpty
+        $out.needsOwner | Should -Be $After
+        $out.reason | Should -BeExactly $Want
+        foreach ($k in $script:was.Keys | Where-Object { $_ -cnotin 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'needsOwner', 'reason' }) {
+            ConvertTo-Json $out[$k] -Compress -Depth 5 | Should -BeExactly (ConvertTo-Json $script:was[$k] -Compress -Depth 5) -Because $k
+        }
     }
 
-    It 'other: <What>' -ForEach @(
-        @{ What = 'the owner set the label'; Events = { , @((New-SfLabelEvent -App '')) } }
-        @{ What = 'the owner set the label again after the coordinator'; Events = { , @((New-SfLabelEvent), (New-SfLabelEvent -Kind unlabeled -At '2026-12-24T12:01:00Z' -App ''), (New-SfLabelEvent -At '2026-12-24T12:02:00Z' -App '')) } }
-        @{ What = 'the coordinator set it again for another reason'; Events = { , @((New-SfLabelEvent), (New-SfLabelEvent -Kind unlabeled -At '2026-12-24T12:01:00Z'), (New-SfLabelEvent -At '2026-12-24T12:02:00Z')) } }
-        @{ What = 'the owner set it before the status comment was written'; Events = { , @((New-SfLabelEvent -At '2026-12-24T11:59:59Z' -App '')) } }
-        @{ What = 'the coordinator set it before the status comment was written'; Events = { , @((New-SfLabelEvent -At '2026-12-24T11:59:59Z')) } }
-        @{ What = 'the coordinator set it more than 5 minutes after'; Events = { , @((New-SfLabelEvent -At '2026-12-24T12:05:01Z')) } }
-        @{ What = 'no event at all'; Events = { , @() } }
-        @{ What = 'the one event removed the label'; Events = { , @((New-SfLabelEvent -Kind unlabeled)) } }
-        @{ What = 'another login with the same GitHub App'; Events = { , @((New-SfLabelEvent -Login 'contoso-dev')) } }
-        @{ What = 'the same login with another GitHub App'; Events = { , @((New-SfLabelEvent -App 'other-app')) } }
-        @{ What = 'the label in capitals, set by the owner'; Events = { , @((New-SfLabelEvent), (New-SfLabelEvent -Name 'Factory:Needs-Owner' -App '')) } }
+    It 'the mark goes too' {
+        (Get-SfResetOf @{ failedReadRuns = 3; readWaitAt = '2026-12-24T12:00:00Z' }).readWaitAt | Should -BeNullOrEmpty
+    }
+
+    It 'nothing to write: <What>' -ForEach @(
+        @{ What = 'no count'; Give = @{ Change = @{ failedReadRuns = 0; failedReadSince = $null } } }
+        @{ What = 'a read of this run failed'; Give = @{ Failed = @('the branch') } }
+        @{ What = 'no status comment'; Give = @{ NoComment = $true } }
+        @{ What = 'a status comment that the reader refuses'; Give = @{ Broken = $true } }
+        @{ What = 'the comment shows the wait for the owner, and the label is off'; Give = @{ Change = @{ needsOwner = $true }; Labels = @('factory:ready') } }
     ) {
-        Get-SfSetter (& $Events) | Should -BeExactly 'other'
-    }
-
-    It 'a coordinator source with no GitHub App never proves its own label: the owner can have the same login' {
-        $noApp = @(@{ kind = 'coordinator'; login = 'contoso-owner'; performedViaGitHubApp = $null })
-        Get-SfSetter @((New-SfLabelEvent -App '')) -Sources $noApp | Should -BeExactly 'other'
-    }
-
-    It 'a trusted source of another kind is not the coordinator' {
-        Get-SfSetter @((New-SfLabelEvent)) -Sources @(@{ kind = 'reviewer'; login = 'contoso-owner'; performedViaGitHubApp = 'claude' }) | Should -BeExactly 'other'
-    }
-
-    It 'github-actions[bot] <What> is <Want>' -ForEach @(
-        @{ What = 'with its GitHub App'; App = 'github-actions'; Source = $true; Want = 'own' }
-        @{ What = 'with no GitHub App on the event'; App = ''; Source = $true; Want = 'own' }
-        @{ What = 'when it is no coordinator source'; App = ''; Source = $false; Want = 'other' }
-    ) {
-        $events = @((New-SfLabelEvent -Login 'github-actions[bot]' -App $App))
-        $(if ($Source) { Get-SfSetter $events -Sources $script:hostSource } else { Get-SfSetter $events }) | Should -BeExactly $Want
-    }
-
-    It 'not known: <What>' -ForEach @(
-        @{ What = 'no list'; Events = { $null } }
-        @{ What = 'an event that is no document'; Events = { , @('x', (New-SfLabelEvent)) } }
-        @{ What = 'a label event with no label name'; Events = { $e = New-SfLabelEvent; $e.label = $null; , @($e) } }
-        @{ What = 'a label event with no time'; Events = { $e = New-SfLabelEvent; $e.created_at = $null; , @($e) } }
-        @{ What = 'a label event that does not say which GitHub App'; Events = { $e = New-SfLabelEvent; $e.Remove('performed_via_github_app'); , @($e) } }
-    ) {
-        Get-SfSetter (& $Events) | Should -BeExactly 'not-known'
-    }
-
-    It 'not known: the time of the status comment cannot be read' {
-        Get-SfSetter @((New-SfLabelEvent)) -WrittenAt $null | Should -BeExactly 'not-known'
-        Get-SfSetter @((New-SfLabelEvent)) -WrittenAt 'soon' | Should -BeExactly 'not-known'
+        Get-SfResetOf @Give | Should -BeNullOrEmpty
     }
 }

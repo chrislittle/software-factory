@@ -99,6 +99,155 @@ function Get-SfMergeProofWorkflowFile {
     , $files.ToArray()
 }
 
+function Read-SfMergeProofCalledFile {
+    <#
+        Every file of the repository that the CI workflow calls, at the head
+        commit (SF-CI-CALLED-FILES-1; design section 5, Merging): the answer
+        of Read-SfCalledFile, which holds the rules and the limits. A
+        workflow file that -HeadWorkflowFiles holds takes no read. Another
+        one takes one read. An action takes one for its file, and before that
+        the git trees and the .gitattributes files on its path
+        (Read-SfMergeProofActionFile). A CI workflow with no such call takes
+        none.
+
+        The coordinator holds its lock during this work. So no call is
+        followed after 30 seconds (Get-SfCalledFileLimit), and no retry waits
+        past that time: the answer is then Not known.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Repository,
+        [Parameter(Mandatory)][string]$Ref,
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)]$Tree,
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$HeadWorkflowFiles
+    )
+    $end = (Get-SfGitHubClock).AddSeconds((Get-SfCalledFileLimit).Seconds)
+    $before = Get-SfGitHubDeadline
+    if ($null -eq $before -or $before -gt $end) { Set-SfGitHubDeadline -Until $end }
+    try {
+        Read-SfCalledFile -Path $Path -Tree $Tree -Repository $Repository -Source ([pscustomobject]@{ From = 'head'; Repository = $Repository; Ref = $Ref; WorkflowFiles = $HeadWorkflowFiles; Until = $end; Trees = [System.Collections.Generic.List[object]]::new(); Attributes = [System.Collections.Generic.List[object]]::new() })
+    }
+    finally { Set-SfGitHubDeadline -Until $before }
+}
+
+function Read-SfMergeProofFolder {
+    <#
+        The entries of one folder at the head commit, from its git tree, as
+        Key (the path of the folder) and Entries (each as path, from the root,
+        mode and sha). -TreeId: the id of the tree, or $null for the root,
+        whose id the commit gives. $Source keeps each folder, so it is read
+        one time in a proof. Throws when the list is not whole.
+
+        A tree and not the contents interface: for a symbolic link to a file,
+        that one gives the content of the file it points to. A tree has the
+        mode of each entry: 100644 and 100755 are files, 040000 is a folder,
+        120000 a symbolic link and 160000 a submodule. The list is not whole
+        when truncated is true
+        (https://docs.github.com/en/rest/git/trees#get-a-tree and
+        https://docs.github.com/en/rest/repos/contents#get-repository-content,
+        read 2026-12-25 from the data of the pages in github/docs at commit
+        4810584f).
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][AllowEmptyString()][string]$Path, [Parameter()][AllowNull()][object]$TreeId)
+    $have = Find-SfCalledFileEntry -Files $Source.Trees.ToArray() -Key "folder $Path"
+    if ($null -ne $have) { return $have }
+    if ($null -eq $TreeId) {
+        $TreeId = Get-SfBootstrapTreeId -Repository $Source.Repository -Commit $Source.Ref
+        if (Test-SfMergeProofLate $Source) { return $null }
+    }
+    $answer = Invoke-SfGitHubRest -Method GET -Path "repos/$($Source.Repository)/git/trees/$TreeId"
+    if ($answer -isnot [System.Collections.IDictionary] -or $answer['tree'] -isnot [System.Collections.IList] -or $answer['truncated'] -isnot [bool] -or $answer['truncated']) { throw "GitHub did not give the whole folder $Path." }
+    $entries = @(foreach ($entry in $answer['tree']) {
+            if ($entry -isnot [System.Collections.IDictionary] -or $entry['path'] -isnot [string] -or -not $entry['path'] -or $entry['mode'] -isnot [string] -or -not (Test-SfCommitId $entry['sha'])) { throw "GitHub gave an entry of the folder $Path with no path, mode or id." }
+            [pscustomobject]@{ path = $(if ($Path) { "$Path/$($entry['path'])" } else { $entry['path'] }); mode = $entry['mode']; sha = $entry['sha'] }
+        })
+    $folder = [pscustomobject]@{ Key = "folder $Path"; Entries = $entries }
+    $Source.Trees.Add($folder)
+    $folder
+}
+
+function Test-SfMergeProofLate {
+    <# True when the time for the called files is over: no read starts after it. #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)]$Source)
+    (Get-SfGitHubClock) -ge $Source.Until
+}
+
+function Read-SfMergeProofActionFile {
+    <#
+        One action at the head commit, as Get-SfCalledFileText gives it: its
+        file, and each .gitattributes file on its path. Every folder from the
+        root is read as a git tree, so a link on the path is seen and never
+        followed. A read that fails throws, but for a .gitattributes file,
+        which gives attributesNotRead and its path.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    $answer = { param($state, $named) [pscustomobject]@{ State = $state; Called = $named } }
+    $treeId = $null
+    $entries = @()
+    $attributeEntries = [System.Collections.Generic.List[object]]::new()
+    foreach ($folder in @(Get-SfPathFolder $Path)) {
+        if ($folder) {
+            $entry = @($entries | Where-Object { Test-SfSameText $_.path $folder })
+            if ($entry.Count -eq 0) { return (& $answer 'notThere') }
+            if ($entry[0].mode -cin '120000', '160000') { return (& $answer 'link' $folder) }
+            if ($entry[0].mode -cne '040000') { return (& $answer 'notThere') }
+            $treeId = $entry[0].sha
+        }
+        if (Test-SfMergeProofLate $Source) { return (& $answer 'tooSlow') }
+        $tree = Read-SfMergeProofFolder -Source $Source -Path $folder -TreeId $treeId
+        if ($null -eq $tree) { return (& $answer 'tooSlow') }
+        $entries = $tree.Entries
+        $name = if ($folder) { "$folder/.gitattributes" } else { '.gitattributes' }
+        foreach ($one in $entries) { if (Test-SfSameText $one.path $name) { $attributeEntries.Add([pscustomobject]@{ Folder = $folder; File = $name; Mode = $one.mode }) } }
+    }
+
+    $found = Find-SfCalledFilePath -Kind action -Path $Path -Paths ([string[]]@($entries | ForEach-Object { $_.path }))
+    if ($found.State -cne 'found') { return $found }
+    $mode = @($entries | Where-Object { Test-SfSameText $_.path $found.File })[0].mode
+    if ($mode -cin '120000', '160000') { return (& $answer 'link' $found.File) }
+    if ($mode -ceq '040000') { return (& $answer 'notThere') }
+    if ($mode -cnotin '100644', '100755') { throw "The mode of $($found.File) is not known." }
+
+    foreach ($one in $attributeEntries) { if ($one.Mode -cin '120000', '160000') { return (& $answer 'link' $one.File) } }
+    # A plain loop: a return inside @( ) does not give its value to the caller.
+    $attributes = [System.Collections.Generic.List[object]]::new()
+    foreach ($one in $attributeEntries) {
+        $have = Find-SfCalledFileEntry -Files $Source.Attributes.ToArray() -Key $one.File
+        if ($null -eq $have) {
+            if ($one.Mode -cnotin '100644', '100755') { return (& $answer 'attributesNotRead' $one.File) }
+            if (Test-SfMergeProofLate $Source) { return (& $answer 'tooSlow') }
+            try { $file = Get-SfMergeProofFile -Repository $Source.Repository -FilePath $one.File -Ref $Source.Ref } catch { $file = @{ found = $false } }
+            if (-not $file.found) { return (& $answer 'attributesNotRead' $one.File) }
+            $have = [pscustomobject]@{ Key = $one.File; Text = $file.text }
+            $Source.Attributes.Add($have)
+        }
+        $attributes.Add([pscustomobject]@{ Folder = $one.Folder; File = $one.File; Text = $have.Text })
+    }
+    if (Test-SfMergeProofLate $Source) { return (& $answer 'tooSlow') }
+    $file = Get-SfMergeProofFile -Repository $Source.Repository -FilePath $found.File -Ref $Source.Ref
+    if (-not $file.found) { throw "GitHub listed $($found.File) and then did not give it." }
+    [pscustomobject]@{ State = 'read'; File = $found.File; Text = $file.text; Attributes = $attributes.ToArray() }
+}
+
+function Read-SfMergeProofCalledText {
+    <# One called file at the head commit (Get-SfCalledFileText). $Source is the one of Read-SfMergeProofCalledFile. #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Source, [Parameter(Mandatory)][ValidateSet('workflow', 'action')][string]$Kind, [Parameter(Mandatory)][AllowEmptyString()][string]$Path)
+    try {
+        if ($Kind -ceq 'action') { return (Read-SfMergeProofActionFile -Source $Source -Path $Path) }
+        $have = @($Source.WorkflowFiles | Where-Object { Test-SfSameText $_['path'] $Path })
+        $file = if ($have.Count -eq 1) { $have[0]['file'] } else { Get-SfMergeProofFile -Repository $Source.Repository -FilePath $Path -Ref $Source.Ref }
+        if (-not $file.found) { return [pscustomobject]@{ State = 'notThere' } }
+        [pscustomobject]@{ State = 'read'; File = $Path; Text = $file.text }
+    }
+    catch { [pscustomobject]@{ State = 'notRead' } }
+}
+
 function Get-SfMergeProofRunJobs {
     <#
         The jobs of each workflow run in -WorkflowRuns (SF-CI-RESULT-READ-1;
@@ -134,9 +283,12 @@ function Read-SfMergeProofAnswer {
     .DESCRIPTION
         Gives a hashtable: pull, files, mainBranch, compare, headWorkflowRuns,
         headRunJobs, mainWorkflowRuns, mainRunJobs, comments, labels,
-        settingsFile, mainWorkflowFiles, headWorkflowFiles, jobIssue,
-        itemFile, controlIssue, controlLabels and controlEvents. Each is the
-        answer, or $null when its read failed or a read it needs failed.
+        settingsFile, mainWorkflowFiles, headWorkflowFiles, headCalledFiles,
+        jobIssue, jobEvents, itemFile, controlIssue, controlLabels and
+        controlEvents. Each is the answer, or $null when its read failed or a
+        read it needs failed. workflowTexts is no answer of GitHub: it keeps
+        each workflow text that was read as a tree, so New-SfMergeProof does
+        not read a large one again (Read-SfWorkflowText).
 
         SF-MERGE-PROOF-2: the job ticket gives the item file it names, which
         is read from main at its head commit (itemFile, with its path). The
@@ -146,7 +298,8 @@ function Read-SfMergeProofAnswer {
         The settings file and the workflow files of main are read at the head
         commit of the default branch, never at the pull request's branch. The
         same workflow files are read again at the head commit, for the CI
-        result job the runs on the head ran.
+        result job the runs on the head ran: headWorkflowFiles is a list of
+        @{ path; file }, one for each file of main.
     #>
     [CmdletBinding()]
     param(
@@ -158,7 +311,8 @@ function Read-SfMergeProofAnswer {
         pull = $null; files = $null; mainBranch = $null; compare = $null
         headWorkflowRuns = $null; headRunJobs = $null; mainWorkflowRuns = $null; mainRunJobs = $null
         comments = $null; labels = $null; settingsFile = $null; mainWorkflowFiles = $null; headWorkflowFiles = $null
-        jobIssue = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
+        headCalledFiles = $null; workflowTexts = [System.Collections.Generic.List[object]]::new()
+        jobIssue = $null; jobEvents = $null; itemFile = $null; controlIssue = $null; controlLabels = $null; controlEvents = $null
     }
     $repoPath = "repos/$Repository"
     $commitPattern = '^[0-9a-f]{40}$'
@@ -171,6 +325,8 @@ function Read-SfMergeProofAnswer {
     $answers.files = & $try { Get-SfMergeProofList -Path "$repoPath/pulls/$PullRequest/files" -Query @{ per_page = 100 } }
     $answers.comments = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/comments" -Query @{ per_page = 100 } }
     $answers.labels = & $try { Get-SfMergeProofList -Path "$repoPath/issues/$JobIssue/labels" -Query @{ per_page = 100 } }
+    # Who removed the owner wait (SF-OWNER-LABEL-RULE-1).
+    $answers.jobEvents = & $try { Read-SfJobIssueEvents -Repository $Repository -Issue $JobIssue }
     $answers.jobIssue = & $try { Invoke-SfGitHubRest -Method GET -Path "$repoPath/issues/$JobIssue" }
 
     $pull = $answers.pull
@@ -233,9 +389,23 @@ function Read-SfMergeProofAnswer {
 
     if ($headSha -and $null -ne $answers.mainWorkflowFiles) {
         $answers.headWorkflowFiles = & $try {
-            $atHead = @{}
-            foreach ($file in $answers.mainWorkflowFiles) { $atHead[$file.path] = Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha }
-            $atHead
+            # A list, never a table keyed by the path: @{} ignores case, so the
+            # text of ci.yml took the place of CI.yml (SF-CI-RESULT-STEP-1).
+            $atHead = @(foreach ($file in $answers.mainWorkflowFiles) { @{ path = $file.path; file = (Get-SfMergeProofFile -Repository $Repository -FilePath $file.path -Ref $headSha) } })
+            , $atHead
+        }
+    }
+    # The files that the CI workflow calls, at the same commit. With no clear
+    # CI workflow there is nothing to follow, and the guard refuses for that.
+    if ($null -ne $answers.headWorkflowFiles) {
+        $answers.headCalledFiles = & $try {
+            $ciPath = (Get-SfMergeProofCiWorkflow -WorkflowFiles $answers.mainWorkflowFiles -Known $answers.workflowTexts).Path
+            $atHead = @($answers.headWorkflowFiles | Where-Object { $ciPath -and (Test-SfSameText $_['path'] $ciPath) })
+            $ciFile = if ($atHead.Count -eq 1) { $atHead[0]['file'] } else { $null }
+            if ($null -ne $ciFile -and $ciFile.found) {
+                $tree = (Read-SfWorkflowText -Text $ciFile.text -Known $answers.workflowTexts).Tree
+                if ($tree.Known) { Read-SfMergeProofCalledFile -Repository $Repository -Ref $headSha -Path $ciPath -Tree $tree -HeadWorkflowFiles $answers.headWorkflowFiles }
+            }
         }
     }
     $answers

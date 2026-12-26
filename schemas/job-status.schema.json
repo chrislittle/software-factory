@@ -52,9 +52,9 @@
       }
     },
     "needsOwner": { "description": "True when the job ticket has the factory:needs-owner label, or the step adds it.", "type": "boolean" },
-    "failedReadRuns": { "description": "The coordinator runs in a row with a failed read for this job (design section 14.1). It stops at 3. The job waits for the owner only with 3 runs and 2 hours since failedReadSince. A run whose reads all work writes 0.", "type": "integer", "minimum": 0, "maximum": 3 },
+    "failedReadRuns": { "description": "The coordinator runs in a row with a failed read for this job (design section 14.1). It stops at 3. A run whose reads all work writes 0.", "type": "integer", "minimum": 0, "maximum": 3 },
     "failedReadSince": { "description": "The time (UTC) from which the coordinator counts the failed reads of failedReadRuns (design section 14.1). Null when no read fails.", "$ref": "#/$defs/timeOrNull" },
-    "readWaitAt": { "description": "The time (UTC) at which failed reads alone made the job wait for the owner, written just before the label. Null for every other wait. When all reads work again, the coordinator ends the wait only if GitHub shows that it set the label for this wait (design section 14.1).", "$ref": "#/$defs/timeOrNull" },
+    "readWaitAt": { "description": "The read wait mark (design section 14.1): the time (UTC) at which the reads of this job had failed for 2 hours, in 3 runs in a row or more. Null when there is no such wait. While it is there, no worker starts and nothing merges. It is no wait for the owner: the coordinator takes it away in the first run whose reads all work.", "$ref": "#/$defs/timeOrNull" },
     "staleHead": {
       "description": "A stale head that stays (design section 5; SF-GUARD-STALE-LOOP-1): the guard's decision was for guardCommit, the head of the job read was jobCommit, and the branch did not move. runs is the coordinator runs in a row with these two commits; it stops at 3. since is the time (UTC) from which the coordinator counts them. The job waits for the owner only with 3 runs and 2 hours since that time. Null when the last run whose reads all worked found no such head.",
       "type": ["object", "null"],
@@ -117,7 +117,7 @@
     },
     {
       "if": { "properties": { "readWaitAt": { "type": "string" } }, "required": ["readWaitAt"] },
-      "then": { "properties": { "needsOwner": { "const": true }, "failedReadSince": { "type": "string" } } }
+      "then": { "properties": { "failedReadRuns": { "const": 3 }, "failedReadSince": { "type": "string" } } }
     }
   ],
   "$defs": {

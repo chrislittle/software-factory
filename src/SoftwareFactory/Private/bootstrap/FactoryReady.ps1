@@ -68,7 +68,7 @@ function Get-SfFactoryReadiness {
 
     # The settings file and the registry first: the other checks read them.
     $settings = $null
-    $settingsLine = if ($paths -notcontains $settingsPath) { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail "The target has no $settingsPath." }
+    $settingsLine = if (-not ($settingsFile = Find-SfTargetPath -Paths $paths -Path $settingsPath).Found) { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail ($settingsFile.OtherCase ?? "The target has no $settingsPath.") }
     else {
         try {
             $settings = Read-SfTargetSettings -Json ([string]$Target['files'][$settingsPath])
@@ -92,7 +92,7 @@ function Get-SfFactoryReadiness {
         catch { New-SfReadyLine -Check 'Settings file' -Result 'Missing' -Detail $_.Exception.Message }
     }
     $registry = $null
-    $registryLine = if ($paths -notcontains $registryPath) { New-SfReadyLine -Check 'Work-type registry' -Result 'Missing' -Detail "The target has no $registryPath." }
+    $registryLine = if (-not ($registryFile = Find-SfTargetPath -Paths $paths -Path $registryPath).Found) { New-SfReadyLine -Check 'Work-type registry' -Result 'Missing' -Detail ($registryFile.OtherCase ?? "The target has no $registryPath.") }
     else {
         $read = ConvertFrom-SfWorkTypeRegistry -Json ([string]$Target['files'][$registryPath])
         if ($read.Result -eq 'ok') {
@@ -133,7 +133,11 @@ function Get-SfFactoryReadiness {
         'present-not-known' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         'not-known' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
         'stop' { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Sentence }
-        default { New-SfReadyLine -Check 'CI result job' -Result 'Missing' -Detail 'No workflow has a job named CI result.' }
+        default {
+            # A file that the factory cannot read could hold the job.
+            if ($ci.Unclear) { New-SfReadyLine -Check 'CI result job' -Result 'Not known' -Detail $ci.Unclear }
+            else { New-SfReadyLine -Check 'CI result job' -Result 'Missing' -Detail 'No workflow has a job named CI result.' }
+        }
     }
 
     # Branch protection of the default branch.
@@ -173,11 +177,12 @@ function Get-SfFactoryReadiness {
                     # runs from its workflow and the module copy.
                     if ($c['key'] -ceq 'github-actions-coordinator') {
                         foreach ($need in @((Get-SfCoordinatorWorkflowPath), ((Get-SfModuleCopyRoot) + 'factory-commit.txt'))) {
-                            if ($paths -cnotcontains $need) { "The target has no $need. The GitHub Actions coordinator needs it." }
+                            $there = Find-SfTargetPath -Paths $paths -Path $need
+                            if (-not $there.Found) { "$($there.OtherCase ?? "The target has no $need.") The GitHub Actions coordinator needs it." }
                         }
                         # SF-STRANGER-RUNS-1: who can start a run. The list
                         # in the workflow is a copy of the settings file.
-                        if ($paths -ccontains (Get-SfCoordinatorWorkflowPath)) {
+                        if ((Find-SfTargetPath -Paths $paths -Path (Get-SfCoordinatorWorkflowPath)).Found) {
                             Get-SfCoordinatorCommentProblem -Text ([string]$Target['files'][(Get-SfCoordinatorWorkflowPath)]) -Settings $settings -Private $Target['private']
                         }
                     }
@@ -213,7 +218,11 @@ function Get-SfFactoryReadiness {
     # The security pass of SF-MERGE-WORKFLOW-1: the key of the merge GitHub
     # App lives only in the environment factory-merge, which allows only the
     # default branch.
-    Get-SfMergeEnvironmentLine -HasWorkflow ($paths -ccontains (Get-SfMergeWorkflowPath)) -State $MergeEnvironment -DefaultBranch $branch -Private $Target['private']
+    # A merge workflow with other capital letters in its name is not that
+    # workflow, and the line is never Passed for it.
+    $mergeWorkflow = Find-SfTargetPath -Paths $paths -Path (Get-SfMergeWorkflowPath)
+    if ($mergeWorkflow.OtherCase) { New-SfReadyLine -Check 'Merge environment' -Result 'Missing' -Detail $mergeWorkflow.OtherCase }
+    else { Get-SfMergeEnvironmentLine -HasWorkflow $mergeWorkflow.Found -State $MergeEnvironment -DefaultBranch $branch -Private $Target['private'] }
 
     # SF-STRANGER-RUNS-1 (design section 13, The comment limit).
     Get-SfCommentLimitLine -Repository ([string]$Target['repository']) -Private $Target['private'] -Answer $CommentLimit -Now $Now
@@ -230,8 +239,8 @@ function Get-SfDeciderIdentityLine {
         known).
 
         Missing when the settings file has no decider source: no comment
-        counts as an answer of the decider, and each new job with a missing
-        job fact waits for the owner. Missing when a decider source uses a
+        counts as an answer of the decider, and each new job waits for the
+        owner, also with all its job facts on labels. Missing when a decider source uses a
         login that another role can post as: the reader's own list
         (Get-SfDeciderRefusedLogin), compared without case as the reader
         does. The coordinator counts no answer from such a source. Passed
@@ -244,7 +253,7 @@ function Get-SfDeciderIdentityLine {
     $go = "Make a decider GitHub App of its own. The factory's docs/owner-actions.md, action 16, gives the steps."
     $logins = @(@($Settings.trustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq 'decider' } | ForEach-Object { [string]$_['login'] } | Select-Object -Unique)
     if (-not $logins.Count) {
-        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for the owner. ' + $go))
+        return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job waits for the owner, also when all its job facts are on labels. ' + $go))
     }
     $refused = @(Get-SfDeciderRefusedLogin -TrustedSources @($Settings.trustedSources) -Owners @($Settings.owners))
     $shared = @($logins | Where-Object { $refused -contains $_ })

@@ -42,14 +42,16 @@ function New-SfJobFactsAnswerComment {
         document: one plain line, then the block between the two markers.
         It throws when the schema refuses the document. Inside the block each
         angle bracket is written as its JSON escape, so no reason can close a
-        marker. The decider workflow writes this body through
+        marker. So is each @ and each #, so the comment names no account and
+        no issue (SF-DONE-MEANS-INTAKE-1). The decider workflow writes this body through
         New-SfDeciderAnswerComment (SF-DECIDER-PROMPT-1).
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Answer)
     $marker = Get-SfJobFactsAnswerMarker
-    $json = $Answer | ConvertTo-Json -Depth 5 -EscapeHandling EscapeHtml
+    # In JSON, @ and # are only inside a string, so the escape is always good.
+    $json = ($Answer | ConvertTo-Json -Depth 5 -EscapeHandling EscapeHtml).Replace('@', '\u0040').Replace('#', '\u0023')
     $tjErrors = $null
     $ok = Test-Json -Json $json -Schema (Get-SfJobFactsAnswerSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
     if (-not $ok -or @($tjErrors).Count) { throw 'The job-facts-answer schema refuses this answer. The decider writes no answer comment.' }
@@ -122,15 +124,17 @@ function Get-SfJobFactsAnswer {
         trusted sources (the question record counts only from them). A
         question record that was changed after it was made counts for
         nothing. -Now: the time of the run.
-        Returns Result, Text, Questions and Cause (one plain sentence for the
-        owner). Questions is the list of the question records that count (Id
+        Returns Result, Text, FirstText (the oldest trusted answer, for the
+        sentences of what "done" means; SF-DONE-MEANS-INTAKE-1), At, Questions and Cause (one plain sentence for
+        the owner). At is when GitHub got the comment of Text, or $null when
+        there is no answer or its time cannot be read. Questions is the list of the question records that count (Id
         and At), only with the results waits and none, else $null. The
         coordinator then applies its own rule for the 30 minutes and for a
         new question (Get-SfDeciderAskPlan; SF-DECIDER-FIRE-1). The
         result waits here takes the newest question: the decider workflow
         answers any question that waits (Get-SfDeciderRun).
         - answer: Text is the newest trusted answer, as JSON text. Every
-          trusted answer gives the same job ticket, item and three answers.
+          trusted answer gives the same job ticket, item and five answers.
         - waits: no answer, and the coordinator's newest question for the
           job is less than 30 minutes old. The decider runs.
         - none: no answer, and no question or an older one.
@@ -154,7 +158,7 @@ function Get-SfJobFactsAnswer {
         [Parameter()][AllowNull()][object[]]$CoordinatorSources,
         [Parameter()][AllowNull()][object]$Now
     )
-    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; Cause = $cause; Questions = $null } }
+    $out = { param($result, $cause, $text) [pscustomobject]@{ Result = $result; Text = $text; FirstText = $text; Cause = $cause; Questions = $null; At = $null } }
     $all = @($Comments)
     foreach ($c in $all) { if ($c -isnot [System.Collections.IDictionary]) { throw 'A comment of the job ticket is not a GitHub comment.' } }
     if ($null -eq $TrustedSources -or $null -eq $Owners) { return (& $out 'not-known' 'The coordinator could not read the trusted sources and the owners of the settings file.') }
@@ -184,7 +188,7 @@ function Get-SfJobFactsAnswer {
         $made = $c['created_at']
         $changed = $c['updated_at']
         if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) {
-            return (& $out 'not-known' 'An answer of the decider was changed after the decider wrote it.')
+            return (& $out 'not-known' 'An answer of the decider changed after the decider wrote it.')
         }
         $id = $c['id']
         if (($id -isnot [int] -and $id -isnot [long]) -or $starts -ne 1 -or $ends -ne 1) { return (& $out 'not-known' $badForm) }
@@ -199,15 +203,19 @@ function Get-SfJobFactsAnswer {
         catch { return (& $out 'not-known' $badForm) }
         if ($doc -isnot [System.Collections.IDictionary]) { return (& $out 'not-known' $badForm) }
         $part = { param($name) if ($doc[$name] -is [System.Collections.IDictionary]) { $doc[$name]['answer'] } else { $null } }
-        $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'))
-        $answers.Add([pscustomobject]@{ Id = [long]$id; Json = $json; Key = $key })
+        $key = ConvertTo-Json -Compress -InputObject @($doc['issue'], $doc['item'], (& $part 'intake'), (& $part 'scope'), (& $part 'complexity'), (& $part 'risk'), (& $part 'doneMeans'))
+        $answers.Add([pscustomobject]@{ Id = [long]$id; At = (ConvertTo-SfLockTime -Value $made); Json = $json; Key = $key })
     }
     if ($answers.Count) {
         if (@($answers | ForEach-Object { $_.Key } | Sort-Object -CaseSensitive -Unique).Count -gt 1) {
             return (& $out 'not-known' 'The decider gave two answers that do not agree.')
         }
-        $newest = @($answers | Sort-Object Id)[-1]
-        return (& $out 'answer' $null $newest.Json)
+        $sorted = @($answers | Sort-Object Id)
+        $newest = $sorted[-1]
+        $answered = & $out 'answer' $null $newest.Json
+        $answered.FirstText = $sorted[0].Json
+        $answered.At = $newest.At
+        return $answered
     }
 
     # No answer: the coordinator's newest question for this job and its item
@@ -217,7 +225,9 @@ function Get-SfJobFactsAnswer {
     $askLine = '^<!-- software-factory:decider-ask job=(?<job>[1-9][0-9]{0,18}) item=(?<item>[A-Z][A-Z0-9-]*-[0-9]+) -->$'
     $asks = @(foreach ($c in $all) {
             if ($c['body'] -isnot [string]) { continue }
-            $mine = @(@($c['body'] -split '\r?\n') | Where-Object { $_ -cmatch $askLine -and [long]$Matches['job'] -eq $Job -and $Matches['item'] -ceq $Item })
+            # The job number compares as text: any account can write a comment,
+            # and a number too big for a 64-bit integer must not throw here.
+            $mine = @(@($c['body'] -split '\r?\n') | Where-Object { $_ -cmatch $askLine -and $Matches['job'] -ceq [string]$Job -and $Matches['item'] -ceq $Item })
             if (-not $mine.Count) { continue }
             $made = $c['created_at']
             $changed = $c['updated_at']

@@ -15,11 +15,12 @@ If this guide and the design disagree, stop and tell the owner.
 3. [Check the PC](#check-the-pc)
 4. [Install into a new repository](#install-into-a-new-repository)
 5. [Install into an existing repository](#install-into-an-existing-repository)
-6. [Update to the newest release](#update-to-the-newest-release)
-7. [Run a health check](#run-a-health-check)
-8. [Before the owner merges the bootstrap pull request](#before-the-owner-merges-the-bootstrap-pull-request)
-9. [How you end each task](#how-you-end-each-task)
-10. [What you cannot do yet](#what-you-cannot-do-yet)
+6. [The CI result job](#the-ci-result-job)
+7. [Update to the newest release](#update-to-the-newest-release)
+8. [Run a health check](#run-a-health-check)
+9. [Before the owner merges the bootstrap pull request](#before-the-owner-merges-the-bootstrap-pull-request)
+10. [How you end each task](#how-you-end-each-task)
+11. [What you cannot do yet](#what-you-cannot-do-yet)
 
 ## The rules for every task
 
@@ -167,12 +168,113 @@ An existing repository has its own files, and it can have its own CI and its own
 
 Do the steps of "Install into a new repository" from step 4. Tell the owner these facts with the plan:
 
-- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it.
+- **The CI.** The install keeps each job of the CI. If the plan says that it changes no workflow, the owner adds the `CI result` job. Your actions says why. If a job of the CI has `continue-on-error`, Your actions names it: the factory merges nothing until the owner removes it. The same is true for a file of the target that the CI calls (the section [The files that the CI calls](#the-files-that-the-ci-calls)). If the CI has its own `CI result` job, or `env` at the top of the workflow, Your actions says what to change (the section [The CI result job](#the-ci-result-job)).
 - **The backlog.** If the plan lists a backlog of issues or files, the owner approves the import. Nothing makes the import yet ([the item](backlog/sf-bootstrap-import-1-import-an-existing-backlog.md)).
 - **Factory files that are there.** A second run adds only what is missing. If the report asks for the removal of a branch, give the owner that line, with the commit that it names. The owner looks at the commit and deletes the branch. Then run the plan again.
 - **Branch protection.** Your actions has one line about the rules of the default branch. If a rule is missing, the owner changes it on GitHub.
 
 If your working folder is a clone of the target, change nothing in it. Make no commit and no push there.
+
+## The CI result job
+
+The guard accepts only the factory's own `CI result` job. Without it, the factory merges nothing.
+The install adds the job when the CI has none. It does not change a `CI result` job that is there.
+Your actions and the health check name each thing that differs. A new release can change the script of the job.
+
+The owner makes these changes in the CI workflow of the target:
+
+1. Put this text in place of the job named `CI result`, as the last job. Keep the indent of the other jobs.
+2. In `needs`, write the id of every other job of the workflow.
+3. If the workflow has `env` at its top level, move each variable to the `env` of the jobs that use it. Then remove the `env` at the top.
+4. If the workflow has a `working-directory` in `defaults` at its top level, move it to the `defaults` of the jobs that use it.
+5. If the old job did more checks, put them in another job, and add that job to `needs`.
+
+```yaml
+  ci-result:
+    name: CI result
+    needs: [lint, tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Every result except success fails: failure, cancelled, skipped,
+      # and no result at all. A job that did not run proved nothing.
+      - name: Every job passed
+        shell: pwsh
+        env:
+          SF_NEEDS: ${{ toJSON(needs) }}
+        run: |
+          $needs = $env:SF_NEEDS | ConvertFrom-Json -AsHashtable
+          if (-not $needs -or $needs.Count -eq 0) {
+            Write-Host '::error::No job results came to this job.'
+            exit 1
+          }
+          $failed = @()
+          foreach ($job in @($needs.Keys | Sort-Object)) {
+            $result = [string]$needs[$job].result
+            Write-Host "${job}: $result"
+            if ($result -ne 'success') { $failed += $job }
+          }
+          if ($failed.Count) {
+            Write-Host "::error::These jobs did not pass: $($failed -join ', ')."
+            exit 1
+          }
+          Write-Host 'Every job passed.'
+```
+
+The names `lint` and `tests` are examples.
+
+**The forms that the factory reads.** The factory reads every workflow file on the default branch, because each one can hold the job. If it cannot read one file, the guard refuses each merge. The health check names the file and the cause, with the line or the job. The owner corrects that place and merges the change:
+
+- Write each text in quotes on one line, with nothing but a comment after it. For a longer text, use `|`. An escape such as `\"` must be one that YAML has.
+- Put a text in quotes when it has a colon and a space in it, or starts with a sign such as `@`, `%` or a backtick.
+- Do not use a tag such as `!!str`, or a number after `|` or `>`. Start the text on the line after `|` or `>`.
+- Use a tab only in a text under `|` or `>`, and not before the first letter of a line.
+- Write each key as a word with a colon and a space after it, with no escape in it. Do not use `?`.
+- Use each key one time in its block, and each job id one time. For `jobs`, for a job id and in a job, `Name` and `name` are the same key.
+- In brackets, put no pair in a list (`[b: c]`) and no anchor. End each bracket, and indent its lines more than the key.
+- Give each anchor its own name, from letters, digits, `-` and `_`. `A` and `a` are the same name. Write the anchor before its alias.
+- Write `jobs` as a block with one job or more, not in braces. Write each job id with no quotes, alone on its line, with the keys of the job under it.
+- Give the key `name` of each job one text that is not empty, or remove the key. Write the name `CI result` with no escape, on one line.
+- Give the keys of one block the same indent. In a text under `|` or `>`, no empty line has more spaces than the first line.
+- Write one YAML document in a file, with no control character. Use `---` only before the first key.
+- Keep a file at 200,000 characters or less, and a line at 20,000 or less. Use 40 levels or less, and no long list that many aliases use.
+- In the job `CI result`, use no alias for the job. Write its `needs` as one job id or a list of job ids.
+- If the cause is a shape that the factory does not read, the health check names no line. Write the whole file in the forms of this list.
+
+### The files that the CI calls
+
+A job of the CI can call a reusable workflow of the target, and a step can use an action of the target.
+The factory reads each such file at the commit that it merges, and each file that such a file calls.
+`continue-on-error` in one of them stops each merge, as in the CI workflow itself.
+If the factory cannot follow a call, the guard refuses each merge. The health check names the place. The owner corrects it:
+
+- Write each `uses` as a text in one of these forms: `$/<path>`, `<owner>/<name>@<ref>`, `<owner>/<name>/<path>@<ref>` or `docker://<image>`. Use no expression and no `..`. In a path of the target, use only letters, digits, `.`, `_`, `-` and `/`.
+- For a file of the target itself, write `$/` and the path, with no `@`. Do not write the name of the target.
+- Use `$/` for an action, and not `./`. GitHub reads a `./` action from the checked-out files, and a step before it can change them. A job can call a reusable workflow with `$/` or with `./.github/workflows/<file>`.
+- Make sure that each file is in the target: a workflow in `.github/workflows`, and an action as a folder with `action.yml`.
+- Keep one action file in a folder: `action.yml` or `action.yaml`, not both.
+- Write each called file in the forms of the list above. An action has one `runs` block.
+- Do not let a `.gitattributes` file change an action.
+  - The files that count are the one in the root and the one in each folder on the path of the action.
+  - These attributes are safe everywhere: `text`, `crlf`, `eol`, `binary`, `diff`, `merge`, `whitespace`, `conflict-marker-size`, `delta` and `linguist-*`. With `-` or `!` before them, these are safe too: `export-subst`, `export-ignore`, `ident` and `filter`.
+  - Write `eol` only as `eol=lf` or `eol=crlf`.
+  - Give each other attribute a pattern that cannot match the action or its folders, for example `*.png filter=lfs` or `/tests export-ignore`. The factory must also be able to prove it.
+  - In the pattern, use only plain text, `*` and `/`. Use no quote, no `\`, no `[`, no `?` and no `!`.
+  - End the pattern with text that no name on the path of the action ends with, or start it with a `/` and a folder that is not on that path.
+  - An `[attr]` line can have safe attributes only. Remove each other `[attr]` line, and write its attributes on the lines that used it.
+  - For example, `/.github export-ignore` is Not known when an action is in `.github/actions/unit`. Write `/.github/ISSUE_TEMPLATE export-ignore` and a line for each other folder there, or move the action to `ci/unit`.
+- Keep each `.gitattributes` file in UTF-8, with no control character, and at 50,000 characters or less together. The files on the paths of all called actions count.
+- Use no symbolic link and no submodule for an action file, for a folder on its path or for a `.gitattributes` file there. Put the file or the folder itself at that path.
+- Do not let a file call itself, directly or through another file.
+- Keep the called files at 20 or less, at 10 levels or less, and at 200,000 characters or less together. Keep the actions in 50 folders or less, with the root and each folder on their paths.
+- If GitHub did not give a file, or the work took more than 30 seconds, make sure that the file is a text file. Then the owner removes the label `factory:needs-owner` from the job ticket, and the factory tries again. If it occurs again, call fewer files.
+
+Before the factory merges in a target that has a `./` action in its CI, change each such `uses` to `$/`. Do this also in each action and each reusable workflow of the target that the CI calls.
+GitHub Enterprise Server does not have `$/` ([Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax), read 2026-12-24). So a target there with an action of its own in the CI gets no merges. To get merges, move the steps of the action into the workflow or into a reusable workflow.
+
+The factory does not read an action or a workflow of another repository. The owner decides to trust it.
+Such an action can itself use `./<path>`, and it then runs a file of the target. The factory does not see that file.
 
 ## Update to the newest release
 

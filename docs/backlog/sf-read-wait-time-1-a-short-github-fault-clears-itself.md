@@ -1,8 +1,8 @@
 # SF-READ-WAIT-TIME-1: a short GitHub fault clears itself and does not leave the job waiting for the owner
 
-**DONE 2026-12-24.** PR: fix/sf-read-wait-time-1-a-short-fault-clears-itself. Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 7). Kind: code.
+**DONE 2026-12-25.** PR: fix/sf-read-wait-time-1-a-short-fault-clears-itself. Filed 2026-12-16 by SF-ARCH-REVIEW-1 (finding 7). Kind: code.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-READ-WAIT-TIME-1** | 2026-12-24. **A job waits for the owner only after 2 hours of failed reads, and the coordinator ends that wait when GitHub answers again** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-READ-WAIT-TIME-1** | 2026-12-25. **When GitHub does not answer, the job waits and then goes on by itself; the owner does nothing** |
 
 ## What is wrong
 
@@ -26,8 +26,9 @@ So a short GitHub fault becomes hand work for the owner.
 
 ## What it must prove
 
-- A unit test: five failed reads in two minutes do not put the job in a
-  wait for the owner; failed reads over the time limit do.
+- A unit test: five failed reads in two minutes do not give the job a read
+  wait mark; failed reads over the time limit do. (Changed 2026-12-25: the
+  first text said "a wait for the owner". The decision below replaced it.)
 - A unit test: a job that waits because of failed reads goes back to its
   step when the read works again.
 - A unit test: a job that waits for the owner for another reason stays in
@@ -35,151 +36,238 @@ So a short GitHub fault becomes hand work for the owner.
 - Mutation checks: count runs again in place of time; clear every wait; a
   test fails for each.
 
-## Done (2026-12-24)
+## Done (2026-12-25)
 
 **What changed** (design section 14.1).
 
-- The limit is a time. A job waits for the owner only when its reads failed
-  for 2 hours, in 3 runs in a row or more. The status comment holds the time
-  of the first failed read (`failedReadSince`). A missing time, a bad time or
-  a clock that went back is Not known, and the time starts again.
-- The coordinator ends its own read wait when all reads work again, and the
-  job goes on in the same run. The status comment holds a mark
-  (`readWaitAt`), and the issue events must show that the coordinator set the
-  label for that wait. A label of the owner, a second reason and an author
-  that is Not known all keep the wait.
-- A wait whose failed read is the scripts of the work type ends only when the
-  scripts can be read, if the next step starts a worker. If the job starts no
-  worker now (the pause is on, or there is no room for a builder), nothing
-  reads the scripts, and the wait ends.
-- The hourly run reads the comments of each job that waits for the owner, and
-  steps only a job with the mark.
+- The limit is a time: 2 hours since the first failed read, and 3 runs in a
+  row. A missing time, a bad time or a clock that went back is Not known, and
+  the time starts again.
+- Past the limit, the status comment gets the read wait mark (`readWaitAt`).
+  There is no label for it. One status write sets it, and one status write
+  takes it away when all reads work. The job goes on in the same run, with no
+  act of the owner.
+- The coordinator never sets and never removes `factory:needs-owner` because a
+  read failed. A wait for any other reason uses that label as before, also
+  beside the mark. Only an owner ends it (SF-OWNER-LABEL-RULE-1).
+- While the mark is there, no worker starts and nothing merges. The merge
+  command, the merge job and the starts of cloud, Copilot and PC workers read
+  the mark themselves. A mark that they cannot read is Not known.
+- The guard, its proof and the label rules did not change.
+- The hourly run steps a job with the mark, because no label hides it.
+- The app shows the job in Problems and in the job panel, not in Your
+  actions: the owner has nothing to do, with one exception (Limit, below).
+- The read of who changed the labels can fail also when GitHub answers. Its
+  reason gives the owner the steps that settle the labels.
 - Schema `job-status` is version 4. The module and the app read versions 1 to
   4.
-- `Get-SfRunCount` holds the count with its time, for other counts too.
 
-**The owner can reverse:** the 2 hours, the 3 runs, and the rule that the
-coordinator ends its own read wait.
+**Limit.** The read of who changed the labels can fail while GitHub answers.
+Then the job does not go on by itself, and the owner has a task. The job is
+still in Problems only, not in Your actions. The reason and the user guide give
+the steps (decided 2026-12-25). The same is true for each cause that does not
+end by itself, for example a script path that is a folder
+(SF-WORKTYPE-SCRIPTS-NOT-FILE-1): the job shows in Problems and in the job
+panel only, and the reason says that it goes on by itself.
 
-**Tests.** New: `tests/unit/ReadWait.Tests.ps1`. More cases in the step
-table, coordinator, status comment, merge command and app tests. Two
-kill-resume tests stop the end of a read wait before each write, one with a
-lock and one with no lock. The first draft of the code was written before its
-tests. The mutation checks show that each rule has a test that fails without
-it.
+**The owner can reverse:** the 2 hours, the 3 runs, the separate mark, and
+that the app shows it only in Problems and in the job panel.
 
-**Mutation checks.** 47 applied, 47 caught. They include: count runs in place
-of time, clear every wait (with no look at who set the label, and with no
-look at the mark), and each rule of the proof.
+**Why the shape changed.** The first build used `factory:needs-owner` for the
+read wait, and the coordinator removed the label when the reads worked. That
+build had three reviews. Then SF-OWNER-LABEL-RULE-1 came to main: a removal by
+the coordinator does not count, so the coordinator would set the label again.
+The mark of its own needs no exception in that rule, no read of label events
+and no second write.
 
-**Full suite, before the review.** 6292 passed, 0 failed, 3 skipped, and the 10 node test files
-passed, on the merge of main at 38bcce6.
+**Tests.** `tests/unit/ReadWait.Tests.ps1` is new. The step table,
+coordinator, status comment, merge command, cloud start, PC start and app
+tests have more cases. The coordinator tests run whole runs on a model of
+GitHub, with a comment lock and with none: a stop before each write of the
+count and of the end of the wait; a label of the owner before, during and
+after a read wait; and a worker that removes that label. Tests that held the
+rule of the first build now hold the new one, each with a comment.
 
-**Found on the way.** The settings file can name a coordinator with no GitHub
-App. The label of the owner then looks like the coordinator's, so such a
-label is never proof.
+**Mutation checks.** 56 applied, 56 caught. They include: a limit with no time,
+a limit with no count of runs, a mark that nobody can read taken as no wait,
+a merge call or a dispatch with the mark there, and an end that takes the
+owner's label off.
 
-**Left out.** SF-READ-WAIT-EVENT-PROBE-1: nobody has measured what GitHub
-shows on a label event of a coordinator. If a fact differs, the wait stays.
-SF-READ-WAIT-END-MERGED-1: a stop between the two writes of the end, at Merged
-or Stopped, leaves the old wait in the status comment.
-SF-OWNER-LABEL-RULE-1 has a note: its rule must let this one removal count.
-Design section 14.1 says exactly which one, and names the two small gaps
-that stay.
+**New items.**
 
-**Review round 1** (commit 91cea16, FIX FIRST). In this round each test came
-first and failed for its reason before the fix.
+- SF-READ-WAIT-STEP-READS-1: a read that fails inside a step or the guard
+  still makes the job wait for the owner.
+- SF-READ-WAIT-END-MERGED-1: a merged or stopped job can keep an old read wait
+  in its status comment.
+- SF-CLOUD-START-RETRY-1: a cloud worker start that a read wait refused gets
+  no second try.
+- SF-READ-WAIT-OLD-REASON-1: a failed read writes over the reason of a wait
+  for the owner whose label another account removed. After the merge with
+  SF-OWNER-WAIT-REASON-1 it is smaller: only a reason that no later run can
+  work out is lost.
 
-1. The write of the decider's "not sure" answer (`Set-SfStatusDoneMeans`) kept
-   the mark, so the label after it could look like the read wait's own. It now
-   takes the mark away. The other writers were checked: the step table sets the
-   mark only for a read wait past its limit, and the merge command writes none
-   (a new test). The app writes no status comment.
-2. With the comment lock, a job whose one failing read is the scripts of the
-   work type got a claim and a release in every hourly run. While the status
-   comment counts failed reads, the run now reads the scripts before the claim
-   too. Three hourly runs make no write.
-3. Design section 15 had old versions for the readers of the status comment,
-   the registry and the settings file: corrected.
-4. When the stop of a job itself throws, its label could stand beside a mark
-   whose own label was never set. The run now takes the mark away first
-   (`Clear-SfReadWaitMark`). It sets no label if that write fails or the mark
-   is Not known. A kill-resume test stops the run before each of the two
-   writes. The tests of SF-RUN-JOB-ISOLATION-1 did not change.
-5. Notes: the gap of an owner's tool with the coordinator's login and GitHub
-   App is in the design and in SF-READ-WAIT-EVENT-PROBE-1. The sentence about
-   the scripts now says what happens when no worker starts.
+**Review of the separate mark** (commit de936d4d, FIX FIRST). Each code fix
+had a test that failed first.
 
-The first full suite of the round had 3 failures: a test that came with main
-(`JsonListRead.Tests.ps1`) built older status comments with fields of version
-4. It now takes them out, and it reads version 4 too.
+1. A merged or stopped job got "The job goes on." for good. The end of a read
+   wait now writes the sentence of the state, or the reason of the wait when
+   no step comes. A failed read at these two states says no more that the job
+   waits or goes on. The merge command and the worker starts say "the
+   coordinator ends this wait", which is true at every state.
+2. SF-WORKTYPE-SCRIPTS-NOT-FILE-1 still had the old rule. It has the new one.
+3. A first time with the right shape and no real date made the merge command
+   and the PC command throw. The answer is Not known, and nothing merges or
+   starts.
+4. A clock that went back took the mark away while a read still failed. The
+   mark now stays until all reads work.
+5. The design and the first proof of this item said that the wait reaches the
+   owner as before. They now say where the app shows it.
+6. The lost reason of an owner wait was there before: SF-READ-WAIT-OLD-REASON-1.
 
-The full suite after that: 6728 passed, 0 failed, 3 skipped, and the 11 node
-test files passed, on the merge of main at 959b762.
+Mutation checks of the round: 13 applied, 13 caught. They include: "goes on" at
+Merged and Stopped, a mark that a clock ends, and a bad time that throws in
+the merge command and in the PC command.
 
-Mutations of the round: 13 applied, 13 caught. One survived the first pass
-(the scripts read before the claim for every job) and showed a missing test,
-which was added.
+**Merge with SF-WORKER-TIME-LIMIT-1 and SF-OWNER-WAIT-REASON-1**
+(2026-12-25).
 
-**Review round 2** (commit a8e2c15, FIX FIRST). One finding, correct.
+- The time limit of a worker: a failed read comes first. No worker reads as
+  past its limit in such a run, and the read never sets the owner label. After
+  good reads the time limit counts. A job with the mark starts nothing. The
+  command on the PC still stops a worker past its limit.
+- The search for the reason of an owner wait: SF-OWNER-WAIT-REASON-1 wrote
+  `needsOwner` true in run 3 of the failed reads, and that ended the search.
+  Now a failed read beside the label writes its count and its mark, with
+  `needsOwner` false. The label stays.
+- **Found: a lost reason.** With the mark in the status comment and good reads,
+  the search got the answer "the read wait ends" and not the reason, and wrote
+  the general sentence for good. The search now looks at the job with no mark.
+- The words beside the label no longer say that the job goes on by itself.
+  They say that the job also waits for the owner.
+- The app shows a job with the label and the mark in Your actions and in
+  Problems, while the status comment does not show the wait.
 
-1. The fix of finding 4 set no label for a job with two status comments of
-   the coordinator whose stop throws, also with no mark in them. The job never
-   reached the owner, and each hourly run with the comment lock posted a claim
-   and a release. The run now looks at each status comment, takes a mark away
-   where there is one, and then sets the label. It sets no label only when
-   GitHub does not answer the read or an edit.
-2. The gap of a second status comment that is deleted later was also there in
-   a normal step: with two status comments, the step set the label beside the
-   mark. The same function runs there now, and the gap is closed. The tests
-   delete a comment and show that the wait stays.
+Tests: whole runs with the lock and with no lock. A stop comes before the
+status write, then failed reads past the limit, then good reads: the true
+reason, and the label still on. The same with a removal of the label by a
+worker. Also a late worker beside failed reads of the branch and of the
+comments. Each test that held an old rule changed, with a comment.
 
-Each test of this round failed first for its reason. Mutations: 12 applied,
-12 caught.
+Mutation checks of the merge: 15 applied, 15 caught. They include: a failed
+read that ends the search, a mark that stays in the search, a time limit that
+comes before the failed read, and a start on the PC beside the mark.
 
-**The merge of main with SF-DECIDER-FIRE-1** (after review round 2). Both
-branches passed alone, and together they had two defects at To sort. Tests in
-`Coordinator.Tests.ps1` and `DeciderAsk.Tests.ps1` showed them first.
+**Review of the merge** (commit 46f07441, FIX FIRST). Nothing started, nothing
+merged and no label went off, but some words were wrong. Each code fix had a
+test that failed first.
 
-1. The coordinator reads nothing for the decider while the job ticket has
-   `factory:needs-owner`. So the run that ends a read wait saw "The decider
-   gave no answer" as a second reason, and the job stayed with the owner. The
-   run now does these reads when the label is the read wait's own. If one of
-   them fails, the read wait stays.
-2. A label that no owner removed is a wait that no owner ended, so the job
-   would wait for the owner again and never ask the decider. The pair of
-   events of the coordinator's own read wait does not count now. The status
-   comment must show no other wait for the owner.
+1. The reason said that the job goes on by itself when it does not. After a
+   removal of the label by another account, the reason now says that the job
+   also waits for the owner. When the labels or who changed them were not read,
+   or when they do not fit, the reason does not say what the job does next.
+2. With labels that do not fit, no run wrote the status comment. So the mark
+   or "The job goes on." stayed there. The step table now writes the label
+   problem with the wait, and keeps the state and the round of the comment. It
+   does this before the end of the read wait. The same is true for a stop.
+   With the owner's label on at Merged, or at Stopped with labels that do not
+   fit, the first good run takes the mark away too. A job ticket with no
+   status comment still gets none (SF-WAIT-REASON-NO-ROUND-1, now smaller).
+3. The hourly run does not step a job with the owner's label, so the mark
+   stays after GitHub answers. Not fixed here: SF-OWNER-FLAG-NO-RUN-1 and
+   design section 14.1 have the case.
+4. A failed read can lose the owner's acceptance of a risk. Not fixed here:
+   SF-RISK-ACCEPT-FAILED-READ-1, which came with the merge of main, has the
+   case, and SF-READ-WAIT-OLD-REASON-1 names it.
 
-Two tests of SF-DECIDER-FIRE-1 made three failed reads in 3 minutes. Their
-clock now moves 61 minutes for each run, because the limit is a time.
+Mutation checks of the round: 19 applied, 19 caught. Three survived at first.
+One showed a missing test, which is there now. Two conditions could never
+matter, so they are out of the code. The checks include: "goes on by itself"
+with labels that nobody read, and a label problem with no status write.
 
-Mutations for the merge: 14 applied, 13 caught. One was not a break: with no
-check of the login, an event with no GitHub App still matches no source. The
-mutation that breaks that rule is one of the 13. Another survived first and
-showed a gap: with a label event that is Not known, the read wait became the
-owner's for good. It is a failed read now, so the read wait stays.
+**Merge with SF-DONE-MEANS-INTAKE-1, SF-PC-WORKER-FOLDERS-1 and
+SF-RUNNING-WORKER-NO-END-1** (2026-12-25).
 
-**Review round 3** (commit ffa43b1, a second reviewer). Two findings, both
-correct.
+- Each status write that starts from the old comment keeps the read wait fields
+  of this item and the item rule of SF-DONE-MEANS-INTAKE-1. The sentences for
+  another item are dropped, and a title that was not read drops nothing. That
+  now includes the write for labels that do not fit, and the end of a read wait.
+- The step `store-done-means` does not run while a read fails or while the mark
+  is there. It runs after `end-read-wait`.
+- On the PC, a read wait and a worker folder that must stay each stop a start.
+- A worker past its limit shows in the first run whose reads all work. The
+  failed reads before it never make the job wait for the owner.
+- With no labels read, a status comment that shows a wait for the owner stays
+  as it is. A test of SF-DONE-MEANS-INTAKE-1 counted a failed read there. It
+  has the new rule, with a comment.
 
-1. At To sort, the rule for a set and a removal by the coordinator source took
-   any such pair for a read wait. A stop that throws sets only the label. A
-   worker with the same login and GitHub App could remove it, and the decider
-   was asked. The status comment must now agree: it shows the read wait, or it
-   was written at or after the removal and shows no wait for the owner. An
-   older status comment is not enough: a test has that case. What still stays
-   is gap 3 of design section 14.1, and the item SF-OWNER-LABEL-RULE-1 names
-   it.
-2. Two sentences of design section 15 said that the settings reader stops at
-   version 9. They name no last version now. The other version ranges in the
-   changed lines agree with the merged code: the registry reader reads 1 to 3,
-   and the status comment reader reads 1 to 4.
+Mutation checks of the merge: 5 applied, 5 caught. They include: a title that
+was not read taken as another item, and sentences stored while a read fails.
 
-The new tests failed first for their reason. Mutations of the round: 6
-applied, 6 caught.
+**Merge with SF-STATUS-NO-ITEM-1 and SF-CI-CALLED-FILES-1** (2026-12-25).
 
-The merge of main brought tests of SF-LABEL-REPAIR-PARTIAL-1 that wrote a
-version 3 status comment, with no conflict. They write version 4 now.
+- The title comes first. While the title has no item ID, no step writes the
+  status comment, also when a step fails beside labels that do not fit. A run
+  whose reads all work only takes an old count and a mark away (the review
+  below).
+- The app does not show an old read wait while a job waits for its title. The
+  reason of the title shows in Your actions.
+- A title that GitHub did not give is a failed read. The status comment that is
+  there now holds its count, with its item and what "done" means. Before this,
+  the writer refused the status with no item ID, so the count stayed as it was
+  and the mark never came. With no status comment, nothing is written.
+- A read wait writes over the reason of a risk doubt. The end of the read wait
+  accepts nothing: the job waits with the doubt again, and the next removal by
+  the owner accepts it. After a changed title that reason names the change. No
+  words of a read wait hold a sentence that the acceptance looks for. The
+  second removal stays in SF-RISK-ACCEPT-FAILED-READ-1.
+- A called workflow file that GitHub did not give is a read of the merge proof.
+  The guard refuses it as Not known, and the job waits for the owner. The end
+  of a read wait changes nothing there.
 
-The pull request stays a draft for the owner, because of pull request 168.
+Tests: whole runs with the lock and with no lock for each of these, and tests
+of the step table, of the words and of the app. A test of the step table named
+a failed read of the job ticket beside labels that were read. That cannot be,
+so it names the branch now. The job ticket in the read wait tests of the app
+has a title with an item ID now.
+
+Mutation checks of the merge: 6 applied, 6 caught. One survived at first (the
+failed read before the title), and a test of the step table now holds it.
+
+**Review of a4b2f179** (2026-12-25, FIX FIRST, one finding).
+
+- **The finding.** A wait for the title whose reads all work wrote no status, so
+  the old count stayed. After that wait, one failed read made the mark at once,
+  and the reason said that each run since the first day failed.
+- **The rule** (design section 14.1). A run whose reads all work never leaves a
+  count. When its step writes no status, the run takes the count, the first
+  time and the mark away in one last status write (`Get-SfReadCountReset`). The
+  item, the state, the round, what "done" means, and a shown wait for the owner
+  stay. The reason of a failed read becomes the reason of the step.
+- **The same fault in other places.** Each of these left the count, and the one
+  rule now corrects them: a question to the decider that GitHub did not
+  confirm, a guard decision on a head commit that moved, and a wait for the
+  owner that the status comment shows beside an old count.
+- **Where a count can stay.** A run that could not read the comments, or that
+  did not see its own comment in the list, did not read all of the job. A run
+  that lost the lock writes nothing: the run that holds the lock reads the job
+  itself. A status write that failed leaves the count, and a later run tries
+  again. When the comment shows a wait for the owner and the label is off, the
+  write waits for the next step, so the removal by the owner still counts.
+
+Tests: whole runs with the lock and with no lock: two failed runs or the mark
+before the title wait, with good or failed reads in its first run, a stop before
+each write, no second write, the owner wait, the failed write and the moved
+head. One test of the decider and one of the title wait held the old rule. Both
+have the new rule, with a comment.
+
+Mutation checks: 24 applied, 23 caught. Two of the 23 needed a new test first: a
+write that failed is not sent again by the same run, and a failed read of the
+start script keeps the count.
+
+**Not finished: one mutation is not caught.** When GitHub did not confirm a
+question to the decider, the write also ends an old wait for the owner that the
+status comment shows (`$endsOwnerWait = $true` in `CoordinatorRun.ps1`). No test
+fails without that line. The next step is one whole-run test: a status comment
+with an old count and a shown wait, the event in which the owner removed the
+label, and a dispatch that gets HTTP 502. The count and the wait must both end.
+If the run cannot reach that state, remove the line.

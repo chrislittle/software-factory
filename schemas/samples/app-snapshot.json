@@ -14,7 +14,7 @@
       "jobs": [
         {
           "issue": 42,
-          "title": "The report tool writes one summary line",
+          "title": "SF-DEMO-1: The report tool writes one summary line",
           "link": "https://github.com/contoso/target/issues/42",
           "open": true,
           "labels": ["factory:review", "worker:pc-claude", "round:2", "risk:src", "scope:one-job", "complexity:complex"],
@@ -44,7 +44,7 @@
         },
         {
           "issue": 43,
-          "title": "The sample script checks its input file",
+          "title": "SF-DEMO-2: The sample script checks its input file",
           "link": "https://github.com/contoso/target/issues/43",
           "open": false,
           "labels": ["factory:merged", "worker:pc-claude", "round:1"],
@@ -77,7 +77,7 @@
         },
         {
           "issue": 44,
-          "title": "The help text lists every parameter",
+          "title": "SF-DEMO-3: The help text lists every parameter",
           "link": "https://github.com/contoso/target/issues/44",
           "open": true,
           "labels": ["factory:ci", "factory:needs-owner", "worker:copilot-agent", "round:3"],
@@ -96,7 +96,7 @@
               "security": { "needed": false, "verdict": "none", "commit": null, "link": null },
               "ciResult": { "result": "not-known", "commit": "4444444444444444444444444444444444444444", "link": "https://github.com/contoso/target/actions/runs/9002" },
               "needsOwner": true,
-              "reason": "The CI result run on the head commit was cancelled. The job waits for the owner.",
+              "reason": "The CI result run on the head commit ended as cancelled. The job waits for the owner.",
               "merge": null
             },
             "reason": null,

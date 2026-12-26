@@ -33,6 +33,52 @@ function New-SfGuardReason {
     [ordered]@{ check = $Check; outcome = $Outcome; text = $Text }
 }
 
+function Join-SfGuardPart {
+    <#
+        Joins a list of any length for one reason of the guard, inside a
+        length limit (SF-CI-RESULT-STEP-1). The status comment keeps only
+        whole reasons (Get-SfGuardRefusalWords), so one reason that lists
+        every place can hide all the reasons. Every reason that joins a list
+        with no fixed length uses this function.
+
+        The contract:
+        - All parts, joined with -Separator, when they fit in -Limit
+          characters. No part gives an empty text.
+        - Otherwise the first parts, in their order, as many as fit together
+          with -More. In -More, {0} is how many parts are not shown.
+        - When not even the first part fits with -More: -None, where {0} is
+          how many parts there are. With no -None, the first part stays in
+          full, over the limit, and -More after it when there are others.
+        - A part is never cut. The caller keeps -None and -More short: only
+          the first part with no -None can make the text longer than -Limit.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]]$Parts,
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Separator,
+        [Parameter(Mandatory)][int]$Limit,
+        [Parameter(Mandatory)][string]$More,
+        [string]$None = ''
+    )
+    $whole = $Parts -join $Separator
+    if ($whole.Length -le $Limit) { return $whole }
+    $kept = 0
+    $length = 0
+    for ($i = 0; $i -lt $Parts.Count - 1; $i++) {
+        if ($i) { $length += $Separator.Length }
+        $length += $Parts[$i].Length
+        if ($length -gt $Limit) { break }
+        if ($length + ($More -f ($Parts.Count - $i - 1)).Length -le $Limit) { $kept = $i + 1 }
+    }
+    if (-not $kept) {
+        if ($None) { return ($None -f $Parts.Count) }
+        if ($Parts.Count -eq 1) { return $whole }
+        $kept = 1
+    }
+    (@($Parts | Select-Object -First $kept) -join $Separator) + ($More -f ($Parts.Count - $kept))
+}
+
 function Test-SfGuardList {
     <#
         True when the value is a list (a JSON array). A string is not a list,
@@ -177,19 +223,21 @@ function Get-SfCiRunFinding {
 
     # Only a CI result job of the CI workflow counts (SF-MERGE-PROOF-1,
     # SF-CI-RESULT-READ-1). A CI result job of any other workflow is left
-    # out, whatever it says: a branch with a new workflow can make one.
+    # out, whatever it says: a branch with a new workflow can make one. Each
+    # field is compared character by character: -ceq took a run of a file
+    # whose name only looks like the CI workflow's (SF-CI-RESULT-STEP-1).
     $short = Get-SfShortCommit $Commit
-    $onCommit = @($runs | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
+    $onCommit = @($runs | Where-Object { (Test-SfSameText $_['commit'] $Commit) -and (Test-SfSameText $_['workflowPath'] $WorkflowPath) })
     if ($onCommit.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no run of the CI workflow by GitHub Actions is on commit $short."
     }
     # A completed run that did not pass is a fact; it is said before a run
     # that has not finished yet.
-    $notPassed = @($onCommit | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -cne 'success' })
+    $notPassed = @($onCommit | Where-Object { (Test-SfSameText $_['status'] 'completed') -and -not (Test-SfSameText $_['conclusion'] 'success') })
     if ($notPassed.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not pass.' -f $Label, $notPassed.Count, $onCommit.Count, $short)
     }
-    $unfinished = @($onCommit | Where-Object { $_['status'] -cne 'completed' })
+    $unfinished = @($onCommit | Where-Object { -not (Test-SfSameText $_['status'] 'completed') })
     if ($unfinished.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} runs on commit {3} did not finish.' -f $Label, $unfinished.Count, $onCommit.Count, $short)
     }
@@ -199,18 +247,43 @@ function Get-SfCiRunFinding {
     # workflow's own token, so a passing CI result run alone is not proof
     # (SF-MERGE-PROOF-1 review). Whether the jobs list of a workflow run can
     # show such a check run is not measured yet (SF-CI-CHECKRUN-PROBE-1).
-    $ciRuns = @($workflowRuns | Where-Object { $_['commit'] -ceq $Commit -and $_['workflowPath'] -ceq $WorkflowPath })
+    $ciRuns = @($workflowRuns | Where-Object { (Test-SfSameText $_['commit'] $Commit) -and (Test-SfSameText $_['workflowPath'] $WorkflowPath) })
     if ($ciRuns.Count -eq 0) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text "${Label}: no workflow run of the CI workflow is on commit $short."
     }
-    $notPassed = @($ciRuns | Where-Object { $_['status'] -ceq 'completed' -and $_['conclusion'] -cne 'success' })
+    $notPassed = @($ciRuns | Where-Object { (Test-SfSameText $_['status'] 'completed') -and -not (Test-SfSameText $_['conclusion'] 'success') })
     if ($notPassed.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} workflow runs of the CI workflow on commit {3} did not pass.' -f $Label, $notPassed.Count, $ciRuns.Count, $short)
     }
-    $unfinished = @($ciRuns | Where-Object { $_['status'] -cne 'completed' })
+    $unfinished = @($ciRuns | Where-Object { -not (Test-SfSameText $_['status'] 'completed') })
     if ($unfinished.Count) {
         return New-SfGuardReason -Check $Check -Outcome refused -Text ('{0}: {1} of {2} workflow runs of the CI workflow on commit {3} did not finish.' -f $Label, $unfinished.Count, $ciRuns.Count, $short)
     }
+    $null
+}
+
+function Get-SfCiWorkflowUnknownText {
+    <#
+        Why the guard does not know which workflow on main is the CI, or $null
+        when it does (SF-CI-RESULT-STEP-1, review round 1). $NotRead is the
+        proof's list of the workflow files on main that the factory could not
+        read: one of them can hold the CI result job, so any one is enough.
+        Each path goes into the sentence. So a path in another form than one
+        of a workflow file, or a very long one, is only counted, and the
+        sentence names three paths at most. The readiness check names all.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][object]$Path, [Parameter()][AllowNull()][object]$NotRead)
+    $plain = 'Not known. The guard could not read which workflow on main has the CI result job.'
+    if (-not (Test-SfGuardList $NotRead)) { return $plain }
+    if ($NotRead.Count) {
+        $named = @($NotRead | Where-Object { $_ -is [string] -and $_.Length -le 100 -and $_ -cmatch '^\.github/workflows/[A-Za-z0-9._ -]+\.ya?ml\z' } | Select-Object -First 3)
+        $more = $NotRead.Count - $named.Count
+        $files = if (-not $named.Count) { "$more of the workflow files on main" } else { "these workflow files on main: $($named -join ', ')$(if ($more) { " and $more more" })" }
+        return "Not known. The guard cannot read $files. One of them can hold the CI result job. Write each one in a form that the factory reads: see the section The CI result job of the factory's docs/agent-guide.md. The readiness check names the line or the job."
+    }
+    if ($Path -isnot [string] -or $Path.Length -eq 0) { return $plain }
     $null
 }
 
@@ -218,25 +291,36 @@ function Get-SfCiResultJobFinding {
     <#
         Checks the CI result job of the CI workflow, as the head commit holds
         it (SF-CI-RESULT-NEEDS-1). Gives $null when the job is there, needs
-        every other job of its workflow, runs with if: always(), and no job
-        of the workflow has continue-on-error; otherwise one reason. A job
+        every other job of its workflow, runs with if: always(), no job of
+        the workflow has continue-on-error, and nothing differs from the
+        factory's own job; otherwise one reason. A job
         that CI result does not need can fail while CI result passes, so a
         pass would not cover the whole CI. A job with continue-on-error can
-        pass when a step in it failed (SF-CI-CONTINUE-ON-ERROR-1).
+        pass when a step in it failed (SF-CI-CONTINUE-ON-ERROR-1). A CI
+        result job with another script can pass when a job it needs failed
+        (SF-CI-RESULT-STEP-1).
 
         The names of the jobs go into the sentence, so each one
         must be a job id as GitHub writes it (letters, digits, _ and -):
         anything else is not readable, and never put into a sentence.
+
+        Each reason says what is wrong and what the owner does. It gives one
+        kind of fault at a time: after a correction, the guard names the next.
     #>
     [CmdletBinding()]
     [OutputType([System.Collections.Specialized.OrderedDictionary])]
     param([Parameter()][AllowNull()][object]$CiResultJob)
     $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the CI result job of the CI workflow on the head commit.'
     if ($CiResultJob -isnot [System.Collections.IDictionary]) { return $notKnown }
+    if (-not $CiResultJob.Contains('found')) { return $notKnown }
     $found = $CiResultJob['found']
+    # null: the file is there, and the writer could not be sure of the job.
+    if ($null -eq $found) {
+        return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The text of the CI workflow on the head commit is not clear to the guard. Write it in plain YAML, with one job named CI result: its name on one line and not as a block text, each quoted value on one line, no tag, no tab, no alias in that job, and no key or job id two times.'
+    }
     if ($found -isnot [bool]) { return $notKnown }
     if (-not $found) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI workflow on the head commit has no CI result job.'
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text "CI result: the CI workflow on the head commit has no CI result job. Copy the job from the section The CI result job of the factory's docs/agent-guide.md."
     }
     $missing = $CiResultJob['missingNeeds']
     $hasAlways = $CiResultJob['hasAlways']
@@ -245,23 +329,85 @@ function Get-SfCiResultJobFinding {
     if (-not $CiResultJob.Contains('continueOnError')) { return $notKnown }
     $continueOnError = $CiResultJob['continueOnError']
     if ($null -ne $continueOnError -and -not (Test-SfGuardList $continueOnError)) { return $notKnown }
+    # A code that the guard does not know is not one that this version wrote.
+    $differences = $CiResultJob['differences']
+    if (-not (Test-SfGuardList $differences)) { return $notKnown }
+    $differenceTexts = @(foreach ($code in $differences) { Get-SfCiResultDifferenceText -Code $code })
+    if (@($differenceTexts | Where-Object { $_ }).Count -ne $differences.Count) { return $notKnown }
     foreach ($jobId in @($missing) + @(if ($null -ne $continueOnError) { $continueOnError })) {
         if ($jobId -isnot [string] -or $jobId -cnotmatch '^[A-Za-z_][A-Za-z0-9_-]*$') { return $notKnown }
     }
+    # The limit of each list below. The status comment holds 1000 characters.
+    # The longest text around a list is 200 characters (continue-on-error),
+    # so a reason has at most 600. "The guard refused the merge." takes 29
+    # with a space, and "The guard gave <n> more reasons." takes 31 with a
+    # space and a count of one digit. 1000 - 600 - 29 - 31 leaves 340: room
+    # for a space and another reason of 300 characters. The longest
+    # difference has 204 characters and the text after it 74, so the first
+    # difference always fits in full.
+    $listLimit = 400
+    $moreJobs = ' and {0} more. The guard names the others after you correct these'
+    $noJobFits = '{0} in total, and the first name is too long to show here'
     if ($missing.Count) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit does not need these jobs: {0}.' -f ($missing -join ', '))
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit does not need these jobs: {0}. Add every other job of the workflow to the needs of the CI result job.' -f (Join-SfGuardPart -Parts $missing -Separator ', ' -Limit $listLimit -More $moreJobs -None $noJobFits))
     }
     if (-not $hasAlways) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the CI result job on the head commit has no if: always(), so it does not run when a job it needs fails.'
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text 'CI result: the if: of the CI result job on the head commit is not exactly always(), so GitHub can skip the job when a job it needs fails. Set the if of the CI result job to always().'
     }
     # null: the writer could not read the workflow by the rules of YAML.
     if ($null -eq $continueOnError) {
         return New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read if a job of the CI workflow on the head commit has continue-on-error. Write that workflow in plain YAML: each quoted value on one line, no tag and no tab.'
     }
     if ($continueOnError.Count) {
-        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these jobs of the CI workflow on the head commit have continue-on-error: {0}. Such a job can pass when a test in it fails.' -f ($continueOnError -join ', '))
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these jobs of the CI workflow on the head commit have continue-on-error: {0}. Such a job can pass when a test in it fails. Remove continue-on-error from each job and each step of the workflow.' -f (Join-SfGuardPart -Parts $continueOnError -Separator ', ' -Limit $listLimit -More $moreJobs -None $noJobFits))
+    }
+    if ($differenceTexts.Count) {
+        return New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: the CI result job on the head commit is not in the form that the guard accepts. {0}' -f (Join-SfGuardPart -Parts $differenceTexts -Separator ' ' -Limit $listLimit -More ' Other differences: {0}. The guard names the others after you correct these.'))
     }
     $null
+}
+
+function Get-SfCalledFileFinding {
+    <#
+        Checks the files of the repository that the CI workflow calls, as the
+        head commit holds them (SF-CI-CALLED-FILES-1): one reason when a place
+        in one has continue-on-error, and one when the factory could not
+        follow each of them. No reason when neither is there. A null, or an
+        entry in a form that this version does not write, is Not known.
+
+        A branch chose the names in the entries. Get-SfCalledFilePlace and
+        Get-SfCalledFileProblemText put only plain names into a sentence, and
+        -Short cuts the long ones.
+
+        The limits of the two lists (Join-SfGuardPart). The status comment
+        holds 1000 characters. The text around the places has 201 characters
+        and the text around the problems 185. With 180 and 370 for the lists,
+        both reasons, "The guard refused the merge." and two spaces have 966
+        at most: room for a short reason more. The longest place has 112
+        characters and the longest problem 344, so the first one always fits
+        in full, with the count of the others.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$CalledFiles)
+    $notKnown = New-SfGuardReason -Check ciResult -Outcome notKnown -Text 'CI result: Not known. The guard could not read the files that the CI workflow calls on the head commit. Use only letters, digits, ., _, - and / in the names of the called files and their jobs, and then try again.'
+    if ($CalledFiles -isnot [System.Collections.IDictionary]) { return $notKnown }
+    $soft = $CalledFiles['continueOnError']
+    $problems = $CalledFiles['notKnown']
+    if (-not (Test-SfGuardList $soft) -or -not (Test-SfGuardList $problems)) { return $notKnown }
+    if ($soft.Count) {
+        $places = @(foreach ($entry in $soft) { Get-SfCalledFilePlace -Entry $entry -Short })
+        if (@($places | Where-Object { $_ }).Count -ne $soft.Count) { $notKnown }
+        else {
+            New-SfGuardReason -Check ciResult -Outcome refused -Text ('CI result: these places in files that the CI workflow calls on the head commit have continue-on-error: {0}. A test can fail there, and CI result still passes. Remove continue-on-error, or set it to false.' -f (Join-SfGuardPart -Parts $places -Separator ', ' -Limit 180 -More ' and {0} more'))
+        }
+    }
+    if ($problems.Count) {
+        $texts = @(foreach ($entry in $problems) { Get-SfCalledFileProblemText -Entry $entry -Short })
+        if (@($texts | Where-Object { $_ }).Count -ne $problems.Count) { $notKnown }
+        else {
+            New-SfGuardReason -Check ciResult -Outcome notKnown -Text ("CI result: Not known. The guard cannot follow each file that the CI workflow calls on the head commit. {0} See the section The files that the CI calls of the factory's docs/agent-guide.md." -f (Join-SfGuardPart -Parts $texts -Separator ' ' -Limit 370 -More ' Other problems: {0}.'))
+        }
+    }
 }
 
 function Get-SfRecordFinding {

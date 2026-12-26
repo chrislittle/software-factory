@@ -21,6 +21,17 @@ SF-DECIDER-SOURCE-1:
   owner.
 - The decider's answer comment comes from the decider identity; the
   coordinator writes the job fact labels from it.
+- The intake answer eligible moves the job to Ready with no person's label
+  (SF-INTAKE-READY-1). An item that needs an act by hand gets the answer not
+  for the factory, and the job waits for the owner with that reason.
+- What "done" means, the sandbox run of SF-DONE-MEANS-1 and
+  SF-DONE-MEANS-INTAKE-1: the job ticket shows the sentences of the decider,
+  the start record of the reviewer holds them, and the review report names
+  them.
+- An answer comment whose data holds an `@` name and an issue number: GitHub
+  shows no mention and no reference from it. The run also notes what the
+  documentation of GitHub says about this, with the date. The factory
+  refuses such text in a sentence, and no page is cited for it yet.
 - A comment in the same form from the owner's account does not count.
 - A decider that does not answer: after 30 minutes the job waits for the
   owner, with the reason.

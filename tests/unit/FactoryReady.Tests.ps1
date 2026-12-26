@@ -296,7 +296,7 @@ Describe 'Test-SfFactoryReady' {
     It 'says the decider identity is Missing when the settings file has no decider source, which the bootstrap writes' {
         $line = Get-SfLine (Invoke-SfReady (Set-SfReadySources -Sources @($script:coordinatorSource, $script:appReviewer, $script:appSecurity))) 'Decider identity'
         $line.Result | Should -Be 'Missing'
-        $line.Detail | Should -BeExactly ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job with a missing job fact waits for the owner. ' + $script:deciderGo)
+        $line.Detail | Should -BeExactly ('The settings file has no trusted source for the decider. No comment counts as an answer of the decider. Each new job waits for the owner, also when all its job facts are on labels. ' + $script:deciderGo)
     }
 
     It 'says the decider identity is Missing when the decider source posts as <What>, in any case' -ForEach @(
@@ -396,6 +396,19 @@ Describe 'Test-SfFactoryReady' {
         $line.Detail | Should -Match 'schema version 1'
     }
 
+    It 'does not take a file whose name has other capital letters: <Other> (SF-CI-CALLED-FILES-1)' -ForEach @(
+        @{ Name = '.factory/settings.json'; Other = '.factory/Settings.json'; Check = 'Settings file' }
+        @{ Name = '.factory/work-types.json'; Other = '.factory/Work-Types.json'; Check = 'Work-type registry' }
+    ) {
+        $t = $script:readyTarget.Clone()
+        $t.files = [hashtable]::new([System.StringComparer]::Ordinal)
+        foreach ($k in $script:readyTarget.files.Keys) { $t.files[$(if ($k -ceq $Name) { $Other } else { $k })] = $script:readyTarget.files[$k] }
+        $t.paths = @($t.paths | ForEach-Object { if ($_ -ceq $Name) { $Other } else { $_ } })
+        $line = Get-SfLine (Invoke-SfReady $t) $Check
+        $line.Result | Should -BeExactly 'Missing'
+        $line.Detail | Should -BeExactly "The target has no $Name. It has $Other, and the factory reads only the exact name. Change the name of that file to $Name."
+    }
+
     It 'says the CI result job is Missing when it does not need every job' {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $wf = $t.files['.github/workflows/ci.yml']
@@ -405,13 +418,68 @@ Describe 'Test-SfFactoryReady' {
 
     It 'says the CI result job is <Want> when a job of the CI <Case> (SF-CI-CONTINUE-ON-ERROR-1)' -ForEach @(
         @{ Case = 'has continue-on-error'; Line = 'continue-on-error: true'; Want = 'Missing'; Detail = 'These jobs in .github/workflows/ci.yml have continue-on-error, on the job or on a step: factory-files.' }
-        @{ Case = 'has a shape the factory cannot read'; Line = '"continue\x2don-error": true'; Want = 'Not known'; Detail = 'Not known: the factory cannot read if a job in .github/workflows/ci.yml has continue-on-error: line ' }
+        @{ Case = 'has a shape the factory cannot read'; Line = '"continue\x2don-error": true'; Want = 'Not known'; Detail = 'Not known: the factory cannot read .github/workflows/ci.yml, so it cannot tell if the job CI result is there: line ' }
     ) {
         $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
         $wf = $t.files['.github/workflows/ci.yml']
         $t.files['.github/workflows/ci.yml'] = $wf -replace '(?m)^  factory-files:', "  factory-files:`n    $Line"
         $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
         $ready.Result | Should -BeExactly $Want
+        $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
+    }
+
+    It 'says the CI result job is <Want> when an action that the CI uses <Case> (SF-CI-CALLED-FILES-1)' -ForEach @(
+        @{ Case = 'has continue-on-error'; Uses = '$/tools/a'; Want = 'Missing'; Detail = 'step 1 of tools/a/action.yml. CI result can then pass when a test fails' }
+        @{ Case = 'is not there'; Uses = '$/tools/gone'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses tools/gone, and the repository does not have it' }
+        @{ Case = 'can change through a .gitattributes file'; Uses = '$/tools/b'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and the factory cannot prove that a line of tools/b/.gitattributes does not change it.' }
+        @{ Case = 'is a symbolic link'; Uses = '$/tools/c'; Want = 'Not known'; Detail = 'The job extra of .github/workflows/ci.yml uses an action, and tools/c is a symbolic link or a submodule.' }
+    ) {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $wf = $t.files['.github/workflows/ci.yml']
+        $wf = $wf -replace '(?m)^  factory-files:', "  extra:`n    runs-on: ubuntu-latest`n    steps:`n      - uses: $($Uses.Replace('$', '$$'))`n  factory-files:"
+        $t.files['.github/workflows/ci.yml'] = $wf -replace 'needs: \[', 'needs: [extra, '
+        $t.files['.github/workflows/ci.yml'] | Should -Match 'needs: \[extra, '
+        $t.files['tools/a/action.yml'] = "runs:`n  using: composite`n  steps:`n    - run: x`n      continue-on-error: true`n"
+        $t.files['tools/b/action.yml'] = "runs:`n  using: composite`n  steps:`n    - run: x`n"
+        $t.files['tools/b/.gitattributes'] = "action.yml export-subst`n"
+        $t.paths = @($t.paths) + 'tools/a/action.yml' + 'tools/b/action.yml' + 'tools/b/.gitattributes' + 'tools/c'
+        $t.links = @('tools/c')
+        $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
+        $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
+        $ready.Result | Should -BeExactly $Want
+    }
+
+    It 'says Not known, never that no workflow has the job, when a file that it cannot read could hold it (<Case>)' -ForEach @(
+        @{ Case = 'the other workflow runs on pull requests'; On = 'pull_request' }
+        @{ Case = 'the other workflow does not'; On = 'push' }
+    ) {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $plain = "on: $On`njobs:`n  a:`n    runs-on: x`n"
+        $t.files['.github/workflows/ci.yml'] = $plain
+        (Get-SfLine (Invoke-SfReady $t) 'CI result job').Result | Should -BeExactly 'Missing'
+        $t.paths = @($t.paths) + '.github/workflows/odd.yml'
+        $t.files['.github/workflows/odd.yml'] = "on: push`njobs:`n  z:`n    name: !!str Release`n    runs-on: x`n"
+        $line = Get-SfLine (Invoke-SfReady $t) 'CI result job'
+        $line.Result | Should -BeExactly 'Not known'
+        $line.Detail | Should -Match 'cannot read \.github/workflows/odd\.yml'
+        $line.Detail | Should -Not -Match 'No workflow has'
+    }
+
+    # SF-CI-RESULT-STEP-1: the guard refuses each merge of such a target, so
+    # the owner reads it here, with what to do, before the first merge.
+    It 'says the CI result job is Missing, and what to do, when the job or its workflow is not in the accepted form: <Case>' -ForEach @(
+        @{ Case = 'an older check script'; Find = 'exit 1'; Put = 'exit 2'; Detail = "The first step of the CI result job is not the check of this factory version. It can be the check of an older version. Copy the job from the section The CI result job of the factory's docs/agent-guide.md." }
+        @{ Case = 'env at the top'; Find = "jobs:`n"; Put = "env:`n  A: b`njobs:`n"; Detail = 'Move each variable to the env of the jobs that use it.' }
+        @{ Case = 'a working directory in the defaults at the top'; Find = "jobs:`n"; Put = "defaults:`n  run:`n    working-directory: app`njobs:`n"; Detail = 'Move them to the defaults of the jobs that use them.' }
+    ) {
+        $t = $script:readyTarget.Clone(); $t.files = $script:readyTarget.files.Clone()
+        $wf = $t.files['.github/workflows/ci.yml'].Replace("`r`n", "`n")
+        $at = $wf.LastIndexOf($Find, [System.StringComparison]::Ordinal)
+        $at | Should -BeGreaterThan -1
+        (Get-SfLine (Invoke-SfReady $t) 'CI result job').Result | Should -BeExactly 'Passed'
+        $t.files['.github/workflows/ci.yml'] = $wf.Remove($at, $Find.Length).Insert($at, $Put)
+        $ready = Get-SfLine (Invoke-SfReady $t) 'CI result job'
+        $ready.Result | Should -BeExactly 'Missing'
         $ready.Detail.Contains($Detail) | Should -BeTrue -Because $ready.Detail
     }
 }

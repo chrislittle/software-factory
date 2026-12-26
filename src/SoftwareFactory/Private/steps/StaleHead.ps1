@@ -34,11 +34,11 @@ function Get-SfStaleHeadWords {
     $since = (ConvertTo-SfUtcSecond $Counted.Since).ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
     $what = "Not known: which commit is the head of the pull request. The head commit of the job is $(Get-SfShortCommit $JobCommit), and the pull request gives the guard the head commit $(Get-SfShortCommit $GuardCommit)."
     if ($Counted.OverLimit) {
-        return "$what The two commits differ for $hours hours or more, since $since UTC. Look at the head commit of the pull request on GitHub. When the branch and the pull request show the same commit, remove the label that says that the job waits for the owner."
+        return "$what The two commits differ for $hours hours or more, since $since UTC. Look at the head commit of the pull request on GitHub. When the branch and the pull request show the same commit, remove the label factory:needs-owner."
     }
     $time = "The coordinator counts the time from $since UTC."
     if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first run with these two commits. $time" }
-    "$what $time This is run $($Counted.Count) of $($Limit.Runs) in a row with these two commits. The job waits for the next run. If the two commits differ for $hours hours, the job waits for the owner."
+    "$what $time Run $($Counted.Count) of $($Limit.Runs) in a row found these two commits. The job waits for the next run. If the two commits differ for $hours hours, the job waits for the owner."
 }
 
 function Get-SfStaleHeadStep {
@@ -49,14 +49,15 @@ function Get-SfStaleHeadStep {
         commits starts the count again. Past the limit the job waits for the
         owner: the status comment first, then the label, so a stop between
         the two keeps the reason. Never a pass (hard rule 13): no other action
-        comes with it. -Now that is no time is Not known.
+        comes with it. -Status is the status comment as it is now, or $null.
+        -Now that is no time is Not known.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)][string]$JobCommit, [Parameter(Mandatory)][string]$GuardCommit, [Parameter()][AllowNull()][object]$Now)
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][string]$JobCommit, [Parameter(Mandatory)][string]$GuardCommit, [Parameter()][AllowNull()][object]$Now)
     if ($Now -isnot [DateTimeOffset]) {
         return (Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason 'Not known: the pull request gives the guard another head commit than the job has. The coordinator gave no time for this run.')
     }
-    $held = Get-SfStatusStaleHead -Status $Context['baseStatus']
+    $held = Get-SfStatusStaleHead -Status $Status
     $same = ($null -ne $held -and $held['jobCommit'] -ceq $JobCommit -and $held['guardCommit'] -ceq $GuardCommit)
     $limit = Get-SfReadWaitLimit
     $counted = Get-SfRunCount -Count $(if ($same) { $held['runs'] } else { 0 }) -Since $(if ($same) { $held['since'] } else { $null }) -Now $Now -Runs $limit.Runs -Minutes $limit.Minutes

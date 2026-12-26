@@ -8,7 +8,7 @@
 # The app's readers in JavaScript are in tests/js/app-data.test.js and
 # tests/js/app-server.test.js.
 BeforeDiscovery {
-    $script:registryVersions = @(1, 2, 3 | ForEach-Object { @{ Version = $_ } })
+    $script:registryVersions = @(1, 2, 3, 5 | ForEach-Object { @{ Version = $_ } })
     $script:statusVersions = @(1, 2, 3, 4, 5 | ForEach-Object { @{ Version = $_ } })
     $script:settingsVersions = @(2..10 | ForEach-Object { @{ Version = $_ } })
     $script:moveVersions = @(1..10 | ForEach-Object { @{ Version = $_ } })
@@ -27,10 +27,11 @@ BeforeAll {
     function Get-SfListOfOne { param([string]$Json) "[$Json]" }
 
     function Get-SfRegistryText {
-        <# The registry sample as one schema version: version 1 has no needs, agentFile, measuredBy or proof not-built. #>
+        <# The registry sample as one schema version: version 1 has no needs, agentFile, measuredBy or proof not-built, and only version 5 has timeLimitMinutes. #>
         param([int]$Version)
         $doc = Get-SfSample 'work-types.json' | ConvertFrom-Json -AsHashtable
         $doc['schemaVersion'] = $Version
+        if ($Version -lt 5) { foreach ($entry in $doc['workTypes']) { $entry.Remove('timeLimitMinutes') } }
         if ($Version -eq 1) {
             $doc['workTypes'] = @($doc['workTypes'] | Where-Object { $_['proof'] -cne 'not-built' })
             foreach ($entry in $doc['workTypes']) { foreach ($field in 'needs', 'agentFile', 'measuredBy') { $entry.Remove($field) } }

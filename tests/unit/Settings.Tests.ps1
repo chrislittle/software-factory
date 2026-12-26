@@ -346,7 +346,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $err = $null
         try { Read-SfTargetSettings -Json $json | Out-Null } catch { $err = $_.Exception.Message }
         $leaf = ($FieldPath -split '\.')[-1] -replace '\[\d+\]', ''
-        $err | Should -BeLike "The settings file is refused.*The settings file does not give * (*$leaf)."
+        $err | Should -BeLike "The factory refuses the settings file.*The settings file does not give * (*$leaf)."
         # [ is a wildcard character in -BeLike: the path is escaped.
         $err | Should -BeLike "*($([WildcardPattern]::Escape($FieldPath)))*"
         # The schema refuses the same file, so the two agree.
@@ -401,13 +401,13 @@ Describe 'target settings: the reader refuses what it cannot read' {
     It 'refuses a version 2 file with <What> of version 3, by name' -ForEach @(
         @{ What = 'the testRecord field'
            Change = { param($d) $d['testRecord'] = @{ notNeededPaths = @('docs/**') } }
-           Want = 'The settings file is refused. The settings file has schema version 2, and it has the field testRecord of version 3. Set schemaVersion to 3.' }
+           Want = 'The factory refuses the settings file. The settings file has schema version 2, and it has the field testRecord of version 3. Set schemaVersion to 3.' }
         @{ What = 'a trusted source of the kind testRecord'
            Change = { param($d) $d['trustedSources'] = @(@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }) }
-           Want = 'The settings file is refused. The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3. Set schemaVersion to 3.' }
+           Want = 'The factory refuses the settings file. The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3. Set schemaVersion to 3.' }
         @{ What = 'both parts'
            Change = { param($d) $d['testRecord'] = @{}; $d['trustedSources'] = @(@{ kind = 'testRecord'; login = 'contoso-test-runner[bot]'; performedViaGitHubApp = 'contoso-test-runner' }) }
-           Want = 'The settings file is refused. The settings file has schema version 2, and it has the field testRecord of version 3. The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3. Set schemaVersion to 3.' }
+           Want = 'The factory refuses the settings file. The settings file has schema version 2, and it has the field testRecord of version 3. The settings file has schema version 2, and it has a trusted source of the kind testRecord of version 3. Set schemaVersion to 3.' }
     ) {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['schemaVersion'] = 2
@@ -448,7 +448,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $doc['gamingCheck'] = $Value
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly "The settings file is refused. The settings file has schema version $Version, and it has the field gamingCheck of version 4. Set schemaVersion to 4."
+        $err | Should -BeExactly "The factory refuses the settings file. The settings file has schema version $Version, and it has the field gamingCheck of version 4. Set schemaVersion to 4."
         # The same file with version 4 reads, with the switch as the file says.
         $doc['schemaVersion'] = 4
         $s = Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc)
@@ -484,7 +484,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $doc['complexity'] = @{ complex = @{ runsOn = @('pc') } }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly "The settings file is refused. The settings file has schema version $Version, and it has the field complexity of version 5. Set schemaVersion to 5."
+        $err | Should -BeExactly "The factory refuses the settings file. The settings file has schema version $Version, and it has the field complexity of version 5. Set schemaVersion to 5."
         $doc['schemaVersion'] = 5
         { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Not -Throw
     }
@@ -512,7 +512,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $doc['gamingCheck'] = $true
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 2, and it has the field testRecord of version 3. The settings file has schema version 2, and it has the field gamingCheck of version 4. Set schemaVersion to 4.'
+        $err | Should -BeExactly 'The factory refuses the settings file. The settings file has schema version 2, and it has the field testRecord of version 3. The settings file has schema version 2, and it has the field gamingCheck of version 4. Set schemaVersion to 4.'
     }
 
     It 'refuses a gamingCheck that is not true or false: <What>' -ForEach @(
@@ -524,7 +524,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         $doc['gamingCheck'] = $Value
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeLike 'The settings file is refused.*(gamingCheck)*'
+        $err | Should -BeLike 'The factory refuses the settings file.*(gamingCheck)*'
         Test-SfSchemaAccepts (ConvertTo-SfJsonText $doc) | Should -BeFalse
     }
 
@@ -536,7 +536,7 @@ Describe 'target settings: the reader refuses what it cannot read' {
         foreach ($name in 'owners', 'controlIssue', 'versionInWork') { $doc.Remove($name) }
         $err = $null
         try { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) | Out-Null } catch { $err = $_.Exception.Message }
-        $err | Should -BeExactly 'The settings file is refused. The settings file has schema version 1. The factory reads only versions 2, 3, 4, 5, 6, 7, 8, 9 and 10. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
+        $err | Should -BeExactly 'The factory refuses the settings file. The settings file has schema version 1. The factory reads only versions 2, 3, 4, 5, 6, 7, 8, 9 and 10. Add owners, controlIssue and versionInWork, and set schemaVersion to 2.'
     }
 
     It 'refuses a file with no schema version' {
@@ -545,12 +545,12 @@ Describe 'target settings: the reader refuses what it cannot read' {
     }
 
     It 'refuses <What>' -ForEach @(
-        @{ What = 'an empty file';      Json = '';            Want = 'The settings file is refused. The settings file is empty.' }
-        @{ What = 'a file of spaces';   Json = "  `n ";       Want = 'The settings file is refused. The settings file is empty.' }
-        @{ What = 'text that is not JSON'; Json = '{"schemaVersion":'; Want = 'The settings file is refused. The settings file is not valid JSON.' }
-        @{ What = 'a JSON list';        Json = '[{"schemaVersion":1}]'; Want = 'The settings file is refused. The settings file is not a JSON object.' }
-        @{ What = 'a JSON text';        Json = '"settings"';  Want = 'The settings file is refused. The settings file is not a JSON object.' }
-        @{ What = 'JSON null';          Json = 'null';        Want = 'The settings file is refused. The settings file is not a JSON object.' }
+        @{ What = 'an empty file';      Json = '';            Want = 'The factory refuses the settings file. The settings file is empty.' }
+        @{ What = 'a file of spaces';   Json = "  `n ";       Want = 'The factory refuses the settings file. The settings file is empty.' }
+        @{ What = 'text that is not JSON'; Json = '{"schemaVersion":'; Want = 'The factory refuses the settings file. The settings file is not valid JSON.' }
+        @{ What = 'a JSON list';        Json = '[{"schemaVersion":1}]'; Want = 'The factory refuses the settings file. The settings file is not a JSON object.' }
+        @{ What = 'a JSON text';        Json = '"settings"';  Want = 'The factory refuses the settings file. The settings file is not a JSON object.' }
+        @{ What = 'JSON null';          Json = 'null';        Want = 'The factory refuses the settings file. The settings file is not a JSON object.' }
     ) {
         { Read-SfTargetSettings -Json $Json } | Should -Throw -ExpectedMessage $Want
     }
@@ -1252,7 +1252,7 @@ Describe 'target settings: the floor of risky paths (SF-RISKY-FLOOR-1)' {
     It 'the settings file has no field that changes the floor: the reader refuses one' {
         $doc = Get-SfSample -Text $script:minimalText
         $doc['risk'] = @{ securityPassPaths = @(); layer2ScanPaths = @(); floor = @() }
-        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage 'The settings file is refused*'
+        { Read-SfTargetSettings -Json (ConvertTo-SfJsonText $doc) } | Should -Throw -ExpectedMessage 'The factory refuses the settings file*'
     }
 
     It 'a path off the floor, <Path>, is not risky when the settings list no path' -ForEach @(
