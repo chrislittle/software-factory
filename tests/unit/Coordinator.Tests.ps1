@@ -11925,6 +11925,25 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
             ([datetime]$doc.staleHead.since).ToUniversalTime() | Should -Be $gh.clock.UtcDateTime
         }
 
+        It 'a title with no item ID beside a late comment, after the owner ended the wait of a stale head: the run takes the count away, and it writes no label' {
+            # The step has no other write, so the read before the claim must
+            # find the old stale head.
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 3
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+            $gh.issues['7'].title = $script:noTitle
+            Mock -ModuleName SoftwareFactory Get-SfNoItemNote { 'late' }
+            Invoke-SfHourly $gh $Lock 1 '7'
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'Not known: the job ticket names no backlog item.'
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $writes = $gh.writes
+            Invoke-SfHourly $gh $Lock 1 '7'
+            $gh.writes | Should -Be $writes
+        }
+
         It 'the job goes to <State> after <Runs> stale runs, and <Then>: the comment keeps no old count and no old reason' -ForEach @(
             foreach ($s in 'merged', 'stopped') {
                 @{ State = $s; Runs = 3; Then = 'the owner removes the label'; Want = "The job is $s."; Owner = $false }
