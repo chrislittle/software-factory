@@ -130,8 +130,8 @@ function Get-SfFactoryBlobBytes {
 function Get-SfFactoryBlobSet {
     <#
         The bytes of many blobs from ONE git process, each checked against its
-        id: path -> bytes, for -Blobs (path -> blob id). One process for each
-        file took about 8 s for the package on Windows (SF-CI-FAST-1).
+        id: path -> bytes, for -Blobs (path -> blob id). It was one process for
+        each file before SF-CI-FAST-1.
 
         git cat-file --batch answers each id in its order, with one line
         "<id> blob <size>", the bytes and a line feed. It throws on an answer

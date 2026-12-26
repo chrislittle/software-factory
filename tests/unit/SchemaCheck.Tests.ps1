@@ -7,8 +7,11 @@ BeforeAll {
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
+    # The two schemas have the same length, so only their text tells them apart.
+    # With two lengths, a key that lost the text of the schema passed every
+    # test (review of SF-CI-FAST-1).
     $script:number = '{"type":"object","required":["a"],"properties":{"a":{"type":"integer"}}}'
-    $script:text = '{"type":"object","required":["a"],"properties":{"a":{"type":"string"}}}'
+    $script:flag = '{"type":"object","required":["a"],"properties":{"a":{"type":"boolean"}}}'
     function Get-SfProblems { param($Json, $Schema) , @(InModuleScope SoftwareFactory -Parameters @{ j = $Json; s = $Schema } { param($j, $s) Get-SfSchemaProblem -Json $j -SchemaText $s }) }
 }
 
@@ -28,10 +31,11 @@ Describe 'Get-SfSchemaProblem: one JSON text against one schema' {
     }
 
     It 'refuses a text for the schema that refuses it, after another schema accepted it' {
+        $script:number.Length | Should -Be $script:flag.Length
         (Get-SfProblems '{"a":1}' $script:number).Count | Should -Be 0
-        (Get-SfProblems '{"a":1}' $script:text).Count | Should -BeGreaterThan 0
-        (Get-SfProblems '{"a":"x"}' $script:text).Count | Should -Be 0
-        (Get-SfProblems '{"a":"x"}' $script:number).Count | Should -BeGreaterThan 0
+        (Get-SfProblems '{"a":1}' $script:flag).Count | Should -BeGreaterThan 0
+        (Get-SfProblems '{"a":true}' $script:flag).Count | Should -Be 0
+        (Get-SfProblems '{"a":true}' $script:number).Count | Should -BeGreaterThan 0
     }
 
     It 'reads a text that differs in the case of one letter as another text' {
@@ -66,6 +70,16 @@ Describe 'Get-SfSchemaProblem: one JSON text against one schema' {
         InModuleScope SoftwareFactory {
             Mock Test-Json { Write-Error 'planted'; $true }
             foreach ($n in 1..2) { @(Get-SfSchemaProblem -Json 'x' -SchemaText 's') | Should -Be @('planted') }
+        }
+    }
+
+    It 'keeps no pair of more than 100,000 characters: <Length>' -ForEach @(@{ Length = 100000; Asked = 1 }, @{ Length = 100001; Asked = 2 }) {
+        InModuleScope SoftwareFactory -Parameters @{ length = $Length; asked = $Asked } {
+            param($length, $asked)
+            Mock Test-Json { $true }
+            $json = 'x' * ($length - 1)
+            foreach ($n in 1..2) { @(Get-SfSchemaProblem -Json $json -SchemaText 's').Count | Should -Be 0 }
+            Should -Invoke Test-Json -Times $asked -Exactly
         }
     }
 

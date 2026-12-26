@@ -382,8 +382,8 @@ function Get-SfPartCount {
         the weight of all the files. The count is the least that brings each
         part to about that sixteenth, and never more than the count of blocks.
         Each part reads the whole file again and runs its set-up again, so
-        fewer parts cost less. An even group of CI has a
-        sixteenth or more: 12 groups on Linux and 16 on Windows (SF-CI-FAST-1). The count of groups is not
+        fewer parts cost less. An even group of CI has a sixteenth: 4 shares
+        of 4 groups on each system (SF-CI-FAST-1). The count of groups is not
         read here: the cut must be the same on every machine.
     #>
     param([Parameter(Mandatory)][long]$Weight, [Parameter(Mandatory)][long]$AllWeight, [Parameter(Mandatory)][int]$Blocks)

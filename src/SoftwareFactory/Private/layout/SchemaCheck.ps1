@@ -26,8 +26,10 @@ function Get-SfSchemaProblem {
     $ok = Test-Json -Json $Json -Schema $SchemaText -ErrorAction SilentlyContinue -ErrorVariable tjErrors
     $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
     if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
-    if (-not $messages.Count) {
-        # A limit, so a process that runs for days does not keep every text.
+    if (-not $messages.Count -and ($SchemaText.Length + $Json.Length) -le 100000) {
+        # Two limits, so a process that runs for days does not fill the memory:
+        # 200 pairs, and no pair of more than 100,000 characters. The app reads
+        # a new snapshot each time, and one can be large.
         if ($script:SfSchemaAccepted.Count -ge 200) { $script:SfSchemaAccepted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal) }
         $null = $script:SfSchemaAccepted.Add($key)
     }
