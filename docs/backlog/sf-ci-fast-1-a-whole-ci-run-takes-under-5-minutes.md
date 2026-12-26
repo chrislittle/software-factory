@@ -156,14 +156,69 @@ builder of this change could not open them.
 
 ### Mutation checks
 
-67 applied, 64 caught. The 3 that survived change nothing that a caller can
-see, so no test can catch them:
+66 applied by the build, 63 caught. An earlier text said 67 and 64: one was
+counted two times.
 
-- the loader without its rule for the case of a name, which its table has too;
+- **Loader, 17 applied, 15 caught.** Not counted as code that runs: loose code,
+  a param block, a using statement, a #Requires line, a statement that is not a
+  function, or any of them. A plain function takes a name that another file
+  owns, keeps the case of its name, gets no owner, or is not recorded. The code
+  of a function is not compared. No check for a missing function. A replaced
+  function from before the load is accepted. The search finds no function
+  definition, or no assignment. Two files define one name. Another load line.
+- **Schema check, 15 of 15.** The key without its length, its schema or its
+  JSON text. The compare ignores case. A refused text is kept, or an accepted
+  one is not. An error with the answer True, or a refusal with no message, gives
+  no problem. No limit of 200. The schema text is not kept, all schemas share
+  one text, or the path does not come from the resolver. The decider input, the
+  decider answer or the job facts answer is not checked.
+- **Package tool and blob reader, 12 applied, 11 caught.** Not checked: the
+  form of an id, the exit code of git, the type of an object, the digits of the
+  size, the id in the answer, a short answer, the line end, the hash, extra
+  bytes. An empty list goes on. The input of git stays open. Each file gets the
+  bytes of the first one.
+- **Analyzer beside the tests, 13 of 13.** The verdict is ignored, or the exit
+  code replaces it. The time limit is ignored. A failed test does not fail the
+  run, or ends it before the analyzer. The share report comes too early, or
+  never. The output is not shown. A stopped run leaves the analyzer. The work
+  folder stays. The analyzer does not watch its parent, does not run beside the
+  tests, or runs for one file.
+- **Count of groups, 5 of 5.** The least is 3, the most is 8, all processors on
+  a large machine, more groups than processors, the processors not read.
+- **Cut and shares, 3 of 3.** A cut at an eighth, or at a thirty-second. The
+  output `share_4` of Linux is gone.
+- **The merge call gate, 1 of 1.** It loses the names that it keeps for a type.
+
+The 3 that survived change nothing that a caller can see. The independent
+reviewer applied each one and agrees:
+
+- the loader without its rule for the case of a name, which its table has too.
+  Only a letter outside ASCII can show a difference, and there the rule refuses
+  more;
 - the loader without its check for a missing function: a missing function is
   never equal to one that is there, so the next check refuses it;
 - the blob reader without its check for a short answer: the next read throws
   the same error.
+
+### The independent review of 4da38f7d
+
+The verdict was FIX FIRST: one defect in a test, and four notes. All are done.
+
+1. **No test held the rule that a kept answer is never given for another
+   schema.** The two schemas of the test had different lengths, and the key has
+   the length. A key that lost only the text of the schema passed each test. The
+   two schemas have one length now.
+2. The limit of the kept texts was a count only. A pair of more than 100,000
+   characters is not kept now, because the app reads a new snapshot each time.
+3. A comment gave an old count of groups, and a help text gave a time with no
+   source. Both are corrected.
+4. The mutations have their names above.
+
+Mutations of these fixes: 4 applied, 4 caught (the schema text not in the key,
+no limit of characters, the limit one less, the schema not counted).
+
+SF-BOOTSTRAP-PATH-CASE-1 is closed here: SF-CI-CALLED-FILES-1 had fixed it.
+SF-BOOTSTRAP-FOLDER-CASE-1 is new, for the gap that stayed.
 
 ### The full suite at the end, and what did not run
 
