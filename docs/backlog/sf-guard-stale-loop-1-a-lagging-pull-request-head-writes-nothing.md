@@ -190,5 +190,5 @@ merge of fef09f29. The five for the refused document and the label ran again aft
 
 Checks after fef09f29: `Coordinator.Tests.ps1` 1507 passed, `StepTable.Tests.ps1` 855,
 `DoneMeans.Tests.ps1` 194, `CoordinatorNoMerge.Tests.ps1` 126, `ReadWait.Tests.ps1` 40,
-20 more test files and the 14 node test files, with no failure. The full suite
+21 more test files and the 14 node test files, with no failure. The full suite
 did not run on this branch.
