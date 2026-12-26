@@ -269,3 +269,29 @@ Mutation checks: 24 applied, 24 caught. Three of the 24 needed a new test first:
   run finds a failed read and an edited end record, so the job waits for the
   owner beside the old count. Then the owner deletes the record and removes the
   label, and the dispatch gets HTTP 502.
+
+**Review of 617a7142** (2026-12-26, FIX FIRST, one low finding).
+
+- **The finding.** With no item ID in the title, a stop of the job writes only
+  the label. When GitHub refused the comment about the title, the step failed,
+  the stop wrote no status, and the old count stayed.
+- **The rule.** `Stop-SfCoordinatorJob` looks at what the stop itself writes. If
+  it has no status to write, it takes the count, the first time and the mark
+  away (`Clear-SfCoordinatorReadCount`, which the run also uses after a step).
+  So the three callers have the rule: a step that failed, the step limit, and
+  the lock notes that reached their limit.
+- **A stop whose own status write failed** gets no second write. GitHub can have
+  accepted the first one, and the old text would take the reason of the stop
+  away. The count stays until a later run whose reads all work.
+- **A stop that did nothing** (it threw, or it could not read the comments) did
+  not read all of the job, so the count stays there too.
+- **Two notes**, now in design section 14.1: a removal of the label between the
+  read and this write does not count, and a write that fails in each run also
+  posts the claim and the release each time.
+
+Tests, with the lock and with no lock: the three kinds of stop, a stop before
+each write, no second write, the write that fails in and after a stop, and a
+label repair that fails. The test with a wrong title and wrong labels held the
+old rule. It has the new one, with a comment.
+
+@@MUT3@@

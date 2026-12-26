@@ -8579,11 +8579,12 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   Some steps write no status: a wait for the owner that the status comment
   shows, a title with no item ID, a question to the decider that GitHub did
   not confirm (section 6), and a guard decision on a head commit that moved
-  (section 5). If a count or a mark is there after such a step, the run takes
-  it away in one more status write, on the status comment as it was
-  (`Get-SfReadCountReset`). Else a later failed read would continue the old
-  count, and the reason would say that each run since then failed. The rules
-  of that write:
+  (section 5). With no item ID in the title, a stop of the job also writes no
+  status, only the label. If a count or a mark is there after such a step or
+  such a stop, the run takes it away in one more status write, on the status
+  comment as it was (`Get-SfReadCountReset`). Else a later failed read would
+  continue the old count, and the reason would say that each run since then
+  failed. The rules of that write:
   - The item, the state, the round and what "done" means stay. A wait for the
     owner that the comment shows keeps its reason and `needsOwner`. Else the
     reason was the one of a failed read, and it becomes the reason of the step.
@@ -8592,12 +8593,18 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   - It is the last write of the run, after the comment and the label of the
     step. A run that stops before it leaves it to the next run that looks at
     the job. If the write fails, the run writes nothing more, and a later run
-    tries again.
+    tries again. If that write fails in each run, each of those runs also posts
+    its claim and its release on the lock issue.
+  - A stop whose own status write failed gets no second write in that run.
+    GitHub can have accepted the write, and the old text would take the reason
+    of the stop away. A later run whose reads all work takes the count away.
   - With no count and no mark, or with no status comment that can be read,
     nothing is written, and the run posts no claim for it.
   - If the comment shows a wait for the owner and the label is off, the write
     waits for the job's next step: a new time on that wait would make the
-    removal by the owner look old.
+    removal by the owner look old. If the owner removes the label between the
+    read and this write, that removal does not count. The label comes back, and
+    the owner removes it again.
 - A run counts a job one time, also when it claims the job again in a second
   round (section 5, the lock).
 - If the write of the count fails, the run writes nothing more for the job
