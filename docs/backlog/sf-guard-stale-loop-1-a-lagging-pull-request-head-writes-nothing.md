@@ -111,9 +111,15 @@ account, and failed reads before and after a stale head. Tests of the step
 table for a worker past its time limit, a merged job and an accepted risk. The
 tests of the new rules failed before the code.
 
-Mutation checks of the join: @@MUT@@
+Mutation checks of the join: 63 applied, 63 caught. 59 ran before the last merge of
+SF-READ-WAIT-TIME-1 (bda2da90), and 4 after it. One of the 63 needed a new test
+first: with the lock, the read before the claim finds the old stale head of a
+job whose step writes nothing. For the coordinator, the mutations ran against a
+copy of `Coordinator.Tests.ps1` with only the groups of tests of the stale head,
+the guard and the title.
 
-Checks of the join: @@CHK@@ The full suite did not run on this branch, because
+Checks of the join: `Coordinator.Tests.ps1` 1443 passed, `StepTable.Tests.ps1` 808,
+and 20 more test files and the 14 node test files with no failure. The full suite did not run on this branch, because
 another builder tested on the same machine.
 
 Not verified: nobody has seen GitHub keep a late pull request head. The change
