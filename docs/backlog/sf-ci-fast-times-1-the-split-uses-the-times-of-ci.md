@@ -231,10 +231,31 @@ from the first round were done again on the new code: 51 caught.
 
 ### What waits
 
-1. SF-COORDINATOR-TEST-SPLIT-1 is merged, and 3 CI runs or more passed after it.
+SF-COORDINATOR-TEST-SPLIT-1 was merged on 2026-12-26 (main at 38e7547d). Two CI
+runs have its new block names. Both passed. The seconds of each job, for shares
+1 / 2 / 3 / 4:
+
+| Run | Start to `CI result` | Linux | Windows | Linux tests, all files | Longest Linux group |
+|---|---|---|---|---|---|
+| 52025929350, the pull request | 337 s | 296 / 309 / 302 / 317 | 216 / 220 / 295 / 287 | 3981 | 298 |
+| 52026589713, main | 337 s | 192 / 315 / 226 / 262 | 209 / 274 / 228 / 230 | 3244 | 291 |
+
+- An even Linux group is 249 s in the first run and 203 s in the second. So in
+  the second run the plan sets the limit, and not the work: the longest group
+  took 88 s more than an even one. The new times can take away a part of that.
+- No part of the coordinator tests limits a run now. The longest files of the
+  second run are `PesterParallel` (199 s) and `RunnerAnalyzer` (193 s).
+
+The steps:
+
+1. Wait for 1 CI run or more after these two, so that there are 3. Do not use a
+   run from before 38e7547d: it has the old block names, and the tool gives no
+   warning when each block of a file has a new name.
 2. Save the log of each job as `<folder>/<run id>/<any name>.log`, and run
    `./tools/Update-SfTestTimings.ps1 -RunPath (Get-ChildItem <folder> -Directory).FullName`.
 3. Commit `tests/test-timings.json`, and measure the next CI run.
 4. Say here the count of shares on each system, with the reason.
+5. Run the full suite and the node tests, and get a review of the finished change.
+   The review of the tool said SHIP on 7d1c0101. Main was merged in after it.
 
 New item: SF-CI-SLOW-MACHINE-1, for a slow machine while a run is on.
