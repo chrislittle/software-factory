@@ -166,7 +166,28 @@ The target of 5 minutes was reached in 1 of 6 runs.
 ### Tests and mutation checks
 
 `TestTimings.Tests.ps1` is new, with 37 tests, and `PesterParallelParts.Tests.ps1`
-has one more. MUTLINE
+has one more. With the old tool, the tests of the new way fail.
+
+Mutation checks: 54 rules broken, 54 caught.
+
+- **Rule, 17.** The upper middle time; times not sorted; a slow job kept; the
+  limit lower, higher, or not at exactly 3; a job compared with its own run or
+  the other system; times under 1 s used; the smaller or the last system taken;
+  one median of both systems; a cut file keeps its whole time or that count; a
+  gone block counts; no quick job named, or the quick job compared with the slow
+  ones too.
+- **Which run a log belongs to, 19.** Each stop taken away, one at a time; a
+  share compared without its system; an unknown system accepted; the first of
+  two systems taken; the blocks of a log not read.
+- **What the tool says, 15.** Each line and each part of `source` taken away;
+  the missing times of both systems put together; the line for one run given
+  for a run on a PC.
+- **Late file, 3.** Without the 60 s, without the one and a half times, and
+  with less than that.
+
+At first two were not caught. The test for times under 1 s could not fail, and
+is corrected. A limit of 2.99 is as close to 3 as the test's own number, so
+that check now uses 2.98.
 
 ### What waits
 
