@@ -335,7 +335,8 @@ function Build-SfNextStepResult {
                     Status = $null
                 }
             }
-            $all.Clear()
+            # A new list: every other action of the step is dropped.
+            $all = [System.Collections.Generic.List[object]]::new()
             $all.Add($flag)
         }
         # Compare up to the end marker only: Claude Code adds a footer to every

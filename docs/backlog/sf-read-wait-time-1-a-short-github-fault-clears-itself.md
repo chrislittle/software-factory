@@ -330,7 +330,7 @@ The other places that pick a reason when a step wrote no status:
   writes the true cause.
 - **To sort, Merged and Stopped with good reads:** the count went away, but the
   words of the failed read stayed. The reason is now the one of the wait.
-- **The owner removes the label at Merged or Stopped:** the comment showed the
+- **The label is off at Merged or Stopped:** the comment showed the
   old wait for ever. The next run that steps the job ends it.
 - **A title with no item ID, and a guard decision on a head commit that moved**,
   after the owner ended an old wait: the count stayed. It now goes away.
@@ -355,3 +355,19 @@ Mutation checks: 22 applied, 22 caught. Two were not caught at first, and each
 got a test: a worker start that stayed beside a refused status document, and a
 late comment beside a title with no item ID. A third one had no effect. It
 showed a line that did nothing, and that line is gone.
+
+**Check of 7ec5ceaa** (2026-12-26, two lines to fix).
+
+- **The sentences of what "done" means.** `Copy-SfStatusWithReadWait` kept them
+  when the title was read and has no item ID. Design section 4 says that such a
+  title drops them, and `DoneMeans.Tests.ps1` failed. The condition is gone, and
+  the step table test of the stops holds the rule of the design. The mutation
+  that puts the condition back is caught by `DoneMeans.Tests.ps1`. It takes the
+  place of the opposite mutation in the 22 above.
+- **The one exception** is `Get-SfReadCountReset`. Its write is not about the
+  item, so the item and the sentences stay. Design sections 4 and 14.1 say so.
+- **The gate for merge calls** refused a method call that is not on its list.
+  The step table now makes a new list of actions. The gate did not change.
+- **New item: SF-OWNER-WAIT-ENDED-BY-1.** At Merged and Stopped, and in a wait
+  for the title, a wait that the comment shows ends when the label is off. No
+  code checks who took the label off.

@@ -142,12 +142,13 @@ function Copy-SfStatusWithReadWait {
         A copy of a status document with the count of failed reads, its time
         and the read wait mark of the step table's context. Every other field
         stays (SF-READ-WAIT-TIME-1). The answer for what "done" means follows
-        the item of the context (SF-DONE-MEANS-INTAKE-1). With no item there,
-        the title names no other item, so the answer stays.
+        the item of the context (SF-DONE-MEANS-INTAKE-1): a title that was
+        read and has no item ID, or another one, drops the answer. A title
+        that was not read keeps it.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context)
-    $doc = Copy-SfStatusAsVersion4 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'] -or -not $Context['item'])
+    $doc = Copy-SfStatusAsVersion4 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'])
     foreach ($field in 'failedReadRuns', 'failedReadSince', 'readWaitAt') { $doc[$field] = $Context[$field] }
     $doc
 }
@@ -186,8 +187,10 @@ function Get-SfReadCountReset {
     $labelOn = (@($Job['labels']) -ccontains 'factory:needs-owner')
     $ownerWait = ($read.Status['needsOwner'] -eq $true -and ($labelOn -or -not $EndsOwnerWait))
     if ($ownerWait -and -not $labelOn) { return $null }
-    # This write is not about the item, so what "done" means stays as it was,
-    # also when the title has no item ID.
+    # The one exception to the item rule of design section 4: this write is not
+    # about the item, and the item in the comment stays. So what "done" means
+    # stays too, also when the title has no item ID or another one. Each
+    # reader compares the item before it uses the answer.
     $doc = Copy-SfStatusAsVersion4 -Status $read.Status -Item $Job['item'] -TitleNotRead
     $doc['failedReadRuns'] = 0
     $doc['failedReadSince'] = $null

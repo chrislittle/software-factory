@@ -2415,7 +2415,12 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             $w.state | Should -BeExactly $Shown
             $w.item | Should -BeExactly 'SF-DEMO-1'
             ($w.merge | ConvertTo-Json -Compress) | Should -BeExactly ($doc.merge | ConvertTo-Json -Compress)
-            if (-not $Titled) { ($w.doneMeans | ConvertTo-Json -Compress) | Should -BeExactly ($doc.doneMeans | ConvertTo-Json -Compress) }
+            # A title that was read and has no item ID drops the sentences
+            # (design section 4; DoneMeans.Tests.ps1 holds the same rule).
+            if (-not $Titled) {
+                $doc.doneMeans.answer | Should -BeExactly 'written'
+                $w.doneMeans.answer | Should -BeExactly 'none'
+            }
             { Write-SfBody $w } | Should -Not -Throw
         }
     }
