@@ -130,6 +130,13 @@ from 222 to 143 s. This is computed. No CI run has measured it.
 - **The same tests.** The file has 1507 tests before and after, and all pass.
   The Context path, the name, the data and the result of each test are equal as
   multisets. Only the Describe name of 389 tests changed.
+  Pester finds 11644 tests in the 98 files of the folder before and after, and
+  each file has the same count.
+- **The runner runs each block once.** The full suite on b5634b59 ran the file in
+  5 parts: 11640 passed, 0 failed, 4 skipped. The parts took 186 to 231 s with 4
+  groups at once in the container, which is slower than CI. The runner gave its
+  warning for all 5 parts, because each took longer than its plan. No part is
+  far from the others.
 - **The same bodies.** All 610 `It` blocks are equal byte for byte, in the same
   order. The 142 helper functions are equal without their indentation.
 - **Mutation checks: 16 applied, 16 caught.** Each ran against the old block and
