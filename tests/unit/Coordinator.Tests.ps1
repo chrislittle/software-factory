@@ -11838,6 +11838,20 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
             $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
         }
 
+        It 'the owner stops the job after two counted runs: its step writes nothing, and the run takes the old count away one time' {
+            $gh = New-SfStaleJob
+            Invoke-SfHourly $gh $Lock 2
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:ci' -Kind unlabeled
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:stopped'
+            $gh.calls.Clear()
+            Invoke-SfHourly $gh $Lock 2 '7'
+            @(Get-SfJobWriteList $gh).Count | Should -Be 1
+            $doc = Get-SfStatusDoc $gh
+            $doc.staleHead | Should -BeNullOrEmpty
+            $doc.needsOwner | Should -BeFalse
+            $doc.reason | Should -BeExactly 'The job is stopped.'
+        }
+
         It 'the owner set the label by hand: the runs count, the reason is the general one, and at the limit the owner reads the two commits' {
             $gh = New-SfStaleJob
             $gh.issues['7'].labels.Add('factory:needs-owner')
