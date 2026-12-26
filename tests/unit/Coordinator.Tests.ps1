@@ -7620,40 +7620,11 @@ Describe 'Invoke-SfCoordinatorRun: a job at Ready with no work type label is rou
 # decider's answers. SF-DECIDER-1: the answers are a comment of the
 # settings sample's decider source, read by the real reader
 # (Get-SfJobFactsAnswer); before, a mock gave the text.
-Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE-INPUTS-1)' {
+Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts from the rules and the decider (SF-ROUTE-INPUTS-1)' {
     AfterEach { Complete-SfFakeGitHubTest }
 
     BeforeAll {
-        $script:sortItem = 'docs/backlog/sf-demo-1-a-demo-item.md'
-        $script:sortAnswer = '{"schemaVersion":3,"issue":7,"item":"SF-DEMO-1","intake":{"answer":"eligible","reason":"r"},"scope":{"answer":"one-job","reason":"r"},"complexity":{"answer":"simple","reason":"r"},"risk":{"answer":"normal","reason":"r"},"doneMeans":{"answer":"written","sentences":["The page shows the count of open job tickets.","A test proves the count."],"reason":"r"}}'
-        # Changed on purpose by SF-INTAKE-READY-1: an eligible answer moves the
-        # job on. So the end state of a job with such an answer is Building
-        # with one builder start, not a wait at To sort.
-        $script:sortEnd = 'complexity:simple,factory:building,round:1,scope:one-job,start:copilot-cloud-agent,worker:copilot-coding-agent'
-        # The decider source of the settings sample: a GitHub App that no
-        # other role uses.
-        $script:deciderLogin = 'contoso-decider[bot]'
-        $script:deciderApp = 'contoso-decider'
-        function New-SfSortAnswerBody {
-            param([string]$Json = $script:sortAnswer)
-            InModuleScope SoftwareFactory -Parameters @{ j = $Json } { param($j) New-SfJobFactsAnswerComment -Answer ($j | ConvertFrom-Json -AsHashtable) }
-        }
-        function New-SfSortGitHub {
-            <#
-                The model with job 7 at To sort, no job fact label, and its
-                item file on main. -Answer: the decider's answer comment is on
-                the job ticket, from the decider source.
-            #>
-            param([string]$Paths = 'docs/demo.md', [switch]$Answer)
-            $g = New-SfFakeGitHub
-            $i = $g.issues['7']
-            $i.labels.Clear()
-            $i.labels.Add('factory:to-sort')
-            $i.body = "The item file is $script:sortItem."
-            $g.files[$script:sortItem] = "# SF-DEMO-1: a demo item`n`n**OPEN.** Filed 2026-12-14. Kind: code.`n`n> **Paths** | $Paths |`n> **Needs** | none |`n"
-            if ($Answer) { $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (New-SfSortAnswerBody) -Login $script:deciderLogin -App $script:deciderApp }
-            $g
-        }
+        . (Join-Path $PSScriptRoot '_ToSortGitHub.ps1')
         function Get-SfLabelPosts { param($Gh) @($Gh.calls | Where-Object { $_ -eq 'POST repos/contoso/target/issues/7/labels' }) }
         function Invoke-SfSortLife {
             <#
@@ -7856,7 +7827,6 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
     # that a stopped run left out.
     Context 'the decider runs and has not answered yet' {
         BeforeAll {
-            . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
             function New-SfAskedGitHub {
                 <# The model at To sort with the coordinator's question to the decider, -Age minutes old, and the run of the decider for it. #>
                 param([int]$Age = 5, [string]$Item = 'SF-DEMO-1')
@@ -7938,79 +7908,23 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             @($g.issues['7'].labels | Where-Object { $_ -eq 'factory:needs-owner' }).Count | Should -Be 0
         }
     }
+}
+
+# One Describe was cut into this one and the ones after it, up to the one of
+# SF-DECIDER-FIRE-1 (SF-COORDINATOR-TEST-SPLIT-1): the runner cuts this file by
+# its Describe blocks, and one block of 156 s set the least time of a CI run.
+# A Context that is divided has its name in each of its Describe blocks.
+Describe 'Invoke-SfCoordinatorRun: the intake answer moves a job at To sort to Ready, or the job waits (SF-INTAKE-READY-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '_ToSortGitHub.ps1')
+    }
 
     # SF-INTAKE-READY-1 (design section 4, The intake answer): what moves a job
     # to Ready, and what does not. The factory is paused, so the job stays at
     # Ready and no builder start hides the move.
     Context 'the intake answer (SF-INTAKE-READY-1)' {
-        BeforeAll {
-            . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
-            $script:atReady = 'complexity:simple,factory:ready,scope:one-job,worker:copilot-coding-agent'
-            $script:hostArgs = @{ comment = @{}; none = @{ Lock = 'none' } }
-            function Get-SfAnswerWith {
-                <# The good answer with other values. #>
-                param([hashtable]$Change = @{})
-                $d = $script:sortAnswer | ConvertFrom-Json -AsHashtable
-                foreach ($k in $Change.Keys) { if ($d[$k] -is [System.Collections.IDictionary]) { $d[$k].answer = $Change[$k] } else { $d[$k] = $Change[$k] } }
-                $d | ConvertTo-Json -Depth 5 -Compress
-            }
-            function New-SfIntakeGitHub {
-                <# The model at To sort with the decider workflow on, the factory paused, and one answer of the decider (-Json, or $null for none). #>
-                param([AllowNull()][object]$Json = $script:sortAnswer, [ValidateSet('comment', 'none')][string]$Lock = 'comment', [string[]]$Labels = @(), [switch]$NotPaused)
-                $g = New-SfSortGitHub
-                Set-SfFakeDecider -Gh $g -RegistryText $script:registryText -ActionsHost:($Lock -eq 'none')
-                if (-not $NotPaused) { Add-SfFakeLabelEvent -Gh $g }
-                foreach ($l in $Labels) { $g.issues['7'].labels.Add($l) }
-                if ($null -ne $Json) { $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (New-SfSortAnswerBody $Json) -Login $script:deciderLogin -App $script:deciderApp }
-                $g
-            }
-            function Invoke-SfIntakeRun {
-                param($Gh, [double]$Minutes = 1, [string]$Lock = 'comment')
-                $Gh.clock = $Gh.clock.AddMinutes($Minutes)
-                $more = $script:hostArgs[$Lock]
-                Invoke-SfCoordinatorRun -Repository $script:repo -Issue '7' @more
-            }
-            function Get-SfStateLabels { param($Gh) @($Gh.issues['7'].labels | Where-Object { $_ -clike 'factory:*' -and $_ -cne 'factory:needs-owner' }) }
-            function Set-SfOwnerWait {
-                <# The event of the needs-owner label that the coordinator wrote, or its removal by -Login. #>
-                param($Gh, [ValidateSet('labeled', 'unlabeled')][string]$Kind, [string]$Login = 'contoso-owner', [AllowNull()][object]$App = $null)
-                Add-SfFakeLabelEvent -Gh $Gh -Issue 7 -Name 'factory:needs-owner' -Kind $Kind -Login $Login -App $App
-            }
-            function Set-SfFakeTitle {
-                <# A new title of job 7, with its issue event in the shape of GitHub's page "Issue event types" (renamed). #>
-                param($Gh, [string]$Title, [string]$Login = 'contoso-owner')
-                $i = $Gh.issues['7']
-                Sync-SfFakeLabelEvent -Gh $Gh -Issue 7
-                $Gh.nextId++
-                $i.events.Add([ordered]@{
-                        id = $Gh.nextId; event = 'renamed'; rename = [ordered]@{ from = $i.title; to = $Title }
-                        actor = [ordered]@{ login = $Login }; performed_via_github_app = $null
-                        created_at = $Gh.clock.UtcDateTime.ToString('yyyy-MM-ddTHH:mm:ssZ')
-                    })
-                $i.title = $Title
-            }
-            function New-SfRiskWaitGitHub {
-                <# A job that waits at To sort with the doubt about the risk, after one run. #>
-                param([string]$Lock = 'comment', [switch]$NotPaused)
-                $g = New-SfIntakeGitHub -Json (Get-SfAnswerWith @{ risk = 'not-sure' }) -Lock $Lock -NotPaused:$NotPaused
-                Use-SfFakeGitHub $g
-                $null = Invoke-SfIntakeRun $g -Lock $Lock
-                (Get-SfStatusDoc $g).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
-                $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
-                $g
-            }
-            function Assert-SfRiskNotAccepted {
-                <# The job waits with the doubt, and the reason names the newest title change. #>
-                param($Gh)
-                Get-SfStateLabels $Gh | Should -Be @('factory:to-sort')
-                $Gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
-                @(Get-SfStarts $Gh).Count | Should -Be 0
-                $at = @($Gh.issues['7'].events | Where-Object { $_.event -ceq 'renamed' })[-1].created_at
-                (Get-SfStatusDoc $Gh).needsOwner | Should -BeTrue
-                (Get-SfStatusDoc $Gh).reason | Should -BeLike "Risk: Not known. The decider is not sure.*The title of the job ticket changed at $($at.Replace('T', ' ').Replace('Z', '')) UTC.*"
-            }
-        }
-
         It 'eligible, <Lock> lock: To sort, then Ready, with each fact; nothing is asked, and the status says why' -ForEach @(@{ Lock = 'comment' }, @{ Lock = 'none' }) {
             $gh = New-SfIntakeGitHub -Lock $Lock
             Use-SfFakeGitHub $gh
@@ -8759,47 +8673,21 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 (Get-SfStatusDoc $gh).reason | Should -BeLike 'Risk: Not known. The decider is not sure.*'
             }
         }
+    }
+}
 
+Describe 'Invoke-SfCoordinatorRun: the item or the risk changes beside the stored done sentences (SF-DONE-MEANS-INTAKE-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '_ToSortGitHub.ps1')
+    }
+
+    Context 'the intake answer (SF-INTAKE-READY-1)' {
         # SF-DONE-MEANS-INTAKE-1 (design section 4, What "done" means, The step
         # at intake): the decider's sentences are in the status comment before
         # the job can get to Ready.
         Context 'what "done" means is stored at intake (SF-DONE-MEANS-INTAKE-1)' {
-            BeforeAll {
-                $script:doneTwo = @('The page shows the count of open job tickets.', 'A test proves the count.')
-                $script:doneOther = @('Another answer is true.', 'Another test proves it.')
-                function Get-SfDoneAnswer {
-                    <# The good answer, with another answer for what "done" means. #>
-                    param([string]$Answer = 'written', [object[]]$Sentences = $script:doneTwo, [hashtable]$Change = @{})
-                    $c = $Change.Clone()
-                    $d = (Get-SfAnswerWith $c) | ConvertFrom-Json -AsHashtable
-                    $d.doneMeans = @{ answer = $Answer; sentences = @($Sentences); reason = 'r' }
-                    $d | ConvertTo-Json -Depth 5 -Compress
-                }
-                function Get-SfStatusComments { param($Gh) @($Gh.issues['7'].comments | Where-Object { ([string]$_.body).Contains('<!-- software-factory:job-status -->') }) }
-                function Add-SfDeciderAnswer { param($Gh, [string]$Json) $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body (New-SfSortAnswerBody $Json) -Login $script:deciderLogin -App $script:deciderApp }
-                function Remove-SfDeciderAnswer { param($Gh) foreach ($c in @($Gh.issues['7'].comments | Where-Object { $_.user.login -ceq $script:deciderLogin })) { $null = $Gh.issues['7'].comments.Remove($c) } }
-                function Close-SfOwnerWait { param($Gh) Set-SfOwnerWait $Gh labeled -App 'claude'; $Gh.clock = $Gh.clock.AddMinutes(1); Set-SfOwnerWait $Gh unlabeled }
-                $script:doneSorted = 'complexity:simple,factory:needs-owner,factory:to-sort,scope:one-job'
-                function Set-SfSecondItem {
-                    <# The job ticket is for another item now: its title, its text and the item file. #>
-                    param($Gh)
-                    $path = 'docs/backlog/sf-demo-2-another-item.md'
-                    $Gh.issues['7'].title = 'SF-DEMO-2: another item'
-                    $Gh.issues['7'].body = "The item file is $path."
-                    $Gh.files[$path] = ([string]$Gh.files[$script:sortItem]).Replace('SF-DEMO-1', 'SF-DEMO-2')
-                }
-                function Assert-SfNoOldSentence {
-                    <# After the item changed: no status comment gives the old answer the new item, and Ready needs the new sentences. #>
-                    param($Gh)
-                    $doc = Get-SfStatusDoc $Gh
-                    if ($doc.item -ceq 'SF-DEMO-2' -and $doc.doneMeans.answer -cne 'none') { @($doc.doneMeans.sentences) | Should -BeExactly $script:doneOther }
-                    if ($Gh.issues['7'].labels -ccontains 'factory:ready') {
-                        $doc.item | Should -BeExactly 'SF-DEMO-2'
-                        @($doc.doneMeans.sentences) | Should -BeExactly $script:doneOther
-                    }
-                }
-            }
-
             # The review finding of 188a5b4d: the answer for one item must
             # never count for another one.
             It 'the item changes at To sort with <First> stored, <Lock> lock, the new answer <When> the next run, a stop before write <K>: only the new sentences count' -ForEach @(
@@ -8897,7 +8785,19 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 (Get-SfStatusDoc $gh).doneMeans.answer | Should -BeExactly 'not-sure'
                 @(Get-SfStarts $gh).Count | Should -Be 0
             }
+        }
+    }
+}
 
+Describe 'Invoke-SfCoordinatorRun: the done sentences are stored at intake and stay (SF-DONE-MEANS-INTAKE-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '_ToSortGitHub.ps1')
+    }
+
+    Context 'the intake answer (SF-INTAKE-READY-1)' {
+        Context 'what "done" means is stored at intake (SF-DONE-MEANS-INTAKE-1)' {
             It 'the reason names the risk doubt and another doubt (<Other>), then a new answer keeps only the risk doubt, <Lock> lock, title changed: <Renamed>: the end of that wait accepts no risk, and the next end does' -ForEach @(
                 foreach ($l in 'comment', 'none') {
                     foreach ($r in $true, $false) {
@@ -9277,7 +9177,17 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
                 Get-SfLabelsSorted $gh | Should -BeExactly $script:atReady
             }
         }
+    }
+}
 
+Describe 'Invoke-SfCoordinatorRun: the move from To sort to Ready, stopped at each write (SF-INTAKE-READY-1, hard rule 3)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '_ToSortGitHub.ps1')
+    }
+
+    Context 'the intake answer (SF-INTAKE-READY-1)' {
         # A stop before every write of the move, on both hosts. After the stop
         # the job has one or two state labels, never none; after the next run
         # that can act, exactly one.
@@ -9317,12 +9227,19 @@ Describe 'Invoke-SfCoordinatorRun: a job at To sort gets its job facts (SF-ROUTE
             $gh.writes | Should -Be 10 -Because 'claim, facts, status, Ready in, To sort out, status, work type, status, the status of the pause, release'
         }
     }
+}
+
+Describe 'Invoke-SfCoordinatorRun: the coordinator asks the decider at To sort (SF-DECIDER-FIRE-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        . (Join-Path $PSScriptRoot '_ToSortGitHub.ps1')
+    }
 
     # SF-DECIDER-FIRE-1 (design section 6, How the coordinator asks the
     # decider): one question record, one dispatch, then the status.
     Context 'the coordinator asks the decider (SF-DECIDER-FIRE-1)' {
         BeforeAll {
-            . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
             $script:askWords = 'The coordinator asked the decider for the job facts. The job waits for the answer.'
             function New-SfDeciderGitHub {
                 <# The model at To sort with the decider workflow, and no question. #>
