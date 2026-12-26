@@ -201,8 +201,9 @@ The verdict was FIX FIRST: 3 fixes and 5 notes. All are done here.
 1. **The speed of a job was kept in a table by the name of its log, and the
    table ignores case.** On Linux, `a.log` and `A.log` in one run shared one
    entry: a slow job stayed in, or a normal one was left out. The speed is on the
-   log itself now. The other tables have test files and blocks as names, and the
-   runner refuses two of those that differ only in case.
+   log itself now. The other tables have test files and blocks as names. The tool
+   refuses two files that differ only in case, and the second of two such blocks
+   gets " #2" in its name.
 2. A comment of the runner said that the log of the slow job named a file that it
    did not name. It now says what is measured and what is computed.
 3. The design said that the times come from several runs. That is true only after
