@@ -188,7 +188,7 @@ Describe 'the times of several runs: one slow machine cannot spoil them' {
 
     It 'does not read a slow machine from tests of under 1 s' {
         $suite = New-SfSuiteFolder -Files 'A.Tests.ps1', 'B.Tests.ps1', 'C.Tests.ps1'
-        $usual = @{ 'A.Tests.ps1' = 0.1; 'B.Tests.ps1' = 0; 'C.Tests.ps1' = 10 }
+        $usual = @{ 'A.Tests.ps1' = 0.1; 'B.Tests.ps1' = 0.2; 'C.Tests.ps1' = 10 }
         $r = Invoke-SfTimings -Suite $suite -With @{ RunPath = (New-SfRuns -Suite $suite -Linux $usual, $usual, @{ 'A.Tests.ps1' = 0.9; 'B.Tests.ps1' = 0.9; 'C.Tests.ps1' = 11 } -Windows $usual, $usual, $usual) }
         $r.Text | Should -Not -Match 'WARNING'
     }

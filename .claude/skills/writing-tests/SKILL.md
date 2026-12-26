@@ -22,6 +22,12 @@ suite once, mutation checks). This skill holds the traps.
   found no test is a failure.
 - One file: `./tools/Invoke-SfTests.ps1 -TestsOnly -TestPath tests/unit/<File>.Tests.ps1`.
   The node tests: `./tools/Invoke-SfJsTests.ps1`.
+- **Write new times of the split from 3 CI runs or more,** never from one: one
+  slow GitHub machine spoils the logs of a run, and the run still passes.
+  Save the log of each job as `<folder>/<run id>/<any name>.log`, then run
+  `./tools/Update-SfTestTimings.ps1 -RunPath (Get-ChildItem <folder> -Directory).FullName`.
+  Read what it says about slow machines and missing times before you commit
+  `tests/test-timings.json`.
 - A very heavy file runs in parts, one or more top-level `Describe` blocks in
   each (SF-CI-BALANCE-1). Give each its name first, as plain text, and put no
   loop, `if` or function at the top level: such a file cannot be cut. A

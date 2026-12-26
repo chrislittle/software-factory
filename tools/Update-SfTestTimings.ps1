@@ -330,8 +330,8 @@ function Get-SfRunTimings {
         file and each block. The help of the tool gives the rule.
     .DESCRIPTION
         The limit of 3 is between what was measured on 2026-12-26 in 48 jobs
-        of 6 runs: 47 jobs took 0.70 to 1.53 times as long as the other runs,
-        and the job on the slow machine 6.4 times.
+        of 6 runs: 47 jobs took 0.69 to 1.49 times as long as the other runs,
+        and the job on the slow machine 6.3 times.
     .OUTPUTS
         Logs (those that count), Out (those that are left out), Odd (those far
         faster than the others), Slowness (by log name), Value (the seconds by
