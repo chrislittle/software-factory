@@ -165,6 +165,23 @@ see, so no test can catch them:
 - the blob reader without its check for a short answer: the next read throws
   the same error.
 
+### The full suite at the end, and what did not run
+
+On commit fef24bb8, with main at 440d0143 in it, two full runs with 4 groups
+and nothing beside them: 11148 passed, 0 failed, 4 skipped each time, in 471 s
+and 466 s. These cannot be compared with the table above: main has about 1,200
+tests more. The commit after it changes only this file. On that one, only the
+tests of the ledger, the identifiers and the source hygiene ran.
+
+Not measured: that commit with 2 groups (the run was stopped before its end),
+that commit with 3 groups, and main at 440d0143 with any count of groups. So
+the time saved on the newest main is not known.
+
+Both runs gave a warning: part 1 of the coordinator tests took 186 s and 182 s,
+and the split planned 112 s and 120 s. The times are those expected of CI, so
+they do not fit the container. The warning fails no run. It ends when
+SF-CI-FAST-TIMES-1 is done, or the plan of CI is wrong too: only CI can say.
+
 ### Left as they are
 
 Tests that wait on a real clock keep it: the 30 s limit of the sign-in read
