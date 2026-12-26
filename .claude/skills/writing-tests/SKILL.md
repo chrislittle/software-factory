@@ -26,6 +26,12 @@ suite once, mutation checks). This skill holds the traps.
   each (SF-CI-BALANCE-1). Give each its name first, as plain text, and put no
   loop, `if` or function at the top level: such a file cannot be cut. A
   `Describe` that makes no test (`-ForEach @()`) passes whole and fails cut.
+- A full run has one group of files for each processor up to 4, with the
+  analyzer beside them (SF-CI-FAST-1). So a test never runs on a quiet
+  machine: a time limit in it must leave out the import of the module, and
+  allow for four times the seconds of the file alone.
+- **A test that starts a process gives it a time limit,** and stops it at the
+  limit. A child that waits for input holds the group to its end.
 - **A missing mandatory parameter asks for a value; it does not throw.**
   `{ Get-SfX } | Should -Throw` waited for the keyboard with no end
   (SF-TEST-ONE-FILE-PROMPT-1). The runner now gives every test
@@ -104,6 +110,10 @@ Each of these shapes has passed a broken change in an earlier project:
 
 ## Mutation checks
 
+- Run the tests on the code with NO mutation first, in the same way as the
+  mutation runs. A test that already fails there makes every mutation look
+  caught (SF-CI-FAST-1: a script with no `Stop` preference did that for 16
+  mutations of the module loader).
 - Commit first. Break one rule at a time, run its tests, restore in a
   `finally`, then `git status --short` must be empty.
 - Check the mutation APPLIED (print "NOT APPLIED" when the text is not found;

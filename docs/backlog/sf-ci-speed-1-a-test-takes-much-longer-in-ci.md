@@ -18,6 +18,14 @@ faster. So a part of the difference can be gone.
 Since SF-CI-BALANCE-1, each share in CI writes the seconds of its files and
 blocks to its log.
 
+## What SF-CI-FAST-1 found (2026-12-25)
+
+Computed from the CI logs of 2026-12-25 and one container, by a fit over the
+small test files: one import of the module took about 1.9 s in CI on Linux,
+2.8 s on Windows, and 1.07 s in the container. An import is now two to three
+times faster in the container. `Test-Json` no longer checks an accepted text
+again. The times after these changes are not measured in CI.
+
 The work:
 
 - Compare the seconds of each file in the logs of one CI run with the same

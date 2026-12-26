@@ -25,27 +25,21 @@
 #   registry  = the same, for the work-type registry
 
 function Get-SfAppSnapshotSchemaText {
-    <# The app-snapshot schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The app-snapshot schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/app-snapshot.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/app-snapshot.schema.json'
 }
 
 function Test-SfAppSnapshotDocument {
     <#
         Checks one JSON text against the app-snapshot schema. Returns the
-        problems, one string each; empty means the schema accepts it. Every
-        error Test-Json writes counts, whatever its answer (measured in
-        tests/unit/Schemas.Tests.ps1, SF-MODULE-1).
+        problems, one string each; empty means the schema accepts it
+        (Get-SfSchemaProblem).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Json)
-    $tjErrors = $null
-    $ok = Test-Json -Json $Json -Schema (Get-SfAppSnapshotSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
-    $messages = @($tjErrors | ForEach-Object { $_.Exception.Message })
-    if (-not $ok -and -not $messages.Count) { $messages = @('Test-Json refused the document.') }
-    $messages
+    Get-SfSchemaProblem -Json $Json -SchemaText (Get-SfAppSnapshotSchemaText)
 }
 
 function Format-SfAppTime {

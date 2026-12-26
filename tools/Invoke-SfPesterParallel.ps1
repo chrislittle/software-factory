@@ -30,7 +30,7 @@
     the whole run. So the split shares out units: a whole file, or a part of
     a file, for example "Coordinator.Tests.ps1 (part 2 of 3)". A file is cut
     only when it has a measured time of 60 s or more and is more than one
-    eighth of the weight of all the files (Get-SfPartCount). The cut uses the
+    sixteenth of the weight of all the files (Get-SfPartCount). The cut uses the
     commit's data only, never the machine. The blocks come from the parser,
     so a new Describe is included by itself. A file with anything else at its
     top level that could make tests runs whole (Get-SfTestBlocks says why).
@@ -60,9 +60,9 @@
     A folder of *.Tests.ps1 files, or one file. Default tests/unit.
 
 .PARAMETER Groups
-    How many groups run at once. 0 (the default): half the logical
-    processors, at least 1, at most 6 on a PC so that the PC keeps free cores
-    for other work, at most 32 on CI.
+    How many groups run at once. 0 (the default): one for each
+    logical processor up to 4, and on a larger machine half of them, at most
+    6. Get-SfDefaultTestGroups says why.
 
 .PARAMETER PesterVersion
     The Pester version each group loads. tools/Invoke-SfTests.ps1 gives the
@@ -140,13 +140,23 @@ $ErrorActionPreference = 'Stop'
 function Get-SfDefaultTestGroups {
     <#
     .SYNOPSIS
-        How many groups run at once when -Groups is not given: half the
-        logical processors, at least 1. At most 6 on a PC, so that the PC
-        stays usable and other sessions keep cores; at most 32 on CI.
+        How many groups run at once when -Groups is not given. The one rule
+        for CI, a cloud session, WSL and a PC (SF-CI-FAST-1): one group for
+        each logical processor up to 4, and on a larger machine half of them,
+        at least 4 and at most 6.
+    .DESCRIPTION
+        Measured on 2026-12-25 on a Linux container with 4 processors, the
+        full suite with nothing beside it: 2 groups took 664 s and 632 s, 3
+        groups 429 s, and 4 groups 364 s, with the same tests passed. 4 groups
+        used about 5 GB of memory.
+        No larger machine is measured, so there the rule gives no more than 4,
+        which is measured, or what a PC got before: half of the processors, at
+        most 6. To change the count for CI and for every full run, change this
+        function. -Groups overrides it for one run.
     #>
-    param([Parameter(Mandatory)][int]$Processors, [Parameter(Mandatory)][bool]$OnCi)
-    $most = if ($OnCi) { 32 } else { 6 }
-    [int][Math]::Max(1, [Math]::Min($most, [Math]::Floor($Processors / 2)))
+    param([Parameter(Mandatory)][int]$Processors)
+    $most = [Math]::Max(4, [Math]::Min(6, [Math]::Floor($Processors / 2)))
+    [int][Math]::Max(1, [Math]::Min($Processors, $most))
 }
 
 function Get-SfTestFileSize {
@@ -368,19 +378,19 @@ function Get-SfPartCount {
     .SYNOPSIS
         SF-CI-BALANCE-1: how many parts a file is cut into. 1 is a whole file.
     .DESCRIPTION
-        A file is cut when it takes 60 s or more AND more than one eighth of
+        A file is cut when it takes 60 s or more AND more than one sixteenth of
         the weight of all the files. The count is the least that brings each
-        part to about that eighth, and never more than the count of blocks.
+        part to about that sixteenth, and never more than the count of blocks.
         Each part reads the whole file again and runs its set-up again, so
-        fewer parts cost less. An eighth is finer than the 6 groups that CI
-        has on each system (3 shares of 2 groups). The count of groups is not
+        fewer parts cost less. An even group of CI has a sixteenth: 4 shares
+        of 4 groups on each system (SF-CI-FAST-1). The count of groups is not
         read here: the cut must be the same on every machine.
     #>
     param([Parameter(Mandatory)][long]$Weight, [Parameter(Mandatory)][long]$AllWeight, [Parameter(Mandatory)][int]$Blocks)
     if ($Weight -lt 60000 -or $Blocks -lt 2) { return 1 }
-    # Rounded up: one eighth or less gives 1, a whole file.
+    # Rounded up: one sixteenth or less gives 1, a whole file.
     $rest = [long]0
-    $parts = [Math]::DivRem($Weight * 8, $AllWeight, [ref]$rest)
+    $parts = [Math]::DivRem($Weight * 16, $AllWeight, [ref]$rest)
     if ($rest) { $parts++ }
     [int][Math]::Min($Blocks, $parts)
 }
@@ -513,7 +523,8 @@ function Get-SfGatesWeight {
         group ran, and the tests took 549 s in 2 groups: so it cost 74 of
         1098 file seconds, or 6.7%. The same 70 files took 901 s when they
         were measured for tests/test-timings.json on 2026-12-24, and 6.7% of
-        that is 60 s. A wrong number makes the shares less even. It never
+        that is 60 s. Since SF-CI-FAST-1 the analyzer runs beside the groups.
+        It still takes 55 to 59 s of one processor, so the weight stays. A wrong number makes the shares less even. It never
         loses a file.
     #>
     param([Parameter(Mandatory)][bool]$ByTime)
@@ -999,7 +1010,7 @@ if ([bool]$Shard -ne [bool]$ShardCount) { throw 'Give -Shard and -ShardCount tog
 if ($Shard -gt $ShardCount) { throw "There is no share $Shard of $ShardCount." }
 if ($ShardReport -and -not $Shard) { throw 'Give -ShardReport only with -Shard: a run of every file is no share.' }
 if ($Shard -and (Test-Path -LiteralPath $TestPath -PathType Leaf)) { throw 'Give a folder with -Shard: one file has no shares.' }
-if ($Groups -lt 1) { $Groups = Get-SfDefaultTestGroups -Processors ([Environment]::ProcessorCount) -OnCi ([bool]$env:GITHUB_ACTIONS) }
+if ($Groups -lt 1) { $Groups = Get-SfDefaultTestGroups -Processors ([Environment]::ProcessorCount) }
 $isFile = Test-Path -LiteralPath $TestPath -PathType Leaf
 $testRoot = if ($isFile) { Split-Path (Resolve-Path -LiteralPath $TestPath).Path -Parent } else { (Resolve-Path -LiteralPath $TestPath).Path }
 $allFiles = if ($isFile) { @((Resolve-Path -LiteralPath $TestPath).Path) }

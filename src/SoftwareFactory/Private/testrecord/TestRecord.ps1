@@ -179,12 +179,11 @@ function Get-SfTestRecordVerdict {
 }
 
 function Get-SfTestRunResultSchemaText {
-    <# The test-run-result schema, from schemas/ of the factory (Get-SfFactoryFilePath). #>
+    <# The test-run-result schema, from schemas/ of the factory (Read-SfFactorySchema). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/test-run-result.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/test-run-result.schema.json'
 }
 
 function ConvertFrom-SfTestRunResult {

@@ -128,6 +128,7 @@ $script:SfGateInstanceTypes = @([string], [System.Text.StringBuilder], [System.C
     [System.Collections.Generic.Dictionary[string, object]], [System.Text.Json.JsonElement], [System.Text.Json.JsonDocument],
     [System.Text.RegularExpressions.Regex], [datetime], [datetimeoffset], [object[]], [System.Array], [System.Text.UTF8Encoding])
 
+$script:SfGateDelegateNames = [System.Collections.Generic.Dictionary[type, string[]]]::new()
 function Get-SfGateDelegateMethods {
     <#
         The method names, of the instance types above and of the listed
@@ -139,10 +140,15 @@ function Get-SfGateDelegateMethods {
     $types = [System.Collections.Generic.List[type]]::new()
     foreach ($t in $script:SfGateInstanceTypes) { $types.Add($t) }
     foreach ($n in $StaticTypes) { $t = $n -as [type]; if ($null -ne $t) { $types.Add($t) } }
+    # A type is asked one time in a process: its methods never change, and the
+    # same question for each planted text was 4 of 10 seconds (SF-CI-FAST-1).
     foreach ($t in $types) {
-        foreach ($m in $t.GetMethods()) {
-            if (@($m.GetParameters() | Where-Object { [Delegate].IsAssignableFrom($_.ParameterType) }).Count) { $null = $names.Add($m.Name) }
+        if (-not $script:SfGateDelegateNames.ContainsKey($t)) {
+            $script:SfGateDelegateNames[$t] = @(foreach ($m in $t.GetMethods()) {
+                    if (@($m.GetParameters() | Where-Object { [Delegate].IsAssignableFrom($_.ParameterType) }).Count) { $m.Name }
+                })
         }
+        foreach ($name in $script:SfGateDelegateNames[$t]) { $null = $names.Add($name) }
     }
     # The comma keeps an empty set a set: a function gives back nothing for it otherwise.
     , $names

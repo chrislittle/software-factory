@@ -31,12 +31,11 @@
 # Every function is pure: no call leaves the process (hard rule 2).
 
 function Get-SfJobFactsAnswerSchemaText {
-    <# The job-facts-answer schema (Get-SfFactoryFilePath says where it is). #>
+    <# The job-facts-answer schema (Read-SfFactorySchema). #>
     [CmdletBinding()]
     [OutputType([string])]
     param()
-    $schemaPath = Get-SfFactoryFilePath -Path 'schemas/job-facts-answer.schema.json'
-    [System.IO.File]::ReadAllText($schemaPath)
+    Read-SfFactorySchema -Path 'schemas/job-facts-answer.schema.json'
 }
 
 function ConvertFrom-SfJobFactsAnswer {
@@ -82,12 +81,7 @@ function ConvertFrom-SfJobFactsAnswer {
     if (($version -is [int] -or $version -is [long]) -and $version -ne 3) {
         return (& $none "The answer of the decider has the schema version $version. The coordinator reads only version 3.")
     }
-    # Test-Json's answer alone is not enough: it can answer True and still
-    # write an error (measured in tests/unit/Schemas.Tests.ps1), so every
-    # error it writes counts as a refusal.
-    $tjErrors = $null
-    $ok = Test-Json -Json $Json -Schema (Get-SfJobFactsAnswerSchemaText) -ErrorAction SilentlyContinue -ErrorVariable tjErrors
-    if (-not $ok -or @($tjErrors).Count) { return (& $none $badForm) }
+    if (@(Get-SfSchemaProblem -Json $Json -SchemaText (Get-SfJobFactsAnswerSchemaText)).Count) { return (& $none $badForm) }
     if ([long]$doc['issue'] -ne $Issue -or -not $Item -or [string]$doc['item'] -cne $Item) { return (& $none 'The answer of the decider is for another job ticket or item.') }
     [pscustomobject]@{
         Intake     = [string]$doc['intake']['answer']
