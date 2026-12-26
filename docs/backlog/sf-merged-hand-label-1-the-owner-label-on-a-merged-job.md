@@ -27,7 +27,16 @@ ended wait. The whole-run tests of SF-GUARD-STALE-LOOP-1 measure it with the
 fake GitHub, for the reason with the two head commits. That end does not check
 who took the label off: SF-OWNER-WAIT-ENDED-BY-1 has this part.
 
+One sentence has no use at Merged and at Stopped: a stale head was past its
+limit, and the label is still on. The comment then still tells the owner to
+wait until the branch and the pull request show the same commit. When the
+owner removes the label, the next run that steps the job writes the sentence of
+the state. The review of SF-GUARD-STALE-LOOP-1 found this.
+
 ## What it must prove
+
+- At Merged and at Stopped with the label on, the reason of an old stale head
+  does not tell the owner to wait for the two commits.
 
 - For a stopped job with no item ID in the title and no status comment, the
   reason that the run gives is true, and it is not a failed write.

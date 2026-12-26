@@ -8717,9 +8717,11 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
   - Three steps end an old wait for the owner in the status comment, but only
     when the label is off: a question that GitHub did not confirm (section 6),
     a guard decision on a head commit that moved, and a title with no item ID.
-    The first two come only after the owner ended that wait. The third gives
-    the owner a new reason. It does not check who took the label off
-    (SF-OWNER-WAIT-ENDED-BY-1).
+    The question comes only after the owner ended that wait. The decision on a
+    moved head comes after that too, or after a stale head whose label write
+    failed (section 5): the label was never there, and the push makes the old
+    pair of commits void. The third gives the owner a new reason. It does not
+    check who took the label off (SF-OWNER-WAIT-ENDED-BY-1).
   - It is the last write of the run, after the comment and the label of the
     step. A run that stops before it leaves it to the next run that looks at
     the job. If the write fails, the run writes nothing more, and a later run

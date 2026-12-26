@@ -192,3 +192,11 @@ Checks after fef09f29: `Coordinator.Tests.ps1` 1507 passed, `StepTable.Tests.ps1
 `DoneMeans.Tests.ps1` 194, `CoordinatorNoMerge.Tests.ps1` 126, `ReadWait.Tests.ps1` 40,
 21 more test files and the 14 node test files, with no failure. The full suite
 did not run on this branch.
+
+The review of the last join (ab3fd9de) found no defect in the code, and one
+wrong sentence in design section 14.1: a push also ends the wait of a stale
+head whose label write failed, and not only the owner. The sentence, the help
+of `Get-SfReadCountReset` and SF-OWNER-WAIT-ENDED-BY-1 say it now. The words of
+an old stale head on a merged job with the label on are in
+SF-MERGED-HAND-LABEL-1. The full suite ran on the last commit; the pull request
+has its result.

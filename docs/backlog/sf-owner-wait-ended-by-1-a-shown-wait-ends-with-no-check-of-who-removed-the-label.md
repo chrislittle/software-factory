@@ -25,6 +25,10 @@ The label can be off for three reasons:
 - It was never there: the label write of a stop failed, and its status write
   worked.
 
+One case like these is correct and stays: the label write of a stale head past
+its limit failed, and then a push comes. The push makes the old pair of commits
+void, so the run ends that wait (design section 14.1).
+
 In the last two cases the owner loses the reason. No job moves and nothing
 merges because of it. In the case of the title, the owner still gets the label
 and the reason of the title.

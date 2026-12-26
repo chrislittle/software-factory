@@ -173,8 +173,10 @@ function Get-SfReadCountReset {
         failed read, and -Words, the reason of the step, takes its place.
         -EndsOwnerWait: the label is off, and the step comes only after the end
         of the wait that the comment shows (a question to the decider, the
-        guard) or gives a new reason for the owner (the title). So the status
-        does not show the old wait again. With the label on, the wait stays.
+        guard) or gives a new reason for the owner (the title). For the guard,
+        that end can also be a push after a stale head whose label write
+        failed: the old pair of commits is void then. So the status does not
+        show the old wait again. With the label on, the wait stays.
 
         The stale head stays beside a wait for the owner that the comment
         shows: no run asks the guard then, so nothing is known about the two
