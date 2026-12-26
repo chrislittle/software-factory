@@ -294,4 +294,8 @@ each write, no second write, the write that fails in and after a stop, and a
 label repair that fails. The test with a wrong title and wrong labels held the
 old rule. It has the new one, with a comment.
 
-@@MUT3@@
+Mutation checks: 10 applied, 10 caught. They are: the stop takes nothing away;
+the rule left out for each of the three kinds of stop; a second write after a
+stop that wrote its status; the old read kept after the step limit, and after a
+failed step; the wrong reason; a failed write that nothing catches; and a run
+line with no sentence about that write.
