@@ -1,12 +1,11 @@
 # A job at To sort in the model of GitHub of Coordinator.Tests.ps1: the values
-# and the helpers that more than one of its Describe blocks needs. Moved here
+# and the helpers that its Describe blocks for that job need. Moved here
 # from Coordinator.Tests.ps1 by SF-COORDINATOR-TEST-SPLIT-1, which divided one
 # large block into several, so that no part of the file alone limits a CI run.
 #
 # Dot-source it in a Describe's BeforeAll: the BeforeAll of the file has the
-# model (New-SfFakeGitHub) and the sample texts that it uses. A helper that
-# only one Describe needs stays there. Not named *.Tests.ps1: Pester discovers
-# only test files.
+# model (New-SfFakeGitHub) and the sample texts that it uses. Not named
+# *.Tests.ps1: Pester discovers only test files.
 
 . (Join-Path $PSScriptRoot '_DeciderGitHub.ps1')
 

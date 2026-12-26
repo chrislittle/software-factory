@@ -147,7 +147,8 @@ from 222 to 143 s. This is computed. No CI run has measured it.
   answer counts (1); two answers that disagree count (1); a risky path gives no
   label (2); a title change does not matter (22); a second doubt does not matter
   (2); the To sort label stays (241); the status of another item counts (72); a
-  run after a stop forgets the sentences (103); a decider run that started does
+  run that finds its stored sentences does not go on from them, the
+  `if ($store)` line of the step inputs (103); a decider run that started does
   not count (26); a refused dispatch does not stop the step (1); no scope label
   (212); a stored not sure answer does not stay (2).
   Each new block has at least two of these mutations.
