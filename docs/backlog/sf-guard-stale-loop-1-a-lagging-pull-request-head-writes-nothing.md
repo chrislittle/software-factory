@@ -125,3 +125,27 @@ another builder tested on the same machine.
 Not verified: nobody has seen GitHub keep a late pull request head. The change
 was not run in the sandbox. The one gap that is left is
 SF-PULL-HEAD-LIST-1.
+
+### Review of the joined branch (2026-12-26)
+
+The independent review of fb5feafb said SHIP. It gave three small points:
+
+1. **The count after another account removed the label.** The label rules set
+   the label again, but the status write set `staleHead` to null. After the
+   owner's own removal the count then started at 1, and the design says that
+   the next run makes the job wait again. Now that write keeps the count of the
+   wait. A stop for the round or the work type still sets it to null.
+2. **A branch that is not on GitHub.** Past the limit, the reason told the
+   owner to wait until the branch and the pull request show the same commit.
+   With no branch, that never occurs. Now the reason names the branch, and says
+   to restore it at the head commit of the job, or to close the job ticket.
+   The coordinator gives the step table `staleHeadNoBranch` for this.
+3. **An old reason at Merged and Stopped.** It was there before this item. It
+   is now a case of SF-MERGED-HAND-LABEL-1.
+
+Tests: the step table for each value of `staleHeadNoBranch`, for a removed
+label with the wait shown and not shown, and for a changed round. Whole runs
+for a deleted branch, and for a removal by another account and then by the
+owner, with the lock and with no lock.
+
+@@RES@@

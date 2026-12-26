@@ -548,6 +548,8 @@ function Get-SfNextStep {
         coordinator read the branch again and it did not move
         (SF-GUARD-STALE-LOOP-1). The step stale-head then counts the run.
         With any other value the answer is ask-guard, as for no decision.
+        staleHeadNoBranch comes with it: $true when that read showed no
+        branch, so the reason gives the owner other steps.
         One more optional key: noItemNote, only when the title was read and
         has no item ID: posted, missing or late (Get-SfNoItemNote;
         SF-STATUS-NO-ITEM-1). The job then waits for the owner, before every
@@ -948,6 +950,9 @@ function Get-SfNextStep {
         # wait: the reason is found as for a job with the label (above), so
         # the guard or the scripts are asked first (SF-OWNER-WAIT-REASON-1).
         # A status comment that shows the wait gives its own reason there.
+        # The count of a stale head stays with that wait, so the next stale
+        # head does not start again at 1 (SF-GUARD-STALE-LOOP-1).
+        $labelCtx = $ctx
         if ($Job['labelRules'] -is [System.Collections.IDictionary] -and $Job['labelRules']['ownerWait'] -is [bool] -and $Job['labelRules']['ownerWait']) {
             $flagged = [ordered]@{}
             foreach ($k in $Job.Keys) { $flagged[$k] = $Job[$k] }
@@ -955,10 +960,12 @@ function Get-SfNextStep {
             $found = Get-SfNextStep -Job $flagged
             if ($found.Step -cin 'ask-guard', 'ask-scripts') { return $found }
             if ($found.Reason -cne 'The job waits for the owner.') { $shownReason = $found.Reason }
+            $labelCtx = $ctx.Clone()
+            $labelCtx['staleHead'] = if ($null -ne $found.Status) { $found.Status['staleHead'] } elseif ($read.Result -eq 'ok' -and $read.Status['needsOwner'] -eq $true) { Get-SfStatusStaleHead -Status $read.Status } else { $null }
         }
         $labelStop = Get-SfLabelRuleStop -Rules $Job['labelRules'] -StatusReason $shownReason
         if ($labelStop) {
-            return (Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $base)
+            return (Build-SfNextStepResult -Context $labelCtx -Step 'wait-for-owner' -Reason $labelStop -BaseStatus $base)
         }
     }
 
@@ -1377,7 +1384,8 @@ function Get-SfNextStep {
             if ($null -ne $guard -and $guard['headCommit'] -cne $branchHead -and $Job.Contains('staleHeadStays') -and $Job['staleHeadStays'] -is [bool] -and $Job['staleHeadStays']) {
                 # SF-GUARD-STALE-LOOP-1: the branch did not move, so asking
                 # again can give the same answer in every run. Count it.
-                return (Get-SfStaleHeadStep -Context $ctx -Status $(if ($read.Result -eq 'ok') { $read.Status } else { $null }) -JobCommit $branchHead -GuardCommit $guard['headCommit'] -Now $(if ($Job.Contains('now')) { $Job['now'] } else { $null }))
+                return (Get-SfStaleHeadStep -Context $ctx -Status $(if ($read.Result -eq 'ok') { $read.Status } else { $null }) -JobCommit $branchHead -GuardCommit $guard['headCommit'] -Now $(if ($Job.Contains('now')) { $Job['now'] } else { $null }) `
+                        -NoBranch:($Job['staleHeadNoBranch'] -is [bool] -and $Job['staleHeadNoBranch']))
             }
             if ($null -eq $guard -or $guard['headCommit'] -cne $branchHead) {
                 return (Build-SfNextStepResult -Context $ctx -Step 'ask-guard' -Reason 'CI result passed on the head commit. The coordinator asks the guard.' `

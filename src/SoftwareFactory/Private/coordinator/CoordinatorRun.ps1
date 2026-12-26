@@ -1006,6 +1006,7 @@ function Resolve-SfCoordinatorGuardStep {
         catch { return [pscustomobject]@{ Next = $Next; Stale = 'Not known: the guard read another head commit than the job has, and the coordinator could not read the branch again. It wrote nothing for the job. The next run asks the guard again.'; Moved = $false } }
         if ($branchNow -is [string] -and $branchNow -cne $commit) { return [pscustomobject]@{ Next = $Next; Stale = (Get-SfCoordinatorStaleGuardWords); Moved = $true } }
         $doc['staleHeadStays'] = $true
+        $doc['staleHeadNoBranch'] = ($null -eq $branchNow)
     }
     $doc['guardDecision'] = $decision
     [pscustomobject]@{ Next = (Get-SfNextStep -Job $doc); Stale = $null; Moved = $false }

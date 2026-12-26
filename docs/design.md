@@ -4465,7 +4465,9 @@ reach the owner. Nobody has measured such a lag.
   give a time from before the good run.
 - One count stays there: the one of a wait for the owner that the status
   comment shows. No run asks the guard during that wait, so nothing is known
-  about the two heads. The reason of the wait stays correct with its count.
+  about the two heads. The reason of the wait stays correct with its count. The
+  count also stays when another account removed the label and the label rules
+  set it again.
 - A run with a failed read proves nothing about the two heads: it keeps
   `staleHead` as it was, also beside the read wait mark. The second read of
   the branch is such a read: if it fails, the run takes no count away.
@@ -4484,6 +4486,10 @@ reach the owner. Nobody has measured such a lag.
   `needsOwner` true (SF-OWNER-WAIT-REASON-1).
 - Under the limit, the status comment is the only write, and the job stays at
   CI. The reason names the two commits.
+- Past the limit, the reason also says what the owner does. If the second read
+  shows no branch, the branch can never show the commit of the pull request.
+  Then the owner restores the branch at the head commit of the job, or closes
+  the job ticket to stop the job.
 - Past the limit, the run writes the status comment with the owner flag, then
   adds `factory:needs-owner`. The status comes first, so a stop between the
   two writes keeps the reason: the next run finds the same two commits and

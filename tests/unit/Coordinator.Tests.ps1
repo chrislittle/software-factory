@@ -11626,6 +11626,8 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
         $gh.refs.Remove('refs/heads/factory/job-7')
         $null = Invoke-SfStaleRun
         (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 1
+        foreach ($n in 1..2) { $gh.clock = $gh.clock.AddMinutes(61); $null = Invoke-SfStaleRun }
+        (Get-SfStatusDoc $gh).reason | Should -BeLike '*The branch factory/job-7 is not on GitHub. Restore the branch at the head commit of the job.*'
     }
 
     It 'a good run between: the count goes, and the next stale head starts at 1 with its own time' {
@@ -11900,6 +11902,13 @@ Describe 'Invoke-SfCoordinatorRun: a pull request head that stays behind the bra
             $want = if ($Prefix) { "$(InModuleScope SoftwareFactory { Get-SfOwnerWaitRemovedWords }) The reason was: $($first.reason)" } else { $first.reason }
             (Get-SfStatusDoc $gh).reason | Should -BeExactly $want
             (Get-SfStatusDoc $gh).needsOwner | Should -BeTrue
+            # The count stays with its wait, so the owner's own removal gives
+            # the wait again in the next run, not 2 hours later.
+            (Get-SfStatusDoc $gh).staleHead.runs | Should -Be 3
+            Add-SfFakeLabelEvent -Gh $gh -Issue 7 -Name 'factory:needs-owner' -Kind unlabeled
+            Invoke-SfHourly $gh $Lock 1
+            $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly $first.reason
         }
 
         It 'the wait of a stale head, the heads agree and the owner removes the label: the guard''s answer is written, and no count is left' {

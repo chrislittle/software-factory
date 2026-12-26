@@ -17,7 +17,14 @@ comment stays as it was.
 A stopped job whose title has no item ID has the same result, because the
 document then has no item ID.
 
-Measured 2026-12-25 with the fake GitHub of `Coordinator.Tests.ps1`, two runs
+A third case is an old reason. At Merged and Stopped, an earlier wait for the
+owner keeps its sentence in the status comment after the label
+`factory:needs-owner` goes. The owner then reads a wait that has ended. The
+review of SF-GUARD-STALE-LOOP-1 found this case on 2026-12-26 by a read of the
+code, for the reason with the two head commits. The case was there before that
+item, also for the older reason about two different heads.
+
+Measured 2026-12-25 for the first two cases, with the fake GitHub of `Coordinator.Tests.ps1`, two runs
 for each case. No comment was written.
 
 ## What it must prove
@@ -25,5 +32,8 @@ for each case. No comment was written.
 - With the label set by hand on a merged job, the step table makes no status
   document that the schema refuses, and the merge record in the status comment stays.
 - The same for a stopped job whose title has no item ID.
+- At Merged and at Stopped, with the label gone, the status comment does not
+  keep the sentence of an earlier wait for the owner. The merge record stays.
+  One test has the reason with the two head commits of a stale head.
 - The reason that the run gives is true, and it is not a failed write.
 - A mutation check for each rule.

@@ -4929,6 +4929,40 @@ Describe 'the step table: a stale head that stays (SF-GUARD-STALE-LOOP-1, design
         $out.Status.staleHead | Should -BeNullOrEmpty
     }
 
+    It 'past the limit with no branch in the second read: the owner restores the branch or stops the job (<Given>)' -ForEach @(
+        @{ Given = 'true'; Value = $true; None = $true }, @{ Given = 'false'; Value = $false; None = $false }, @{ Given = 'a word'; Value = 'yes'; None = $false }
+    ) {
+        $out = Get-SfStaleStep (New-SfStaleStatus 2) -Change @{ staleHeadNoBranch = $Value }
+        $out.NeedsOwner | Should -BeTrue
+        $end = if ($None) { "The branch factory/job-$($out.Status.issue) is not on GitHub. Restore the branch at the head commit of the job. When the pull request shows the same commit, remove the label factory:needs-owner. To stop the job, close the job ticket." }
+        else { 'Look at the head commit of the pull request on GitHub. When the branch and the pull request show the same commit, remove the label factory:needs-owner.' }
+        $out.Reason | Should -BeExactly "$script:staleWhat The two commits differ for 2 hours or more, since 2026-12-24 09:30 UTC. $end"
+    }
+
+    It 'another account removed the label of <What>: the label comes back and the count stays (<Runs> runs)' -ForEach @(
+        @{ What = 'a wait that the status shows'; Before = 2; Shown = $true; Runs = 3 }
+        @{ What = 'a wait that the status does not show, past the limit'; Before = 2; Shown = $false; Runs = 3 }
+        @{ What = 'a wait that the status does not show, under the limit'; Before = 0; Shown = $false; Runs = 1 }
+    ) {
+        $status = if ($Before) { New-SfStaleStatus $Before } else { $null }
+        if ($Shown) { $status = (Get-SfStaleStep $status).Status }
+        $removed = @{ labelRules = [ordered]@{ ownerWait = $true; round = $null; workType = $null; known = $true } }
+        if ($Shown) { $removed.guardDecision = $null }
+        $out = Get-SfStaleStep $status -Change $removed
+        $out.Reason | Should -BeLike 'An account that is not an owner removed the label*'
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        $out.Status.needsOwner | Should -BeTrue
+        $out.Status.staleHead.runs | Should -Be $Runs
+        $out.Status.staleHead.guardCommit | Should -BeExactly $script:A
+    }
+
+    It 'another account changed the round after a wait for a stale head ended: that wait is another one, and the count goes' {
+        $first = Get-SfStaleStep (New-SfStaleStatus 2)
+        $out = Get-SfStaleStep $first.Status -Change @{ guardDecision = $null; labelRules = [ordered]@{ ownerWait = $false; round = 'The round changed.'; workType = $null; known = $true } }
+        $out.Reason | Should -BeExactly 'The round changed.'
+        $out.Status.staleHead | Should -BeNullOrEmpty
+    }
+
     It 'the owner removed the label, and the two commits still differ: the job waits for the owner again' {
         $first = Get-SfStaleStep (New-SfStaleStatus 2)
         $out = Get-SfStaleStep $first.Status -Now $script:t0.AddMinutes(5)

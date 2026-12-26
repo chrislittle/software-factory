@@ -25,16 +25,20 @@ function Get-SfStaleHeadWords {
     <#
         The reason of a stale head that stays, with the two commits. The words
         change only when the count or the time does, so a run after the third
-        one writes nothing new.
+        one writes nothing new. -NoBranch: the name of the job's branch when
+        GitHub shows no such branch. Then the branch and the pull request can
+        never show the same commit, so the owner gets other steps.
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param([Parameter(Mandatory)][string]$JobCommit, [Parameter(Mandatory)][string]$GuardCommit, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit)
+    param([Parameter(Mandatory)][string]$JobCommit, [Parameter(Mandatory)][string]$GuardCommit, [Parameter(Mandatory)][object]$Counted, [Parameter(Mandatory)][object]$Limit, [Parameter()][AllowEmptyString()][string]$NoBranch)
     $hours = $Limit.Minutes / 60
     $since = (ConvertTo-SfUtcSecond $Counted.Since).ToString('yyyy-MM-dd HH:mm', [System.Globalization.CultureInfo]::InvariantCulture)
     $what = "Not known: which commit is the head of the pull request. The head commit of the job is $(Get-SfShortCommit $JobCommit), and the pull request gives the guard the head commit $(Get-SfShortCommit $GuardCommit)."
     if ($Counted.OverLimit) {
-        return "$what The two commits differ for $hours hours or more, since $since UTC. Look at the head commit of the pull request on GitHub. When the branch and the pull request show the same commit, remove the label factory:needs-owner."
+        $what = "$what The two commits differ for $hours hours or more, since $since UTC."
+        if ($NoBranch) { return "$what The branch $NoBranch is not on GitHub. Restore the branch at the head commit of the job. When the pull request shows the same commit, remove the label factory:needs-owner. To stop the job, close the job ticket." }
+        return "$what Look at the head commit of the pull request on GitHub. When the branch and the pull request show the same commit, remove the label factory:needs-owner."
     }
     $time = "The coordinator counts the time from $since UTC."
     if (-not $Counted.TimeKnown) { $time = "Not known: the time of the first run with these two commits. $time" }
@@ -50,10 +54,11 @@ function Get-SfStaleHeadStep {
         owner: the status comment first, then the label, so a stop between
         the two keeps the reason. Never a pass (hard rule 13): no other action
         comes with it. -Status is the status comment as it is now, or $null.
+        -NoBranch: GitHub shows no branch of the job.
         -Now that is no time is Not known.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][string]$JobCommit, [Parameter(Mandatory)][string]$GuardCommit, [Parameter()][AllowNull()][object]$Now)
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter()][AllowNull()][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][string]$JobCommit, [Parameter(Mandatory)][string]$GuardCommit, [Parameter()][AllowNull()][object]$Now, [Parameter()][switch]$NoBranch)
     if ($Now -isnot [DateTimeOffset]) {
         return (Build-SfNextStepResult -Context $Context -Step 'wait-for-owner' -Reason 'Not known: the pull request gives the guard another head commit than the job has. The coordinator gave no time for this run.')
     }
@@ -63,5 +68,5 @@ function Get-SfStaleHeadStep {
     $counted = Get-SfRunCount -Count $(if ($same) { $held['runs'] } else { 0 }) -Since $(if ($same) { $held['since'] } else { $null }) -Now $Now -Runs $limit.Runs -Minutes $limit.Minutes
     $countCtx = $Context.Clone()
     $countCtx['staleHead'] = [ordered]@{ jobCommit = $JobCommit; guardCommit = $GuardCommit; runs = $counted.Count; since = $counted.Since }
-    Build-SfNextStepResult -Context $countCtx -Step 'stale-head' -OwnerFlag:$counted.OverLimit -Reason (Get-SfStaleHeadWords -JobCommit $JobCommit -GuardCommit $GuardCommit -Counted $counted -Limit $limit)
+    Build-SfNextStepResult -Context $countCtx -Step 'stale-head' -OwnerFlag:$counted.OverLimit -Reason (Get-SfStaleHeadWords -JobCommit $JobCommit -GuardCommit $GuardCommit -Counted $counted -Limit $limit -NoBranch $(if ($NoBranch) { Get-SfJobBranchName -Issue $Context['issue'] } else { '' }))
 }
