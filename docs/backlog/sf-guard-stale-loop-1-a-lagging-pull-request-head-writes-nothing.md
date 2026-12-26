@@ -176,4 +176,19 @@ with no item ID after the owner ended the wait; for Merged and Stopped with the
 label removed, with no label, and with a part that nobody can read; and for a
 work type label that no status document can hold.
 
-@@RES@@
+The end of SF-READ-WAIT-TIME-1 (fef09f29) is in the branch too. A title with no
+item ID drops the sentences of what "done" means again, and the list of actions
+is a new list. SF-OWNER-WAIT-ENDED-BY-1 has the part that is left: at Merged, at
+Stopped and for the title, no code checks who took the label off. That item now
+names the count of a stale head too.
+
+Mutation checks of this join: 16 applied, 16 caught. Four of them are earlier ones
+on lines that the join changed. One was not caught at first: a late comment about
+the title, beside a wait that the owner ended. It has a test now. The ones for
+the coordinator ran against the copy with only some groups of tests, before the
+merge of fef09f29. The five for the refused document and the label ran again after it.
+
+Checks after fef09f29: `Coordinator.Tests.ps1` 1507 passed, `StepTable.Tests.ps1` 855,
+`DoneMeans.Tests.ps1` 194, `CoordinatorNoMerge.Tests.ps1` 126, `ReadWait.Tests.ps1` 40,
+20 more test files and the 14 node test files, with no failure. The full suite
+did not run on this branch.
