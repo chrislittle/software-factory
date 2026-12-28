@@ -1,8 +1,9 @@
 # SF-CI-FAST-TIMES-1: the split uses the times of CI on both systems, and the CI time is measured
 
-**OPEN.** Filed 2026-12-25 by SF-CI-FAST-1. Kind: CI, measurement.
+**DONE 2026-12-28.** PR: fix/sf-ci-fast-times-1-one-slow-machine-cannot-spoil-the-split.
+Filed 2026-12-25 by SF-CI-FAST-1. Kind: CI, measurement.
 
-> **Open board** | Open work | 43 | **SF-CI-FAST-TIMES-1** | **The tool can make the plan of the shares from several CI runs, and a slow machine cannot spoil it. The new times are not written yet** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares, so one slow machine no longer makes a run pass 5 minutes** |
 
 ## What it is
 
@@ -35,8 +36,8 @@ The work, after the first CI run of SF-CI-FAST-1:
 
 ## What is built (2026-12-26)
 
-The item stays open. The tool is ready, and `tests/test-timings.json` still has
-the computed times.
+On this day the tool was ready, and `tests/test-timings.json` still had the
+computed times. The Done section has the new times.
 
 ### What was wrong
 
@@ -229,7 +230,7 @@ blocks too, the warning for 2 runs, the warning for 1 run when all rest on 1, a
 file with no block time, and a run without the file. The 51 checks of this tool
 from the first round were done again on the new code: 51 caught.
 
-### What waits
+### What waited on 2026-12-26
 
 SF-COORDINATOR-TEST-SPLIT-1 was merged on 2026-12-26 (main at 38e7547d). Two CI
 runs have its new block names. Both passed. The seconds of each job, for shares
@@ -259,3 +260,91 @@ The steps:
    The review of the tool said SHIP on 7d1c0101. Main was merged in after it.
 
 New item: SF-CI-SLOW-MACHINE-1, for a slow machine while a run is on.
+
+## Done (2026-12-28)
+
+### The eight runs
+
+Each run is from after main at 38e7547d, and each passed. For its
+"speed", the time of each file that a job ran whole is divided by the median of
+that file in the eight runs of its system. The speed is the median of those
+numbers. 1.00 is a usual machine, and 2.00 takes twice as long.
+
+| Run | Start to `CI result` | Longest group | Slowest job | Its speed |
+|---|---|---|---|---|
+| 52025929350, pull request | 337 s | 298 s | Linux 4 | 1.22 |
+| 52026589713, main | 337 s | 291 s | Linux 2 | 1.16 |
+| 52325634843, pull request | 329 s | 284 s | Linux 3 | 1.16 |
+| 52326738684, main | 348 s | 294 s | Windows 2 | 1.48 |
+| 52332707369, pull request | 281 s | 220 s | Windows 1 | 1.08 |
+| 52337545987, main | 352 s | 297 s | Windows 4 | 1.35 |
+| 52340226689, pull request | 386 s | 330 s | Linux 1 | 1.40 |
+| 52341459834, main | 402 s | 346 s | Windows 1 | 1.76 |
+
+**Why the last two are the slowest: one slow machine in each.** They have the
+same split. Linux share 1 took 330 s in the first and 202 s in the second.
+Windows share 1 took 186 s and then 346 s. More tests are a small part.
+`DeciderWorkflow` takes 38 s, and `JobPullRequest` and `ReviewerSourceMatch`
+less. These three and `ReadWait` had no entry in `tests/test-timings.json`, so
+their weight was a guess, and the split was less even.
+
+No job reached 3 times the others, so the tool left none out.
+
+### The new times
+
+`tests/test-timings.json` has the median of the eight runs. Each of the 101 test
+files of main has a time. `TestTimings.Tests.ps1` is new in this change, so no
+CI log has it. It takes about 9 s on a container, and the split gives it the
+median of the other files.
+
+All files take 3225 s. The computed times said 1926 s.
+
+### The count of shares: 7 on each system
+
+The new times alone are not enough. The table is computed: 4000 runs, each with
+the plan, the median times of each system, a speed for each job drawn from the
+32 real jobs of that system, and 60 s for the start, the set-up and
+`CI result` (39 to 61 s in the eight runs).
+
+| Shares | A heavy file is cut at | Longest group | Middle run | 9 of 10 runs below | Longest run | Runs under 300 s |
+|---|---|---|---|---|---|---|
+| 4 | 1/16 | 227 s | 325 s | 395 s | 422 s | 17% |
+| 5 | 1/16 | 202 s | 299 s | 342 s | 358 s | 53% |
+| 8 | 1/16 | 202 s | 295 s | 340 s | 352 s | 58% |
+| 6 | 1/24 | 150 s | 254 s | 295 s | 314 s | 97% |
+| **7** | **1/28** | **133 s** | **229 s** | **262 s** | **284 s** | **100%** |
+| 8 | 1/28 | 126 s | 211 s | 243 s | 255 s | 100% |
+
+- **More shares need a finer cut.** With the cut of 1/16, one part of the
+  coordinator tests sets the limit, and 8 shares are no better than 6. So
+  `Get-SfPartCount` now has 1/28: 7 shares of 4 groups. A test compares that
+  number with the shares of `ci.yml`.
+- **6 shares** leave no room for new tests.
+- **8 shares** are 18 s faster, and take 2 more places. A run has 16 jobs with 7
+  shares: 15 at once, and then `CI result`. A Free account has 20 at once
+  (https://docs.github.com/en/actions/reference/limits, read 2026-12-28). The
+  plan of the account is not known. Two runs at the same time can wait for each
+  other. With 4 shares they did not.
+- **The same count on both systems:** each has slow machines, and their times
+  are almost the same (the files that run whole: 2393 s on Linux, 2272 s on
+  Windows).
+
+A machine that is 6 times slower, as in run 51995134978, still makes a run long
+(SF-CI-SLOW-MACHINE-1). No test is cut, skipped or weaker, and the limit of a job
+is still 30 minutes.
+
+### Measured with 7 shares
+
+The first run of the pull request is written here before the merge.
+
+### Tests and mutation checks
+
+`PesterParallelParts.Tests.ps1` has two more tests, one for each test job: the
+cut has the count of groups that `ci.yml` has. The other numbers of that file
+follow the new cut.
+
+Mutation checks: 4 applied, 4 caught.
+
+- The cut at 1/16, and at 1/27.
+- A matrix of 6 shares with the cut of 1/28.
+- A share with no output in `ci.yml` (`CiResult.Tests.ps1` catches it).

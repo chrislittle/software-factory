@@ -28,7 +28,10 @@ What no change may do:
 - A slow machine is not a failed test. A run must not say that it is.
 - A share that did not run all its tests must not count as passed.
 
-How often a machine is slow is not known: this is 1 job of 48.
+How often a machine is that slow is not known: this is 1 job of 48. In the 64 jobs
+of eight later runs (2026-12-26 to 2026-12-28) the slowest was at 1.76 times the
+usual time. The 7 shares of SF-CI-FAST-TIMES-1 have room for that, and not for 6
+times.
 
 ## Possible ways (nothing is decided)
 
