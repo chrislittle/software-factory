@@ -211,17 +211,23 @@ function Get-SfJobBranchName {
 
 function New-SfJobPullRequestText {
     <#
-        The title and the text of the pull request the coordinator opens for
-        a job (design sections 4 and 5; SF-COORDINATOR-2). The title is the
+        The title and the text of the pull request of a job (design sections
+        4, 5 and 14.5; SF-COORDINATOR-2). The title is the
         job ticket's title, which starts with the item ID, as one clean line
         of at most 200 characters; with no title it is "Job #<issue>". The
         text is fixed: one "Closes #<issue>" line (Get-SfClosedIssueNumber
-        reads it) and one plain line. It holds no text from the job ticket,
+        reads it), one line that says who opened it (-OpenedBy), and one line
+        that says not to merge it by hand: the pull request of a cloud builder
+        is open before the review (SF-ACTIONS-HOST-PR-1). It holds no text from the job ticket,
         and no line that a reader of records takes as one: no verdict,
         worker, lock or status line, and no HTML comment.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][long]$Issue, [Parameter()][AllowNull()][AllowEmptyString()][string]$Title)
+    param(
+        [Parameter(Mandatory)][long]$Issue,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Title,
+        [Parameter(Mandatory)][ValidateSet('coordinator', 'builder', IgnoreCase = $false)][string]$OpenedBy
+    )
     # Anybody with write access can edit the job ticket's title. It goes
     # into the title only, as one line: each control character (a line
     # break among them) becomes a space, each run of white space one space,
@@ -233,8 +239,25 @@ function New-SfJobPullRequestText {
     $branch = Get-SfJobBranchName -Issue $Issue
     [pscustomobject]@{
         title = $clean
-        body  = "Closes #$Issue`n`nThe Software Factory coordinator opened this pull request from the branch $branch."
+        body  = "Closes #$Issue`n`n$(if ($OpenedBy -ceq 'builder') { 'A Software Factory builder' } else { 'The Software Factory coordinator' }) opened this pull request from the branch $branch." +
+        "`nDo not merge it by hand. The factory merges it after the review and the guard."
     }
+}
+
+function Test-SfCoordinatorOpensPullRequest {
+    <#
+        True when the coordinator of this run opens the pull request of a job
+        that has none (design section 14.5, Who opens the job's pull request;
+        SF-ACTIONS-HOST-PR-1). The lock names the host
+        (Get-SfCoordinatorHostProblem). comments: $true. none, the GitHub
+        Actions host: $false, because its token only reads pull requests.
+        Anything else: $null, Not known, and the step table opens none.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Lock)
+    if ($Lock -ceq 'comments') { return $true }
+    if ($Lock -ceq 'none') { return $false }
+    $null
 }
 
 function Test-SfOpenedPullRequestsListed {
@@ -936,7 +959,9 @@ function ConvertTo-SfCoordinatorJob {
         and mergedInError, and the context: sources (the coordinator's),
         trustedSources (every trusted source of the settings file), owners,
         registry, now (the clock, read after the comments, for the time limit
-        of each worker; SF-WORKER-TIME-LIMIT-1), mergeCall and repository (the merge command that the status
+        of each worker; SF-WORKER-TIME-LIMIT-1), mergeCall, opensPullRequest
+        ($false on the GitHub Actions host; SF-ACTIONS-HOST-PR-1; missing, it
+        is Not known) and repository (the merge command that the status
         comment names; SF-COORDINATOR-GUARD-1), and at Ready with no work type label
         itemFile (@{ path; found; text }, the item file from the default
         branch), itemError and settings (Read-SfTargetSettings) for routing
@@ -1185,6 +1210,7 @@ function ConvertTo-SfCoordinatorJob {
         routing       = $routing
         testRecord    = $testRecord
         labelRules    = $labelRules
+        opensPullRequest = $Read['opensPullRequest']
     }
     if ($noItemNote) { $job['noItemNote'] = $noItemNote }
     if ($null -ne $workTypeAnswer) { $job['workTypeAnswer'] = $workTypeAnswer }

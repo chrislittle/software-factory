@@ -27,5 +27,15 @@ stops every merge.
 - A Pester test: the bootstrap plan of a target with the cloud scheduled
   task coordinator and the merge workflow asked for holds the module copy
   and `.github/workflows/factory-merge.yml`, with a mutation check.
+- A Pester test: the same target gets `.github/workflows/factory-decider.yml`
+  when it is public and the decider workflow is on (the note below), with a
+  mutation check.
 - Or a Pester test: the readiness check names the missing merge workflow
   when the merge identity ruleset is on, with a mutation check.
+
+## Note from SF-DECIDER-WORKFLOW-1 (2026-12-28)
+
+The decider workflow runs the same module copy. So a public target whose
+coordinator is a cloud scheduled task gets no decider workflow either
+(`Get-SfDeciderWorkflowPlan`), and Your actions says why. The copy that the
+Copilot start workflow brings is enough for the decider workflow.

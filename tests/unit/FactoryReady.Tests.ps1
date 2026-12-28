@@ -61,7 +61,7 @@ BeforeAll {
     }
 
     function Get-SfLine { param($Lines, [string]$Check) @($Lines | Where-Object Check -eq $Check)[0] }
-    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Comment limit', 'Worker admin rights')
+    $script:checks = @('Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Reviewer source', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Comment limit', 'Worker admin rights')
 
     function Set-SfReadySources {
         <# A copy of the ready target whose settings file has these trusted sources (and owners). #>
@@ -98,7 +98,12 @@ Describe 'Test-SfFactoryReady' {
     It 'says Passed for each thing on a target that has them' {
         $lines = Invoke-SfReady $script:readyTarget
         @($lines.Check) | Should -Be $script:checks
-        foreach ($l in $lines) { $l.Result | Should -Be 'Passed' -Because "$($l.Check): $($l.Detail)" }
+        # SF-REVIEWER-SOURCE-MATCH-1: no target can have both reviewer lines
+        # Passed today. The line Reviewer identity needs a reviewer GitHub App
+        # as the source, and no reviewer posts as one yet (SF-REVIEWER-APP-1).
+        foreach ($l in @($lines | Where-Object Check -CNE 'Reviewer source')) { $l.Result | Should -Be 'Passed' -Because "$($l.Check): $($l.Detail)" }
+        (Get-SfLine $lines 'Reviewer source').Result | Should -Be 'Missing'
+        (Get-SfLine $lines 'Reviewer source').Detail | Should -Match 'SF-REVIEWER-APP-1'
         (Get-SfLine $lines 'Coordinator').Detail | Should -Match 'It is not proven'
     }
 
@@ -120,6 +125,7 @@ Describe 'Test-SfFactoryReady' {
         (Get-SfLine $lines 'Control issue').Result | Should -Be 'Not known'
         (Get-SfLine $lines 'Coordinator').Result | Should -Be 'Not known'
         (Get-SfLine $lines 'Work-type scripts').Result | Should -Be 'Not known'
+        (Get-SfLine $lines 'Reviewer source').Result | Should -Be 'Not known'
     }
 
     It 'says the branch protection is Not known when the read did not answer' {
@@ -227,7 +233,7 @@ Describe 'Test-SfFactoryReady' {
     It 'says the reviewer identity is Passed for a reviewer GitHub App that no builder or coordinator uses' {
         $line = Get-SfLine (Invoke-SfReady $script:readyTarget) 'Reviewer identity'
         $line.Result | Should -Be 'Passed'
-        $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder, coordinator or decider.'
+        $line.Detail | Should -BeExactly 'The settings file trusts contoso-review[bot] for the reviewer and the security reviewer. It gives that account to no builder, coordinator or decider.'
     }
 
     # SF-FAIL-BEFORE-PASS-AFTER-1, review round 1: with the test record check
@@ -248,7 +254,7 @@ Describe 'Test-SfFactoryReady' {
             $line.Detail | Should -BeExactly 'The test record source posts as Contoso-Owner. A builder, the coordinator or the decider can also post as that account. Give the part that writes the test record a GitHub App of its own.'
         }
         else {
-            $line.Detail | Should -BeExactly 'The reviewer and the security reviewer post as contoso-review[bot]. The settings file gives that account to no builder, coordinator or decider.'
+            $line.Detail | Should -BeExactly 'The settings file trusts contoso-review[bot] for the reviewer and the security reviewer. It gives that account to no builder, coordinator or decider.'
         }
     }
 

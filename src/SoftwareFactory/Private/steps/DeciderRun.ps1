@@ -1,8 +1,10 @@
 # The decider workflow's own logic around the model (design section 6, What
 # the model reads and writes; SF-DECIDER-PROMPT-1). The workflow is
-# SF-DECIDER-WORKFLOW-1: it reads GitHub through the boundary, calls these
-# functions, runs the model with the fixed prompt Templates/decider.prompt.md,
-# and posts the comment that New-SfDeciderAnswerComment gives.
+# Templates/bootstrap/factory-decider.yml (SF-DECIDER-WORKFLOW-1). Its three
+# cmdlets (Initialize-, Read- and Publish-SfDeciderAnswer) read GitHub through
+# the boundary, call these functions, and post the comment that
+# New-SfDeciderAnswerComment gives. The model runs between them, with the fixed
+# prompt Templates/decider.prompt.md.
 #
 # Why the model writes only the answer data, and the factory writes the
 # comment: the reader of the answer (Get-SfJobFactsAnswer) needs one exact
@@ -70,21 +72,29 @@ function Get-SfDeciderRun {
     .SYNOPSIS
         Says whether one run of the decider workflow answers for a job ticket.
     .DESCRIPTION
+        -Question: the comment id of the question that started this run. The
+        run answers no other question: an old run can still work when the
+        owner repaired the item and the coordinator asked again (design
+        section 6, A run answers only its own question).
         -Issue: the job ticket, as GitHub gives it (number, title, body).
         -Comments, -TrustedSources, -Owners, -CoordinatorSources, -Now: as
         for Get-SfJobFactsAnswer, which this function asks. So the trust
         rules of the question record and of the answer are one rule.
         Returns Answer, Item, ItemPath and Cause (one plain sentence):
         - ask: the coordinator's question for this job ticket and the item of
-          its title waits for an answer (Get-SfJobFactsAnswer says waits).
+          its title waits for an answer (Get-SfJobFactsAnswer says waits), and
+          -Question is a question that counts and is less than 30 minutes old.
+          It need not be the newest: two coordinator runs can write two, and
+          the coordinator starts the oldest one after a stop.
           Item is the item ID. ItemPath is the item file that the job ticket
           names (Get-SfJobTicketItemPath), or $null.
-        - skip: no question waits, the decider answered already, the answers
+        - skip: no such question waits, the decider answered already, the answers
           are Not known, or the title names no item. The run writes nothing.
         It throws when the job ticket is not a GitHub issue: the read failed.
     #>
     [CmdletBinding()]
     param(
+        [Parameter(Mandatory)][long]$Question,
         [Parameter()][AllowNull()][object]$Issue,
         [Parameter()][AllowNull()][object[]]$Comments,
         [Parameter()][AllowNull()][object[]]$TrustedSources,
@@ -99,7 +109,11 @@ function Get-SfDeciderRun {
     if (-not $item) { return (& $skip 'The title of the job ticket names no item.') }
     $read = Get-SfJobFactsAnswer -Comments $Comments -Job $number -Item $item -TrustedSources $TrustedSources -Owners $Owners -CoordinatorSources $CoordinatorSources -Now $Now
     switch -CaseSensitive ($read.Result) {
-        'waits' { return [pscustomobject]@{ Answer = 'ask'; Item = $item; ItemPath = (Get-SfJobTicketItemPath -Issue $Issue); Cause = $null } }
+        'waits' {
+            $own = @($read.Questions | Where-Object { $_.Id -eq $Question -and ($Now - $_.At).TotalMinutes -lt (Get-SfDeciderAnswerMinutes) })
+            if (-not $own.Count) { return (& $skip 'The question of this run does not wait for an answer.') }
+            return [pscustomobject]@{ Answer = 'ask'; Item = $item; ItemPath = (Get-SfJobTicketItemPath -Issue $Issue); Cause = $null }
+        }
         'answer' { return (& $skip 'The decider answered already.') }
     }
     & $skip $(if ($read.Cause) { [string]$read.Cause } else { 'No question of the coordinator waits for an answer.' })

@@ -172,8 +172,10 @@ function New-SfCoordinatorPullRequest {
         (SF-COORDINATOR-2). POST /repos/{owner}/{repo}/pulls with title,
         head, base and body (docs.github.com/en/rest/pulls/pulls#create-a-pull-request,
         read 2026-11-29: head is "The name of the branch where your changes
-        are implemented"; 201 is created, 422 is validation failed). The page
-        names no fine-grained permission for the call.
+        are implemented"; 201 is created, 422 is validation failed). The call
+        needs the repository permission Pull requests, write (the permission
+        data of GitHub's pages in the public github/docs repository, read
+        2026-12-28).
 
         The path is exactly repos/<owner>/<repo>/pulls, one line of the list
         of calls (Get-SfGitHubWriteShape). Invoke-SfGitHubCall never

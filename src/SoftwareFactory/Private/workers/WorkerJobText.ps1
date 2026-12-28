@@ -48,6 +48,51 @@ function ConvertTo-SfWorkerJobTextLine {
     }
 }
 
+function Get-SfWorkerStartRecordRead {
+    <#
+    .SYNOPSIS
+        The start record that a worker names, when it is a running one of the
+        coordinator that nobody edited.
+    .DESCRIPTION
+        The one check for each command that a worker runs with the comment id
+        of its start record: Get-SfWorkerJobText and Open-SfJobPullRequest
+        (SF-ACTIONS-HOST-PR-1). The parameters are those of
+        Get-SfWorkerJobTextAnswer.
+
+        Returns Reason ($null when the start record counts), Worker (as
+        Get-SfJobWorkers gives it), Start (the comment) and Sources (the
+        trusted sources in the shape that the record readers take).
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter()][AllowNull()][object[]]$Comments,
+        [Parameter()][AllowNull()][object[]]$TrustedSources,
+        [Parameter()][AllowNull()][string[]]$Owners,
+        [Parameter(Mandatory)][long]$Issue,
+        [Parameter(Mandatory)][long]$StartRecord
+    )
+    $refuse = { param([string]$Why) [pscustomobject]@{ Reason = $Why; Worker = $null; Start = $null; Sources = @() } }
+    if ($null -eq $Comments) { return (& $refuse 'The command could not read the comments of the job ticket.') }
+    $sources = @(@($TrustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] })
+    $coordinator = @($sources | Where-Object { $_['kind'] -ceq 'coordinator' })
+    if (-not $coordinator.Count) { return (& $refuse 'The settings file names no coordinator source (trustedSources).') }
+    $read = Get-SfJobWorkers -Comments $Comments -CoordinatorSources $coordinator -TrustedSources $sources -Owners $Owners
+    if (-not $read.Known) { return (& $refuse 'The command could not read the state of the workers of the job ticket.') }
+    $mine = @($read.Workers | Where-Object { [long]$_['id'] -eq $StartRecord })
+    if ($mine.Count -ne 1) { return (& $refuse "Comment $StartRecord is not a start record of the coordinator on issue $Issue.") }
+    $start = @($Comments | Where-Object { [long]$_['id'] -eq $StartRecord })[0]
+    # An edit keeps the id and the author of the comment. The coordinator
+    # never edits a start record, so an edited one holds the words of somebody
+    # else (the rule of Get-SfJobWorkers and Get-SfJobRecord for a record).
+    $made = $start['created_at']
+    $changed = $start['updated_at']
+    if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) {
+        return (& $refuse 'The start record changed after the coordinator wrote it.')
+    }
+    if ($mine[0]['state'] -cne 'running') { return (& $refuse 'The start record has its end record.') }
+    [pscustomobject]@{ Reason = $null; Worker = $mine[0]; Start = $start; Sources = $sources }
+}
+
 function Get-SfWorkerJobTextAnswer {
     <#
     .SYNOPSIS
@@ -73,27 +118,12 @@ function Get-SfWorkerJobTextAnswer {
         [Parameter(Mandatory)][long]$Issue,
         [Parameter(Mandatory)][long]$StartRecord
     )
-    if ($null -eq $Comments) { return (New-SfWorkerJobTextRefusal -Reason 'The command could not read the comments of the job ticket.') }
-    $sources = @(@($TrustedSources) | Where-Object { $_ -is [System.Collections.IDictionary] })
-    $coordinator = @($sources | Where-Object { $_['kind'] -ceq 'coordinator' })
-    if (-not $coordinator.Count) { return (New-SfWorkerJobTextRefusal -Reason 'The settings file names no coordinator source (trustedSources).') }
-
     # ---- the start record ----
-    $read = Get-SfJobWorkers -Comments $Comments -CoordinatorSources $coordinator -TrustedSources $sources -Owners $Owners
-    if (-not $read.Known) { return (New-SfWorkerJobTextRefusal -Reason 'The command could not read the state of the workers of the job ticket.') }
-    $mine = @($read.Workers | Where-Object { [long]$_['id'] -eq $StartRecord })
-    if ($mine.Count -ne 1) { return (New-SfWorkerJobTextRefusal -Reason "Comment $StartRecord is not a start record of the coordinator on issue $Issue.") }
-    $worker = $mine[0]
-    $start = @($Comments | Where-Object { [long]$_['id'] -eq $StartRecord })[0]
-    # An edit keeps the id and the author of the comment. The coordinator
-    # never edits a start record, so an edited one holds the words of somebody
-    # else (the rule of Get-SfJobWorkers and Get-SfJobRecord for a record).
-    $made = $start['created_at']
-    $changed = $start['updated_at']
-    if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) {
-        return (New-SfWorkerJobTextRefusal -Reason 'The start record changed after the coordinator wrote it.')
-    }
-    if ($worker['state'] -cne 'running') { return (New-SfWorkerJobTextRefusal -Reason 'The start record has its end record.') }
+    $read = Get-SfWorkerStartRecordRead -Comments $Comments -TrustedSources $TrustedSources -Owners $Owners -Issue $Issue -StartRecord $StartRecord
+    if ($read.Reason) { return (New-SfWorkerJobTextRefusal -Reason $read.Reason) }
+    $worker = $read.Worker
+    $start = $read.Start
+    $sources = $read.Sources
 
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add('Job text: yes')

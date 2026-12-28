@@ -406,7 +406,7 @@ Describe 'continue-on-error: a shape the reader does not read is Not known, neve
 
 Describe 'continue-on-error: real workflows are read' {
 
-    It 'reads each workflow of the factory and each workflow the bootstrap writes, and names no job' {
+    It 'reads each workflow of the factory and each workflow the bootstrap writes, and names only the job that runs the decider''s model' {
         $texts = [ordered]@{}
         foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot '.github/workflows') -File) +
             @(Get-ChildItem -LiteralPath (Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap') -Filter '*.yml' -File)) {
@@ -415,7 +415,13 @@ Describe 'continue-on-error: real workflows are read' {
         $texts['new CI workflow'] = InModuleScope SoftwareFactory { New-SfCiWorkflowText -DefaultBranch 'main' }
         $texts.Count | Should -BeGreaterOrEqual 5
         $texts.Contains('ci.yml') | Should -BeTrue
-        foreach ($name in $texts.Keys) { Get-SfTestContinue $texts[$name] | Should -BeExactly 'known: ' -Because $name }
+        # Changed on purpose by SF-DECIDER-WORKFLOW-1: a model step that fails
+        # gives a not-sure answer. That workflow is no CI: it has no CI result
+        # job, so no test hides behind the key.
+        $soft = 'factory-decider.yml'
+        foreach ($name in @($texts.Keys | Where-Object { $_ -cne $soft })) { Get-SfTestContinue $texts[$name] | Should -BeExactly 'known: ' -Because $name }
+        Get-SfTestContinue $texts[$soft] | Should -BeExactly 'known: answer'
+        $texts[$soft] | Should -Not -Match 'CI result|pull_request|push:'
     }
 
     It 'reads a target workflow with a matrix, services, containers, a list over lines and expressions' {

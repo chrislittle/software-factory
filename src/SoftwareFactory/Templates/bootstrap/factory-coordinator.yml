@@ -32,7 +32,10 @@ on:
 # Every permission this file does not name is none. actions: write sends the
 # dispatch to the merge workflow (SF-MERGE-WORKFLOW-1) and to the decider
 # workflow (SF-DECIDER-FIRE-1); the merge job refuses a run that is not on the
-# head of the default branch.
+# head of the default branch. pull-requests is read: this host opens no pull
+# request. A pull request that GITHUB_TOKEN opens gets CI runs that wait for an
+# approval. The Claude cloud builder opens it, or the owner does
+# (SF-ACTIONS-HOST-PR-1).
 permissions:
   issues: write
   pull-requests: read

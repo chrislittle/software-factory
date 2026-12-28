@@ -771,7 +771,7 @@ Describe 'work-type registry: every role has a choice (the bootstrap check, desi
         @{ Role = 'security-reviewer'; Off = @('claude-security-reviewer', 'copilot-cli-security-reviewer'); Words = 'the security reviewer' }
         @{ Role = 'layer-2-scan'; Off = @('claude-security-layer-2-scan'); Words = 'the layer-2 scan' }
         # Changed on purpose by SF-WORKTYPE-STARTER-SET-1: the decider waits.
-        # Its one choice that counts, the decider workflow, is not built, and
+        # Its one choice that counts, the decider workflow, is not proven, and
         # each job with a missing job fact already waited for the owner.
         @{ Role = 'decider'; Off = @('routine-decider', 'claude-api-decider', 'copilot-cli-decider'); Words = 'the decider' }
     ) {

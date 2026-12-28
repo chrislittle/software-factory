@@ -41,7 +41,9 @@ item, a rule of the repository or this file.
 5. Close the item file: the status line becomes `**DONE <date>.** PR: <branch>.`,
    and a `## Done (<date>)` section says what changed and how it was tested.
 6. Write each gap you do not fix as its own new item file.
-7. Commit and push the branch. Do not open a pull request, and never merge.
+7. Commit and push the branch. If your prompt names a command that opens the
+   pull request, run that command after the push. Never open a pull request in
+   another way. If your prompt names no such command, open none. Never merge.
 8. Post the end record as one comment on the job ticket. The start record
    gives its first line, after "End record:". Write `failed` in place of
    `finished` when you could not finish.

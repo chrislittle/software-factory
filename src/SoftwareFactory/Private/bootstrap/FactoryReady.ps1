@@ -28,7 +28,8 @@ function Get-SfFactoryReadiness {
         registry, the control issue, the CI result job, branch protection,
         the coordinator (chosen, built, and its settings), the scripts of the
         work types that are on (SF-WORKTYPE-SCRIPTS-1), the reviewer
-        identity (SF-READY-PROOF-1), the decider identity
+        identity (SF-READY-PROOF-1), the reviewer source
+        (SF-REVIEWER-SOURCE-MATCH-1), the decider identity
         (SF-DECIDER-SOURCE-1), the merge identity
         (SF-MERGE-IDENTITY-BYPASS-1), the Copilot start (the environment of its
         token; SF-COPILOT-AGENT-START-NO-PC-1) and the worker admin rights
@@ -56,7 +57,7 @@ function Get-SfFactoryReadiness {
         [AllowNull()][System.Collections.IDictionary]$CommentLimit,
         [DateTimeOffset]$Now = [DateTimeOffset]::UtcNow
     )
-    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Comment limit', 'Worker admin rights'
+    $names = 'Labels', 'Settings file', 'Work-type registry', 'Control issue', 'CI result job', 'Branch protection', 'Coordinator', 'Work-type scripts', 'Reviewer identity', 'Reviewer source', 'Decider identity', 'Merge identity', 'Copilot start', 'Merge environment', 'Comment limit', 'Worker admin rights'
     if (-not $Target) {
         $why = if ($ReadError) { "GitHub did not answer. $ReadError" } else { 'GitHub did not answer.' }
         foreach ($n in $names) { New-SfReadyLine -Check $n -Result 'Not known' -Detail $why }
@@ -205,6 +206,11 @@ function Get-SfFactoryReadiness {
     Get-SfWorkTypeScriptLine -Registry $registry -Paths $Target['paths']
 
     Get-SfReviewerIdentityLine -Settings $settings
+
+    # SF-REVIEWER-SOURCE-MATCH-1: the place where each reviewer runs and its
+    # trusted source. The identity line above asks who else can post as the
+    # source; this one asks if the reviewer itself does.
+    Get-SfReviewerSourceLine -Match (Get-SfReviewerSourceMatch -Registry $registry -Settings $settings)
 
     Get-SfDeciderIdentityLine -Settings $settings
 
@@ -383,5 +389,5 @@ function Get-SfReviewerIdentityLine {
     }
     if ($words.Count) { return (New-SfReadyLine -Check $check -Result 'Missing' -Detail ($words -join ' ')) }
     $that = if ($logins.Count -gt 1) { 'those accounts' } else { 'that account' }
-    New-SfReadyLine -Check $check -Result 'Passed' -Detail "The reviewer and the security reviewer post as $($logins -join ' and '). The settings file gives $that to no builder, coordinator or decider."
+    New-SfReadyLine -Check $check -Result 'Passed' -Detail "The settings file trusts $($logins -join ' and ') for the reviewer and the security reviewer. It gives $that to no builder, coordinator or decider."
 }

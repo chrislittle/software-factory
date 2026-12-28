@@ -1,8 +1,8 @@
 # SF-DECIDER-WORKFLOW-1: no decider workflow writes the answer with the decider GitHub App's token
 
-**OPEN.** Filed 2026-12-14 by SF-DECIDER-SOURCE-1. Kind: code, design and probe.
+**DONE 2026-12-28.** PR: feat/sf-decider-workflow-1-the-decider-answers. Filed 2026-12-14 by SF-DECIDER-SOURCE-1. Kind: code, design and probe.
 
-> **Open board** | Stage 1: pieces | 6 | **SF-DECIDER-WORKFLOW-1** | **No decider workflow writes the answer with the decider GitHub App's token, so no decider answer can count** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-DECIDER-WORKFLOW-1** | 2026-12-28. **A public target gets a workflow that answers the decider's questions with the decider GitHub App's token. The key is never on the runner that runs the model. Nothing starts before the owner accepts it** |
 
 ## What is wrong
 
@@ -148,3 +148,112 @@ fast GitHub lists a new run (the coordinator waits 2 minutes,
 `Get-SfDeciderStartMinutes`); HTTP 404 for a workflow file that is not
 there; a dispatch from the cloud scheduled task host; and that the answer
 comment with the App's token starts the coordinator workflow.
+
+## Done (2026-12-28)
+
+What was built, design first (section 5, The two jobs of the decider
+workflow; sections 6, 7, 13 and 14.5):
+
+- **The template** `Templates/bootstrap/factory-decider.yml`. The job
+  `answer` reads GitHub with a `GITHUB_TOKEN` that only reads, writes one
+  data file in an empty folder, runs the model with two file tools, and hands
+  over the text of the answer. The job `post` runs no model. It makes the
+  App's token, builds the comment from the text with the factory's code, reads
+  everything fresh, and posts only when the question still waits. Each job
+  first refuses a run that is not on the head of the default branch.
+- **The cmdlets** `Test-SfDeciderJobStart`, `Initialize-SfDeciderAnswer`,
+  `Read-SfDeciderAnswer` and `Publish-SfDeciderAnswer`. The reads and the one
+  comment use the boundary functions that the coordinator has. The merge job
+  and the decider jobs share one rule about the head (`Get-SfRunHeadProblem`).
+- **The bootstrap's offer** (`Get-SfDeciderWorkflowPlan`): only on a public
+  target, with the entry on and the module copy of this factory commit. Else
+  Your actions says why.
+- **The registry.** The catalogue entry is `to-prove`. A new install has it
+  on and not accepted, so nothing starts a model before the owner accepts it.
+  The role check gives one of three true reasons: not built, set on and not
+  accepted, or off. The role check still does not require a decider.
+- **The spend.** With only an API key and `claudeApiUsdPerMonth` 0, no model
+  starts. Nothing counts the use above that (SF-DECIDER-SPEND-1).
+  The Settings screen of the app says this beside the limit.
+
+Tests: `DeciderWorkflow.Tests.ps1` (new: the template, its scripts run in a
+separate PowerShell, the cmdlets with GitHub mocked, the offer),
+`ActionsBootstrap.Tests.ps1`, `StarterSet.Tests.ps1` and
+`CiContinueOnError.Tests.ps1` (the decider's model step is the one step of a
+template that may fail). `app-honest.test.js` (the row of the Claude API
+limit).
+
+Mutation checks: 66 applied, 66 caught. The first pass had four that were not
+caught. Three showed a missing test, and the tests are now there: the answer
+limit in the post job (two mutations) and a registry that cannot be read. One
+mutation gave a parse error, and was written again.
+
+Found on the way:
+
+- With both Claude credentials set, Claude Code uses the API key
+  (Authentication, read 2026-12-28). So the workflow gives the action the API
+  key only when there is no plan token.
+- A permission rule `Write(path)` does not match in Claude Code. The rule for
+  the answer file is `Edit(path)` (Permissions, read 2026-12-28).
+
+Not done here, and where it is:
+
+- No run is measured: SF-DECIDER-SANDBOX-1 and SF-DECIDER-SOURCE-1 have the
+  steps. That the runner of the job `answer` does not get the App's key is not
+  verified.
+- New items: SF-MERGE-WORKFLOW-ACTIONS-LINE-1, SF-DECIDER-SPEND-1,
+  SF-DECIDER-PRIVATE-POOL-1, SF-DECIDER-MAIN-MOVED-1 and SF-DECIDER-NO-FILE-TOOLS-1.
+  SF-MERGE-WORKFLOW-COPY-1 now has the decider workflow too.
+- The owner's branch scan is needed before the merge: the branch handles the
+  key of a GitHub App (AGENTS.md section 5).
+
+### Review of commit e68b93da (SHIP, four notes)
+
+1. **A failed model step got a wrong reason.** The word `run` says only that
+   the model was to run, and the second job read it as "it ran". Fixed: the
+   step after the model gets the `outcome` of the model step in an environment
+   variable, and hands over `ran`, `failed` or `not-known`. A failed step has
+   its own cause. Each other outcome, and no word at all, is Not known. An
+   answer file that a failed step left is not read. Design section 5 says what
+   the words mean. docs/owner-actions.md, action 16, has a new part 4 with the
+   repair. The repair was checked with the whole coordinator run
+   (`Coordinator.Tests.ps1`). The check found two facts that the design did
+   not say. The owner deletes the answer comment first and removes the label
+   second. A new question comes only when the old one is 30 minutes old.
+   Design section 4 says them now.
+2. **Your actions said that the target "gets" a workflow that it has.** Fixed:
+   with the file there and the work type not accepted, the sentence says what
+   the target has and what is left to do. With the work type accepted, there
+   is no sentence, because the bootstrap cannot see a secret and knows of
+   nothing that is left. The merge workflow has the same fault:
+   SF-MERGE-WORKFLOW-ACTIONS-LINE-1.
+3. **An App id with a missing or wrong key.** The model runs, and then the
+   token step fails. The job `answer` does not name the key, so it cannot
+   check it. Action 16, part 4, says what the owner sees and where to look.
+   SF-DECIDER-SANDBOX-1, step 10, measures it.
+4. **A run answered whichever question waited.** Fixed, design first (section
+   6, A run answers only its own question): the input `question` must be a
+   question that counts and is less than 30 minutes old, in both jobs. The
+   trace of the concurrency group, a replaced run, and a stop and a second
+   start is in the design. A test holds that the question that the coordinator
+   starts is one that its run answers. A text that changes while the model
+   works on the same question still counts, as the design says for a change
+   after the answer (SF-DONE-MEANS-ITEM-CHANGE-1).
+
+Mutation checks of this round: 24 new, and 10 of the first round again:
+34 applied, 34 caught.
+
+### Review of commit 830fa84c (SHIP, one note)
+
+The four notes are fixed. The new note: the repair of action 16, part 4, did
+not name the cause "The settings file allows no Claude API spend". The check of
+the fix (ca249625) found six more sentences that the owner can see and that
+action 16 did not name. Fixed: part 4 now has each fixed sentence of a not-sure
+answer word for word, with what to do. A test takes the sentences from
+`Get-SfDeciderNotSureCause`, `New-SfDeciderInput` and
+`New-SfDeciderAnswerComment` and finds each one in action 16. Three mutations,
+one for each function, all caught.
+
+The security pass on 830fa84c was CLEAN, with no finding to fix. Its one
+note, that no run has measured the file limits of the model, is in
+SF-DECIDER-NO-FILE-TOOLS-1 and SF-DECIDER-SANDBOX-1.

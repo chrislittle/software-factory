@@ -136,6 +136,24 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
         @($script:lines | Where-Object { $_.Trim() -ceq 'permissions:' }).Count | Should -Be 1 -Because 'no job widens the token'
     }
 
+    # SF-ACTIONS-HOST-PR-1: this host opens no pull request, so the token only
+    # reads them. A job-level block, also on one line, would replace the block
+    # of the workflow.
+    It 'the template and the written text (<Name>) ask for the four permissions once, at the workflow level only' -ForEach @(
+        @{ Name = 'the template' }, @{ Name = 'no schedule' }, @{ Name = 'with a schedule' }
+    ) {
+        $written = switch ($Name) {
+            'the template' { InModuleScope SoftwareFactory { Get-SfBootstrapTemplateText -Name 'factory-coordinator.yml' } }
+            'no schedule' { InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Logins @('contoso-owner') } }
+            default { InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Schedule } }
+        }
+        $all = @($written -split "`r?`n")
+        @($all | Where-Object { $_ -notmatch '^\s*#' -and $_ -match 'permissions' }) | Should -Be @('permissions:') -Because 'one block, with no indent, and none in a job'
+        $block = Get-SfYamlBlock -Lines $all -Key 'permissions'
+        @($block | ForEach-Object Trim | Sort-Object) | Should -Be @('actions: write', 'contents: read', 'issues: write', 'pull-requests: read')
+        @($all | Where-Object { $_ -notmatch '^\s*#' -and $_ -match 'write-all|pull-requests:\s*write' }).Count | Should -Be 0
+    }
+
     It 'pins every action by its full commit SHA, with the version as a comment' {
         $uses = @($script:lines | Where-Object { $_ -match '^\s*(- )?uses:' })
         $uses.Count | Should -BeGreaterThan 0

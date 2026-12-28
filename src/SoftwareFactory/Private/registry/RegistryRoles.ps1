@@ -20,8 +20,9 @@ function Get-SfRegistryRole {
         [pscustomobject]@{ Role = 'coordinator'; Words = 'the coordinator'; Required = $true }
         # The decider waits, and does not stop the install
         # (SF-WORKTYPE-STARTER-SET-1): the decider workflow of the starter
-        # set is not built (SF-DECIDER-WORKFLOW-1), and the coordinator counts
-        # no answer from any other place. So each new job, also with all its
+        # set is not proven, so it gets no work until the owner accepts it
+        # (SF-DECIDER-WORKFLOW-1), and the coordinator counts no answer from
+        # any other place. So each new job, also with all its
         # job facts on labels (SF-INTAKE-READY-1), waits for the owner, as the decider line of Your actions says.
         # Design section 3a: only an answer of the decider workflow counts, so
         # the reason names that one place (Place) and no other decider.
@@ -72,8 +73,12 @@ function Test-SfRegistryRoles {
             $place = @(if ($roleInfo.PSObject.Properties['Place']) { $choices | Where-Object { $_['key'] -ceq $roleInfo.Place } })
             if ($place.Count) {
                 $placeName = [string]$place[0]['name']
-                $state = if ($place[0]['proof'] -eq 'not-built') { 'is not built yet' } else { 'is off' }
-                $tools = " Only an answer of the $placeName counts. The $placeName $state."
+                # Three true reasons: a choice that is on, and that the owner
+                # did not accept, is not "off" (SF-DECIDER-WORKFLOW-1).
+                $state = if ($place[0]['proof'] -eq 'not-built') { 'is not built yet.' }
+                elseif ($place[0]['on'] -eq $true) { 'is set on in the registry, but it is not proven. It does not count as on until the owner accepts it.' }
+                else { 'is off.' }
+                $tools = " Only an answer of the $placeName counts. The $placeName $state"
             }
             elseif ($notBuilt.Count) {
                 $verb = if ($notBuilt.Count -eq 1) { 'is' } else { 'are' }

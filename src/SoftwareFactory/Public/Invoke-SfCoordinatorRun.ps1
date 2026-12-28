@@ -122,6 +122,8 @@ function Invoke-SfCoordinatorRun {
         # risky paths (design section 7; SF-ROUTE-1).
         Settings   = $settings
         MergeCall  = Get-SfCoordinatorMergeCall -MergeCallSetting ([string]$settings.mergeCall) -Lock $Lock -MergesByItself $settings.factoryMergesByItself
+        # The GitHub Actions host opens no pull request (SF-ACTIONS-HOST-PR-1).
+        OpensPullRequest = Test-SfCoordinatorOpensPullRequest -Lock $Lock
         Limits     = $limits
         Started    = $started
     }
