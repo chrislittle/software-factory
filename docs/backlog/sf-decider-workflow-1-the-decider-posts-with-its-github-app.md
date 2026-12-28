@@ -148,3 +148,59 @@ fast GitHub lists a new run (the coordinator waits 2 minutes,
 `Get-SfDeciderStartMinutes`); HTTP 404 for a workflow file that is not
 there; a dispatch from the cloud scheduled task host; and that the answer
 comment with the App's token starts the coordinator workflow.
+
+## Done (2026-12-28)
+
+What was built, design first (section 5, The two jobs of the decider
+workflow; sections 6, 7, 13 and 14.5):
+
+- **The template** `Templates/bootstrap/factory-decider.yml`. The job
+  `answer` reads GitHub with a `GITHUB_TOKEN` that only reads, writes one
+  data file in an empty folder, runs the model with two file tools, and hands
+  over the text of the answer. The job `post` runs no model. It makes the
+  App's token, builds the comment from the text with the factory's code, reads
+  everything fresh, and posts only when the question still waits. Each job
+  first refuses a run that is not on the head of the default branch.
+- **The cmdlets** `Test-SfDeciderJobStart`, `Initialize-SfDeciderAnswer`,
+  `Read-SfDeciderAnswer` and `Publish-SfDeciderAnswer`. The reads and the one
+  comment use the boundary functions that the coordinator has. The merge job
+  and the decider jobs share one rule about the head (`Get-SfRunHeadProblem`).
+- **The bootstrap's offer** (`Get-SfDeciderWorkflowPlan`): only on a public
+  target, with the entry on and the module copy of this factory commit. Else
+  Your actions says why.
+- **The registry.** The catalogue entry is `to-prove`. A new install has it
+  on and not accepted, so nothing starts a model before the owner accepts it.
+  The role check gives one of three true reasons: not built, set on and not
+  accepted, or off. The role check still does not require a decider.
+- **The spend.** With only an API key and `claudeApiUsdPerMonth` 0, no model
+  starts. Nothing counts the use above that (SF-DECIDER-SPEND-1).
+
+Tests: `DeciderWorkflow.Tests.ps1` (new: the template, its scripts run in a
+separate PowerShell, the cmdlets with GitHub mocked, the offer),
+`ActionsBootstrap.Tests.ps1`, `StarterSet.Tests.ps1` and
+`CiContinueOnError.Tests.ps1` (the decider's model step is the one step of a
+template that may fail).
+
+Mutation checks: 64 applied, 64 caught. The first pass had four that were not
+caught. Three showed a missing test, and the tests are now there: the answer
+limit in the post job (two mutations) and a registry that cannot be read. One
+mutation gave a parse error, and was written again.
+
+Found on the way:
+
+- With both Claude credentials set, Claude Code uses the API key
+  (Authentication, read 2026-12-28). So the workflow gives the action the API
+  key only when there is no plan token.
+- A permission rule `Write(path)` does not match in Claude Code. The rule for
+  the answer file is `Edit(path)` (Permissions, read 2026-12-28).
+
+Not done here, and where it is:
+
+- No run is measured: SF-DECIDER-SANDBOX-1 and SF-DECIDER-SOURCE-1 have the
+  steps. That the runner of the job `answer` does not get the App's key is not
+  verified.
+- New items: SF-DECIDER-SPEND-1, SF-DECIDER-PRIVATE-POOL-1,
+  SF-DECIDER-MAIN-MOVED-1 and SF-DECIDER-NO-FILE-TOOLS-1.
+  SF-MERGE-WORKFLOW-COPY-1 now has the decider workflow too.
+- The owner's branch scan is needed before the merge: the branch handles the
+  key of a GitHub App (AGENTS.md section 5).
