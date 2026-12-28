@@ -601,9 +601,17 @@ and what waits for it.
     - If you do step 38 too early, the coordinator asks nothing yet. The first
       coordinator run after the 30 minutes asks again. A comment that you
       write on the job ticket starts a run.
-    - Steps 36 to 38 are also the repair for an answer that says that the
-      environment holds no Claude credential, or that the factory could not
-      read if the model ran. Correct the cause first.
+    - Steps 36 to 38 are also the repair when the answer comment has one of
+      these sentences. Correct the cause first:
+      - "The environment factory-decider holds no Claude credential, so the
+        model did not run." Do steps 28 to 30.
+      - "The settings file allows no Claude API spend, so the model did not
+        run." Set `claudeApiUsdPerMonth` above 0 in the settings file, or use
+        the plan token (step 28).
+      - "The decider could not read the data of the job, so the model did not
+        run." Tell the build session what the run shows.
+      - "The factory could not read if the model ran, so the decider is not
+        sure." Tell the build session what the run shows.
 
     Fault B. The status of the job says: "The decider did not answer in 30
     minutes." Or the job stays at To sort, and its status says that the job waits for

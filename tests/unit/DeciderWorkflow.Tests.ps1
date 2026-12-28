@@ -962,3 +962,20 @@ Describe 'what the bootstrap does with the decider workflow (Get-SfDeciderWorkfl
         $case.File | Should -BeNullOrEmpty
     }
 }
+
+Describe 'The owner steps for a job that the decider did not answer' {
+    # The review of 830fa84c found a cause that action 16 did not name. So the
+    # words come from the function itself: a new cause needs its repair here.
+    It 'action 16 has each cause of Get-SfDeciderNotSureCause, word for word' {
+        $lines = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../docs/owner-actions.md') -Raw
+        $action = [regex]::Match($lines, '(?ms)^16\. .*?(?=^17\. )').Value -replace '\s+', ' '
+        $action | Should -Not -BeNullOrEmpty
+        $causes = InModuleScope SoftwareFactory {
+            $body = (Get-Command Get-SfDeciderNotSureCause).ScriptBlock.Ast
+            $words = @($body.FindAll({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)[0].Clauses | ForEach-Object { $_.Item1.Value })
+            foreach ($word in $words + 'a-word-nobody-knows') { Get-SfDeciderNotSureCause -Model $word }
+        }
+        @($causes).Count | Should -BeGreaterOrEqual 5
+        foreach ($cause in $causes) { $action.Contains([string]$cause) | Should -BeTrue -Because $cause }
+    }
+}
