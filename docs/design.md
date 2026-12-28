@@ -7296,6 +7296,13 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   to a pushed branch, the job took one coordinator run and one cloud
   worker run. The coordinator run was started by hand: the coordinator task
   fired on no issue event (SF-SANDBOX-COORDINATOR-EVENTS-1).
+- **A label from GitHub Actions starts the task.** Measured in
+  `factory-sandbox-public` on 2026-12-28 (SF-CLOUD-START-ACTIONS-LABEL-1): a
+  workflow added the label `start:builder` with `GITHUB_TOKEN`, and the event
+  had the actor `github-actions[bot]`. One session of the task started about 3
+  seconds later. GitHub's rule that an event of `GITHUB_TOKEN` starts no new
+  workflow run did not stop it. So the coordinator in GitHub Actions needs no
+  other way to start a Claude cloud worker.
 - **Not verified yet:** one job from Ready to Merged through the task
   (SF-FLOWS-1); how many runs one job starts to Merged, against the hourly
   caps and the spend limit; two label events at once in a real run; and

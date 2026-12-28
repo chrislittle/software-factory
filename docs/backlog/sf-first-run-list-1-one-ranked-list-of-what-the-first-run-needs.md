@@ -120,7 +120,7 @@ means that the owner chooses before the item is built.
 12. SF-CLOUD-START-ACTIONS-LABEL-1: no run shows that a start label from
     `github-actions[bot]` starts a Claude cloud task. If it does not, no
     worker starts. Owner's decision: a yes to the probe, which uses his
-    Claude plan.
+    Claude plan. Done 2026-12-28: the label starts the task.
 13. SF-CLOUD-REVIEWERS-1: the scripts of the two Claude cloud reviewers are
     not built, and no PC worker is in the set. Owner's decision: the owner first sees a
     picture of where each part runs.
