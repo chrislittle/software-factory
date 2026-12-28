@@ -245,6 +245,16 @@ Describe 'The rules of the agent guide that a prompt depends on (SF-AGENT-GUIDE-
         @($script:guideRules | ForEach-Object { $_.Kind } | Sort-Object -Unique) | Should -Be @('ask', 'never', 'owner', 'plan', 'scope', 'secret')
     }
 
+    # SF-REVIEWER-SOURCE-MATCH-1, review round 1: the sentence said Seven, and
+    # the list had an eighth result. With no count it cannot be false.
+    It 'the sentence before the list of results gives no count, and the reviewer source says when it is Missing' {
+        $lines = @($script:agentGuide -split "`n" | ForEach-Object { $_.Trim() })
+        @($lines | Where-Object { $_ -match 'results that an owner sees' }) | Should -Be @('Results that an owner sees after the merge of the bootstrap pull request:')
+        $rule = @($lines | Where-Object { $_.StartsWith('- The line of the reviewer source says') })
+        $rule.Count | Should -Be 1
+        $rule[0].Contains('With the trusted sources that the install writes, it is Missing while a reviewer on the PC is on') | Should -BeTrue
+    }
+
     It 'finds each rule that is removed, made weaker or put in a comment' {
         $checked = 0
         foreach ($rule in $script:guideRules) {

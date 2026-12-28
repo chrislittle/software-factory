@@ -104,3 +104,14 @@ and the mutation is caught now.
 reviewer of the registry, also when its verdict cannot count) and
 SF-REVIEWER-APP-ORDER-1 (the owner's steps put the reviewer GitHub App in the
 trusted sources before a reviewer posts as it).
+
+**The independent review** found one defect and two smaller points:
+
+- The agent guide said "Seven results" above a list that now has eight. The
+  sentence has no count now, and a test holds it.
+- The agent guide said that a reviewer on the PC always gives Missing. That is
+  true only with the sources that the install writes. The guide says so now,
+  and a test holds it.
+- Reviewer source can be Passed for a reviewer that is on but that the owner
+  has not accepted. This stays: the line answers only if the place and the
+  source match, and its text says only that.
