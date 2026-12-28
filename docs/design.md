@@ -3126,7 +3126,8 @@ already, or a record line of another kind. A refused report gives no
 record. No part of the factory calls it yet. A PC reviewer posts its own
 record with `gh` as the owner, with no GitHub App. With the trusted sources
 that the bootstrap writes, that record does not count, so the PC command
-starts no PC reviewer (section 7, SF-REVIEWER-SOURCE-MATCH-1).
+starts no PC reviewer (section 7). The install's report and the readiness
+check say so (Where each reviewer posts from, below).
 
 A reviewer posts with the account that its own session runs as. Until
 SF-REVIEWER-APP-1, the install gives the coordinator and the reviewers one
@@ -3155,9 +3156,10 @@ owner's login:
 - A builder in a cloud scheduled task posts as the owner, with the GitHub App
   `claude`. A PC builder posts with `gh` as the owner, with no GitHub App
   (measured 2026-11-29, SF-BUILDER-SOURCE-1).
-- The reviewer, the security reviewer and the coordinator are cloud scheduled
-  tasks. They post as the owner, with the GitHub App `claude` (measured, the
-  table in Where it runs).
+- A reviewer, a security reviewer or a coordinator that is a cloud scheduled
+  task posts as the owner, with the GitHub App `claude` (measured on cloud
+  scheduled tasks, the table in Where it runs). A reviewer on the PC posts
+  as a PC builder does (Where each reviewer posts from, below).
 - On the GitHub Actions host, the coordinator posts as `github-actions[bot]`
   (section 14.5).
 - The merger is the account that makes the merge call. Today it is the owner,
@@ -3217,7 +3219,7 @@ itself needs proof from rules alone.
 | Role | Identity today | What proves it on GitHub | Identity in the plan | Owner setup |
 |---|---|---|---|---|
 | Builder | the owner's login; a Copilot cloud agent posts as its own account (login not verified) | the login and GitHub App of its end record; its pushes to `factory/job-<n>` | unchanged: the owner's login, or the Copilot cloud agent's account; a `builder` source kind is SF-BUILDER-SOURCE-1 | none |
-| Reviewer | the owner's login, GitHub App `claude` | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
+| Reviewer | the owner's login: with the GitHub App `claude` from Anthropic's cloud, with no GitHub App from the PC (Where each reviewer posts from, below) | the login `<slug>[bot]` and the GitHub App `<slug>` of the record; later a pull request review with `commit_id` (option b) | a reviewer GitHub App of the owner | make the App, its key and its installation (docs/owner-actions.md) |
 | Security reviewer | as the reviewer | as the reviewer | the reviewer GitHub App | none more |
 | Coordinator | the owner's login, GitHub App `claude`; or `github-actions[bot]` | the login and GitHub App of its lock lines, start records and status comment | an identity of its own, with a token on the coordinator's host; never the merge GitHub App (The merge identity, below) | SF-COORDINATOR-IDENTITY-1, SF-COORDINATOR-SOURCE-1 and SF-ACTIONS-HOST-IDENTITY-1 |
 | Decider | none: no decider writes an answer yet; the prompt and the code that writes the comment are built, the workflow is not (SF-DECIDER-WORKFLOW-1) | the login and GitHub App of the answer comment, a trusted source of the kind `decider` whose login no other role uses (section 6, How the coordinator reads the decider's answer) | the decider GitHub App of the owner, its key in an environment secret that only the decider workflow on the default branch can use (The decider's identity, below) | make the App and its installation now; the key and the environment later (docs/owner-actions.md, action 16) |
@@ -3228,6 +3230,41 @@ The login form `<slug>[bot]` is measured for `github-actions[bot]` only
 (section 14.5, probe 3). GitHub says that an installation token attributes
 activity "to the app" (About authentication with a GitHub App, read
 2026-11-29). The login of a new GitHub App is to measure (SF-REVIEWER-APP-1).
+
+**Where each reviewer posts from** (SF-REVIEWER-SOURCE-MATCH-1). A reviewer
+and a security reviewer post their own verdict. The place where one runs
+(`runsOn` in the registry) decides which login and GitHub App its comment
+has. The verdict counts only when both match a trusted source of its kind.
+The last column compares the place with the source that the bootstrap
+writes: the owner's login through the GitHub App `claude`.
+
+| Place | A comment from there carries | With the bootstrap's source |
+|---|---|---|
+| `anthropic-cloud` | the owner's login, GitHub App `claude`: measured on 2026-11-29 on a comment of a cloud scheduled task (Where it runs). No verdict of a reviewer there is measured (SF-CLOUD-REVIEWERS-1) | Matches |
+| `pc` | the owner's login, no GitHub App: measured on 2026-11-29 on a comment of `gh` (SF-BUILDER-SOURCE-1) | Does not match |
+| `github-hosted-runner` | not measured | Not known |
+| `azure-functions` | not measured | Not known |
+| `owner-session` | not measured | Not known |
+| `to-prove` | not measured | Not known |
+
+- A new install sets on only the two Claude cloud reviewers (section 7, The
+  starter set). So its places and its sources match. The two do not match in
+  a target that has a reviewer on the PC on: an older install set it on, or
+  the owner did.
+- One rule compares them (`Get-SfReviewerSourceMatch`). It gives the record
+  reader's own matcher a comment of the shape of the place. Your actions of
+  the bootstrap and the readiness line Reviewer source both use it. The rule
+  only reports: it refuses nothing and changes no file.
+- A source with no GitHub App on the owner's login makes a verdict from the
+  PC count. A PC builder posts the same way, so the factory never writes and
+  never advises that source.
+- A source on a reviewer GitHub App matches no place today, because no
+  reviewer posts as it yet (SF-REVIEWER-APP-1). So the owner's step that
+  writes that source comes after that item (SF-REVIEWER-APP-ORDER-1).
+- With several accounts in `owners`, the registry does not say which one
+  posts. When only some of them match, the answer is Not known.
+- Whether reviewers leave the PC is not decided here (SF-REVIEWERS-OFF-PC-1,
+  SF-CLOUD-REVIEWERS-1). The rule holds for each place.
 
 **The options for the reviewer's identity:**
 
@@ -6328,9 +6365,10 @@ of PC work types wait.
   shows no workspace trust dialog
   (https://code.claude.com/docs/en/headless.md, read 2026-11-30). So the
   start folder decides the rules, as section 5 says for a reviewer.
-- The Claude reviewer and the Claude security reviewer run on the PC in the
-  bootstrap's catalogue. Their start script makes the checkout of the rules
-  commit (SF-REVIEWER-RULES-CHECKOUT-1).
+- The bootstrap's catalogue has a Claude reviewer and a Claude security
+  reviewer that run on the PC. Both are off since SF-WORKTYPE-STARTER-SET-1.
+  Their start script makes the checkout of the rules commit
+  (SF-REVIEWER-RULES-CHECKOUT-1, not built).
 - Copilot CLI built one job with no prompt on the PC, with `copilot -p`.
   The call allowed every tool except `git push`, `gh` and `curl` (measured,
   SF-COPILOT-CLI-1).
@@ -6339,8 +6377,9 @@ of PC work types wait.
   only from a trusted source of its kind, and the bootstrap names the
   owner's login through the Claude GitHub App there (section 13). So a PC
   reviewer's verdict does not count with those settings. The PC command
-  then starts no PC reviewer, and its report says why
-  (SF-REVIEWER-SOURCE-MATCH-1).
+  then starts no PC reviewer, and its report says why. The install's report
+  and the readiness check say it too (section 5, Where each reviewer posts
+  from).
 - The command makes one pass and ends, with a time limit. The factory makes
   no process of its own that is always on: the Claude Desktop app is the
   part that stays open.
@@ -8360,6 +8399,10 @@ The owner publishes it with his own key; no build session publishes it
   for one GitHub App for both kinds before the factory merges by itself
   (docs/owner-actions.md, action 11). A file with no reviewer source gets a
   Your actions line for both kinds.
+- **The reviewer's place** (SF-REVIEWER-SOURCE-MATCH-1). Your actions names
+  each reviewer and security reviewer that is on and whose place does not
+  match its trusted source, or whose place is not measured (section 5, Where
+  each reviewer posts from). It says what that means and what the owner does.
 - **Branch protection.** The bootstrap reads the classic branch protection
   rule of the default branch and every page of the ruleset rules that apply
   to it. It reads what the rules ask (SF-READY-PROOF-1), not only whether a
@@ -8423,7 +8466,7 @@ The owner publishes it with his own key; no build session publishes it
   reads the target and writes nothing. For the labels, the settings file, the
   registry, the control issue, the CI result job, branch protection, the
   coordinator, the scripts of the work types, the reviewer identity, the
-  decider identity, the merge identity, the Copilot start, the merge
+  reviewer source, the decider identity, the merge identity, the Copilot start, the merge
   environment, the comment limit and the worker
   admin rights, it says
   Passed, Missing or
@@ -8437,7 +8480,11 @@ The owner publishes it with his own key; no build session publishes it
   uses a login that a builder, the coordinator or the decider can use (the
   logins of `Get-SfOtherRoleLogin`: each owner, `github-actions[bot]`, each
   coordinator login and each decider login; section 5, One identity for each
-  role). The decider identity (SF-DECIDER-SOURCE-1; section 5, The decider's
+  role). The reviewer source (SF-REVIEWER-SOURCE-MATCH-1; section 5, Where
+  each reviewer posts from) is Missing when no reviewer is on, or when the
+  place of one that is on does not match its trusted source. It is Not known
+  when a place is not measured, and Passed only when each one matches. The
+  decider identity (SF-DECIDER-SOURCE-1; section 5, The decider's
   identity) is Missing when the settings file has no decider source, or when
   a decider source uses a login that another role can use (the reader's own
   list, `Get-SfDeciderRefusedLogin`); it is Passed otherwise. The bootstrap
@@ -10744,8 +10791,8 @@ file and the registry are still in the pull request. So before the merge:
 - the line CI result job is Missing when the plan adds the job or a new CI
   workflow, because the job is then in the pull request (section 13, step
   5). A target that had the job before the install keeps its result;
-- the lines Labels, Control issue, Coordinator, Work-type scripts and
-  Reviewer identity are Not known, because the check reads them through
+- the lines Labels, Control issue, Coordinator, Work-type scripts,
+  Reviewer identity and Reviewer source are Not known, because the check reads them through
   those two files (`Get-SfFactoryReadiness`).
 
 The agent reads if the bootstrap pull request is open. If it is, the agent

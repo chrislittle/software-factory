@@ -48,7 +48,7 @@ The ranked list of the items that block the first run (finding 2), first to last
 2. SF-WORKTYPE-SCRIPTS-GATE-1: the coordinator writes no start record for a work type with no start script.
 3. SF-INTAKE-1: intake makes a job ticket for each item file.
 4. SF-DECIDER-WORKFLOW-1: a decider answer that counts, posted with the decider GitHub App.
-5. SF-REVIEWER-SOURCE-MATCH-1: the reviewer runs where the install trusts it.
+5. SF-REVIEWER-SOURCE-MATCH-1: the reviewer runs where the install trusts it. Done 2026-12-28: it does in a new install, and the report says so where it does not.
 6. SF-CLOUD-REVIEWERS-1: a reviewer that runs off the PC.
 7. SF-ACTIONS-HOST-PR-1: a job of the GitHub Actions coordinator gets its pull request. Done 2026-12-28: the Claude cloud builder opens it.
 8. SF-COPILOT-AGENT-START-ACTIONS-COORDINATOR-1: for a Copilot owner, the start label of the GitHub Actions coordinator starts the Copilot cloud agent.
