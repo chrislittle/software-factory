@@ -174,7 +174,6 @@ workflow; sections 6, 7, 13 and 14.5):
   accepted, or off. The role check still does not require a decider.
 - **The spend.** With only an API key and `claudeApiUsdPerMonth` 0, no model
   starts. Nothing counts the use above that (SF-DECIDER-SPEND-1).
-
   The Settings screen of the app says this beside the limit.
 
 Tests: `DeciderWorkflow.Tests.ps1` (new: the template, its scripts run in a
