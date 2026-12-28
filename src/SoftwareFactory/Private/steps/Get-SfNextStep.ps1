@@ -593,6 +593,13 @@ function Get-SfNextStep {
         Claude, GitHub Copilot or $null (Get-SfJobModelFamily;
         SF-GAMING-REVIEW-1). At Review and at CI the status reason then says
         when the two are of one family, or that it is Not known.
+        One more key is read only at Review with a SHIP, and at CI, for a job
+        with no pull request: opensPullRequest, $true when the coordinator of
+        this run opens it, and $false on the GitHub Actions host (design
+        section 14.5, Who opens the job's pull request;
+        SF-ACTIONS-HOST-PR-1). With $false the job waits for the owner, and
+        the reason says what to do. Missing there, it is Not known: no pull
+        request opens, and the job waits for the owner.
         One more optional key: testRecord, the test record of the job as
         Get-SfJobRecord gives it, or $null when the coordinator could not
         read it (SF-TEST-RECORD-WRITER-1). The test record step reads it at
@@ -1123,6 +1130,22 @@ function Get-SfNextStep {
     # What moves a job whose reviewer gave no verdict on the head commit. The
     # label alone does not: the next run reads the same records.
     $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
+    # A job that needs its pull request and has none, on a host whose
+    # coordinator opens none (design section 14.5, Who opens the job's pull
+    # request; SF-ACTIONS-HOST-PR-1): the owner opens it. No label of the state
+    # moves. Only $true opens one; a missing answer is Not known. The line
+    # "Closes #<issue>" is what the app finds the pull request by, and what
+    # makes GitHub close the job ticket at the merge.
+    $noPullRequestStop = {
+        param([string]$Lead)
+        $opens = $Job['opensPullRequest']
+        if ($opens -is [bool] -and $opens) { return $null }
+        if ($opens -isnot [bool]) { return (& $notKnown 'Not known: the coordinator did not read if it opens the pull request on its host.') }
+        $jobBranch = Get-SfJobBranchName -Issue ([long]$ctx.issue)
+        Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ("$Lead The branch $jobBranch has no pull request. The coordinator on GitHub Actions does not open one. " +
+            "Open a pull request from the branch $jobBranch to the default branch. Write the line ""Closes #$($ctx.issue)"" in its text. " +
+            'Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. Do not merge the pull request by hand.')
+    }
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
     $neededKinds = @('reviewer') + @(if ($ctx.securityNeeded) { 'security-reviewer' })
     # The test record of the job, an optional key (SF-TEST-RECORD-WRITER-1):
@@ -1328,6 +1351,8 @@ function Get-SfNextStep {
             }
             $toCi = @([ordered]@{ do = 'labels'; add = @('factory:ci'); remove = @('factory:review') })
             if ($null -eq $Job['pullRequest']) {
+                $openStop = & $noPullRequestStop 'The review said SHIP.'
+                if ($null -ne $openStop) { return $openStop }
                 return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -State 'ci' -Reason 'The review said SHIP. The coordinator opened the pull request.' `
                         -Actions ($toCi + @([ordered]@{ do = 'open-pull-request' })))
             }
@@ -1347,6 +1372,8 @@ function Get-SfNextStep {
             if (-not $branchHead) { return (& $notKnown 'Not known: the branch has no commit.') }
             $pr = $Job['pullRequest']
             if ($null -eq $pr) {
+                $openStop = & $noPullRequestStop 'The job is at CI.'
+                if ($null -ne $openStop) { return $openStop }
                 return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -Reason 'The coordinator opened the pull request.' -Actions @([ordered]@{ do = 'open-pull-request' }))
             }
             if ($pr['head'] -cne $branchHead) { return (& $notKnown 'Not known: the pull request head and the branch head are not the same commit.') }

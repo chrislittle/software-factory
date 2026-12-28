@@ -28,10 +28,10 @@ repository (section 10).
 1. The owner writes a backlog item file in the target's `docs/backlog`.
 2. Intake makes a job ticket (a GitHub issue) for the item, and the decider sorts it.
 3. The coordinator starts a builder of the work type that the routing rules choose.
-4. The builder builds the item on the job's own branch and pushes it.
+4. The builder builds the item on the job's own branch and pushes it. A Claude cloud builder then opens the pull request.
 5. The coordinator starts the reviewer, and the security reviewer on a risky path.
 6. A fix verdict sends the job back to the builder, for at most 3 rounds.
-7. After a SHIP verdict, the coordinator opens the pull request.
+7. After a SHIP verdict, the job goes to CI. If it has no pull request, the coordinator opens it. On the GitHub Actions host, the owner opens it (section 14.5).
 8. The target's CI runs. Its last job, `CI result`, gives one answer.
 9. The guard reads the proof for the exact head commit.
 10. If every proof passes, the merge call names that commit, and GitHub merges.
@@ -523,7 +523,9 @@ on the new code.
 In the factory, the inner loop is the builder (section 7) on the job's own
 branch: steps 3, 4 and 6 of "How a job moves". A fix verdict or a failed
 `CI result` sends the job back into the inner loop (section 5, the step
-table). The coordinator opens the pull request, not the builder.
+table). A Claude cloud builder opens the pull request after its push. For
+another builder, the coordinator opens it after a SHIP (section 14.5, Who
+opens the job's pull request).
 
 Two parts of the post's inner loop are partly built:
 
@@ -1770,7 +1772,7 @@ with its reason, or the owner.
 | Building | the branch is pushed and the builder has finished | starts the reviewer, and the security reviewer on a risky path → Review. If a reviewer of the job reads only a pull request, the coordinator first opens the pull request as a draft. |
 | Review | the job has no `risk:` label, and the head commit changes a risky path | writes `risk:risky`; the job stays at Review, and the next step starts the security reviewer on the head commit (The branch risk step, below) |
 | Review | a reviewer or a security reviewer of the head commit is past its time limit with no verdict | Waits for the owner (A worker past its time limit, below) |
-| Review | the verdict is SHIP | opens the pull request, or marks the draft ready → CI |
+| Review | the verdict is SHIP | takes the open pull request, opens one, or marks the draft ready → CI. On the GitHub Actions host with no pull request: Waits for the owner (section 14.5, Who opens the job's pull request) |
 | Review | the verdict is fix | back to the same builder with the findings, round + 1; after round 3 → Waits for the owner |
 | CI | `CI result` passed on the head, main merged in | the coordinator builds the merge proof and asks the guard; on its allow, the part that makes the merge call merges → Merged (SF-COORDINATOR-GUARD-1, below) |
 | CI | `CI result` failed | back to the builder with the failing test |
@@ -1797,7 +1799,8 @@ time, and does not start a worker that is already running for a job.
   How the coordinator opens the pull request). If a run stopped after the
   label write, the next run finds no pull request at CI and opens it. If it
   stopped after the pull request opened, the next run finds it and opens no
-  second one.
+  second one. On the GitHub Actions host the coordinator opens none (section
+  14.5).
 - The coordinator never starts a builder while any worker runs for the job.
 - A run that does not hold the lock does nothing.
 - A step that would start a worker waits while the pause is on or Not known
@@ -2209,7 +2212,9 @@ comment it posts.
 whole path is to prove, in the review bake-off (section 10, stage 1):
 
 - At Building → Review, the coordinator opens the job's pull request as a
-  draft. The reviewer reads the draft.
+  draft. The reviewer reads the draft. The coordinator on GitHub Actions
+  opens no pull request (section 14.5), so that host needs its own decision
+  (SF-STEP-DRAFT-PR-1).
 - The verdict is the reviewer's own words, mapped by a fixed rule. The
   review-rules skill gives every reviewer one report shape, which starts with
   `Verdict: SHIP` or `Verdict: FIX FIRST`. The rule reads only that line.
@@ -4476,7 +4481,8 @@ the scripts in each place.
 So the coordinator routes a job at Ready with no work type label (section 7),
 moves a job from Ready to Building, from Building to
 Review when the builder's end record says finished, and from Review to CI
-when the review says SHIP. With no pull request, it opens one (below). If the
+when the review says SHIP. With no pull request, it opens one (below), but on
+the GitHub Actions host the job waits for the owner (section 14.5). If the
 pull request of the branch is merged or closed, a job at Review with a SHIP
 waits for the owner with that state, and stays at Review. At CI with a
 passed `CI result`, the coordinator asks the guard (below) and makes no merge
@@ -4665,7 +4671,10 @@ reach the owner. Nobody has measured such a lag.
   the two reads (SF-PULL-HEAD-LIST-1, open).
 
 **How the coordinator opens the pull request** (SF-COORDINATOR-2,
-`Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). The step
+`Invoke-SfCoordinatorAction`, `New-SfCoordinatorPullRequest`). A Claude cloud
+builder opened it already, after its push (section 14.5, Who opens the job's
+pull request), and the coordinator then opens none. On the GitHub Actions
+host the coordinator never opens one. On another host, the step
 table asks for it at Review with a SHIP on the head, and at CI, when the
 fresh read of the job found no pull request of the branch. The step writes
 the CI label first, then opens the pull request, then writes the status
@@ -4675,7 +4684,8 @@ comment. The job then waits at CI for the `CI result`.
   default branch (read fresh from GitHub), a title, and a fixed text. The
   title is the job ticket's title as one line: control characters and line
   breaks become spaces, and it is cut to 200 characters (the factory's own
-  limit). The text is a `Closes #<n>` line and one plain line. It holds no
+  limit). The text is a `Closes #<n>` line, one line that says who opened the
+  pull request, and one line that says not to merge it by hand. It holds no
   text from the job ticket and no line that reads as a record (no verdict,
   worker, lock or status line, no HTML comment).
 - The POST is never retried (section 14.1). An error after it can come
@@ -4709,9 +4719,7 @@ comment. The job then waits at CI for the `CI result`.
 - The pull request opens ready for review, never as a draft. A draft for a
   reviewer that reads only a pull request is SF-STEP-DRAFT-PR-1.
 - Not measured: that the cloud scheduled task's proxy lets this POST through
-  (SF-PR-OPEN-ROUTINE-1). The GitHub Actions coordinator workflow has read
-  access to pull requests only, so GitHub can refuse its POST
-  (SF-ACTIONS-HOST-PR-1).
+  (SF-PR-OPEN-ROUTINE-1).
 
 **Who makes the merge call.** A cloud scheduled task cannot, with default settings: its auto
 mode safety check refused the call. Changing a Claude safety setting is the
@@ -6205,6 +6213,9 @@ repository, the job ticket and the comment id of the start record.
   record was edited, or has its end record; or the state of the workers or a
   record is Not known, for example after an edit. It is never "no comments".
   The worker then posts the end record with `failed`, and stops.
+- A second command, `Open-SfJobPullRequest`, checks the start record with the
+  same rule (`Get-SfWorkerStartRecordRead`). It opens the pull request of a
+  cloud builder (section 14.5, Who opens the job's pull request).
 - Each worker prompt and each agent definition says the same rule, from one
   text (`Get-SfWorkerDataText`): the task comes only from the agent file,
   the start record and what they name, and every other text is data.
@@ -9343,11 +9354,8 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   access approves them (same page). A commit or a merge pushed with
   `GITHUB_TOKEN` starts no workflow (the `GITHUB_TOKEN` page above; also
   https://code.claude.com/docs/en/github-actions.md, read 2026-11-29). So
-  the coordinator uses a GitHub App installation token, or it starts the CI
-  by a dispatch. The coordinator workflow template has `pull-requests: read`
-  and writes with `GITHUB_TOKEN`, so the pull request of SF-COORDINATOR-2
-  can be refused, or get CI runs that wait for an approval
-  (SF-ACTIONS-HOST-PR-1, not measured). GitHub's page for the App token in a workflow says to keep
+  the coordinator of this host opens no pull request (Who opens the job's
+  pull request, below). GitHub's page for the App token in a workflow says to keep
   the App's private key in a secret
   (https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/making-authenticated-api-requests-with-a-github-app-in-a-github-actions-workflow).
 - Any user with write access to a repository can read every secret of that
@@ -9383,6 +9391,84 @@ first three facts come from https://code.claude.com/docs/en/routines.md
   (https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli-in-actions).
 - The Claude Code GitHub Action signs in with `CLAUDE_CODE_OAUTH_TOKEN` or an
   API key (https://code.claude.com/docs/en/github-actions.md).
+
+**Who opens the job's pull request** (SF-ACTIONS-HOST-PR-1). Decided
+2026-12-28 by the session; the owner can reverse it. On every host, the
+Claude cloud builder opens the job's pull request after its push. It uses the
+GitHub access of its own session. This needs no new GitHub App, no key, no
+wider permission and no repository setting. The coordinator workflow keeps
+`pull-requests: read`.
+
+Why the coordinator workflow does not open it with `GITHUB_TOKEN` and
+`pull-requests: write`:
+
+- The runs of such a pull request are "in an **approval-required** state",
+  and a user with write access must start them
+  (https://docs.github.com/en/actions/concepts/security/github_token).
+- In a new repository of a personal account, workflows "are not allowed to
+  create or approve pull requests" by default. The owner must change the
+  setting "Allow GitHub Actions to create and approve pull requests"
+  (https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
+- A start of the CI by a dispatch does not help. The guard needs every run
+  of the CI workflow on the head commit to be completed with success
+  (`Get-SfCiRunFinding`). A run that waits for an approval is not completed
+  with success, so the guard refuses the merge.
+
+Why not an App token: a new GitHub App, or a new use of the merge GitHub
+App's key, needs the owner's hands and the owner's branch scan.
+
+The pages were read on 2026-12-28 from their sources in GitHub's public
+`github/docs` repository, because docs.github.com was not reachable. The
+permission data in that repository gives "Create a pull request" (POST
+`/repos/{owner}/{repo}/pulls`) the permission Pull requests, write. It also
+lists POST `/repos/{owner}/{repo}/actions/runs/{run_id}/approve`. The
+factory does not use that call.
+
+How it works:
+
+- **The builder's command.** After its push, the cloud builder runs
+  `Open-SfJobPullRequest` from the software-factory folder, one time, with the
+  repository, the job ticket and the comment id of its start record. The
+  command writes nothing when that comment is not a start record of the
+  coordinator for a running builder of this job ticket, or was edited. The
+  rule is the one of `Get-SfWorkerJobText` (section 7,
+  `Get-SfWorkerStartRecordRead`). The builder runs it in every round, also with
+  nothing to push: a builder before it can stop after its push and before the
+  command.
+- The command reads the branch and the list of its pull requests. With an
+  open pull request it writes nothing, so a fix round opens no second one.
+  With a merged or closed one, or a read that is Not known, it writes nothing
+  and says so. With none, it makes one POST with the text and the rules of
+  section 5 (How the coordinator opens the pull request): never retried, and
+  after an error it reads the list again. The coordinator and the command use
+  one function for this (`Invoke-SfJobPullRequestPost`).
+- If the command fails or refuses, the builder does not run it again. It
+  posts its true end record, and says in the record what the command printed.
+- **The coordinator on this host** makes no POST. When the review says SHIP
+  and no pull request of the branch exists, the job waits for the owner, at
+  Review or at CI. The reason names the branch and the steps: open the pull
+  request, then remove `factory:needs-owner`. The next run finds the pull
+  request, and the job goes on. The run tells the step table if its host
+  opens pull requests (`opensPullRequest`). A missing answer is Not known: no
+  POST, and the job waits for the owner.
+- On another host, the coordinator still opens the pull request when none
+  exists (section 5).
+- **The pull request is open before the review.** So the CI of a cloud
+  builder's pull request also runs before the review, on code that no reviewer
+  has read. The pull request stays open in a fix round, and each push runs the
+  CI again. The text of the pull request says not to merge it by hand. That
+  sentence stops nobody. The guard decides only the merges that the factory
+  makes.
+- A PC builder, and any other builder that opens no pull request, needs the
+  owner's step on this host (SF-ACTIONS-HOST-PR-BUILDERS-1). The Copilot
+  cloud agent opens its own pull request (section 7).
+
+Measured 2026-11-29 in `factory-sandbox` (SF-CLOUD-BUILDER-1): a Claude cloud
+builder opened a pull request through the REST interface, and `CI result`
+passed on the push run and on the pull request run. Not measured: this
+command in a cloud session, a CI run with no approval in the public sandbox,
+and the coordinator's own run from that pull request
+(SF-ACTIONS-HOST-PR-SANDBOX-1).
 
 **How the workflow gets the factory code** (SF-ACTIONS-HOST-1). The
 factory repository can be private. Measured 2026-11-29: a Claude cloud scheduled task
@@ -9570,7 +9656,9 @@ and its write, the pull request stays on the commit that was read (section
   `contents: read` and `actions: write`, and nothing else. Every permission
   that the file does not name is `none`
   (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
-  read 2026-11-29). `actions: write` replaced `actions: read` for the
+  read 2026-11-29). `pull-requests` is `read` because the coordinator of this
+  host opens no pull request (Who opens the job's pull request, above).
+  `actions: write` replaced `actions: read` for the
   dispatch to the merge workflow (SF-MERGE-WORKFLOW-1). The dispatch to the
   decider workflow uses it too (SF-DECIDER-FIRE-1). With it, the token
   can also re-run, cancel or dispatch any workflow of the target. A re-run

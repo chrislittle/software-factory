@@ -29,6 +29,7 @@
         'Invoke-SfPcWorkerRun'
         'Invoke-SfPcWorkerScript'
         'Invoke-SfTestRecordRun'
+        'Open-SfJobPullRequest'
         'Publish-SfDeciderAnswer'
         'Publish-SfTestRecord'
         'Read-SfDeciderAnswer'

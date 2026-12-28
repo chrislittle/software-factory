@@ -703,6 +703,8 @@ Describe 'the step table: the labels that gate a step' {
                 branch = @{ head = $script:C }; pullRequest = $null; ciRuns = @(); verdicts = @()
                 workers = @($(if ($State -eq 'building') { @{ kind = 'builder'; round = 1; startCommit = $null; state = 'running' } } elseif ($State -eq 'review') { @{ kind = 'reviewer'; round = 1; startCommit = $script:C; state = 'running' } }))
                 builderRoom = $true; ciRunners = 'fixed'; lock = 'held'; guardDecision = $null; readErrors = @(); mergeCall = 'allowed'; paused = $false; failedReads = @()
+                # SF-ACTIONS-HOST-PR-1: the coordinator of this run opens pull requests.
+                opensPullRequest = $true
                 branchRisk = [ordered]@{ result = 'normal'; reason = $null }; builderPlace = 'pc'
                 workerScripts = [ordered]@{ builder = [ordered]@{ result = 'present'; reason = $null } }
                 # A Ready job needs the answer of the work type label check: a missing answer is

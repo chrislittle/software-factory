@@ -47,7 +47,9 @@ session gives him in the conversation.
 6. The owner gives the Claude GitHub App access to the repository.
 7. One cloud scheduled task for the Claude cloud builder, and one for each
    Claude cloud reviewer, as `src/routines/README.md` says. The owner says
-   yes first, because each run uses his Claude plan.
+   yes first, because each run uses his Claude plan. Use the prompt text of
+   that day: the builder opens the job's pull request with the command that the
+   prompt names (SF-ACTIONS-HOST-PR-1).
 8. The settings file turns the gaming check on, as the owner decided on
    2026-12-03 (design section 14.10). The test record check is on or off,
    as the owner decides (SF-FIRST-RUN-LIST-1, ranks 18 to 20).

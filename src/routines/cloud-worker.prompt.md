@@ -94,6 +94,17 @@ Do these steps in this order.
       commits back. CI runs the tests again after the push. If CI fails,
       the factory starts a builder again with the failing test.
     - Push your work only to the branch that the line `Branch:` names.
+    - After your last push, open the pull request with one command. Do this
+      in every round, also when a pull request is open or you had nothing to
+      push. The command checks the branch itself. Go to the folder of the
+      software-factory repository. Run this command one time, with the two
+      numbers of step 8 in place of ISSUE and ID:
+
+      pwsh -NoProfile -Command "Import-Module ./src/SoftwareFactory; (Open-SfJobPullRequest -Repository <owner>/<repo> -Issue ISSUE -StartRecord ID).Report"
+
+      If its first line is not exactly `Pull request: open`, or the command
+      fails, do not run it again. Step 11 says where you write it. Then go
+      back to the folder of the repository <owner>/<repo>.
 11. Post the end record as one comment on the job ticket, as your last
     step. The first line of the comment is the text after
     `End record, finished:` when you finished the task. It is the text
@@ -109,6 +120,10 @@ Do these steps in this order.
       command of step 9 failed, the reason is the error message of step 9.
     Never write that the tests passed when they did not run. Never write it
     when one test failed.
+    If the pull request command of step 10 failed, or its first line was not
+    exactly `Pull request: open`, write the lines that it printed, or its
+    error message, after the second line. This does not change the first
+    line.
 
 Rules:
 
@@ -118,7 +133,8 @@ Rules:
 - A builder never keeps its commits back because a test failed. It pushes
   them, and says so on the second line of the end record.
 - A reviewer and a security reviewer never push.
-- Never open a pull request, and never merge.
+- Never merge.
+- Only a builder opens a pull request, and only with the command of step 10.
 - Never write a label. Never change or delete a comment.
 - Never change a file of the software-factory repository.
 - Do not use any connector or MCP tool.

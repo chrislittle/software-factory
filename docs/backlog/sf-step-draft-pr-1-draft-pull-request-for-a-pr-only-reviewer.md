@@ -11,6 +11,11 @@ Design section 5 says: if a reviewer of the job reads only a pull request
 Building to Review, and marks it ready at the SHIP. The design calls this
 whole path "to prove" in the review bake-off (SF-REVIEW-BAKEOFF-1).
 
+On the GitHub Actions host the coordinator opens no pull request, and its
+permission only reads them (design section 14.5, Who opens the job's pull
+request; SF-ACTIONS-HOST-PR-1). So this path also needs a decision for that
+host: who opens the draft, and who marks it ready.
+
 SF-STEP-TABLE-1 does not build it. No input yet says which reviewer reads
 only a pull request: that is a work-type registry or settings value
 (SF-REGISTRY-1, SF-SETTINGS-1). The verdict rule (`Verdict: SHIP` or
