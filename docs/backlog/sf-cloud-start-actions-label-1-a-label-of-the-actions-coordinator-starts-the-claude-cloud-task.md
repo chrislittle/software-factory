@@ -1,8 +1,8 @@
 # SF-CLOUD-START-ACTIONS-LABEL-1: a start label that the GitHub Actions coordinator writes starts the Claude cloud task of the worker
 
-**OPEN.** Filed 2026-12-16 by SF-FIRST-RUN-LIST-1. Kind: probe in the sandbox, then design.
+**DONE 2026-12-28.** PR: docs/sf-cloud-start-actions-label-1-the-probe-result. Filed 2026-12-16 by SF-FIRST-RUN-LIST-1. Kind: probe in the sandbox, then design.
 
-> **Open board** | Stage 1: pieces | 12 | **SF-CLOUD-START-ACTIONS-LABEL-1** | **No run shows that a start label of the GitHub Actions coordinator starts a Claude cloud worker** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CLOUD-START-ACTIONS-LABEL-1** | 2026-12-28. **A start label that GitHub Actions writes with its own token starts a Claude cloud task, measured in the public sandbox** |
 
 ## What is wrong
 
@@ -50,3 +50,42 @@ first run starts, and the job waits at Building with no end.
   coordinator starts a Claude cloud worker instead, for example the API
   trigger of the task, and SF-FIRST-RUN-LIST-1 gets the item that builds it.
 - The probe leaves no task, workflow or label behind in the sandbox.
+
+## Done (2026-12-28)
+
+**The result: a session started.** The owner said yes to the probe on
+2026-12-28. It ran one time in `factory-sandbox-public`.
+
+| Time (UTC) | What happened |
+|---|---|
+| 18:45:11 | A workflow added the label `start:builder` to a test issue with `GITHUB_TOKEN`. The label event has the actor `github-actions[bot]`. |
+| 18:45:14 | The cloud scheduled task started a session. Its context names the event `issues.labeled` and the issue. |
+| 18:45:29 | The session was ready, after the setup script of its environment. |
+| 18:45:39 | The session posted its one comment. The comment has `performed_via_github_app` `claude`. |
+
+So a session starts about 3 seconds after the label, and it works after about
+18 seconds. The label event started one run, and no second run came.
+
+**How it was done.** The task had the trigger of `src/routines/README.md`: the
+event `issues.labeled` with the filter `issue.labels` in `start:builder`. Its
+prompt only read the issue and its events, and posted one comment.
+
+**Two differences from What to do:**
+
+- The workflow started on a push to a temporary branch, not on
+  `workflow_dispatch`. Nobody starts a GitHub Actions run by hand (AGENTS.md
+  section 8), and the default branch of the sandbox did not change. The token
+  and the actor are the same.
+- The task ran in the owner's own cloud environment, not in "Default".
+
+**What this does not show:** the real coordinator, the start record and the
+command `Invoke-SfCloudWorkerStart` were not part of the probe. The first
+end-to-end run shows them (SF-FLOWS-1).
+
+**After the probe.** The temporary branch with its workflow, and the label, are
+deleted. The test issue is closed. The cloud scheduled task is turned off. It is
+not deleted, because the interface that made it has no delete action. The owner
+can delete it on claude.ai.
+
+Design section 7 has the result. SF-FIRST-RUN-LIST-1 has rank 12 as done. No code
+changed, so no mutation check applies.
