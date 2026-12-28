@@ -1,8 +1,8 @@
 # SF-DECIDER-WORKFLOW-1: no decider workflow writes the answer with the decider GitHub App's token
 
-**OPEN.** Filed 2026-12-14 by SF-DECIDER-SOURCE-1. Kind: code, design and probe.
+**DONE 2026-12-28.** PR: feat/sf-decider-workflow-1-the-decider-answers. Filed 2026-12-14 by SF-DECIDER-SOURCE-1. Kind: code, design and probe.
 
-> **Open board** | Stage 1: pieces | 6 | **SF-DECIDER-WORKFLOW-1** | **No decider workflow writes the answer with the decider GitHub App's token, so no decider answer can count** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-DECIDER-WORKFLOW-1** | 2026-12-28. **A public target gets a workflow that answers the decider's questions with the decider GitHub App's token. The key is never on the runner that runs the model. Nothing starts before the owner accepts it** |
 
 ## What is wrong
 

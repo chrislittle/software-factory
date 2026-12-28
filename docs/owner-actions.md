@@ -434,7 +434,12 @@ and what waits for it.
     - The plan: one GitHub App of yours is the decider's identity. A
       workflow on main makes a token of the App and writes the answer with
       it. Only that workflow can read the App's key.
-    - This action has two parts. Do part 1 now. Part 2 waits.
+    - The workflow is `.github/workflows/factory-decider.yml`
+      (SF-DECIDER-WORKFLOW-1). The bootstrap writes it in a public target. A
+      private target gets no decider workflow yet
+      (SF-DECIDER-PRIVATE-POOL-1).
+    - This action has three parts. Do part 1 now. Part 2 waits. Part 3
+      comes after part 2.
     - Part 1 makes the App and installs it on the target. It holds no
       secret.
     - **Do not start part 2 yet.** Part 2 puts the App's key in the target.
@@ -509,6 +514,48 @@ and what waits for it.
     26. Delete the PEM file from your PC. If you need a key again, make a new key.
     27. Tell the build session that part 2 is done. Do not give the key.
 
+    Part 3. Give the decider workflow a Claude credential, and accept the
+    work type. This part starts the use of your Claude plan or your API
+    credit:
+
+    28. Choose one credential. Do not add both. With both, the workflow uses
+        the plan token.
+        - Your Claude plan: in a terminal on your PC, type
+          `claude setup-token` and press Enter. Do the steps that it shows.
+          Copy the token that it prints. The token lasts one year (Claude
+          Code, Authentication, read 2026-12-28).
+        - Claude API credit: copy an API key of the Claude Console. The
+          settings file must also have `claudeApiUsdPerMonth` above 0. With
+          0, the workflow starts no model.
+    29. In the target repository, click **Settings**. In the left sidebar,
+        click **Environments**. Then click `factory-decider`.
+    30. Under **Environment secrets**, click **Add environment secret**. In
+        the name, type `CLAUDE_CODE_OAUTH_TOKEN` for the plan token, or
+        `ANTHROPIC_API_KEY` for the API key. Paste the value. Click
+        **Add secret**. Do not make it a repository secret: a workflow on any
+        branch can read a repository secret.
+    31. Wait until the pull request of the bootstrap is merged. Then the file
+        `.github/workflows/factory-decider.yml` is on main. Wait also until
+        the settings file on main has the `decider` source (below).
+    32. On GitHub, open `.factory/work-types.json` of the target on main.
+        Click the pencil (**Edit this file**). Find `"key": "decider-workflow"`.
+        In that entry, change `"ownerAcceptsUnproven": false` to `true`.
+        Click **Commit changes**, and make a pull request. Merge it.
+    33. Tell the build session that part 3 is done. Do not give the
+        credential.
+
+    - Step 32 says that you accept a decider that is not proven. After it,
+      each new job at To sort can start one run of the model.
+    - An older install has the entry with `"proof": "not-built"`, or has no
+      such entry. Then do not do step 32. The build session changes the
+      entry in a pull request, and runs the bootstrap again for the workflow
+      file. You read the pull request and merge it.
+    - What limits the use: one run for each question, 10 turns of the model,
+      and 10 minutes. Nothing counts the use, and nothing stops it at a limit
+      for each month (SF-DECIDER-SPEND-1).
+    - To stop the decider, change `"on"` of that entry to `false`. Then each
+      new job waits for you again.
+
     - After part 2, the build session writes the App as the `decider`
       source of the settings file: the login `<decider-app-slug>[bot]` and
       the GitHub App `<decider-app-slug>`. Then the line Decider identity of
@@ -519,8 +566,8 @@ and what waits for it.
     - If a worker had admin rights at any time while the key existed, make a
       new key and delete the old one (step 18, and **Delete** next to the
       old key on the same page).
-    - What waits: SF-DECIDER-WORKFLOW-1 (the decider workflow), the sandbox
-      run of SF-DECIDER-SOURCE-1, and each job fact that the decider gives.
+    - What waits: the sandbox run of SF-DECIDER-SANDBOX-1 and
+      SF-DECIDER-SOURCE-1, and each job fact that the decider gives.
 
 17. **Keep the token that starts the Copilot cloud agent in an environment
     that only the default branch can use** (SF-COPILOT-AGENT-START-NO-PC-1,

@@ -14,7 +14,7 @@ agents, proven.
 
 Since SF-WORKTYPE-STARTER-SET-1, a new install sets on the starter set
 (design section 7, The starter set): the GitHub Actions coordinator, the
-decider workflow (not built), the Claude cloud builder, and the Claude cloud
+decider workflow (to prove), the Claude cloud builder, and the Claude cloud
 reviewer and security reviewer, both to prove and with no scripts yet. The
 Claude reviewers on the PC are to prove and off. The README text says this,
 and the picture does not.
