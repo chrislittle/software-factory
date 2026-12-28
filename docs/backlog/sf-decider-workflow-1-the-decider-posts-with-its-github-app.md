@@ -240,4 +240,5 @@ Not done here, and where it is:
    works on the same question still counts, as the design says for a change
    after the answer (SF-DONE-MEANS-ITEM-CHANGE-1).
 
-Mutation checks of this round: MUTCOUNT applied, MUTCOUNT caught.
+Mutation checks of this round: 24 new, and 10 of the first round again:
+34 applied, 34 caught.
