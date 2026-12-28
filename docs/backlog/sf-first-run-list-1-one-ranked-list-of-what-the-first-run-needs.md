@@ -95,6 +95,10 @@ means that the owner chooses before the item is built.
    `workflow_dispatch` as the other candidate.
    Owner's hands: the decider GitHub App's key and the Claude credential go
    into the sandbox as secrets.
+   Built on 2026-12-28: the workflow, and the bootstrap's offer of it for a
+   public target. The first run is also its first proof
+   (SF-DECIDER-SANDBOX-1). The owner's hands are action 16 of
+   `docs/owner-actions.md`.
 7. SF-DECIDER-PROMPT-1: no prompt writes the answer comment that the
    coordinator reads. Built on 2026-12-16: the decider's prompt, and the
    code that writes its answer comment from the model's answer data. The

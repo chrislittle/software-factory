@@ -5,7 +5,7 @@
 #
 # The two endpoints are those of the test record run, with their sources and
 # dates in TestRecordGitHub.ps1.
-# Not measured (SF-DECIDER-WORKFLOW-1): the display_title of a run whose
+# Not measured (SF-DECIDER-SANDBOX-1): the display_title of a run whose
 # run-name has inputs, how fast GitHub lists a new run, and that both calls
 # answer HTTP 404 for a workflow file that is not in the repository.
 

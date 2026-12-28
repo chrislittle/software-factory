@@ -411,7 +411,7 @@ The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
 It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
 The job ticket gets the label `factory:to-sort`, and its text names the item file.
 When GitHub already lists the new job ticket, the coordinator writes the job facts that the risk rules give in the same run. If not, the next run writes them.
-The decider gives the other job facts, and it says if the job is for the factory. When it says yes, the coordinator moves the job to Ready. Until the decider workflow is built, the job waits for you.
+The decider gives the other job facts, and it says if the job is for the factory. When it says yes, the coordinator moves the job to Ready. The decider workflow is not proven yet. Until you set it up and accept it, the job waits for you. The factory's docs/owner-actions.md, action 16, gives the steps.
 If an issue already names the item file, and it has a `factory:` label, the coordinator makes no second job ticket.
 If two item files have one item ID, the coordinator makes no job ticket for them. Give each item its own ID.
 [Coming](backlog/sf-decider-1-the-decider.md): the decider sorts the job.
@@ -432,7 +432,7 @@ You can do the same with `gh`:
 gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs/backlog/<file>.md." --label factory:ready --label scope:one-job --label complexity:simple
 ```
 
-- Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not built yet. [Coming](backlog/sf-decider-1-the-decider.md).
+- Do not use the label `factory:to-sort`. The decider sorts a job at To sort, and the decider is not proven yet. [Coming](backlog/sf-decider-1-the-decider.md).
 - At Ready, routing chooses the work type. Then the coordinator starts the builder when the builder has room.
 - You can set the `worker:` label yourself. If that work type cannot start the job, the job waits. The reason on the job ticket says why, and what to do.
   - If the work type is only off, set it on. The job then goes on by itself.
@@ -624,7 +624,7 @@ The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly r
 | Reviewer | The worker that reads the branch and says SHIP or fix. |
 | Security reviewer | The worker that reads a branch that changes a risky path. |
 | Guard | Tested code that checks every proof for the exact commit before a merge. No AI model can change its rules. Until the reviewer has its own GitHub identity, a worker can write the review that the guard reads. |
-| Decider | The part that sorts each new item and each piece of feedback. It gives one answer from a fixed set, or it says that it is not sure. Its instructions are written. The workflow that runs it is not built yet. |
+| Decider | The part that sorts each new item and each piece of feedback. It gives one answer from a fixed set, or it says that it is not sure. A GitHub Actions workflow runs it. It is not proven yet, and it does nothing until you accept it. |
 | Work type | One kind of worker: its product, its model, where it runs and its limit. |
 | Round | One pass of the builder. A job has at most 3 rounds. |
 | Control issue | The issue that holds the owner's switches as labels, for example the pause. |
@@ -665,7 +665,7 @@ None of your three decisions asks you to read code. Today some tasks in this gui
 The factory asks you for three decisions, each in plain words.
 None of the three is built yet. Each one will show in Your actions.
 
-1. **What "done" means.** The decider writes what "done" means for each job. [Coming](backlog/sf-decider-workflow-1-the-decider-posts-with-its-github-app.md). If the decider is not sure, you say it. [Coming](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
+1. **What "done" means.** The decider writes what "done" means for each job. [Coming](backlog/sf-decider-sandbox-1-a-sandbox-job-is-sorted-by-the-decider.md). If the decider is not sure, you say it. [Coming](backlog/sf-done-means-owner-1-the-owner-chooses-the-sentences-when-the-decider-is-not-sure.md).
 2. **A proposed rule.** You say yes or no to each proposed rule of the memory loop. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md).
 3. **A judgement question.** You choose one answer. For example: "Was this behaviour a defect, or did you want it?" [Coming](backlog/sf-judgement-questions-1-a-question-to-the-owner-has-choices-and-a-recommendation.md).
 

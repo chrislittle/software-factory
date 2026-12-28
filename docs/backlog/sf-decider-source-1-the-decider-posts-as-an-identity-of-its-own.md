@@ -44,8 +44,9 @@ and a decider answer could stand beside a verdict from the same account.
 
 Left after the progress of 2026-12-14 (below): the sandbox run only. It
 stays in this item, and SF-DECIDER-SANDBOX-1 uses it. It needs the owner's
-decider GitHub App (docs/owner-actions.md, action 16, both parts) and the
-decider workflow (SF-DECIDER-WORKFLOW-1). The run measures:
+decider GitHub App (docs/owner-actions.md, action 16, parts 1 to 3) and the
+decider workflow (SF-DECIDER-WORKFLOW-1, built on 2026-12-28). The run
+measures:
 
 - the login `<decider-app-slug>[bot]` and the GitHub App
   `<decider-app-slug>` of a comment made with the App's installation token;
@@ -54,7 +55,11 @@ decider workflow (SF-DECIDER-WORKFLOW-1). The run measures:
   account as nothing;
 - that a run of the decider workflow on a job branch does not get
   `FACTORY_DECIDER_KEY` (the branch rule of the environment
-  `factory-decider`);
+  `factory-decider`). For this, push a copy of the workflow with no `if:`
+  to a branch of the sandbox, and start it on that branch with the owner's
+  yes. GitHub must refuse the two jobs before their first step;
+- that a re-run of an old run, after main moved, ends at the step Refuse a run
+  that is not on the head of the default branch, and makes no token;
 - the date, the issue numbers and the spend.
 
 ## Progress (2026-12-14)

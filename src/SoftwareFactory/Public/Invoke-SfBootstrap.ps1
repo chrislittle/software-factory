@@ -29,7 +29,9 @@ function Invoke-SfBootstrap {
         in the report as not proven (SF-WORKTYPE-STARTER-SET-1). No probe
         measured the two reviewers of the starter set, so the owner gives
         their keys to -AcceptUnproven: claude-cloud-reviewer,
-        claude-cloud-security-reviewer.
+        claude-cloud-security-reviewer. No probe measured the decider
+        workflow (decider-workflow). The owner accepts it after action 16 of
+        docs/owner-actions.md, not before.
 
         It also reads the branch protection of the default branch (one line
         in Your actions), and the pull request step makes the control issue

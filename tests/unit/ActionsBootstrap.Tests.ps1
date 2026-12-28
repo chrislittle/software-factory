@@ -306,6 +306,45 @@ Describe 'the files of the GitHub Actions coordinator in the bootstrap pull requ
         ($plan.YourActions -join "`n") | Should -Not -Match 'is not the factory''s merge workflow'
     }
 
+    # SF-DECIDER-WORKFLOW-1 (design section 5, The two jobs of the decider
+    # workflow): on a public target only, with the same module copy.
+    It 'on a public target, a new install with -Tools claude gets the decider workflow, and no install accepts it by itself' {
+        $target = New-SfTestTarget
+        $target['private'] = $false
+        $plan = Get-SfPlan $target -Choice 'claude' -Accept $script:claudeReviewAccepts
+        $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
+        $f = Get-SfPlanFile $plan '.github/workflows/factory-decider.yml'
+        $f.change | Should -Be 'add'
+        $f.text | Should -BeExactly (InModuleScope SoftwareFactory { Get-SfDeciderWorkflowText })
+        $line = @($plan.YourActions | Where-Object { $_ -match 'factory-decider\.yml' })
+        $line.Count | Should -Be 1
+        $line[0] | Should -Match 'Then set ownerAcceptsUnproven to true for decider-workflow in \.factory/work-types\.json\.$'
+        $registry = (Get-SfPlanFile $plan '.factory/work-types.json').text | ConvertFrom-Json -AsHashtable
+        @($registry.workTypes | Where-Object { $_.key -ceq 'decider-workflow' })[0].ownerAcceptsUnproven | Should -BeFalse
+    }
+
+    It 'on a private target, or with no decider workflow in the registry, the pull request holds no decider workflow' {
+        $target = New-SfTestTarget
+        $target['private'] = $true
+        $plan = Get-SfPlan $target -Choice 'claude' -Accept $script:claudeReviewAccepts
+        Get-SfPlanFile $plan '.github/workflows/factory-decider.yml' | Should -BeNullOrEmpty
+        @($plan.YourActions | Where-Object { $_ -match '^The target is private\. The bootstrap does not write the decider workflow\.' }).Count | Should -Be 1
+        # A Copilot owner has no Claude, so the decider workflow is off.
+        $target['private'] = $false
+        $plan = Get-SfCopilotPlan -Target $target
+        Get-SfPlanFile $plan '.github/workflows/factory-decider.yml' | Should -BeNullOrEmpty
+        ($plan.YourActions -join ' ') | Should -Not -Match 'factory-decider'
+    }
+
+    It 'with the GitHub Actions coordinator off, there is no module copy, so the pull request holds no decider workflow and says why' {
+        $target = New-SfTestTarget
+        $target['private'] = $false
+        $plan = Get-SfPlan $target -Choice 'claude' -Accept (@('routines-coordinator') + $script:claudeReviewAccepts)
+        $plan.Stop | Should -BeFalse -Because ($plan.StopReasons -join ' ')
+        Get-SfPlanFile $plan '.github/workflows/factory-decider.yml' | Should -BeNullOrEmpty
+        @($plan.YourActions | Where-Object { $_ -match '^The bootstrap does not write the decider workflow: the target does not get the module copy' }).Count | Should -Be 1
+    }
+
     It 'with the GitHub Actions coordinator off, never needs the factory source' {
         # SF-WORKTYPE-STARTER-SET-1: the owner names the routine coordinator, so
         # the GitHub Actions coordinator of the starter set is off.
