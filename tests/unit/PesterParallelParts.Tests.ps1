@@ -191,18 +191,30 @@ Describe 'Get-SfSplitErrors: each test file and each block has a place in the sp
 
 Describe 'Get-SfPartCount: which file is cut, and into how many parts' {
     It '<Weight> of <All> ms and <Blocks> blocks: <Want>' -ForEach @(
-        @{ Weight = 200000; All = 1600000; Blocks = 9; Want = 2 }
-        @{ Weight = 200001; All = 1600000; Blocks = 9; Want = 3 }
-        @{ Weight = 100000; All = 1600000; Blocks = 9; Want = 1 }
-        @{ Weight = 100001; All = 1600000; Blocks = 9; Want = 2 }
-        @{ Weight = 60000; All = 200000; Blocks = 9; Want = 5 }
-        @{ Weight = 59999; All = 200000; Blocks = 9; Want = 1 }
-        @{ Weight = 313000; All = 1159000; Blocks = 28; Want = 5 }
-        @{ Weight = 100000; All = 130000; Blocks = 4; Want = 4 }
-        @{ Weight = 100000; All = 130000; Blocks = 1; Want = 1 }
-        @{ Weight = 100000; All = 130000; Blocks = 0; Want = 1 }
+        @{ Weight = 200000; All = 2800000; Blocks = 9; Want = 2 }
+        @{ Weight = 200001; All = 2800000; Blocks = 9; Want = 3 }
+        @{ Weight = 100000; All = 2800000; Blocks = 9; Want = 1 }
+        @{ Weight = 100001; All = 2800000; Blocks = 9; Want = 2 }
+        @{ Weight = 60000; All = 350000; Blocks = 9; Want = 5 }
+        @{ Weight = 59999; All = 350000; Blocks = 9; Want = 1 }
+        @{ Weight = 313000; All = 2028250; Blocks = 28; Want = 5 }
+        @{ Weight = 100000; All = 227500; Blocks = 4; Want = 4 }
+        @{ Weight = 100000; All = 227500; Blocks = 1; Want = 1 }
+        @{ Weight = 100000; All = 227500; Blocks = 0; Want = 1 }
     ) {
         Get-SfPartCount -Weight $Weight -AllWeight $All -Blocks $Blocks | Should -Be $Want
+    }
+
+    It 'cuts for as many groups as a run of CI has, on <_>' -ForEach @('tests', 'windows') {
+        # SF-CI-FAST-TIMES-1: more shares with the old cut leave one part as the
+        # limit of the run. A file that is all the weight shows the number.
+        $ci = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot '.github' 'workflows' 'ci.yml'))
+        $job = [regex]::Match($ci, "(?ms)^  ${_}:\r?$.*?^        shard: \[(?<l>[0-9, ]+)\]\r?$")
+        $job.Success | Should -BeTrue
+        $shares = @($job.Groups['l'].Value -split ',').Count
+        # GitHub's standard runners have 4 processors.
+        $groups = $shares * (Get-SfDefaultTestGroups -Processors 4)
+        Get-SfPartCount -Weight 100000000 -AllWeight 100000000 -Blocks 1000 | Should -Be $groups
     }
 }
 
@@ -218,10 +230,10 @@ Describe 'Get-SfTestUnits: whole files, and the parts of a very heavy file' {
     }
 
     It 'cuts the heavy file on the times of its blocks: each block in one part, the parts even' {
-        # 100 s of 640 s: 3 parts. Heaviest first: one, case, one #2 with four.
-        $units = Get-SfUnitsOf -BlockTimes $script:times -Light 540000
+        # 100 s of 1120 s: 3 parts. Heaviest first: one, case, one #2 with four.
+        $units = Get-SfUnitsOf -BlockTimes $script:times -Light 1020000
         @($units.Key) | Should -Be @('A.Tests.ps1', 'H.Tests.ps1 (part 1 of 3)', 'H.Tests.ps1 (part 2 of 3)', 'H.Tests.ps1 (part 3 of 3)')
-        @($units.Weight) | Should -Be @(540000, 40000, 30000, 30000)
+        @($units.Weight) | Should -Be @(1020000, 40000, 30000, 30000)
         @($units[1].Blocks) | Should -Be @('one')
         @($units[2].Blocks) | Should -Be @('case <_>')
         @($units[3].Blocks) | Should -Be @('four', 'one #2')
@@ -235,20 +247,20 @@ Describe 'Get-SfTestUnits: whole files, and the parts of a very heavy file' {
 
     It 'gives each part its portion of the time of the file, when its blocks add up to less' {
         $half = @{ 'H.Tests.ps1' = @{ 'one' = 20000; 'case <_>' = 15000; 'one #2' = 10000; 'four' = 5000 } }
-        @((Get-SfUnitsOf -BlockTimes $half -Light 540000).Weight) | Should -Be @(540000, 40000, 30000, 30000)
+        @((Get-SfUnitsOf -BlockTimes $half -Light 1020000).Weight) | Should -Be @(1020000, 40000, 30000, 30000)
     }
 
     It 'gives a block with no time the median of the blocks' {
         # one 40, case 30, four 10, and one #2 with no time: 30.
         $some = @{ 'H.Tests.ps1' = @{ 'one' = 40000; 'case <_>' = 30000; 'four' = 10000; 'gone' = 1 } }
-        $units = Get-SfUnitsOf -BlockTimes $some -Light 540000
-        @($units.Weight) | Should -Be @(540000, 36363, 36363, 27272)
+        $units = Get-SfUnitsOf -BlockTimes $some -Light 1020000
+        @($units.Weight) | Should -Be @(1020000, 36363, 36363, 27272)
     }
 
     It 'weighs the blocks by size when none has a time' {
         # A block 8 times as long as each of the others, alone in its part.
         $text = "Describe 'long' {`n$('#' * 400)`n}`nDescribe 'a' { $('#' * 5)`n}`nDescribe 'b' { $('#' * 5)`n}"
-        $units = Get-SfUnitsOf -Text $text -Light 700000
+        $units = Get-SfUnitsOf -Text $text -Light 1300000
         @($units.Count) | Should -Be 3
         @($units[1].Blocks) | Should -Be @('long')
         @($units[2].Blocks) | Should -Be @('a', 'b')
@@ -266,7 +278,7 @@ Describe 'Get-SfTestUnits: whole files, and the parts of a very heavy file' {
     It 'does not cut <What>' -ForEach @(
         @{ What = 'a file with no measured time'; More = @{ Measured = @{ 'A.Tests.ps1' = 100000 } } }
         @{ What = 'when the run is one file'; More = @{ NoCut = $true } }
-        @{ What = 'a file that takes one sixteenth of the time'; More = @{ Light = 1500000 } }
+        @{ What = 'a file that takes one twenty-eighth of the time'; More = @{ Light = 2700000 } }
         @{ What = 'a file with a top-level loop'; More = @{ Text = "Describe 'a' { }`nDescribe 'b' { }`nforeach (`$n in 1) { }" } }
         @{ What = 'a file of one block'; More = @{ Text = "Describe 'a' { }" } }
     ) {
@@ -450,7 +462,7 @@ Describe 'the run of a file in parts' {
         $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
         $passed = 0; $skipped = 0
         $ran = foreach ($n in 1..3) {
-            # The gates weigh 60 s, so share 1 can have no test.
+            # The gates weigh 210 s, so share 1 can have no test.
             $r = Invoke-SfPartTool -Path $script:tool -InActions:($n -eq 3) -Arguments ($suite.Args + @('-Groups', '1', '-Shard', "$n", '-ShardCount', '3', '-GatesRan', '-ShowTimings', '-ShardReport', $report))
             $r.ExitCode | Should -Be 0
             $r.Text | Should -Match "Share $n of 3 \(split [0-9a-f]{12}\): \d of 7 test files\. A part of a file counts as one: H\.Tests\.ps1 runs in 4 parts\."
@@ -590,6 +602,17 @@ Describe 'Get-SfTimingWarnings: an uneven split is said, and never fails a run' 
         $script:ran['U5'] = 40.0
     }
 
+    It 'does not name a unit on a machine many times slower, up to one and a half times its plan' {
+        # SF-CI-FAST-TIMES-1: 20 s planned, on a machine that is 8 times
+        # slower, so 160 s. 240 s is 80 s more, and 10 s at the usual speed.
+        $ran = @{}
+        foreach ($n in 0..9) { $ran["U$n"] = 160.0 }
+        $ran['U5'] = 240.0
+        @(Get-SfTimingWarnings -Units $script:units -Ran $ran -Groups 6) | Should -BeNullOrEmpty
+        $ran['U5'] = 240.1
+        @(Get-SfTimingWarnings -Units $script:units -Ran $ran -Groups 6) | Should -Match 'planned: U5 \(240 s, planned 160 s\)'
+    }
+
     It 'names AppSnapshot.Tests.ps1 at the speed of CI, where it made share 1 slow, and not on a fast machine' {
         # Planned: the timings file of 2026-12-24. Measured: a run of
         # 2026-12-25 on the build machine. Share 1 took 5.4 times as long in CI
@@ -651,16 +674,16 @@ Describe 'Get-SfTimingWarnings: an uneven split is said, and never fails a run' 
     }
 
     It 'a share counts the groups of every share for the even part, and the whole split for the names' {
-        # 100 s and 3 of 1 s, one block, so it is not cut. 2 shares of 1 group
-        # with the gates: (103 + 60) / 2 = 82 s. One group alone would be 163 s.
+        # 351 s and 3 of 1 s, one block, so it is not cut. 2 shares of 1 group
+        # with the gates: (354 + 210) / 2 = 282 s. One group alone would be 564 s.
         $dir = Split-Path (New-SfPartFile -Text "Describe 'a' { It 'x' { 1 | Should -Be 1 } }") -Parent
         foreach ($n in 'A', 'B', 'C') { Copy-Item -LiteralPath (Join-Path $dir 'H.Tests.ps1') -Destination (Join-Path $dir "$n.Tests.ps1") }
         $timings = Join-Path $TestDrive 'limit.json'
-        [System.IO.File]::WriteAllText($timings, '{"seconds":{"A.Tests.ps1":1,"B.Tests.ps1":1,"C.Tests.ps1":1,"H.Tests.ps1":100}}')
+        [System.IO.File]::WriteAllText($timings, '{"seconds":{"A.Tests.ps1":1,"B.Tests.ps1":1,"C.Tests.ps1":1,"H.Tests.ps1":351}}')
         $common = @('-TestPath', $dir, '-TimingsFile', $timings, '-PesterVersion', $script:pesterVersion, '-Groups', '1')
         (Invoke-SfPartTool -Path $script:tool -Arguments $common).Text | Should -Not -Match 'WARNING'
         $r = Invoke-SfPartTool -Path $script:tool -Arguments ($common + @('-Shard', '1', '-ShardCount', '2'))
-        $r.Text | Should -Match 'WARNING One group has an even part of 82 s.*limits the run: H\.Tests\.ps1 \(100 s\)'
+        $r.Text | Should -Match 'WARNING One group has an even part of 282 s.*limits the run: H\.Tests\.ps1 \(351 s\)'
         $r.ExitCode | Should -Be 0
     }
 }

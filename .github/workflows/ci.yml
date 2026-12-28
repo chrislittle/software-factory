@@ -23,12 +23,13 @@ jobs:
     name: Gates and Pester tests (${{ matrix.shard }} of ${{ strategy.job-total }})
     # SF-CI-SHARD-1: each job runs one share of the test files. Every job makes
     # the same split from the commit alone. Share 1 also runs the gates.
-    # To change the count, change this list and the outputs below together.
+    # To change the count, change this list, the outputs below and the number in
+    # Get-SfPartCount (tools/Invoke-SfPesterParallel.ps1) together.
     strategy:
       # One failed share must not hide what the other shares find.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     # GitHub joins the outputs of the matrix jobs, so each share needs an
     # output name of its own.
     outputs:
@@ -36,6 +37,9 @@ jobs:
       share_2: ${{ steps.pester.outputs.share_2 }}
       share_3: ${{ steps.pester.outputs.share_3 }}
       share_4: ${{ steps.pester.outputs.share_4 }}
+      share_5: ${{ steps.pester.outputs.share_5 }}
+      share_6: ${{ steps.pester.outputs.share_6 }}
+      share_7: ${{ steps.pester.outputs.share_7 }}
     runs-on: ubuntu-latest
     # SF-CI-TEST-TIMEOUT-1: the tests job took up to 8m38s on 2026-12-04,
     # and a 10-minute limit cancelled two runs on main.
@@ -68,16 +72,19 @@ jobs:
   windows:
     name: Gates and tests on Windows (${{ matrix.shard }} of ${{ strategy.job-total }})
     # The same rules as the tests job above: to change the count, change this
-    # list and the outputs below together.
+    # list, the outputs below and the number in Get-SfPartCount together.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     outputs:
       share_1: ${{ steps.pester.outputs.share_1 }}
       share_2: ${{ steps.pester.outputs.share_2 }}
       share_3: ${{ steps.pester.outputs.share_3 }}
       share_4: ${{ steps.pester.outputs.share_4 }}
+      share_5: ${{ steps.pester.outputs.share_5 }}
+      share_6: ${{ steps.pester.outputs.share_6 }}
+      share_7: ${{ steps.pester.outputs.share_7 }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

@@ -30,7 +30,7 @@
     the whole run. So the split shares out units: a whole file, or a part of
     a file, for example "Coordinator.Tests.ps1 (part 2 of 3)". A file is cut
     only when it has a measured time of 60 s or more and is more than one
-    sixteenth of the weight of all the files (Get-SfPartCount). The cut uses the
+    twenty-eighth of the weight of all the files (Get-SfPartCount). The cut uses the
     commit's data only, never the machine. The blocks come from the parser,
     so a new Describe is included by itself. A file with anything else at its
     top level that could make tests runs whole (Get-SfTestBlocks says why).
@@ -378,19 +378,20 @@ function Get-SfPartCount {
     .SYNOPSIS
         SF-CI-BALANCE-1: how many parts a file is cut into. 1 is a whole file.
     .DESCRIPTION
-        A file is cut when it takes 60 s or more AND more than one sixteenth of
+        A file is cut when it takes 60 s or more AND more than one twenty-eighth of
         the weight of all the files. The count is the least that brings each
-        part to about that sixteenth, and never more than the count of blocks.
+        part to about that portion, and never more than the count of blocks.
         Each part reads the whole file again and runs its set-up again, so
-        fewer parts cost less. An even group of CI has a sixteenth: 4 shares
-        of 4 groups on each system (SF-CI-FAST-1). The count of groups is not
+        fewer parts cost less. An even group of CI has one twenty-eighth: 7
+        shares of 4 groups on each system (SF-CI-FAST-TIMES-1). Change this
+        number and the shares of ci.yml together: a test compares them. The count of groups is not
         read here: the cut must be the same on every machine.
     #>
     param([Parameter(Mandatory)][long]$Weight, [Parameter(Mandatory)][long]$AllWeight, [Parameter(Mandatory)][int]$Blocks)
     if ($Weight -lt 60000 -or $Blocks -lt 2) { return 1 }
-    # Rounded up: one sixteenth or less gives 1, a whole file.
+    # Rounded up: one twenty-eighth or less gives 1, a whole file.
     $rest = [long]0
-    $parts = [Math]::DivRem($Weight * 16, $AllWeight, [ref]$rest)
+    $parts = [Math]::DivRem($Weight * 28, $AllWeight, [ref]$rest)
     if ($rest) { $parts++ }
     [int][Math]::Min($Blocks, $parts)
 }
@@ -519,16 +520,18 @@ function Get-SfGatesWeight {
         SF-CI-SHARD-1: what the gates weigh in share 1, in the milliseconds
         of the split. 0 when the split is by size: bytes and time do not add.
     .DESCRIPTION
-        In the CI run on main at 9ebfd27, PSScriptAnalyzer took 37 s while no
-        group ran, and the tests took 549 s in 2 groups: so it cost 74 of
-        1098 file seconds, or 6.7%. The same 70 files took 901 s when they
-        were measured for tests/test-timings.json on 2026-12-24, and 6.7% of
-        that is 60 s. Since SF-CI-FAST-1 the analyzer runs beside the groups.
-        It still takes 55 to 59 s of one processor, so the weight stays. A wrong number makes the shares less even. It never
-        loses a file.
+        The analyzer runs beside the 4 groups of share 1 on 4 processors. In
+        CI run 52354275860, the first with 7 shares, share 1 had 413 s of
+        files, and was about 1.5 times slower than the other shares on both
+        systems. The analyzer is the likely cause. A slow machine can be a
+        part of it: this is one run, and eight earlier runs show less
+        (SF-CI-FAST-TIMES-1). Half of 413 s is about 210 s. The number before
+        was 60 s, from a run where no group ran beside the analyzer. Too much
+        costs little: the other shares get 5 s more in each group. A wrong
+        number never loses a file.
     #>
     param([Parameter(Mandatory)][bool]$ByTime)
-    if ($ByTime) { [long]60000 } else { [long]0 }
+    if ($ByTime) { [long]210000 } else { [long]0 }
 }
 
 function Format-SfShardReport {
@@ -881,9 +884,16 @@ function Get-SfTimingWarnings {
         were old: 16 of 87 files had no time, and AppSnapshot.Tests.ps1 took 4
         times its time. So a run says it when:
         - more than a tenth of the units have no measured time;
-        - a unit took over 60 s more than planned. The plan is scaled first by
-          the median of measured to planned time in this run, so a slower
-          machine alone gives no warning;
+        - a unit took over 60 s more than planned, and over one and a half
+          times its plan. The plan is scaled first by the median of measured
+          to planned time in this run, so a slower machine alone gives no
+          warning. The second part is for a machine that is many times slower:
+          there 60 s is a small part of a file's time. Measured on such a
+          machine (CI run 51995134978): AppSnapshot.Tests.ps1 took 371 s.
+          Computed from the times of six runs, its scaled plan is 296 s, so 60
+          s alone would name it. The log of that run names two other files,
+          with the old times: they took 1.8 and 2.1 times their plan, and are
+          still named (SF-CI-FAST-TIMES-1);
         - a unit is heavier than the even part of one group, so it limits CI.
         The last two need measured times, so a split by size gives neither.
     .PARAMETER Units
@@ -917,7 +927,7 @@ function Get-SfTimingWarnings {
         $late = @(foreach ($unit in $Units) {
                 if (-not $Ran.ContainsKey($unit.Key)) { continue }
                 $planned = $unit.Weight / 1000 * $ratio
-                if ([double]$Ran[$unit.Key] -gt $planned + 60) { '{0} ({1} s, planned {2} s)' -f $unit.Key, ([double]$Ran[$unit.Key]).ToString('0', $inv), $planned.ToString('0', $inv) }
+                if ([double]$Ran[$unit.Key] -gt [Math]::Max($planned + 60, $planned * 1.5)) { '{0} ({1} s, planned {2} s)' -f $unit.Key, ([double]$Ran[$unit.Key]).ToString('0', $inv), $planned.ToString('0', $inv) }
             })
         if ($late.Count) { "These took over 60 s more than the split planned: $($late -join ', '). $refresh" }
     }
