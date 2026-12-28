@@ -661,13 +661,22 @@ const NOT_USED_YET = [
   'settings:ciRunners',
   'settings:release',
   'settings:laterVersionBuilderShare',
-  'settings:spendLimits',
+  'settings:spendLimits.azureUsdPerMonth',
+  'settings:spendLimits.paidReviewsPerMonth',
+  'settings:spendLimits.routineRunsPerHour',
+  'settings:spendLimits.paidTestUsdPerMonth',
   'settings:coordinator.azureRegion',
   'registry:product',
   'registry:ciRunners',
   'registry:paidBy',
   'registry:measuredBy'
 ];
+
+/* A value that one rule reads and that limits less than its name says, by its
+ * field in the settings file (SF-DECIDER-WORKFLOW-1, SF-DECIDER-SPEND-1). */
+const PART_USED = {
+  'spendLimits.claudeApiUsdPerMonth': 'With 0, the decider starts no model with an API key. Nothing counts the spend yet.'
+};
 
 /* The words about a value that the app shows and cannot change. */
 const VALUE_WORDS = {
@@ -2230,7 +2239,7 @@ function sSettings(m) {
   return '<div class="sh"><h1>Settings</h1><p>How much the factory does without you, from the settings file. The coordinator moves each job. This app shows the factory.</p></div>' +
     '<h2 class="sec">You can change from this app</h2><div class="lst">' + pauseRow + '</div>' +
     '<h2 class="sec">The settings file</h2>' + (s.known
-      ? '<div class="lst">' + s.rows.map(([k, v, field]) => '<div class="lrow"><div><b>' + esc(k) + '</b> ' + fieldHTML(field) + (notUsedYet('settings', field) ? '<div class="note">' + esc(VALUE_WORDS.notUsed) + '.</div>' : '') + '</div>' +
+      ? '<div class="lst">' + s.rows.map(([k, v, field]) => '<div class="lrow"><div><b>' + esc(k) + '</b> ' + fieldHTML(field) + (notUsedYet('settings', field) ? '<div class="note">' + esc(VALUE_WORDS.notUsed) + '.</div>' : PART_USED[field] ? '<div class="note">' + esc(PART_USED[field]) + '</div>' : '') + '</div>' +
         '<span class="mono val">' + (Array.isArray(v) ? v.map(esc).join('<br>') : esc(v)) + '</span></div>').join('') + '</div>' +
         '<p class="note">' + esc(VALUE_WORDS.cannot) + ' The file <span class="mono">' + esc(VALUE_FILES.settings) + '</span> in the repository holds them. ' + esc(VALUE_WORDS.how) + '</p>' +
         '<p class="note">The Version rules screen shows the limits of each version. The Routing rules screen shows the complexity of a job.</p>'

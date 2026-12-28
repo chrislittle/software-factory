@@ -26,4 +26,6 @@ workflow): one start for each question, `--max-turns 10`, and a time limit of
   with that reason. With a mutation check.
 - A Pester test: a count that cannot be read is Not known, and the design says
   what the run does then.
+- The Settings screen of the app no longer says that nothing counts the spend
+  (`PART_USED` in `src/app/index.html`), with a node test.
 - The design says if a Claude plan gets a limit, and in which unit.

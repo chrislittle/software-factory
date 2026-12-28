@@ -175,13 +175,16 @@ workflow; sections 6, 7, 13 and 14.5):
 - **The spend.** With only an API key and `claudeApiUsdPerMonth` 0, no model
   starts. Nothing counts the use above that (SF-DECIDER-SPEND-1).
 
+  The Settings screen of the app says this beside the limit.
+
 Tests: `DeciderWorkflow.Tests.ps1` (new: the template, its scripts run in a
 separate PowerShell, the cmdlets with GitHub mocked, the offer),
 `ActionsBootstrap.Tests.ps1`, `StarterSet.Tests.ps1` and
 `CiContinueOnError.Tests.ps1` (the decider's model step is the one step of a
-template that may fail).
+template that may fail). `app-honest.test.js` (the row of the Claude API
+limit).
 
-Mutation checks: 64 applied, 64 caught. The first pass had four that were not
+Mutation checks: 66 applied, 66 caught. The first pass had four that were not
 caught. Three showed a missing test, and the tests are now there: the answer
 limit in the post job (two mutations) and a registry that cannot be read. One
 mutation gave a parse error, and was written again.
