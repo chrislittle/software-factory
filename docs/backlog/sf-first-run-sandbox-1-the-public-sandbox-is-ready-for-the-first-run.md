@@ -40,8 +40,10 @@ session gives him in the conversation.
    bootstrap pull request.
 4. The owner installs the decider GitHub App on the repository, and does
    part 2 of action 16 of `docs/owner-actions.md` there.
-5. The owner stores the Claude credential that the decider workflow uses,
-   as SF-DECIDER-WORKFLOW-1 names it.
+5. The owner does part 3 of action 16 of `docs/owner-actions.md`: the
+   Claude credential goes in the environment `factory-decider`
+   (`CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`), and the owner accepts
+   the work type `decider-workflow`.
 6. The owner gives the Claude GitHub App access to the repository.
 7. One cloud scheduled task for the Claude cloud builder, and one for each
    Claude cloud reviewer, as `src/routines/README.md` says. The owner says

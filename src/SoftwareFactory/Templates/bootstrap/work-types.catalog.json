@@ -426,7 +426,7 @@
       "ciRunners": [],
       "paidBy": "The target's GitHub Actions minutes and the owner's Claude plan",
       "on": true,
-      "proof": "not-built",
+      "proof": "to-prove",
       "ownerAcceptsUnproven": false,
       "scripts": {
         "start": ".factory/work-types/decider-workflow/start.ps1",

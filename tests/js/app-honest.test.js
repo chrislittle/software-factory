@@ -279,6 +279,11 @@ test('the screens say it beside each value that nothing uses', () => {
     ok(row(f).includes(NOT_USED), f + ' is marked');
   }
   for (const f of ['owners', 'controlIssue', 'trustedSources', 'versionInWork', 'coordinator.lockIssue', 'gamingCheck']) { ok(!row(f).includes(NOT_USED), f + ' is not marked'); }
+  // SF-DECIDER-WORKFLOW-1: one rule reads this limit, and nothing counts the
+  // spend. So the row says neither "not used" nor nothing.
+  ok(!row('spendLimits.claudeApiUsdPerMonth').includes(NOT_USED), 'the Claude API limit is not marked');
+  ok(text(row('spendLimits.claudeApiUsdPerMonth')).includes('With 0, the decider starts no model with an API key. Nothing counts the spend yet.'), 'the Claude API limit says what reads it');
+  eq(rows.filter(r => r.includes('Nothing counts the spend yet.')).length, 1, 'only that row says it');
   const rules = text(screen('version-rules'));
   ok(rules.includes('The factory does not use the limits yet.'), 'Version rules');
   ok(!rules.includes('never filled past a limit'), 'the old claim is gone');

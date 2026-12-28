@@ -262,18 +262,9 @@ function Get-SfMergeJobStartDecision {
     # The inputs first: text that a later step casts or puts in a path.
     $bad = Get-SfMergeJobInputProblem -Job $Job -PullRequest $PullRequest -Commit $Commit
     if ($bad) { return (& $refuse $bad) }
-    if (-not $DefaultBranch -or $DefaultHead -cnotmatch '^[0-9a-f]{40}$') {
-        return (& $refuse 'Not known: the merge job could not read the head of the default branch.')
-    }
-    if ($RunRef -cne "refs/heads/$DefaultBranch") {
-        return (& $refuse "The run is on the ref '$RunRef', not on the branch $DefaultBranch.")
-    }
-    if ($RunCommit -cne $DefaultHead) {
-        return (& $refuse @(
-                "The run is on commit $RunCommit. The head of $DefaultBranch is commit $DefaultHead."
-                "A re-run keeps the commit of its first run. The merge job runs only on the head of $DefaultBranch."
-            ))
-    }
+    # One rule with the decider workflow (SF-DECIDER-WORKFLOW-1).
+    $off = @(Get-SfRunHeadProblem -RunCommit $RunCommit -RunRef $RunRef -DefaultBranch $DefaultBranch -DefaultHead $DefaultHead -Name 'merge job')
+    if ($off.Count) { return (& $refuse $off) }
     [pscustomobject]@{ Allowed = $true; Lines = @("The run is on commit $(Get-SfShortCommit $DefaultHead), the head of $DefaultBranch. The merge job goes on.") }
 }
 

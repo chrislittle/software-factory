@@ -129,8 +129,8 @@ function Get-SfJobFactsAnswer {
         and At), only with the results waits and none, else $null. The
         coordinator then applies its own rule for the 30 minutes and for a
         new question (Get-SfDeciderAskPlan; SF-DECIDER-FIRE-1). The
-        result waits here takes the newest question: the decider workflow
-        answers any question that waits (Get-SfDeciderRun).
+        result waits here takes the newest question. A run of the decider
+        workflow answers only its own question (Get-SfDeciderRun).
         - answer: Text is the newest trusted answer, as JSON text. Every
           trusted answer gives the same job ticket, item and five answers.
         - waits: no answer, and the coordinator's newest question for the

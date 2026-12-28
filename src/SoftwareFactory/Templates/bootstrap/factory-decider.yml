@@ -1,0 +1,212 @@
+name: Factory decider
+
+# The decider workflow of the Software Factory (design section 5, The two jobs
+# of the decider workflow; section 6, What the model reads and writes). The
+# coordinator starts one run for one question on a job ticket. The run asks a
+# model the five questions of the decider's fixed prompt, and it posts the
+# answer as one comment with the token of the decider GitHub App.
+#
+# Two jobs, so the key of the App is never on the runner that runs the model:
+# the model reads text that anybody with write access can write.
+# - answer: reads GitHub, writes one data file, runs the model with that file,
+#   and hands over the text of the answer. It never names the key.
+# - post: runs no model. The factory's own code builds the comment from the
+#   text, reads the job ticket fresh, and posts only when the question of this
+#   run still waits.
+#
+# The secrets are in the environment factory-decider, and only the default
+# branch can use that environment (docs/owner-actions.md, action 16).
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'The job ticket: its issue number'
+        required: true
+        type: string
+      question:
+        description: 'The question of the coordinator: its comment id'
+        required: true
+        type: string
+
+# The name of each run holds the job ticket and the question. The coordinator
+# finds the run of one question by this name.
+run-name: 'Factory decider: job ${{ inputs.job }}, question ${{ inputs.question }}'
+
+# Each job names its own permissions.
+permissions: {}
+
+# One run at a time for each job ticket. A second run finds the answer of the
+# first, and writes nothing.
+concurrency:
+  group: factory-decider-${{ inputs.job }}
+  cancel-in-progress: false
+
+# The time limits of the two jobs together are less than the 30 minutes that
+# the coordinator waits for an answer.
+jobs:
+  answer:
+    name: Answer
+    # Only the default branch: its workflow file and its module copy.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    environment: factory-decider
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      decision: ${{ steps.prepare.outputs.decision }}
+      # The word of the hand-over step wins. The word run of the data step says
+      # only that the model was to run, and the job post reads it as Not known.
+      model: ${{ steps.hand-over.outputs.model || steps.prepare.outputs.model }}
+      answer: ${{ steps.hand-over.outputs.answer }}
+    steps:
+      - name: Check out the factory module copy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory/module
+
+      # Each value reaches a script only through an environment variable.
+      - name: Refuse a run that is not on the head of the default branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_RUN_COMMIT: ${{ github.sha }}
+          SF_RUN_REF: ${{ github.ref }}
+          SF_JOB: ${{ inputs.job }}
+          SF_QUESTION: ${{ inputs.question }}
+          SF_APP_ID: ${{ vars.FACTORY_DECIDER_APP_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $start = Test-SfDeciderJobStart -Repository $env:SF_REPOSITORY -RunCommit $env:SF_RUN_COMMIT -RunRef $env:SF_RUN_REF -Job $env:SF_JOB -Question $env:SF_QUESTION -AppId $env:SF_APP_ID
+          $start.Lines
+          if (-not $start.Allowed) { exit 1 }
+
+      # The module copy moves out of the working folder, and the rest of the
+      # folder goes. So the model finds its data file there and nothing else:
+      # no CLAUDE.md, no settings and no MCP file of this repository.
+      - name: Read the job ticket and write the data for the model
+        id: prepare
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_JOB: ${{ inputs.job }}
+          SF_QUESTION: ${{ inputs.question }}
+          SF_HAS_PLAN_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          SF_HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $copy = Join-Path $env:RUNNER_TEMP 'factory-module'
+          Move-Item -LiteralPath ./.factory/module -Destination $copy
+          Get-ChildItem -LiteralPath . -Force | Remove-Item -Recurse -Force
+          Import-Module (Join-Path $copy 'src/SoftwareFactory/SoftwareFactory.psd1')
+          $made = Initialize-SfDeciderAnswer -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -Question $env:SF_QUESTION -Folder $PWD.Path -HasPlanToken $env:SF_HAS_PLAN_TOKEN -HasApiKey $env:SF_HAS_API_KEY -OutputPath $env:GITHUB_OUTPUT
+          $made.Lines
+
+      # With the two Claude credentials there, the action gets the plan token
+      # only: with both, Claude Code uses the API key. A model step that
+      # fails does not fail the job: the next step says that it failed.
+      - name: Run the model
+        id: model
+        if: steps.prepare.outputs.decision == 'ask' && steps.prepare.outputs.model == 'run'
+        continue-on-error: true
+        timeout-minutes: 10
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          prompt: ${{ steps.prepare.outputs.prompt }}
+          github_token: ${{ github.token }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.ANTHROPIC_API_KEY || '' }}
+          allowed_bots: 'github-actions[bot]'
+          claude_args: |
+            --model claude-opus-5-5
+            --max-turns 10
+            --restricted
+            --permission-mode dontAsk
+            --tools "Read,Write"
+            --allowedTools "Read(/decider-input.json)" "Edit(/decider-answer.json)"
+            --disallowedTools "mcp__*"
+            --strict-mcp-config
+            --setting-sources user
+            --disable-slash-commands
+
+      # The outcome, never the conclusion: with continue-on-error, the
+      # conclusion of a failed step is success.
+      - name: Hand over the answer of the model
+        id: hand-over
+        if: ${{ !cancelled() && steps.prepare.outputs.decision == 'ask' && steps.prepare.outputs.model == 'run' }}
+        shell: pwsh
+        env:
+          SF_OUTCOME: ${{ steps.model.outcome }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module (Join-Path $env:RUNNER_TEMP 'factory-module/src/SoftwareFactory/SoftwareFactory.psd1')
+          $read = Read-SfDeciderAnswer -Outcome $env:SF_OUTCOME -Folder $PWD.Path -OutputPath $env:GITHUB_OUTPUT
+          $read.Lines
+
+  post:
+    name: Post
+    needs: answer
+    if: ${{ !cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.answer.outputs.decision == 'ask' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: factory-decider
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the factory module copy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .factory/module
+
+      # The same step again, before the token step: main can move while the
+      # model runs, and a re-run of this job keeps its old commit.
+      - name: Refuse a run that is not on the head of the default branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_RUN_COMMIT: ${{ github.sha }}
+          SF_RUN_REF: ${{ github.ref }}
+          SF_JOB: ${{ inputs.job }}
+          SF_QUESTION: ${{ inputs.question }}
+          SF_APP_ID: ${{ vars.FACTORY_DECIDER_APP_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $start = Test-SfDeciderJobStart -Repository $env:SF_REPOSITORY -RunCommit $env:SF_RUN_COMMIT -RunRef $env:SF_RUN_REF -Job $env:SF_JOB -Question $env:SF_QUESTION -AppId $env:SF_APP_ID
+          $start.Lines
+          if (-not $start.Allowed) { exit 1 }
+
+      # With no owner and no repositories, the token is for this repository
+      # only.
+      - name: Make a token of the decider GitHub App for this repository only
+        id: decider-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.FACTORY_DECIDER_APP_ID }}
+          private-key: ${{ secrets.FACTORY_DECIDER_KEY }}
+          permission-contents: read
+          permission-issues: write
+
+      # The text of the model is data. It reaches the script only as an
+      # environment variable.
+      - name: Post the answer comment
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.decider-token.outputs.token }}
+          SF_REPOSITORY: ${{ github.repository }}
+          SF_JOB: ${{ inputs.job }}
+          SF_QUESTION: ${{ inputs.question }}
+          SF_MODEL: ${{ needs.answer.outputs.model }}
+          SF_ANSWER: ${{ needs.answer.outputs.answer }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
+          $done = Publish-SfDeciderAnswer -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -Question $env:SF_QUESTION -Model $env:SF_MODEL -AnswerText $env:SF_ANSWER
+          $done.Lines

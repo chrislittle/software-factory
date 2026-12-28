@@ -1340,6 +1340,9 @@ function New-SfBootstrapPlan {
     if ($workflowPlan -and $workflowPlan.File) { $files.Add($workflowPlan.File) }
     if ($copyPlan) { foreach ($f in $copyPlan.Files) { $files.Add($f) } }
     if ($mergeWorkflowPlan -and $mergeWorkflowPlan.File) { $files.Add($mergeWorkflowPlan.File) }
+    # SF-DECIDER-WORKFLOW-1: the decider workflow runs the same module copy.
+    $deciderWorkflowPlan = Get-SfDeciderWorkflowPlan -Target $Target -Registry $registry -CopyState $(if ($copyPlan) { $copyPlan.State })
+    if ($deciderWorkflowPlan.File) { $files.Add($deciderWorkflowPlan.File) }
     if ($copilotWorkflowPlan -and $copilotWorkflowPlan.File) { $files.Add($copilotWorkflowPlan.File) }
     if ($copilotScriptPlan) { foreach ($f in $copilotScriptPlan.Files) { $files.Add($f) } }
     foreach ($f in $scriptPlan.Files) { $files.Add($f) }
@@ -1566,6 +1569,7 @@ function New-SfBootstrapPlan {
             'differs' { $actions.Add($mergeWorkflowPlan.Sentence) }
         }
     }
+    if ($deciderWorkflowPlan.Sentence) { $actions.Add($deciderWorkflowPlan.Sentence) }
     # The module copy: for the GitHub Actions coordinator, the Copilot start
     # workflow, or both (SF-COPILOT-AGENT-START-BOOTSTRAP-1).
     if ($copyPlan) {
