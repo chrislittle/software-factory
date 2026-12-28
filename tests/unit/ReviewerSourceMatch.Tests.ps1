@@ -329,6 +329,14 @@ Describe 'the readiness line Reviewer source' {
         $line.Detail | Should -Match 'Start no job that needs its verdict'
     }
 
+    It 'does not say to set both PC reviewers off when only the role of one is filled by a reviewer that matches' {
+        # Off, the job has no security reviewer at all.
+        $line = Get-SfSourceLine (New-SfRegistryText -On @('claude-reviewer', 'claude-security-reviewer', 'claude-cloud-reviewer')) (New-SfSettingsText -Sources (New-SfBothSources))
+        $line.Result | Should -Be 'Missing'
+        $line.Detail | Should -Not -Match 'off in \.factory'
+        $line.Detail | Should -Match 'Start no job that needs their verdict'
+    }
+
     It 'is Missing when one does not match and another is Not known, and says both' {
         $registry = New-SfRegistryText -On $script:pcReviewers -RunsOn @{ 'claude-reviewer' = 'to-prove' }
         $line = Get-SfSourceLine $registry (New-SfSettingsText -Sources (New-SfBothSources))
