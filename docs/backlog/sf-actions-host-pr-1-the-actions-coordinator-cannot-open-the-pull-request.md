@@ -1,8 +1,10 @@
 # SF-ACTIONS-HOST-PR-1: the GitHub Actions coordinator workflow has read access to pull requests only, so it cannot open a job's pull request
 
-**OPEN.** Filed 2026-11-29 by SF-COORDINATOR-2. Kind: design and code.
+**DONE 2026-12-28.** PR: fix/sf-actions-host-pr-1-the-coordinator-opens-the-pull-request.
 
-> **Open board** | Stage 1: pieces | 15 | **SF-ACTIONS-HOST-PR-1** | **On the GitHub Actions coordinator, a job whose review says SHIP can wait for the owner, because the workflow cannot open the pull request** |
+Filed 2026-11-29 by SF-COORDINATOR-2. Kind: design and code.
+
+> **Open board** | Closed since this list was last checked | 1 | **SF-ACTIONS-HOST-PR-1** | 2026-12-28. **A Claude cloud builder opens the job's pull request after its push, and on the GitHub Actions host a job with no pull request waits for the owner with the steps** |
 
 ## What it is
 
@@ -108,3 +110,67 @@ and no step of the owner. The evidence:
 
 **Not measured:** that a pull request of a cloud builder starts the CI with no
 approval in the public sandbox. This needs its own open item with the steps.
+
+## Done (2026-12-28)
+
+Option 3 is decided and built. The decision is in design section 14.5, Who
+opens the job's pull request: decided by the session, and the owner can reverse
+it. No GitHub App, key, permission or repository setting changed. The guard did
+not change.
+
+**What changed.**
+
+- `Open-SfJobPullRequest`, a public command. A Claude cloud builder runs it one
+  time after its push. It writes nothing unless its start record is a running,
+  unedited builder start record of the coordinator on that job ticket. That
+  check is one function with `Get-SfWorkerJobText`
+  (`Get-SfWorkerStartRecordRead`). With an open pull request it writes nothing.
+  With a merged or closed one, or a read that is Not known, it writes nothing
+  and says so. With none it makes one POST.
+- `Invoke-SfJobPullRequestPost`: the one POST, and the read of the list after an
+  error. The coordinator and the command both use it.
+- The text of the pull request says who opened it, and says not to merge it by
+  hand.
+- The cloud worker prompt runs the command after the push, in every round. The
+  builder definition opens a pull request only with the command that the prompt
+  names.
+- The step table has the input `opensPullRequest`. On the GitHub Actions host it
+  is `$false`: a job at Review with a SHIP, or at CI, that has no pull request
+  waits for the owner, with no POST. A missing input is Not known and opens none.
+- The template of the coordinator workflow keeps its four permissions, and a
+  comment says why pull requests are only read.
+
+**What a trace of the readers found.** The step table reads the pull request at
+Review, at CI and at a merge only. An open one at Building, and at Review before
+the verdict, moves no job. The event filter of the coordinator workflow takes a
+pull request from a branch of the repository, whoever its author is. The app and
+the snapshot show each pull request that says `Closes #<n>`, in every state of
+the job. So the owner's reason asks for that line.
+
+**The probe of "What it must prove".** What GitHub answers to the POST with the
+template's permissions is not measured, and the factory no longer makes that
+POST. It is an optional step of SF-ACTIONS-HOST-PR-SANDBOX-1.
+
+**Tests.** `tests/unit/JobPullRequest.Tests.ps1` is new (32 tests): the
+refusals, the reads that fail, the one POST, and a stop before and after it. In
+`StepTable.Tests.ps1` and `Coordinator.Tests.ps1`: the wait on the GitHub
+Actions host, a stop before each write of it, the owner's pull request after it,
+an open pull request at Building and at Review, and a fix round. The lives of
+the GitHub Actions host in "kill and resume from Building to CI" changed on
+purpose: the builder opens the pull request, so each has one write less.
+`ActionsHost.Tests.ps1` holds the template and the written text to the four
+permissions, with none in a job. `CloudWorkerRoutine.Tests.ps1` and
+`WorkerJobText.Tests.ps1` hold the prompt and the builder definition.
+
+**Mutation checks:** 54 applied, 54 caught. Two of them first survived, because the
+change did not break the rule (the operators -and and -or have one precedence in
+PowerShell). The correct change was caught by both commands' tests.
+
+**What is left, each its own item:**
+
+- SF-ACTIONS-HOST-PR-SANDBOX-1: the sandbox run. Nothing here is measured in a
+  cloud session.
+- SF-ACTIONS-HOST-PR-BUILDERS-1: a job of a PC builder waits for the owner on
+  this host.
+- The CI of a cloud builder's pull request now runs before the review.
+  SF-COPILOT-CI-APPROVAL-1 has a note.

@@ -28,10 +28,10 @@ repository (section 10).
 1. The owner writes a backlog item file in the target's `docs/backlog`.
 2. Intake makes a job ticket (a GitHub issue) for the item, and the decider sorts it.
 3. The coordinator starts a builder of the work type that the routing rules choose.
-4. The builder builds the item on the job's own branch and pushes it.
+4. The builder builds the item on the job's own branch and pushes it. A Claude cloud builder then opens the pull request.
 5. The coordinator starts the reviewer, and the security reviewer on a risky path.
 6. A fix verdict sends the job back to the builder, for at most 3 rounds.
-7. A Claude cloud builder opens the pull request after its push. For another builder, the coordinator opens it after a SHIP verdict (section 14.5 gives the exception).
+7. After a SHIP verdict, the job goes to CI. If it has no pull request, the coordinator opens it. On the GitHub Actions host, the owner opens it (section 14.5).
 8. The target's CI runs. Its last job, `CI result`, gives one answer.
 9. The guard reads the proof for the exact head commit.
 10. If every proof passes, the merge call names that commit, and GitHub merges.
