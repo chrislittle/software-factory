@@ -373,7 +373,8 @@ s, and it proves the same. The times are good: the longest job took 238 s, on a
 machine at 1.94 times the usual time. Share 1 took 99 s on Linux and 128 s on
 Windows.
 
-The next run is written here before the merge.
+The time of the last run is in the description of the pull request: to write it here
+needs one more run.
 
 ### The independent review of 8117d73b
 
