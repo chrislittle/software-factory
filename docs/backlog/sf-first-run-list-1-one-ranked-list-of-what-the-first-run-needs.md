@@ -121,12 +121,12 @@ means that the owner chooses before the item is built.
     `github-actions[bot]` starts a Claude cloud task. If it does not, no
     worker starts. Owner's decision: a yes to the probe, which uses his
     Claude plan.
-13. SF-CLOUD-REVIEWERS-1: both Claude reviewers run only on the PC, and no
-    PC worker is in the set. Owner's decision: the owner first sees a
+13. SF-CLOUD-REVIEWERS-1: the scripts of the two Claude cloud reviewers are
+    not built, and no PC worker is in the set. Owner's decision: the owner first sees a
     picture of where each part runs.
 14. SF-REVIEWER-SOURCE-MATCH-1: a verdict counts only when the place of the
     reviewer and its trusted source match. A test proves it for the cloud
-    reviewers of rank 13.
+    reviewers of rank 13. Done 2026-12-28.
 15. SF-ACTIONS-HOST-PR-SANDBOX-1: the Claude cloud builder opens the pull
     request, because the coordinator workflow cannot (SF-ACTIONS-HOST-PR-1,
     done 2026-12-28). No run in the public sandbox shows that its CI starts

@@ -575,6 +575,9 @@ It says Passed, Missing or Not known for each part of the factory in the target.
 The Settings file line names the schema version of the file. It also says if the test record check and the gaming check are on or off.
 Branch protection is Passed only when the rules of the default branch require a pull request and the status check CI result, and block force pushes.
 Reviewer identity is Missing when the reviewer posts as an account that a builder, the coordinator or the decider also uses.
+Reviewer source is Missing when no reviewer is on, or when a reviewer that is on posts in a way that no trusted source matches. Then its verdict counts for nothing.
+A reviewer on your PC gives this result with the sources that the install writes. The line says what to do. It is Not known when nobody has measured how a reviewer in that place posts.
+Do not add your own login with no GitHub App as a reviewer's source. A builder on your PC posts the same way.
 Decider identity is Missing when the settings file has no decider source, or when the decider posts as an account that another role also uses.
 Then no comment counts as an answer of the decider, and each new job waits for you, also when all its job facts are on labels. [The owner's steps](owner-actions.md), action 16, make a decider GitHub App.
 Merge identity is Passed only when GitHub lets one GitHub App alone change the default branch, and only by a pull request.

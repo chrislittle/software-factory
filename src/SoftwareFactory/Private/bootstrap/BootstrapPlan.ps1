@@ -1447,6 +1447,9 @@ function New-SfBootstrapPlan {
         $actions.Add("Check the settings in ${settingsPath}: every spend limit is 0, also the routine runs an hour. The owner presses merge. The risky paths are .github and .factory.")
         $actions.Add('The spend limits do not cover GitHub Actions minutes. The CI workflow uses them on each pull request and each push to main.')
     }
+    # SF-REVIEWER-SOURCE-MATCH-1: does the place of each reviewer that is on
+    # match its trusted source? The rule of the readiness line Reviewer source.
+    $sourceMatch = Get-SfReviewerSourceMatch -Registry $registry -Settings $settings
     if (@($settings.trustedSources).Count -eq 0) {
         $actions.Add("Add the trusted sources to $settingsPath after the GitHub App is installed. Until then, no comment counts as the coordinator's or a reviewer's.")
     }
@@ -1481,7 +1484,9 @@ function New-SfBootstrapPlan {
         $sharedLogins = @(@($settings.trustedSources | Where-Object { $_['kind'] -cin 'reviewer', 'securityReviewer' -and $otherRoles -contains [string]$_['login'] }) |
                 ForEach-Object { [string]$_['login'] } | Sort-Object -Unique)
         if ($sharedLogins.Count) {
-            $now = if ($settings.factoryMergesByItself -eq $true) { 'The factory merges by itself, so the guard refuses their verdicts.' } else { 'While you press merge, this works.' }
+            $now = if ($settings.factoryMergesByItself -eq $true) { 'The factory merges by itself, so the guard refuses their verdicts.' }
+            elseif (@($sourceMatch.Items | Where-Object Result -CNE 'match').Count) { 'While you press merge, the guard does not refuse that account.' }
+            else { 'While you press merge, this works.' }
             $actions.Add((@(
                         "The reviewer and the security reviewer post as $($sharedLogins -join ' and '), which a builder, the coordinator or the decider also uses. $now"
                         'Before you let the factory merge by itself, make one GitHub App for the reviewer and the security reviewer.'
@@ -1502,6 +1507,9 @@ function New-SfBootstrapPlan {
             $actions.Add("Add $(Get-SfActionsHostLogin) through the GitHub App $(Get-SfActionsHostApp) as the coordinator's trusted source in $settingsPath. Until then, no comment of the GitHub Actions coordinator counts as its own.")
         }
     }
+    # With no reviewer source at all, a line above says it for both kinds.
+    $noReviewerSource = -not @($settings.trustedSources | Where-Object { $_.kind -eq 'reviewer' }).Count
+    foreach ($s in @(Get-SfReviewerSourceSentence -Match $sourceMatch -SkipNoSource:$noReviewerSource)) { $actions.Add($s) }
     # SF-DECIDER-SOURCE-1 (design section 5, The decider's identity): the
     # bootstrap writes no decider source, because the decider needs a GitHub
     # App of its own that only the owner can make. Your actions says when

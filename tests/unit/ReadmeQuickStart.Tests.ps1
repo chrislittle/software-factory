@@ -1532,7 +1532,9 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # settings file, so it is Not known before the merge, and the table
         # has its row. SF-COPILOT-AGENT-START-NO-PC-1 added the line Copilot
         # start. It reads the registry, so it is Not known before the merge.
-        $rows.Count | Should -Be 10
+        # SF-REVIEWER-SOURCE-MATCH-1 added the line Reviewer source. It reads
+        # both files, so it is Not known before the merge.
+        $rows.Count | Should -Be 11
         $lines = InModuleScope SoftwareFactory {
             $target = @{ repository = 'contoso/app'; defaultBranch = 'main'; hasCommits = $true; paths = @('README.md'); files = @{ 'README.md' = "# A`n" }; labels = @(); issues = @(); bootstrapBranches = @(); ghLogin = 'contoso-owner' }
             $plan = New-SfBootstrapPlan -Target $target -Tools @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'not-found' } -Owner @{ tools = 'claude'; acceptUnproven = @('routines-coordinator', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
@@ -1550,7 +1552,7 @@ Describe 'An AI agent installs, updates and checks the factory: the prompts and 
         # is Passed and the table leaves it out; the guide says so below it.
         # SF-STRANGER-RUNS-1 added the line Comment limit. It reads a setting
         # of GitHub, so it does not depend on the merge either.
-        $lines.Count | Should -Be 15
+        $lines.Count | Should -Be 16
         @($lines | Where-Object Check -ceq 'Merge environment')[0].Result | Should -BeExactly 'Passed'
         foreach ($row in $rows) {
             $line = @($lines | Where-Object { $_.Check -ceq $row.Line })

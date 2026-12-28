@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-02 by SF-README-CLOUD-BUILDER-1. Kind: work types.
 
-> **Open board** | Stage 1: pieces | 13 | **SF-CLOUD-REVIEWERS-1** | **With the PC off, a Claude job can be built in Anthropic's cloud but not reviewed, because both Claude reviewers run only on the PC** |
+> **Open board** | Stage 1: pieces | 13 | **SF-CLOUD-REVIEWERS-1** | **A Claude job can be built in Anthropic's cloud but not reviewed there, because the scripts of the two Claude cloud reviewers are not built** |
 
 ## What it is
 
@@ -48,3 +48,14 @@ They have no script templates. `tests/unit/StarterSet.Tests.ps1` names their
 six templates as missing, exactly. When this item adds them, that test
 fails until the list `pendingTemplates` is empty. The samples and the
 sandbox run of What it must prove are still open.
+
+## Note from SF-REVIEWER-SOURCE-MATCH-1 (2026-12-28)
+
+"What it is" above was true when it was filed. Since
+SF-WORKTYPE-STARTER-SET-1 the catalogue has the two cloud entries, and a new
+install sets them on. The trusted source that the install writes matches the
+way a cloud scheduled task posts. That is measured for a cloud scheduled
+task, not for a reviewer. So the sandbox run of this item also records the
+login and the `performed_via_github_app` of each reviewer's comment. If they
+are not the owner's login and `claude`, `Get-SfReviewerPlacePost` and the
+table of design section 5 (Where each reviewer posts from) change.
