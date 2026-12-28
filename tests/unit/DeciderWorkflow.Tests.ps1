@@ -675,6 +675,17 @@ Describe 'the data for the model (Initialize-SfDeciderAnswer)' {
     }
 }
 
+Describe 'a registry that the factory cannot read (Read-SfDeciderJob)' {
+
+    It 'is Not known, and never "the decider workflow is off"' {
+        $gh = New-SfDeciderTarget
+        $gh.files['.factory/work-types.json'] = '{ "workTypes": [] }'
+        Use-SfDeciderTarget $gh
+        { Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText) } | Should -Throw 'Not known: the decider job could not read the registry.*'
+        $gh.posted.Count | Should -Be 0
+    }
+}
+
 Describe 'the answer of the model (Read-SfDeciderAnswer)' {
 
     BeforeAll {
@@ -740,7 +751,6 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
 
     It '<What>: posts a not-sure answer that says why' -ForEach @(
         @{ What = 'the model gave no answer'; Model = 'run'; Text = ''; Why = 'The factory could not read the answer of the model, so the decider is not sure.' }
-        @{ What = 'the answer is above the limit'; Model = 'run'; Text = ('{' + (' ' * 20000) + '}'); Why = 'The factory could not read the answer of the model, so the decider is not sure.' }
         @{ What = 'no Claude credential'; Model = 'no-credential'; Text = ''; Why = 'The environment factory-decider holds no Claude credential, so the model did not run.' }
         @{ What = 'a spend limit of 0'; Model = 'no-api-spend'; Text = ''; Why = 'The settings file allows no Claude API spend, so the model did not run.' }
         @{ What = 'no data, and the data is there now'; Model = 'no-data'; Text = ''; Why = 'The decider could not read the data of the job, so the model did not run.' }
@@ -753,6 +763,16 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
             $doc[$fact].answer | Should -BeExactly 'not-sure' -Because $fact
             $doc[$fact].reason | Should -BeExactly $Why -Because $fact
         }
+    }
+
+    It 'an answer that is good and above the limit is no answer: the post job does not trust the first job for it' {
+        $good = New-SfModelText
+        Use-SfDeciderTarget (New-SfDeciderTarget)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText ($good + (' ' * 1000))
+        (Read-SfPostedAnswer).risk.answer | Should -BeExactly 'risky' -Because 'spaces after the answer change nothing'
+        Use-SfDeciderTarget (New-SfDeciderTarget)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText ($good + (' ' * 20000))
+        (Read-SfPostedAnswer).risk.answer | Should -BeExactly 'not-sure'
     }
 
     It 'with no model run, a text in the answer output counts for nothing (<Model>)' -ForEach @(@{ Model = 'no-credential' }, @{ Model = 'other' }) {

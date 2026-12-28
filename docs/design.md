@@ -3493,8 +3493,8 @@ model never gets the App's key, and the model's words are never a command.
      commit SHA (version 1.0.298). Its settings are below. A model step that
      fails does not fail the job.
    - `Read-SfDeciderAnswer` reads `decider-answer.json`. A file that is not
-     there, is empty or has more than 20,000 bytes is no answer. The text
-     goes to the second job as a job output. The limit is far below the
+     there, is empty, has more than 20,000 bytes or has a control character
+     other than a tab or a line end is no answer. The text goes to the second job as a job output. The limit is far below the
      limit of GitHub for the outputs of a job, 1 MB (Workflow syntax,
      https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax,
      read 2026-12-28). The same page says: "Outputs containing secrets are
