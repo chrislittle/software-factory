@@ -52,8 +52,8 @@ function Get-SfReviewerSourceMatch {
 
         Items has one object for each entry that is on and each of the two
         roles it fills: Name, Usable (Test-SfWorkTypeUsable: it can get
-        work), Kind (the kind of the trusted source), Place, Logins, App, Trusted (the sources of the kind, in words), Cause and
-        Result:
+        work), Kind (the kind of the trusted source), Place, Logins, App,
+        Trusted (the sources of the kind, in words), Cause and Result:
           match      every account in owners matches from this place;
           no-match   Cause no-source: the settings file has no source of the
                      kind. Cause other-source: no source matches;
