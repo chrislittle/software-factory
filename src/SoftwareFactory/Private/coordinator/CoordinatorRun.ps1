@@ -424,7 +424,9 @@ function Read-SfCoordinatorJob {
     $owners = if ($Context.Contains('Owners') -and $null -ne $Context.Owners) { [string[]]@($Context.Owners) } else { $null }
     $read = @{ number = $Job; repository = $repo; now = $now; sources = $Context.Sources; trustedSources = $trusted; owners = $owners; registry = $Context.Registry; mergeCall = $Context.MergeCall
         branchHead = $null; branchError = $false; running = $null; runningError = $false; paused = $null; pauseError = $false
-        pullsError = $false; ciError = $false; mergedInError = $false }
+        pullsError = $false; ciError = $false; mergedInError = $false
+        # A context that does not say it gives $null: Not known (SF-ACTIONS-HOST-PR-1).
+        opensPullRequest = $Context['OpensPullRequest'] }
     try { $read['issue'] = Read-SfCoordinatorIssue -Repository $repo -Issue $Job } catch { $read['issue'] = $null }
     try { $read['comments'] = Read-SfCoordinatorComments -Repository $repo -Issue $Job } catch { $read['comments'] = $null }
     # After the comments, so that no start record in them is newer than it.
@@ -758,34 +760,18 @@ function Invoke-SfCoordinatorAction {
             # pull request of the branch: an open one moves the job to CI, a
             # merged or closed one makes the job wait for the owner and is
             # never reopened.
-            $branch = Get-SfJobBranchName -Issue $Job
-            $text = New-SfJobPullRequestText -Issue $Job -Title $(if ($Read.PSObject.Properties['Title']) { [string]$Read.Title } else { $null })
-            # A failed read of the default branch throws here: nothing was posted.
-            $base = Read-SfCoordinatorDefaultBranch -Repository $repo
-            $opened = $null
-            try { $opened = New-SfCoordinatorPullRequest -Repository $repo -Branch $branch -Base $base -Title $text.title -Body $text.body }
-            catch {
-                # The POST is made once and never retried (design section
-                # 14.1): an error can come after GitHub opened the pull
-                # request. The coordinator reads the list of the branch's
-                # pull requests again; it never posts a second time in this
-                # run. A later run reads the job fresh before any second try.
-                $postError = $_.Exception.Message
-                try { $again = Select-SfJobPullRequest -Pulls (Read-SfCoordinatorBranchPullRequests -Repository $repo -Branch $branch) -Branch $branch }
-                catch { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $postError" }
-                if ($again.Result -eq 'not-known') { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $postError" }
-                if ($again.Result -ne 'one' -or $again.PullRequest['state'] -cne 'open') {
-                    # Only a 4xx answer is a refusal (Invoke-SfGitHubRest says
-                    # "GitHub answered HTTP <code>"). After no answer, a 5xx or
-                    # an answer with no number, GitHub may have opened the
-                    # pull request and list it late: Not known (review of
-                    # SF-COORDINATOR-2; hard rule 13).
-                    if ($postError -cmatch '^GitHub answered HTTP 4[0-9][0-9] ') { throw "GitHub did not open the pull request. $postError" }
-                    throw "Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. $postError"
-                }
-                $opened = @{ number = $again.PullRequest['number'] }
+            # The POST and the read after an error are one function with the
+            # command of a cloud builder (SF-ACTIONS-HOST-PR-1). A failed
+            # read of the default branch throws here: nothing was posted. A
+            # later run reads the job fresh before any second try.
+            $title = if ($Read.PSObject.Properties['Title']) { [string]$Read.Title } else { $null }
+            $post = Invoke-SfJobPullRequestPost -Repository $repo -Issue $Job -Title $title -OpenedBy 'coordinator'
+            switch -CaseSensitive ($post.Result) {
+                'opened' { Add-SfOpenedPullRequest -Context $Context -Job $Job -Number $post.Number }
+                'refused' { throw "GitHub did not open the pull request. $($post.Cause)" }
+                'not-listed' { throw "Not known: GitHub did not answer the call that opens the pull request, and the list does not show a pull request yet. $($post.Cause)" }
+                default { throw "Not known: the coordinator could not read whether GitHub opened the pull request. $($post.Cause)" }
             }
-            Add-SfOpenedPullRequest -Context $Context -Job $Job -Number ([long]$opened['number'])
         }
         'ask-test-run' {
             # SF-TEST-RECORD-WRITER-1 (design section 5, The test record

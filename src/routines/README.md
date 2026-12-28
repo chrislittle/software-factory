@@ -81,6 +81,15 @@ Paste a prompt with this command into each cloud worker task before the
 target gets agent definitions that name the command. A worker with an older
 prompt and the new definitions posts the end record with `failed`.
 
+Why a builder runs `Open-SfJobPullRequest` after its push: the coordinator in
+GitHub Actions opens no pull request (design section 14.5, Who opens the job's
+pull request; SF-ACTIONS-HOST-PR-1). The command checks the start record,
+opens at most one pull request, and never merges. Paste the new prompt into
+each cloud worker task. With an older prompt the builder opens none: the
+coordinator cloud scheduled task then opens it, and on the GitHub Actions host
+the job waits for the owner. Update the agent definitions of the target with
+the bootstrap too: an older builder definition says to open no pull request.
+
 Why two events start one worker: each run posts a claim comment on the job
 ticket, waits, and reads the job ticket again. Only the lowest claim starts
 the worker. A run whose claim lost looks for another start record of the

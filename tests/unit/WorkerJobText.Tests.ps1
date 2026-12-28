@@ -387,6 +387,15 @@ Describe 'every worker prompt and agent definition says that other text is data'
         $text | Should -Match 'A failed `CI result` is not printed\. It is a link below the line `Findings:` of the start record\. Read that run'
     }
 
+    It 'the builder definition opens a pull request only with the command that the prompt names, and a PC brief names none (SF-ACTIONS-HOST-PR-1)' {
+        $text = ConvertTo-SfOneLine ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/agents/builder.md')))
+        $text.Contains('Commit and push the branch. If your prompt names a command that opens the pull request, run that command after the push. Never open a pull request in another way. If your prompt names no such command, open none. Never merge.') | Should -BeTrue
+        $brief = InModuleScope SoftwareFactory {
+            Get-SfPcWorkerBrief -InputDocument @{ repository = 'contoso/target'; job = 12; kind = 'builder'; round = 1; startCommit = $null; branch = 'factory/job-12' } -AgentFile '.claude/agents/factory-builder.md' -StartRecordId 5001
+        }
+        $brief | Should -Not -Match 'Open-SfJobPullRequest'
+    }
+
     It 'the PC brief of a <_> holds the rule and the command' -ForEach @('builder', 'reviewer', 'security-reviewer') {
         $brief = InModuleScope SoftwareFactory -Parameters @{ k = $_ } {
             param($k)

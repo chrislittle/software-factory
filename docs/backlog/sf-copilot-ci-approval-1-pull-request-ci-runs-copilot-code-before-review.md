@@ -70,3 +70,13 @@ repository): CI on a pull request of the Copilot cloud agent waited for an
 approval click, with the run conclusion `action_required`, and used no
 runner time. So with the setting on, no CI result comes and no fix round
 can start (SF-COPILOT-FIX-ROUND-1).
+
+## Note from SF-ACTIONS-HOST-PR-1 (2026-12-28)
+
+A Claude cloud builder now opens the job's pull request after its push, before
+the review (design section 14.5, Who opens the job's pull request). So the CI
+of that pull request also runs code that no reviewer has read, and GitHub asks
+for no approval (measured once, SF-CLOUD-BUILDER-1). Before this change the
+push of a cloud builder already started each workflow that runs on a push. The
+check of this item must therefore count for a Claude cloud builder too, not
+only for a Copilot work type.
