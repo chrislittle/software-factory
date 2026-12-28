@@ -674,16 +674,16 @@ Describe 'Get-SfTimingWarnings: an uneven split is said, and never fails a run' 
     }
 
     It 'a share counts the groups of every share for the even part, and the whole split for the names' {
-        # 100 s and 3 of 1 s, one block, so it is not cut. 2 shares of 1 group
-        # with the gates: (103 + 60) / 2 = 82 s. One group alone would be 163 s.
+        # 351 s and 3 of 1 s, one block, so it is not cut. 2 shares of 1 group
+        # with the gates: (354 + 210) / 2 = 282 s. One group alone would be 564 s.
         $dir = Split-Path (New-SfPartFile -Text "Describe 'a' { It 'x' { 1 | Should -Be 1 } }") -Parent
         foreach ($n in 'A', 'B', 'C') { Copy-Item -LiteralPath (Join-Path $dir 'H.Tests.ps1') -Destination (Join-Path $dir "$n.Tests.ps1") }
         $timings = Join-Path $TestDrive 'limit.json'
-        [System.IO.File]::WriteAllText($timings, '{"seconds":{"A.Tests.ps1":1,"B.Tests.ps1":1,"C.Tests.ps1":1,"H.Tests.ps1":100}}')
+        [System.IO.File]::WriteAllText($timings, '{"seconds":{"A.Tests.ps1":1,"B.Tests.ps1":1,"C.Tests.ps1":1,"H.Tests.ps1":351}}')
         $common = @('-TestPath', $dir, '-TimingsFile', $timings, '-PesterVersion', $script:pesterVersion, '-Groups', '1')
         (Invoke-SfPartTool -Path $script:tool -Arguments $common).Text | Should -Not -Match 'WARNING'
         $r = Invoke-SfPartTool -Path $script:tool -Arguments ($common + @('-Shard', '1', '-ShardCount', '2'))
-        $r.Text | Should -Match 'WARNING One group has an even part of 82 s.*limits the run: H\.Tests\.ps1 \(100 s\)'
+        $r.Text | Should -Match 'WARNING One group has an even part of 282 s.*limits the run: H\.Tests\.ps1 \(351 s\)'
         $r.ExitCode | Should -Be 0
     }
 }

@@ -367,7 +367,13 @@ of the other shares goes from 119 to 124 s only. By computation, with share 1 at
 to 254 s. At 1.3 times, the middle run goes from 228 to 222 s. The table of the
 shares above does not have this effect.
 
-The next run of the pull request is written here before the merge.
+**The second run, 52356158265, took 252 s and failed.** One test made a small
+split of its own with the old 60 s in its numbers. It now has the numbers for 210
+s, and it proves the same. The times are good: the longest job took 238 s, on a
+machine at 1.94 times the usual time. Share 1 took 99 s on Linux and 128 s on
+Windows.
+
+The next run is written here before the merge.
 
 ### The independent review of 8117d73b
 
