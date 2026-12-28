@@ -3,7 +3,7 @@
 **DONE 2026-12-28.** PR: fix/sf-ci-fast-times-1-one-slow-machine-cannot-spoil-the-split.
 Filed 2026-12-25 by SF-CI-FAST-1. Kind: CI, measurement.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares, so one slow machine no longer makes a run pass 5 minutes** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares. By computation, a run stays under 5 minutes on a machine up to 1.76 times slower, the slowest of 64 jobs** |
 
 ## What it is
 
@@ -323,8 +323,10 @@ the plan, the median times of each system, a speed for each job drawn from the
 - **8 shares** are 18 s faster, and take 2 more places. A run has 16 jobs with 7
   shares: 15 at once, and then `CI result`. A Free account has 20 at once
   (https://docs.github.com/en/actions/reference/limits, read 2026-12-28). The
-  plan of the account is not known. Two runs at the same time can wait for each
-  other. With 4 shares they did not.
+  most jobs at once in 18 runs of 2026-12-25 was 20, and jobs waited up to 272 s,
+  so the account has that limit. Two runs at the same time need 30 places, so the
+  second one waits and can pass 5 minutes (SF-CI-OVERLAP-1). None of the last 19
+  runs overlapped another one.
 - **The same count on both systems:** each has slow machines, and their times
   are almost the same (the files that run whole: 2393 s on Linux, 2272 s on
   Windows).
@@ -335,7 +337,24 @@ is still 30 minutes.
 
 ### Measured with 7 shares
 
-The first run of the pull request is written here before the merge.
+The plan, in seconds of the longest group of shares 1 to 7: before (4 shares, the
+computed times) 122 / 126 / 127 / 127, and now 104 / 118 / 119 / 118 / 118 / 119 /
+118. The first run of the pull request is written here before the merge.
+
+### The independent review of 8117d73b
+
+The verdict was FIX FIRST: 2 fixes and 5 notes, all in words. The code, the split
+and the times held. The security pass had no finding.
+
+1. The board line said that no slow machine makes a run pass 5 minutes. It now has
+   the limit that was computed.
+2. Runs that overlap no longer fit in 20 jobs. The measurement is above, and
+   SF-CI-OVERLAP-1 is new.
+3. The plan before and after is above. The comment of the Windows job names the
+   cut too. The design says more exactly why there are 7 shares.
+4. The table counts 3% for the set-up of a part. With 10 s for each part of the
+   coordinator tests and 4 s for each other part, 7 shares give 230 s for the
+   middle run and 286 s for the longest. The choice stays.
 
 ### Tests and mutation checks
 

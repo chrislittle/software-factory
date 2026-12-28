@@ -7815,11 +7815,11 @@ owner's target is a CI run of less than 5 minutes.
   tests for each of its 4 processors, and the analyzer runs beside them. The
   same rule is used on a PC and in a cloud session. Each job more takes a place
   from another pull request, because GitHub limits the jobs that run at once.
-  Each system has 7 shares since SF-CI-FAST-TIMES-1. With 4 shares, one slow
-  machine made a run take more than 5 minutes. A run has 16 jobs, and a Free
-  account has 20 at once
+  Each system has 7 shares since SF-CI-FAST-TIMES-1. With 4 shares, 7 of 8
+  measured runs took more than 5 minutes, and a slow machine made the longest
+  ones. A run has 16 jobs, and a Free account has 20 at once
   (https://docs.github.com/en/actions/reference/limits, read 2026-12-28). So
-  two runs at the same time wait for each other.
+  two runs at the same time wait for each other (SF-CI-OVERLAP-1).
 - **Pester stays at 5.9.1, with the factory's own runner.** Run.Parallel of
   Pester 6 is marked experimental.
 

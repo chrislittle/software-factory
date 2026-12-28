@@ -72,7 +72,7 @@ jobs:
   windows:
     name: Gates and tests on Windows (${{ matrix.shard }} of ${{ strategy.job-total }})
     # The same rules as the tests job above: to change the count, change this
-    # list and the outputs below together.
+    # list, the outputs below and the number in Get-SfPartCount together.
     strategy:
       fail-fast: false
       matrix:
