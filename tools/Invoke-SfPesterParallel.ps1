@@ -520,14 +520,15 @@ function Get-SfGatesWeight {
         SF-CI-SHARD-1: what the gates weigh in share 1, in the milliseconds
         of the split. 0 when the split is by size: bytes and time do not add.
     .DESCRIPTION
-        The analyzer runs beside the 4 groups of share 1 on 4 processors, so
-        it slows each of them. In CI run 52354275860, the first with 7 shares,
-        share 1 had 413 s of files. They took about 1.5 times as long as in a
-        job with no analyzer, so the analyzer cost about 210 s of file time.
-        The number before was 60 s, from a run where no group ran beside the
-        analyzer, and share 1 then took 86 s more than any other job
-        (SF-CI-FAST-TIMES-1). A wrong number makes the shares less even. It
-        never loses a file.
+        The analyzer runs beside the 4 groups of share 1 on 4 processors. In
+        CI run 52354275860, the first with 7 shares, share 1 had 413 s of
+        files, and was about 1.5 times slower than the other shares on both
+        systems. The analyzer is the likely cause. A slow machine can be a
+        part of it: this is one run, and eight earlier runs show less
+        (SF-CI-FAST-TIMES-1). Half of 413 s is about 210 s. The number before
+        was 60 s, from a run where no group ran beside the analyzer. Too much
+        costs little: the other shares get 5 s more in each group. A wrong
+        number never loses a file.
     #>
     param([Parameter(Mandatory)][bool]$ByTime)
     if ($ByTime) { [long]210000 } else { [long]0 }

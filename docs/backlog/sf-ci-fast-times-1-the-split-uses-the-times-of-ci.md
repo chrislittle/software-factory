@@ -3,7 +3,7 @@
 **DONE 2026-12-28.** PR: fix/sf-ci-fast-times-1-one-slow-machine-cannot-spoil-the-split.
 Filed 2026-12-25 by SF-CI-FAST-1. Kind: CI, measurement.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares. Share 1 gets fewer tests, because the analyzer slows them** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares. Share 1 gets fewer tests, because the analyzer runs beside them** |
 
 ## What it is
 
@@ -349,14 +349,23 @@ that the first run then had:
 | Plan now | 72 | 124 | 124 | 124 | 124 | 124 | 124 |
 
 **The first run passed and took 313 s, so the target was not reached.** Windows
-share 1 took 297 s, and no other job took more than 211 s. The cause is in the
-plan. PSScriptAnalyzer runs beside the tests of share 1 and slows them: on Linux
-its files took 1.57 times their time in jobs with no analyzer, and the middle of
-the other Linux jobs was 1.02. The plan had 60 s for that, measured when no test
-ran beside the analyzer. `Get-SfGatesWeight` now has 210 s: half of the 413 s of
-files that share 1 had. By computation, with share 1 at 1.6 times, the middle run
-goes from 255 to 222 s, and the longest of 4000 from 306 to 254 s. The table of
-the shares above does not have this effect.
+share 1 took 297 s, and no other job took more than 211 s. Share 1 was the slow
+one on both systems. Its files took 1.57 times their time in the earlier jobs
+with no analyzer on Linux, and 2.23 times on Windows. The middle of the other
+jobs was 1.02 and 1.4. So share 1 was about 1.5 and 1.6 times slower than they were.
+
+PSScriptAnalyzer runs beside the tests of share 1, and it is the likely cause. It
+is not proven, and a slow machine can be a part. In the eight earlier runs share
+1 had about twice the files, and the same number was 0.88 to 1.57 on Linux
+(median 1.0) and 0.88 to 1.80 on Windows (median 1.14).
+
+The plan had 60 s for the analyzer, measured when no test ran beside it.
+`Get-SfGatesWeight` now has 210 s: half of the 413 s of files that share 1 had. The
+number is chosen from one run. It is safe when it is too high: the longest group
+of the other shares goes from 119 to 124 s only. By computation, with share 1 at
+1.6 times, the middle run goes from 255 to 222 s, and the longest of 4000 from 306
+to 254 s. At 1.3 times, the middle run goes from 228 to 222 s. The table of the
+shares above does not have this effect.
 
 The next run of the pull request is written here before the merge.
 

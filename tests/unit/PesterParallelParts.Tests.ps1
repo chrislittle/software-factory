@@ -462,7 +462,7 @@ Describe 'the run of a file in parts' {
         $report = Join-Path $TestDrive ('report-' + [guid]::NewGuid().ToString('n'))
         $passed = 0; $skipped = 0
         $ran = foreach ($n in 1..3) {
-            # The gates weigh 60 s, so share 1 can have no test.
+            # The gates weigh 210 s, so share 1 can have no test.
             $r = Invoke-SfPartTool -Path $script:tool -InActions:($n -eq 3) -Arguments ($suite.Args + @('-Groups', '1', '-Shard', "$n", '-ShardCount', '3', '-GatesRan', '-ShowTimings', '-ShardReport', $report))
             $r.ExitCode | Should -Be 0
             $r.Text | Should -Match "Share $n of 3 \(split [0-9a-f]{12}\): \d of 7 test files\. A part of a file counts as one: H\.Tests\.ps1 runs in 4 parts\."
