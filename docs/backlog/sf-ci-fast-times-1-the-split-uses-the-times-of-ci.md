@@ -3,7 +3,7 @@
 **DONE 2026-12-28.** PR: fix/sf-ci-fast-times-1-one-slow-machine-cannot-spoil-the-split.
 Filed 2026-12-25 by SF-CI-FAST-1. Kind: CI, measurement.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares. By computation, a run stays under 5 minutes on a machine up to 1.76 times slower, the slowest of 64 jobs** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-CI-FAST-TIMES-1** | 2026-12-28. **The shares use the times of eight CI runs, and each system has 7 shares. Share 1 gets fewer tests, because the analyzer slows them** |
 
 ## What it is
 
@@ -337,9 +337,28 @@ is still 30 minutes.
 
 ### Measured with 7 shares
 
-The plan, in seconds of the longest group of shares 1 to 7: before (4 shares, the
-computed times) 122 / 126 / 127 / 127, and now 104 / 118 / 119 / 118 / 118 / 119 /
-118. The first run of the pull request is written here before the merge.
+The plan, in seconds of the longest group of each share, and the longest group
+that the first run then had:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| Plan before: 4 shares, computed times | 122 | 126 | 127 | 127 | | | |
+| Plan of the first run | 104 | 118 | 119 | 118 | 118 | 119 | 118 |
+| Run 52354275860, Linux | 170 | 96 | 133 | 133 | 112 | 162 | 139 |
+| Run 52354275860, Windows | 238 | 99 | 165 | 173 | 129 | 161 | 173 |
+| Plan now | 72 | 124 | 124 | 124 | 124 | 124 | 124 |
+
+**The first run passed and took 313 s, so the target was not reached.** Windows
+share 1 took 297 s, and no other job took more than 211 s. The cause is in the
+plan. PSScriptAnalyzer runs beside the tests of share 1 and slows them: on Linux
+its files took 1.57 times their time in jobs with no analyzer, and the middle of
+the other Linux jobs was 1.02. The plan had 60 s for that, measured when no test
+ran beside the analyzer. `Get-SfGatesWeight` now has 210 s: half of the 413 s of
+files that share 1 had. By computation, with share 1 at 1.6 times, the middle run
+goes from 255 to 222 s, and the longest of 4000 from 306 to 254 s. The table of
+the shares above does not have this effect.
+
+The next run of the pull request is written here before the merge.
 
 ### The independent review of 8117d73b
 
@@ -362,8 +381,12 @@ and the times held. The security pass had no finding.
 cut has the count of groups that `ci.yml` has. The other numbers of that file
 follow the new cut.
 
-Mutation checks: 4 applied, 4 caught.
+`PesterParallel.Tests.ps1` has one more: share 1 ends with the others when the
+analyzer makes its tests 1.5 times slower.
+
+Mutation checks: 6 applied, 6 caught.
 
 - The cut at 1/16, and at 1/27.
+- The analyzer at 60 s, and at 120 s.
 - A matrix of 6 shares with the cut of 1/28.
 - A share with no output in `ci.yml` (`CiResult.Tests.ps1` catches it).

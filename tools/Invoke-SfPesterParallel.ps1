@@ -520,16 +520,17 @@ function Get-SfGatesWeight {
         SF-CI-SHARD-1: what the gates weigh in share 1, in the milliseconds
         of the split. 0 when the split is by size: bytes and time do not add.
     .DESCRIPTION
-        In the CI run on main at 9ebfd27, PSScriptAnalyzer took 37 s while no
-        group ran, and the tests took 549 s in 2 groups: so it cost 74 of
-        1098 file seconds, or 6.7%. The same 70 files took 901 s when they
-        were measured for tests/test-timings.json on 2026-12-24, and 6.7% of
-        that is 60 s. Since SF-CI-FAST-1 the analyzer runs beside the groups.
-        It still takes 55 to 59 s of one processor, so the weight stays. A wrong number makes the shares less even. It never
-        loses a file.
+        The analyzer runs beside the 4 groups of share 1 on 4 processors, so
+        it slows each of them. In CI run 52354275860, the first with 7 shares,
+        share 1 had 413 s of files. They took about 1.5 times as long as in a
+        job with no analyzer, so the analyzer cost about 210 s of file time.
+        The number before was 60 s, from a run where no group ran beside the
+        analyzer, and share 1 then took 86 s more than any other job
+        (SF-CI-FAST-TIMES-1). A wrong number makes the shares less even. It
+        never loses a file.
     #>
     param([Parameter(Mandatory)][bool]$ByTime)
-    if ($ByTime) { [long]60000 } else { [long]0 }
+    if ($ByTime) { [long]210000 } else { [long]0 }
 }
 
 function Format-SfShardReport {

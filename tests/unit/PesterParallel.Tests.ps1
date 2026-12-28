@@ -640,6 +640,18 @@ Describe 'the shares: one part of the test files for each CI job (SF-CI-SHARD-1)
         Get-SfGatesWeight -ByTime $false | Should -Be 0
     }
 
+    It 'gives share 1 of 7 so few tests that it ends with the others, though the analyzer makes them 1.5 times slower' {
+        # SF-CI-FAST-TIMES-1: with 60 s for the gates, share 1 took 297 s in CI
+        # and no other job more than 211 s. 645 files of 5 s are the 3225 s of
+        # all the files on 2026-12-28.
+        $weights = @{}
+        foreach ($n in 1..645) { $weights["f$n"] = 5000 }
+        $shares = Split-SfTestGroups -Weights $weights -Count 7 -FirstWeight (Get-SfGatesWeight -ByTime $true)
+        $counts = @($shares | ForEach-Object { @($_).Count })
+        $counts[0] | Should -BeGreaterThan 40
+        ($counts[0] * 1.5) | Should -BeLessOrEqual ($counts[1..6] | Measure-Object -Minimum).Minimum
+    }
+
     It 'runs each file in one share, every share in its own process with the same split id, and each passed share reports' {
         $files = @{}
         foreach ($n in 1..7) { $files["F$n.Tests.ps1"] = $script:passing + (' ' * $n) }
