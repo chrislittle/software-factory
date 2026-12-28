@@ -6538,7 +6538,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             function Invoke-SfActionsRun { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none; $script:gh.clock = $script:gh.clock.AddMinutes(31) }
             function Get-SfPullPosts { param($Gh) @($Gh.calls | Where-Object { $_ -like 'POST */pulls*' }) }
             $script:noPullWords = 'The branch factory/job-7 has no pull request. The coordinator on GitHub Actions does not open one. ' +
-                'Open a pull request from the branch factory/job-7 to the default branch, and write the line "Closes #7" in its text. ' +
+                'Open a pull request from the branch factory/job-7 to the default branch. Write the line "Closes #7" in its text. ' +
                 'Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. Do not merge the pull request by hand.'
         }
 

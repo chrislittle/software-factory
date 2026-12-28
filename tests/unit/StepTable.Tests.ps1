@@ -2985,7 +2985,7 @@ Describe 'the step table: Review moves to CI only with an open pull request or n
 Describe 'the step table: a host whose coordinator opens no pull request (SF-ACTIONS-HOST-PR-1; design section 14.5)' {
     BeforeAll {
         $script:ownerSteps = 'The branch factory/job-7 has no pull request. The coordinator on GitHub Actions does not open one. ' +
-            'Open a pull request from the branch factory/job-7 to the default branch, and write the line "Closes #7" in its text. ' +
+            'Open a pull request from the branch factory/job-7 to the default branch. Write the line "Closes #7" in its text. ' +
             'Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. Do not merge the pull request by hand.'
         function New-SfNoPullJob {
             param([string]$State, [hashtable]$Change = @{})

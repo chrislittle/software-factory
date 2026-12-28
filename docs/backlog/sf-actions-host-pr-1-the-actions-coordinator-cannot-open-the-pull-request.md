@@ -163,8 +163,8 @@ permissions, with none in a job. `CloudWorkerRoutine.Tests.ps1` and
 `WorkerJobText.Tests.ps1` hold the prompt and the builder definition.
 
 **Mutation checks:** 54 applied, 54 caught. Two of them first survived, because the
-change did not break the rule (the operators -and and -or have one precedence in
-PowerShell). The correct change was caught by both commands' tests.
+change did not break the rule: `-and` and `-or` have one precedence in
+PowerShell. The correct change was caught by both commands' tests.
 
 **What is left, each its own item:**
 

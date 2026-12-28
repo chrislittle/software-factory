@@ -1143,7 +1143,7 @@ function Get-SfNextStep {
         if ($opens -isnot [bool]) { return (& $notKnown 'Not known: the coordinator did not read if it opens the pull request on its host.') }
         $jobBranch = Get-SfJobBranchName -Issue ([long]$ctx.issue)
         Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ("$Lead The branch $jobBranch has no pull request. The coordinator on GitHub Actions does not open one. " +
-            "Open a pull request from the branch $jobBranch to the default branch, and write the line ""Closes #$($ctx.issue)"" in its text. " +
+            "Open a pull request from the branch $jobBranch to the default branch. Write the line ""Closes #$($ctx.issue)"" in its text. " +
             'Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. Do not merge the pull request by hand.')
     }
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
