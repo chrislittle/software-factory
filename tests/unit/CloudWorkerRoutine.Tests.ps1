@@ -311,7 +311,7 @@ Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-
         $at = Get-SfSentenceAt $script:step10 '- After your last push, open the pull request with one command.'
         $at | Should -BeGreaterThan (Get-SfSentenceAt $script:step10 '- Push your work only to the branch that the line `Branch:` names.')
         foreach ($sentence in @(
-                'Do this in every round, also when a pull request is open. If you pushed nothing, do not run it.'
+                'Do this in every round, also when a pull request is open or you had nothing to push. The command checks the branch itself.'
                 'Go to the folder of the software-factory repository. Run this command one time, with the two numbers of step 8 in place of ISSUE and ID:'
                 'pwsh -NoProfile -Command "Import-Module ./src/SoftwareFactory; (Open-SfJobPullRequest -Repository <owner>/<repo> -Issue ISSUE -StartRecord ID).Report"'
                 'If its first line is not exactly `Pull request: open`, or the command fails, do not run it again.'

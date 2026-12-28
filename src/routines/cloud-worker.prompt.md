@@ -95,10 +95,10 @@ Do these steps in this order.
       the factory starts a builder again with the failing test.
     - Push your work only to the branch that the line `Branch:` names.
     - After your last push, open the pull request with one command. Do this
-      in every round, also when a pull request is open. If you pushed
-      nothing, do not run it. Go to the folder of the software-factory
-      repository. Run this command one time, with the two numbers of step 8
-      in place of ISSUE and ID:
+      in every round, also when a pull request is open or you had nothing to
+      push. The command checks the branch itself. Go to the folder of the
+      software-factory repository. Run this command one time, with the two
+      numbers of step 8 in place of ISSUE and ID:
 
       pwsh -NoProfile -Command "Import-Module ./src/SoftwareFactory; (Open-SfJobPullRequest -Repository <owner>/<repo> -Issue ISSUE -StartRecord ID).Report"
 

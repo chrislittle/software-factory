@@ -174,3 +174,11 @@ PowerShell. The correct change was caught by both commands' tests.
   this host.
 - The CI of a cloud builder's pull request now runs before the review.
   SF-COPILOT-CI-APPROVAL-1 has a note.
+
+**The independent review** said SHIP with three notes. The prompt told a builder
+with nothing to push not to run the command. After a builder that stopped
+between its push and the command, no builder opened the pull request. The prompt
+now runs it in every round, and a test holds the sentence. The draft path of
+SF-STEP-DRAFT-PR-1 gave the coordinator of every host a write that this host
+does not have. That item and the design now say so. The third note is the
+sandbox run, SF-ACTIONS-HOST-PR-SANDBOX-1.

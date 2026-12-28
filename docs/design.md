@@ -2204,7 +2204,9 @@ comment it posts.
 whole path is to prove, in the review bake-off (section 10, stage 1):
 
 - At Building → Review, the coordinator opens the job's pull request as a
-  draft. The reviewer reads the draft.
+  draft. The reviewer reads the draft. The coordinator on GitHub Actions
+  opens no pull request (section 14.5), so that host needs its own decision
+  (SF-STEP-DRAFT-PR-1).
 - The verdict is the reviewer's own words, mapped by a fixed rule. The
   review-rules skill gives every reviewer one report shape, which starts with
   `Verdict: SHIP` or `Verdict: FIX FIRST`. The rule reads only that line.
@@ -9251,7 +9253,9 @@ How it works:
   command writes nothing when that comment is not a start record of the
   coordinator for a running builder of this job ticket, or was edited. The
   rule is the one of `Get-SfWorkerJobText` (section 7,
-  `Get-SfWorkerStartRecordRead`).
+  `Get-SfWorkerStartRecordRead`). The builder runs it in every round, also with
+  nothing to push: a builder before it can stop after its push and before the
+  command.
 - The command reads the branch and the list of its pull requests. With an
   open pull request it writes nothing, so a fix round opens no second one.
   With a merged or closed one, or a read that is Not known, it writes nothing
