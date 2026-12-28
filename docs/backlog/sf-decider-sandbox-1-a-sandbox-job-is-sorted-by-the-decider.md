@@ -68,9 +68,14 @@ starts, re-runs or cancels a run by hand without the owner's yes.
 5. **The wake.** The comment of the App starts the coordinator workflow
    (`issue_comment`), and the next coordinator run reads the answer.
 6. **No answer from the model.** Set `--max-turns 1` in a pull request of the
-   sandbox, merge it, and add an item. Measure: the step fails, the step Hand
-   over the answer of the model still runs, the job `post` still starts, and
-   the answer is not sure with its reason. Then undo the change.
+   sandbox, merge it, and add an item. Measure: the step fails, its `outcome`
+   is `failure`, the step Hand over the answer of the model still runs, and
+   the job `post` still starts. The answer is not sure with the reason: The
+   step of the decider workflow that runs the model failed, so the decider is
+   not sure. Then undo the change. Do the repair of docs/owner-actions.md,
+   action 16, steps 36 to 38, and measure that the coordinator asks one new
+   question. Measure also the `outcome` of a step that reaches its
+   `timeout-minutes`: no page read says it.
 7. **The credentials.** With no Claude credential in the environment, the
    answer says so and no model starts. With both credentials, the log of the
    action names the plan token.
@@ -81,3 +86,17 @@ starts, re-runs or cancels a run by hand without the owner's yes.
 9. **The secrets on the runner of the job `answer`.** Say here if a page or a
    measurement shows whether the runner gets `FACTORY_DECIDER_KEY`, which the
    text of that job never names. Until then, it is not verified.
+10. **An App id with no key.** Do this before the key is in the environment:
+    the environment `factory-decider` has the variable
+    `FACTORY_DECIDER_APP_ID` and the Claude credential, and no secret
+    `FACTORY_DECIDER_KEY`. Add an item. Measure: the job `answer` passes and
+    the model runs; the job `post` fails at the step Make a token of the
+    decider GitHub App for this repository only; no comment comes. Note the
+    text of the error, and check that it shows no secret. After 30 minutes,
+    start a coordinator run with an event on the job ticket. The status then
+    says: The decider did not answer in 30 minutes. Then put the key in the
+    environment, remove `factory:needs-owner`, and measure that a new question
+    gets its answer. The factory never handles the key: the owner does this.
+11. **Another question.** With the owner's yes, start the workflow by hand
+    with the number of a job ticket whose question waits, and with the id of
+    another comment. Measure: the run starts no model and posts nothing.

@@ -63,10 +63,10 @@ BeforeAll {
         }
     }
     function Get-SfRun {
-        param([object[]]$Comments, $Issue = $script:issue)
-        InModuleScope SoftwareFactory -Parameters @{ c = $Comments; s = $script:sources; o = $script:owners; n = $script:now; i = $Issue } {
-            param($c, $s, $o, $n, $i)
-            Get-SfDeciderRun -Issue $i -Comments $c -TrustedSources $s -Owners $o -CoordinatorSources @($s | Where-Object { $_.kind -eq 'coordinator' }) -Now $n
+        param([object[]]$Comments, $Issue = $script:issue, [long]$Question = 100)
+        InModuleScope SoftwareFactory -Parameters @{ c = $Comments; s = $script:sources; o = $script:owners; n = $script:now; i = $Issue; q = $Question } {
+            param($c, $s, $o, $n, $i, $q)
+            Get-SfDeciderRun -Question $q -Issue $i -Comments $c -TrustedSources $s -Owners $o -CoordinatorSources @($s | Where-Object { $_.kind -eq 'coordinator' }) -Now $n
         }
     }
     function New-SfInput {
@@ -265,6 +265,34 @@ Describe 'Get-SfDeciderRun: does this run answer' {
         $r = Get-SfRun -Comments @(& $Make)
         $r.Answer | Should -Be 'skip'
         $r.Cause | Should -Not -BeNullOrEmpty
+    }
+
+    # Design section 6, A run answers only its own question.
+    It 'answers only the question of its own input: <What>' -ForEach @(
+        @{ What = 'another question waits, and its own is 31 minutes old'; Own = 100; Asks = @(@{ Id = 100; Ago = 31 }, @{ Id = 200; Ago = 3 }); Want = 'skip' }
+        @{ What = 'another question waits, and its own is 30 minutes old'; Own = 100; Asks = @(@{ Id = 100; Ago = 30 }, @{ Id = 200; Ago = 3 }); Want = 'skip' }
+        @{ What = 'another question waits, and its own is gone'; Own = 100; Asks = @(@{ Id = 200; Ago = 3 }); Want = 'skip' }
+        @{ What = 'its own question waits, and an old one is there'; Own = 200; Asks = @(@{ Id = 100; Ago = 31 }, @{ Id = 200; Ago = 3 }); Want = 'ask' }
+        @{ What = 'two questions wait, and its own is the older one'; Own = 100; Asks = @(@{ Id = 100; Ago = 29 }, @{ Id = 200; Ago = 3 }); Want = 'ask' }
+        @{ What = 'two questions wait, and its own is the newer one'; Own = 200; Asks = @(@{ Id = 100; Ago = 29 }, @{ Id = 200; Ago = 3 }); Want = 'ask' }
+        @{ What = 'its own question is for another item'; Own = 100; Asks = @(@{ Id = 100; Ago = 3; Names = 'SF-OTHER-2' }, @{ Id = 200; Ago = 3 }); Want = 'skip' }
+    ) {
+        $comments = @(foreach ($a in $Asks) { New-SfAskComment -Id $a.Id -Made $script:now.AddMinutes(-$a.Ago) -Item $(if ($a.Names) { $a.Names } else { 'SF-DEMO-1' }) })
+        $r = Get-SfRun -Comments $comments -Question $Own
+        $r.Answer | Should -BeExactly $Want
+        if ($Want -ceq 'skip') { $r.Cause | Should -BeExactly 'The question of this run does not wait for an answer.' }
+    }
+
+    It 'answers the question that the coordinator starts after a stop, when two questions are there' {
+        # The two rules read the same questions: a start that its run refuses
+        # would leave the job with no answer.
+        $comments = @((New-SfAskComment -Id 200 -Made $script:now.AddMinutes(-4)), (New-SfAskComment -Id 100 -Made $script:now.AddMinutes(-20)))
+        $plan = InModuleScope SoftwareFactory -Parameters @{ q = (Read-SfFactsAnswer -Comments $comments).Questions; n = $script:now } {
+            param($q, $n) Get-SfDeciderAskPlan -Questions $q -Workflow ([pscustomobject]@{ Found = $true; Runs = @() }) -Job 7 -Now $n
+        }
+        $plan.Do | Should -BeExactly 'start'
+        $plan.Question.Id | Should -Be 100
+        (Get-SfRun -Comments $comments -Question $plan.Question.Id).Answer | Should -BeExactly 'ask'
     }
 
     It 'does not answer when the answers on the job ticket are Not known' {

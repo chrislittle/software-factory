@@ -11,8 +11,8 @@ name: Factory decider
 # - answer: reads GitHub, writes one data file, runs the model with that file,
 #   and hands over the text of the answer. It never names the key.
 # - post: runs no model. The factory's own code builds the comment from the
-#   text, reads the job ticket fresh, and posts only when the question still
-#   waits.
+#   text, reads the job ticket fresh, and posts only when the question of this
+#   run still waits.
 #
 # The secrets are in the environment factory-decider, and only the default
 # branch can use that environment (docs/owner-actions.md, action 16).
@@ -56,7 +56,9 @@ jobs:
       issues: read
     outputs:
       decision: ${{ steps.prepare.outputs.decision }}
-      model: ${{ steps.prepare.outputs.model }}
+      # The word of the hand-over step wins. The word run of the data step says
+      # only that the model was to run, and the job post reads it as Not known.
+      model: ${{ steps.hand-over.outputs.model || steps.prepare.outputs.model }}
       answer: ${{ steps.hand-over.outputs.answer }}
     steps:
       - name: Check out the factory module copy
@@ -93,6 +95,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SF_REPOSITORY: ${{ github.repository }}
           SF_JOB: ${{ inputs.job }}
+          SF_QUESTION: ${{ inputs.question }}
           SF_HAS_PLAN_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           SF_HAS_API_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: |
@@ -101,13 +104,14 @@ jobs:
           Move-Item -LiteralPath ./.factory/module -Destination $copy
           Get-ChildItem -LiteralPath . -Force | Remove-Item -Recurse -Force
           Import-Module (Join-Path $copy 'src/SoftwareFactory/SoftwareFactory.psd1')
-          $made = Initialize-SfDeciderAnswer -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -Folder $PWD.Path -HasPlanToken $env:SF_HAS_PLAN_TOKEN -HasApiKey $env:SF_HAS_API_KEY -OutputPath $env:GITHUB_OUTPUT
+          $made = Initialize-SfDeciderAnswer -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -Question $env:SF_QUESTION -Folder $PWD.Path -HasPlanToken $env:SF_HAS_PLAN_TOKEN -HasApiKey $env:SF_HAS_API_KEY -OutputPath $env:GITHUB_OUTPUT
           $made.Lines
 
       # With the two Claude credentials there, the action gets the plan token
       # only: with both, Claude Code uses the API key. A model step that
-      # fails gives no answer file, and no answer is not sure.
+      # fails does not fail the job: the next step says that it failed.
       - name: Run the model
+        id: model
         if: steps.prepare.outputs.decision == 'ask' && steps.prepare.outputs.model == 'run'
         continue-on-error: true
         timeout-minutes: 10
@@ -130,14 +134,18 @@ jobs:
             --setting-sources user
             --disable-slash-commands
 
+      # The outcome, never the conclusion: with continue-on-error, the
+      # conclusion of a failed step is success.
       - name: Hand over the answer of the model
         id: hand-over
         if: ${{ !cancelled() && steps.prepare.outputs.decision == 'ask' && steps.prepare.outputs.model == 'run' }}
         shell: pwsh
+        env:
+          SF_OUTCOME: ${{ steps.model.outcome }}
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module (Join-Path $env:RUNNER_TEMP 'factory-module/src/SoftwareFactory/SoftwareFactory.psd1')
-          $read = Read-SfDeciderAnswer -Folder $PWD.Path -OutputPath $env:GITHUB_OUTPUT
+          $read = Read-SfDeciderAnswer -Outcome $env:SF_OUTCOME -Folder $PWD.Path -OutputPath $env:GITHUB_OUTPUT
           $read.Lines
 
   post:
@@ -194,10 +202,11 @@ jobs:
           GH_TOKEN: ${{ steps.decider-token.outputs.token }}
           SF_REPOSITORY: ${{ github.repository }}
           SF_JOB: ${{ inputs.job }}
+          SF_QUESTION: ${{ inputs.question }}
           SF_MODEL: ${{ needs.answer.outputs.model }}
           SF_ANSWER: ${{ needs.answer.outputs.answer }}
         run: |
           $ErrorActionPreference = 'Stop'
           Import-Module ./.factory/module/src/SoftwareFactory/SoftwareFactory.psd1
-          $done = Publish-SfDeciderAnswer -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -Model $env:SF_MODEL -AnswerText $env:SF_ANSWER
+          $done = Publish-SfDeciderAnswer -Repository $env:SF_REPOSITORY -Job $env:SF_JOB -Question $env:SF_QUESTION -Model $env:SF_MODEL -AnswerText $env:SF_ANSWER
           $done.Lines

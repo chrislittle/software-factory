@@ -9340,6 +9340,48 @@ Describe 'Invoke-SfCoordinatorRun: the coordinator asks the decider at To sort (
             @(Get-SfFakeQuestions $gh).Count | Should -Be 2
         }
 
+        # SF-DECIDER-WORKFLOW-1: the repair after the model could not run
+        # (docs/owner-actions.md, action 16; design section 4).
+        It 'the decider is not sure because the model step failed; the owner deletes the answer and removes the label <Ago> minutes after the question: <Want>' -ForEach @(
+            @{ Ago = 35; Want = 'one new question'; Count = 2 }
+            @{ Ago = 15; Want = 'the old question still counts, and the new one comes after its 30 minutes'; Count = 1 }
+        ) {
+            $gh = New-SfDeciderGitHub
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfRun
+            $gh.clock = $gh.clock.AddMinutes(3)
+            $body = InModuleScope SoftwareFactory { New-SfDeciderAnswerComment -AnswerText '' -Issue 7 -Item 'SF-DEMO-1' -NotSureCause (Get-SfDeciderNotSureCause -Model 'failed') }
+            $answer = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body -Login $script:deciderLogin -App $script:deciderApp
+            $null = Invoke-SfRunAfter $gh 1
+            # The status points to the answer comment, and that one says why.
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*Intake: Not known. The decider is not sure. Its answer on the job ticket says why.*'
+            $body.Contains('The step of the decider workflow that runs the model failed, so the decider is not sure.') | Should -BeTrue
+            Add-SfOwnerWaitEvent $gh
+            # The label alone: the answer is there, so the wait comes back.
+            $gh.clock = $gh.clock.AddMinutes(2)
+            Remove-SfOwnerWait $gh
+            $null = Invoke-SfRunAfter $gh 1
+            Add-SfOwnerWaitEvent $gh
+            @(Get-SfFakeQuestions $gh).Count | Should -Be 1
+            # The answer first, and then the label.
+            $gh.clock = $gh.clock.AddMinutes($Ago - 7)
+            $id = if ($answer -is [System.Collections.IDictionary]) { $answer.id } else { $answer }
+            $mine = @($gh.issues['7'].comments | Where-Object { $_.id -eq $id })
+            $mine.Count | Should -Be 1
+            [void]$gh.issues['7'].comments.Remove($mine[0])
+            Remove-SfOwnerWait $gh
+            $null = Invoke-SfRunAfter $gh 1
+            @(Get-SfFakeQuestions $gh).Count | Should -Be $Count
+            $gh.deciderDispatches.Count | Should -Be $Count
+            (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+            if ($Count -eq 1) {
+                $null = Invoke-SfRunAfter $gh 20
+                (Get-SfStatusDoc $gh).needsOwner | Should -BeFalse
+                @(Get-SfFakeQuestions $gh).Count | Should -Be 2
+                $gh.deciderDispatches.Count | Should -Be 2
+            }
+        }
+
         # SF-OWNER-WAIT-REASON-1: the facts of a job whose label another
         # account removed are read as with the label on. Else the reason is
         # about the removed label itself, and it stays for good.

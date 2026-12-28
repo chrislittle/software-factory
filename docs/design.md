@@ -1100,7 +1100,13 @@ each run that steps the job:
   and the coordinator asks the decider one time more (section 6).
 - **The item file changes after the answer.** The answer still counts, as
   section 6 says for the facts. To get a new answer, the owner deletes the
-  answer comment and removes `factory:needs-owner`. The answer counts for the
+  answer comment, and then removes `factory:needs-owner`. The order matters:
+  with the answer still there, the coordinator adds the label again. A
+  question that is less than 30 minutes old still counts (section 6). So the
+  first coordinator run after those 30 minutes asks the new question. On the
+  GitHub Actions host, that run needs an event (SF-DECIDER-NO-ANSWER-RUN-1).
+  So the owner does this 30 minutes after the question, or later. The same repair is for a job whose answer is not sure because the
+  model could not run. The answer counts for the
   item ID of the title: a new title with another item ID makes it an answer
   for another item, which is not sure.
 - **The writes of the move.** One label step adds `factory:ready`, then
@@ -3404,7 +3410,9 @@ Not known, and the job waits for the owner.
     (`Get-SfDeciderRunName`). The coordinator finds the run by this name.
   - One `concurrency` group for each job ticket, and no run in progress is
     cancelled. The second run then finds the answer and writes nothing
-    (`Get-SfDeciderRun`). So two starts still give one answer.
+    (`Get-SfDeciderRun`). So two starts still give one answer. A run answers
+    only the question of its own input (section 6, A run answers only its own
+    question).
   - The `timeout-minutes` of its two jobs together are less than 30. A late
     answer can still come: a start can go out until minute 30, and a run can
     wait for a runner. A
@@ -3485,13 +3493,23 @@ model never gets the App's key, and the model's words are never a command.
    - The next step moves the module copy out of the working folder and
      empties that folder. `Initialize-SfDeciderAnswer` reads the settings
      file, the registry, the job ticket, its comments and the item file. When
-     the registry does not let the decider work, or no question waits, the
-     run ends there. Else it writes `decider-input.json`. So the working
-     folder holds one file: no `CLAUDE.md`, no `.claude/` and no `.mcp.json`
-     of the target reaches the model.
+     the registry does not let the decider work, or the question of this run
+     does not wait, the run ends there. Else it writes `decider-input.json`.
+     So the working folder holds one file: no `CLAUDE.md`, no `.claude/` and
+     no `.mcp.json` of the target reaches the model.
    - The model step runs the Claude Code GitHub Action, pinned by its full
      commit SHA (version 1.0.298). Its settings are below. A model step that
      fails does not fail the job.
+   - The next step gets the `outcome` of the model step as an environment
+     variable. GitHub says that `outcome` is "The result of a completed step
+     before `continue-on-error` is applied", and that the `conclusion` of such
+     a failed step is `success` (Contexts,
+     https://docs.github.com/en/actions/reference/workflows-and-actions/contexts,
+     read 2026-12-28). So the workflow reads `outcome`, never `conclusion`.
+     `Get-SfDeciderModelEnd` gives the word for the second job: `ran` for
+     `success`, `failed` for `failure`, and `not-known` for any other text,
+     also for no text (hard rule 13). Only with `ran` does the factory read
+     the answer file. A file that a failed step left is no answer.
    - `Read-SfDeciderAnswer` reads `decider-answer.json`. A file that is not
      there, is empty, has more than 20,000 bytes or has a control character
      other than a tab or a line end is no answer. The text goes to the second
@@ -3509,10 +3527,19 @@ model never gets the App's key, and the model's words are never a command.
    - `actions/create-github-app-token` makes a token of the App for the
      target only, with issues, write and contents, read.
    - `Publish-SfDeciderAnswer` reads everything fresh, and trusts nothing of
-     the first job but the answer text and one word that says if the model
-     ran. Both reach the script only as environment variables. It asks
-     `Get-SfDeciderRun` again, and posts one comment only when the question
-     still waits.
+     the first job but the answer text and one word about the model. Both
+     reach the script only as environment variables. The word `run` of the
+     data step says only that the model was to run. It never says that the
+     model ran. The step after the model gives the words `ran`, `failed` and
+     `not-known`. When that step gave no word, the second job gets `run`, and
+     that is Not known. Each word but `ran` makes the answer not sure, with
+     its own cause, and the text counts for nothing.
+   - It asks `Get-SfDeciderRun` again, and posts one comment only when the
+     question of this run still waits.
+   - A failed token step posts nothing: the App's key is missing or wrong.
+     The model ran before that, and the job waits for the owner after 30
+     minutes. The job `answer` cannot check the key, because its text never
+     names it. docs/owner-actions.md, action 16, says where to look.
 
 The settings of the model step, and why (each page read 2026-12-28; the code
 of the action was read at the pinned commit):
@@ -4900,9 +4927,10 @@ The judgement steps all have a fixed set of answers:
   code writes the comment. The steps of one run of the decider workflow:
   1. `Get-SfDeciderRun` says whether the run answers. It answers only
      while the coordinator's question for the job ticket and the item of
-     its title waits (`Get-SfJobFactsAnswer` says the decider runs). An
-     answer that is there, answers that are Not known, or no question:
-     the run writes nothing.
+     its title waits (`Get-SfJobFactsAnswer` says the decider runs), and
+     only when that is the question of this run (below). An answer that is
+     there, answers that are Not known, or no such question: the run writes
+     nothing.
   2. `New-SfDeciderInput` writes the data that the model reads, the file
      `decider-input.json` (schema `decider-input`): the job ticket, its
      item file from the default branch, and the definitions of the
@@ -4917,7 +4945,8 @@ The judgement steps all have a fixed set of answers:
   4. `New-SfDeciderAnswerComment` builds the comment from that file with
      `New-SfJobFactsAnswerComment`. The job ticket and the item come from
      step 1, never from the model. An answer that the factory cannot read
-     makes each answer not sure. A reason that is not one plain sentence of
+     makes each answer not sure. So does a model step that failed, with its
+     own cause. A reason that is not one plain sentence of
      at most 25 words makes its fact not sure (`Test-SfDeciderReason`).
      Sentences that break a rule of section 4 make only What "done" means
      not sure. The comment never holds a sentence that breaks a rule, and
@@ -4999,6 +5028,33 @@ The judgement steps all have a fixed set of answers:
   or no comment id that the coordinator can read is Not known. While a
   question is less than 30 minutes old, and no answer is there, the decider
   workflow answers it (`Get-SfDeciderRun`).
+- **A run answers only its own question** (SF-DECIDER-WORKFLOW-1; decided
+  2026-12-28). The input `question` of the run must be the comment id of a
+  question record that counts and is less than 30 minutes old. Both jobs of
+  the workflow ask this. Why: an old run can still work when the owner
+  repairs an item and ends the wait. It read the old text, and it must not
+  answer the new question. Why the rule is safe:
+  - The coordinator starts each question that it asks with the id of that
+    question. After a stop between the two writes, it starts the oldest
+    question of the series, and that one still counts. The rule does not ask
+    for the newest question. Two coordinator runs can write two questions,
+    and the run of each one may answer. The second run finds the answer.
+  - GitHub keeps one run in progress and one pending run for a group. A newer
+    run takes the place of the pending one (Workflow syntax, `concurrency`,
+    read 2026-12-28). The newer run holds its own question, and that one
+    waits. A replaced run answers nothing, as before.
+  - A run that somebody starts by hand with another id answers nothing, and
+    starts no model. It can take the place of a pending run. Then no answer
+    comes, and the job waits for the owner after 30 minutes. That is safe: it
+    is never a wrong job fact.
+  - A question that somebody deletes and writes again has a new id. The run
+    of the old id answers nothing, and the job waits for the owner.
+
+  The rule does not find a job ticket text or an item file that changes while
+  the model works on the same question. The answer then counts, as an answer
+  counts when the text changes one minute after it (below). A title with
+  another item ID gives no answer: the question is for the old item.
+  SF-DONE-MEANS-ITEM-CHANGE-1 has the compare of the item file.
 - **How the coordinator asks the decider** (SF-DECIDER-FIRE-1; decided
   2026-12-24; `DeciderAsk.ps1`, `Read-SfDeciderAsk`).
   - **When it asks.** The job is at To sort, no trusted answer is there, and

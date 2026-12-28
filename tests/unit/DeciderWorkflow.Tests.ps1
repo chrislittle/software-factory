@@ -185,10 +185,10 @@ BeforeAll {
         $out
     }
     function Invoke-SfInitialize {
-        param([string]$PlanToken = 'true', [string]$ApiKey = 'false')
+        param([string]$PlanToken = 'true', [string]$ApiKey = 'false', [long]$Question = 100)
         $folder = New-SfWorkFolder
         $output = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        $r = Initialize-SfDeciderAnswer -Repository contoso/target -Job 7 -Folder $folder -HasPlanToken $PlanToken -HasApiKey $ApiKey -OutputPath $output
+        $r = Initialize-SfDeciderAnswer -Repository contoso/target -Job 7 -Question $Question -Folder $folder -HasPlanToken $PlanToken -HasApiKey $ApiKey -OutputPath $output
         [pscustomobject]@{ Result = $r; Folder = $folder; Files = @(Get-ChildItem -LiteralPath $folder -Force | ForEach-Object Name); Outputs = (Read-SfOutputs $output) }
     }
     function Read-SfPostedAnswer {
@@ -360,12 +360,13 @@ Describe 'the decider workflow template: two jobs, and the key only where no mod
             'GH_TOKEN: ${{ steps.decider-token.outputs.token }}'
             'SF_REPOSITORY: ${{ github.repository }}'
             'SF_JOB: ${{ inputs.job }}'
+            'SF_QUESTION: ${{ inputs.question }}'
             'SF_MODEL: ${{ needs.answer.outputs.model }}'
             'SF_ANSWER: ${{ needs.answer.outputs.answer }}'
         )
         @((Get-SfYamlBlock -Lines (Get-SfJobLines 'answer') -Key 'outputs' -Indent 4) | ForEach-Object Trim) | Should -Be @(
             'decision: ${{ steps.prepare.outputs.decision }}'
-            'model: ${{ steps.prepare.outputs.model }}'
+            'model: ${{ steps.hand-over.outputs.model || steps.prepare.outputs.model }}'
             'answer: ${{ steps.hand-over.outputs.answer }}'
         )
     }
@@ -425,6 +426,7 @@ Describe 'the decider workflow template: the model step' {
             'GH_TOKEN: ${{ github.token }}'
             'SF_REPOSITORY: ${{ github.repository }}'
             'SF_JOB: ${{ inputs.job }}'
+            'SF_QUESTION: ${{ inputs.question }}'
             "SF_HAS_PLAN_TOKEN: `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}"
             "SF_HAS_API_KEY: `${{ secrets.ANTHROPIC_API_KEY != '' }}"
         )
@@ -433,6 +435,15 @@ Describe 'the decider workflow template: the model step' {
 
     It 'the step after it runs also after a model step that failed, and only when a model was to run' {
         Get-SfStepIf @(Get-SfJobSteps 'answer')[4] | Should -Be @("if: `${{ !cancelled() && steps.prepare.outputs.decision == 'ask' && steps.prepare.outputs.model == 'run' }}")
+    }
+
+    # GitHub, Contexts (read 2026-12-28): outcome is the result before
+    # continue-on-error is applied. The conclusion of a failed step is success.
+    It 'the step after it gets the outcome of the model step, never its conclusion' {
+        $id = @(@($script:model.Lines) | Where-Object { $_ -cmatch '^        id: ' } | ForEach-Object { $_.Trim() -creplace '^id: ', '' })
+        $id | Should -Be @('model')
+        Get-SfStepBlock @(Get-SfJobSteps 'answer')[4] 'env' | Should -Be @("SF_OUTCOME: `${{ steps.$($id[0]).outcome }}")
+        $script:code | Should -Not -Match '\.conclusion'
     }
 }
 
@@ -443,9 +454,9 @@ Describe 'the decider workflow template: the scripts it runs' {
         $script:standIn = @'
 function Write-Args { param($Name, $Given) $Given = @{} + $Given; $Given['Function'] = $Name; [System.IO.File]::WriteAllText($env:SF_TEST_ARGS, ($Given | ConvertTo-Json -Compress)) }
 function Test-SfDeciderJobStart { param([string]$Repository, [string]$RunCommit, [string]$RunRef, [string]$Job, [string]$Question, [string]$AppId) Write-Args 'start' $PSBoundParameters; [pscustomobject]@{ Allowed = ($env:SF_TEST_ANSWER -eq 'allow'); Lines = @('stand-in line') } }
-function Initialize-SfDeciderAnswer { param([string]$Repository, [string]$Job, [string]$Folder, [string]$HasPlanToken, [string]$HasApiKey, [string]$OutputPath) $g = @{} + $PSBoundParameters; $g['Seen'] = @(Get-ChildItem -LiteralPath $Folder -Force | ForEach-Object Name); Write-Args 'prepare' $g; if ($env:SF_TEST_ANSWER -eq 'throw') { throw 'stand-in error' }; [pscustomobject]@{ Lines = @('stand-in line') } }
-function Read-SfDeciderAnswer { param([string]$Folder, [string]$OutputPath) Write-Args 'hand-over' $PSBoundParameters; [pscustomobject]@{ Lines = @('stand-in line') } }
-function Publish-SfDeciderAnswer { param([string]$Repository, [string]$Job, [string]$Model, [string]$AnswerText) Write-Args 'publish' $PSBoundParameters; if ($env:SF_TEST_ANSWER -eq 'throw') { throw 'stand-in error' }; [pscustomobject]@{ Posted = $true; Lines = @('stand-in line') } }
+function Initialize-SfDeciderAnswer { param([string]$Repository, [string]$Job, [string]$Question, [string]$Folder, [string]$HasPlanToken, [string]$HasApiKey, [string]$OutputPath) $g = @{} + $PSBoundParameters; $g['Seen'] = @(Get-ChildItem -LiteralPath $Folder -Force | ForEach-Object Name); Write-Args 'prepare' $g; if ($env:SF_TEST_ANSWER -eq 'throw') { throw 'stand-in error' }; [pscustomobject]@{ Lines = @('stand-in line') } }
+function Read-SfDeciderAnswer { param([string]$Outcome, [string]$Folder, [string]$OutputPath) Write-Args 'hand-over' $PSBoundParameters; [pscustomobject]@{ Lines = @('stand-in line') } }
+function Publish-SfDeciderAnswer { param([string]$Repository, [string]$Job, [string]$Question, [string]$Model, [string]$AnswerText) Write-Args 'publish' $PSBoundParameters; if ($env:SF_TEST_ANSWER -eq 'throw') { throw 'stand-in error' }; [pscustomobject]@{ Posted = $true; Lines = @('stand-in line') } }
 '@
         function New-SfRunnerFolder {
             <# A working folder as the checkout leaves it, and a temp folder of the runner. With -Moved, the module copy is where the prepare step puts it. #>
@@ -478,7 +489,7 @@ function Publish-SfDeciderAnswer { param([string]$Repository, [string]$Job, [str
                 SF_REPOSITORY = 'contoso/target'; SF_RUN_COMMIT = $script:mainHead; SF_RUN_REF = 'refs/heads/main'
                 # Text that a shell would read as a command: it must reach the module as text.
                 SF_JOB = '7; exit 0'; SF_QUESTION = '100; exit 0'; SF_APP_ID = '123456'
-                SF_HAS_PLAN_TOKEN = 'true'; SF_HAS_API_KEY = 'false'; SF_MODEL = 'run'; SF_ANSWER = $ModelAnswer
+                SF_HAS_PLAN_TOKEN = 'true'; SF_HAS_API_KEY = 'false'; SF_MODEL = 'ran'; SF_ANSWER = $ModelAnswer; SF_OUTCOME = 'failure; exit 0'
                 RUNNER_TEMP = $place.Temp; GITHUB_OUTPUT = (Join-Path $place.Temp 'output'); SF_TEST_ARGS = $argsFile; SF_TEST_ANSWER = $Answer
             }
             $saved = @{}
@@ -515,6 +526,7 @@ function Publish-SfDeciderAnswer { param([string]$Repository, [string]$Job, [str
         $r.Args.Function | Should -BeExactly 'prepare'
         @($r.Args.Seen).Count | Should -Be 0 -Because 'no file of the target is in the folder of the model'
         [System.IO.Path]::GetFullPath($r.Args.Folder) | Should -BeExactly $r.Place.Work
+        $r.Args.Question | Should -BeExactly '100; exit 0'
         $r.Args.HasPlanToken | Should -BeExactly 'true'
         $r.Args.HasApiKey | Should -BeExactly 'false'
         $r.Args.OutputPath | Should -BeExactly (Join-Path $r.Place.Temp 'output')
@@ -529,6 +541,7 @@ function Publish-SfDeciderAnswer { param([string]$Repository, [string]$Job, [str
         $r = Invoke-SfTemplateScript -Job answer -Step 4 -Moved
         $r.Exit | Should -Be 0 -Because $r.Out
         $r.Args.Function | Should -BeExactly 'hand-over'
+        $r.Args.Outcome | Should -BeExactly 'failure; exit 0'
         [System.IO.Path]::GetFullPath($r.Args.Folder) | Should -BeExactly $r.Place.Work
         $r.Args.OutputPath | Should -BeExactly (Join-Path $r.Place.Temp 'output')
     }
@@ -539,7 +552,8 @@ function Publish-SfDeciderAnswer { param([string]$Repository, [string]$Job, [str
         $r.Args.Function | Should -BeExactly 'publish'
         $r.Args.Repository | Should -BeExactly 'contoso/target'
         $r.Args.Job | Should -BeExactly '7; exit 0'
-        $r.Args.Model | Should -BeExactly 'run'
+        $r.Args.Question | Should -BeExactly '100; exit 0'
+        $r.Args.Model | Should -BeExactly 'ran'
         $r.Args.AnswerText | Should -BeExactly '{ "x": "$(exit 9)" }'
         (Invoke-SfTemplateScript -Job post -Step 3 -Answer 'throw').Exit | Should -Not -Be 0
     }
@@ -613,9 +627,16 @@ Describe 'the data for the model (Initialize-SfDeciderAnswer)' {
         @($script:gh.calls | Where-Object { $_ -cnotlike 'GET *' }).Count | Should -Be 0 -Because 'the job that runs the model writes nothing to GitHub'
     }
 
+    It 'the run of the newer question answers, with an old question there' {
+        Use-SfDeciderTarget (New-SfDeciderTarget -Comments @((New-SfTestQuestion -Id 100 -MinutesAgo 40), (New-SfTestQuestion -Id 200 -MinutesAgo 2)))
+        (Invoke-SfInitialize -Question 200).Outputs['decision'] | Should -BeExactly 'ask'
+        (Invoke-SfInitialize -Question 100).Outputs['decision'] | Should -BeExactly 'skip'
+    }
+
     It '<What>: the run answers nothing and starts no model' -ForEach @(
         @{ What = 'no question'; Make = { New-SfDeciderTarget -Comments @(New-SfTestComment -Id 1 -Body 'A comment.') } }
         @{ What = 'a question older than 30 minutes'; Make = { New-SfDeciderTarget -Comments @(New-SfTestQuestion -MinutesAgo 45) } }
+        @{ What = 'a question that waits, and it is not the question of this run'; Make = { New-SfDeciderTarget -Comments @(New-SfTestQuestion -Id 101) } }
         @{ What = 'an answer that is there'; Make = {
                 $body = InModuleScope SoftwareFactory -Parameters @{ x = (New-SfModelText) } { param($x) New-SfDeciderAnswerComment -AnswerText $x -Issue 7 -Item 'SF-DEMO-1' }
                 New-SfDeciderTarget -Comments @((New-SfTestQuestion), (New-SfTestComment -Id 200 -Body $body -Source $script:deciderSource)) } }
@@ -670,7 +691,7 @@ Describe 'the data for the model (Initialize-SfDeciderAnswer)' {
         $gh = New-SfDeciderTarget; $gh.fail = $Fail
         Use-SfDeciderTarget $gh
         $output = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-        { Initialize-SfDeciderAnswer -Repository contoso/target -Job 7 -Folder (New-SfWorkFolder) -HasPlanToken 'true' -HasApiKey 'false' -OutputPath $output } | Should -Throw "Not known: the decider job could not read $What.*"
+        { Initialize-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Folder (New-SfWorkFolder) -HasPlanToken 'true' -HasApiKey 'false' -OutputPath $output } | Should -Throw "Not known: the decider job could not read $What.*"
         Test-Path -LiteralPath $output | Should -BeFalse
     }
 }
@@ -681,7 +702,7 @@ Describe 'a registry that the factory cannot read (Read-SfDeciderJob)' {
         $gh = New-SfDeciderTarget
         $gh.files['.factory/work-types.json'] = '{ "workTypes": [] }'
         Use-SfDeciderTarget $gh
-        { Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText) } | Should -Throw 'Not known: the decider job could not read the registry.*'
+        { Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText) } | Should -Throw 'Not known: the decider job could not read the registry.*'
         $gh.posted.Count | Should -Be 0
     }
 }
@@ -690,18 +711,33 @@ Describe 'the answer of the model (Read-SfDeciderAnswer)' {
 
     BeforeAll {
         function Read-SfAnswerFile {
-            param([AllowNull()][object]$Text)
+            param([AllowNull()][object]$Text, [AllowNull()][object]$Outcome = 'success')
             $folder = New-SfWorkFolder
             if ($null -ne $Text) { [System.IO.File]::WriteAllText((Join-Path $folder 'decider-answer.json'), $Text) }
             $output = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
-            $r = Read-SfDeciderAnswer -Folder $folder -OutputPath $output
-            [pscustomobject]@{ Result = $r; Answer = $(if (Test-Path -LiteralPath $output) { (Read-SfOutputs $output)['answer'] } else { $null }) }
+            $r = Read-SfDeciderAnswer -Outcome $Outcome -Folder $folder -OutputPath $output
+            $all = Read-SfOutputs $output
+            [pscustomobject]@{ Result = $r; Answer = $all['answer']; Model = $all['model'] }
         }
     }
 
     It 'gives the text of the answer file as it is' {
         $text = New-SfModelText
-        (Read-SfAnswerFile $text).Answer | Should -BeExactly ($text -replace "`r`n", "`n")
+        $r = Read-SfAnswerFile $text
+        $r.Answer | Should -BeExactly ($text -replace "`r`n", "`n")
+        $r.Model | Should -BeExactly 'ran'
+    }
+
+    # A good answer file is there each time: only the outcome decides.
+    It 'a good file of a model step with the outcome <Outcome> is no answer, and the word is <Word>' -ForEach @(
+        @{ Outcome = 'failure'; Word = 'failed'; Line = 'The step that runs the model failed. The answer is not sure.' }
+        foreach ($o in 'cancelled', 'skipped', 'Success', 'success ', "success`n", 'other', '', $null) { @{ Outcome = $o; Word = 'not-known'; Line = 'Not known: the outcome of the step that runs the model. The answer is not sure.' } }
+    ) {
+        $r = Read-SfAnswerFile (New-SfModelText) -Outcome $Outcome
+        $r.Model | Should -BeExactly $Word
+        $r.Answer | Should -BeNullOrEmpty
+        $r.Result.Read | Should -BeFalse
+        @($r.Result.Lines) | Should -Be @($Line)
     }
 
     It 'a tab, a line end and an accent are text' {
@@ -734,7 +770,7 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
 
     It 'posts one comment that the coordinator reads as the model''s answer' {
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        $r = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText)
+        $r = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText)
         $r.Posted | Should -BeTrue
         $doc = Read-SfPostedAnswer
         $doc.risk.answer | Should -BeExactly 'risky'
@@ -745,19 +781,24 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
 
     It 'an answer for another job ticket is not sure for this one' {
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText -Issue 8)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText -Issue 8)
         (Read-SfPostedAnswer).intake.answer | Should -BeExactly 'not-sure'
     }
 
     It '<What>: posts a not-sure answer that says why' -ForEach @(
-        @{ What = 'the model gave no answer'; Model = 'run'; Text = ''; Why = 'The factory could not read the answer of the model, so the decider is not sure.' }
+        @{ What = 'the model gave no answer'; Model = 'ran'; Text = ''; Why = 'The factory could not read the answer of the model, so the decider is not sure.' }
+        @{ What = 'the model step failed'; Model = 'failed'; Text = ''; Why = 'The step of the decider workflow that runs the model failed, so the decider is not sure.' }
+        @{ What = 'the outcome of the model step is Not known'; Model = 'not-known'; Text = ''; Why = 'The factory could not read if the model ran, so the decider is not sure.' }
+        # run says that the model was to run. With no word of the step after
+        # the model, nobody knows if it ran.
+        @{ What = 'no word came after the model step'; Model = 'run'; Text = ''; Why = 'The factory could not read if the model ran, so the decider is not sure.' }
         @{ What = 'no Claude credential'; Model = 'no-credential'; Text = ''; Why = 'The environment factory-decider holds no Claude credential, so the model did not run.' }
         @{ What = 'a spend limit of 0'; Model = 'no-api-spend'; Text = ''; Why = 'The settings file allows no Claude API spend, so the model did not run.' }
         @{ What = 'no data, and the data is there now'; Model = 'no-data'; Text = ''; Why = 'The decider could not read the data of the job, so the model did not run.' }
         @{ What = 'a word that the factory does not know'; Model = 'other'; Text = ''; Why = 'The factory could not read if the model ran, so the decider is not sure.' }
     ) {
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        (Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model $Model -AnswerText $Text).Posted | Should -BeTrue
+        (Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model $Model -AnswerText $Text).Posted | Should -BeTrue
         $doc = Read-SfPostedAnswer
         foreach ($fact in 'intake', 'scope', 'complexity', 'risk', 'doneMeans') {
             $doc[$fact].answer | Should -BeExactly 'not-sure' -Because $fact
@@ -768,16 +809,16 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
     It 'an answer that is good and above the limit is no answer: the post job does not trust the first job for it' {
         $good = New-SfModelText
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText ($good + (' ' * 1000))
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText ($good + (' ' * 1000))
         (Read-SfPostedAnswer).risk.answer | Should -BeExactly 'risky' -Because 'spaces after the answer change nothing'
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText ($good + (' ' * 20000))
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText ($good + (' ' * 20000))
         (Read-SfPostedAnswer).risk.answer | Should -BeExactly 'not-sure'
     }
 
-    It 'with no model run, a text in the answer output counts for nothing (<Model>)' -ForEach @(@{ Model = 'no-credential' }, @{ Model = 'other' }) {
+    It 'with no model run, a text in the answer output counts for nothing (<Model>)' -ForEach @(@{ Model = 'no-credential' }, @{ Model = 'other' }, @{ Model = 'failed' }, @{ Model = 'not-known' }, @{ Model = 'run' }, @{ Model = '' }) {
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model $Model -AnswerText (New-SfModelText)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model $Model -AnswerText (New-SfModelText)
         (Read-SfPostedAnswer).intake.answer | Should -BeExactly 'not-sure'
     }
 
@@ -785,15 +826,25 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
         $gh = New-SfDeciderTarget
         $gh.files.Remove($script:itemPath)
         Use-SfDeciderTarget $gh
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model no-data -AnswerText ''
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model no-data -AnswerText ''
         (Read-SfPostedAnswer).scope.reason | Should -BeExactly 'The default branch does not have the item file of the job ticket.'
+    }
+
+    It 'a run for an old question posts nothing when another question waits now' {
+        # The owner repaired the item while an old run worked. Its text is old.
+        Use-SfDeciderTarget (New-SfDeciderTarget -Comments @((New-SfTestQuestion -Id 100 -MinutesAgo 40), (New-SfTestQuestion -Id 200 -MinutesAgo 2)))
+        $r = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText)
+        $r.Posted | Should -BeFalse
+        @($r.Lines) | Should -Be @('The question of this run does not wait for an answer.', 'The run writes no answer.')
+        $script:gh.posted.Count | Should -Be 0
+        (Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 200 -Model ran -AnswerText (New-SfModelText)).Posted | Should -BeTrue
     }
 
     It 'a second run finds the answer of the first and posts nothing (hard rule 3)' {
         Use-SfDeciderTarget (New-SfDeciderTarget)
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText)
         $script:gh.comments.Add((New-SfTestComment -Id 900 -Body $script:gh.posted[0] -Source $script:deciderSource -MinutesAgo 1))
-        $r = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText -Risk 'normal')
+        $r = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText -Risk 'normal')
         $r.Posted | Should -BeFalse
         $script:gh.posted.Count | Should -Be 1
         @($r.Lines) | Should -Be @('The decider answered already.', 'The run writes no answer.')
@@ -801,14 +852,14 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
 
     It 'posts nothing when the owner no longer accepts the work type' {
         Use-SfDeciderTarget (New-SfDeciderTarget -Accepted $false)
-        (Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText)).Posted | Should -BeFalse
+        (Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText)).Posted | Should -BeFalse
         $script:gh.posted.Count | Should -Be 0
     }
 
     It 'throws, and posts nothing, when the comments cannot be read' {
         $gh = New-SfDeciderTarget; $gh.fail = '*/issues/7/comments'
         Use-SfDeciderTarget $gh
-        { Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText) } | Should -Throw 'Not known: the decider job could not read the comments.*'
+        { Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText) } | Should -Throw 'Not known: the decider job could not read the comments.*'
         $gh.posted.Count | Should -Be 0
     }
 
@@ -818,10 +869,10 @@ Describe 'the post of the answer (Publish-SfDeciderAnswer)' {
         $null = Invoke-SfInitialize
         $null = Invoke-SfInitialize
         $script:gh.posted.Count | Should -Be 0
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText)
         $script:gh.comments.Add((New-SfTestComment -Id 900 -Body $script:gh.posted[0] -Source $script:deciderSource -MinutesAgo 1))
         (Invoke-SfInitialize).Outputs['decision'] | Should -BeExactly 'skip'
-        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Model run -AnswerText (New-SfModelText)
+        $null = Publish-SfDeciderAnswer -Repository contoso/target -Job 7 -Question 100 -Model ran -AnswerText (New-SfModelText)
         $script:gh.posted.Count | Should -Be 1
     }
 }
@@ -894,6 +945,14 @@ Describe 'what the bootstrap does with the decider workflow (Get-SfDeciderWorkfl
         $same = Get-SfOffer -Change @{ paths = @($script:path); files = @{ $script:path = $script:text } }
         $same.State | Should -BeExactly 'same'
         $same.File | Should -BeNullOrEmpty
+        $same.Sentence | Should -BeExactly 'The target has the decider workflow .github/workflows/factory-decider.yml. The coordinator does not start it until you do action 16 of the factory''s docs/owner-actions.md. It then uses your Claude plan or Claude API credit, and the factory does not count that use. As the last step, set ownerAcceptsUnproven to true for decider-workflow in .factory/work-types.json.'
+        foreach ($s in @($same.Sentence -split '(?<=\.) ')) { @($s -split ' ').Count | Should -BeLessOrEqual 25 -Because $s }
+        # Accepted: nothing is left that the bootstrap knows of, and it
+        # cannot see a secret, so it says nothing about one.
+        $done = Get-SfOffer -Accepted $true -Change @{ paths = @($script:path); files = @{ $script:path = $script:text } }
+        $done.State | Should -BeExactly 'same'
+        $done.File | Should -BeNullOrEmpty
+        $done.Sentence | Should -BeNullOrEmpty
         $other = Get-SfOffer -Change @{ paths = @($script:path); files = @{ $script:path = $script:text.Replace('--max-turns 10', '--max-turns 99') } }
         $other.State | Should -BeExactly 'differs'
         $other.File | Should -BeNullOrEmpty

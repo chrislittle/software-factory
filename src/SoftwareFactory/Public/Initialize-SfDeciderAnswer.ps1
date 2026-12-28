@@ -9,15 +9,17 @@ function Initialize-SfDeciderAnswer {
         there.
 
         It writes these step outputs to -OutputPath (GITHUB_OUTPUT):
-        - decision: ask, or skip when no question of the coordinator waits or
+        - decision: ask, or skip when the question of this run does not wait or
           the registry does not let the decider workflow get work;
-        - model (with ask): run, or why no model runs (no-data, no-credential
-          or no-api-spend; Get-SfDeciderModelState);
+        - model (with ask): run (the model is to run), or why no model runs
+          (no-data, no-credential or no-api-spend; Get-SfDeciderModelState);
         - prompt (with run): the decider's fixed prompt, from this module copy.
         With run, the folder gets decider-input.json. A failed read throws, and
         then there is no output: the run posts nothing.
 
         Returns Decision, Model and Lines.
+    .PARAMETER Question
+        The comment id of the question that started this run.
     .PARAMETER Folder
         The working folder of the model. It must hold no other file.
     .PARAMETER HasPlanToken
@@ -30,6 +32,7 @@ function Initialize-SfDeciderAnswer {
     param(
         [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$')][string]$Repository,
         [Parameter(Mandatory)][ValidateRange(1, 9999999999)][long]$Job,
+        [Parameter(Mandatory)][ValidateRange(1, 999999999999999999)][long]$Question,
         [Parameter(Mandatory)][string]$Folder,
         [Parameter()][AllowEmptyString()][string]$HasPlanToken,
         [Parameter()][AllowEmptyString()][string]$HasApiKey,
@@ -44,7 +47,7 @@ function Initialize-SfDeciderAnswer {
         [System.IO.File]::AppendAllText([System.IO.Path]::GetFullPath($OutputPath), $text)
         [pscustomobject]@{ Decision = $decision; Model = $model; Lines = $lines }
     }
-    $read = Read-SfDeciderJob -Repository $Repository -Job $Job
+    $read = Read-SfDeciderJob -Repository $Repository -Job $Job -Question $Question
     if ($read.Run.Answer -cne 'ask') { return (& $answer 'skip' $null @($read.Run.Cause, 'The run writes no answer.')) }
     $data = Read-SfDeciderInput -Repository $Repository -Read $read
     if (-not $data.Json) { return (& $answer 'ask' 'no-data' @($data.Cause, 'The run starts no model. The answer is not sure.')) }

@@ -201,8 +201,43 @@ Not done here, and where it is:
 - No run is measured: SF-DECIDER-SANDBOX-1 and SF-DECIDER-SOURCE-1 have the
   steps. That the runner of the job `answer` does not get the App's key is not
   verified.
-- New items: SF-DECIDER-SPEND-1, SF-DECIDER-PRIVATE-POOL-1,
-  SF-DECIDER-MAIN-MOVED-1 and SF-DECIDER-NO-FILE-TOOLS-1.
+- New items: SF-MERGE-WORKFLOW-ACTIONS-LINE-1, SF-DECIDER-SPEND-1,
+  SF-DECIDER-PRIVATE-POOL-1, SF-DECIDER-MAIN-MOVED-1 and SF-DECIDER-NO-FILE-TOOLS-1.
   SF-MERGE-WORKFLOW-COPY-1 now has the decider workflow too.
 - The owner's branch scan is needed before the merge: the branch handles the
   key of a GitHub App (AGENTS.md section 5).
+
+### Review of commit e68b93da (SHIP, four notes)
+
+1. **A failed model step got a wrong reason.** The word `run` says only that
+   the model was to run, and the second job read it as "it ran". Fixed: the
+   step after the model gets the `outcome` of the model step in an environment
+   variable, and hands over `ran`, `failed` or `not-known`. A failed step has
+   its own cause. Each other outcome, and no word at all, is Not known. An
+   answer file that a failed step left is not read. Design section 5 says what
+   the words mean. docs/owner-actions.md, action 16, has a new part 4 with the
+   repair. The repair was checked with the whole coordinator run
+   (`Coordinator.Tests.ps1`). The check found two facts that the design did
+   not say. The owner deletes the answer comment first and removes the label
+   second. A new question comes only when the old one is 30 minutes old.
+   Design section 4 says them now.
+2. **Your actions said that the target "gets" a workflow that it has.** Fixed:
+   with the file there and the work type not accepted, the sentence says what
+   the target has and what is left to do. With the work type accepted, there
+   is no sentence, because the bootstrap cannot see a secret and knows of
+   nothing that is left. The merge workflow has the same fault:
+   SF-MERGE-WORKFLOW-ACTIONS-LINE-1.
+3. **An App id with a missing or wrong key.** The model runs, and then the
+   token step fails. The job `answer` does not name the key, so it cannot
+   check it. Action 16, part 4, says what the owner sees and where to look.
+   SF-DECIDER-SANDBOX-1, step 10, measures it.
+4. **A run answered whichever question waited.** Fixed, design first (section
+   6, A run answers only its own question): the input `question` must be a
+   question that counts and is less than 30 minutes old, in both jobs. The
+   trace of the concurrency group, a replaced run, and a stop and a second
+   start is in the design. A test holds that the question that the coordinator
+   starts is one that its run answers. A text that changes while the model
+   works on the same question still counts, as the design says for a change
+   after the answer (SF-DONE-MEANS-ITEM-CHANGE-1).
+
+Mutation checks of this round: MUTCOUNT applied, MUTCOUNT caught.

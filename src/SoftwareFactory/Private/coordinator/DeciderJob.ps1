@@ -7,6 +7,7 @@ function Read-SfDeciderJob {
     <#
         Reads main's settings file and registry, the job ticket and its
         comments, and says whether a run of the decider workflow answers now.
+        -Question is the comment id that the run has as its input.
         Returns Run (Get-SfDeciderRun: Answer is ask or skip), Issue and
         Settings. When the registry does not let the decider workflow get work
         (Test-SfDeciderWorkflowOn, the coordinator's own rule), Answer is
@@ -16,7 +17,7 @@ function Read-SfDeciderJob {
         known is never "no question" (hard rule 13).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][long]$Job)
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][long]$Question)
     $read = {
         param([string]$what, [scriptblock]$how)
         try { & $how } catch { throw "Not known: the decider job could not read $what. $($_.Exception.Message)" }
@@ -35,7 +36,7 @@ function Read-SfDeciderJob {
     # Read-SfCoordinatorComments gives the list as one object.
     $comments = & $read 'the comments' { @{ All = Read-SfCoordinatorComments -Repository $Repository -Issue $Job } }
     $sources = @(@($settings.trustedSources) | Where-Object { $_['kind'] -ceq 'coordinator' })
-    $run = Get-SfDeciderRun -Issue $issue -Comments @($comments.All) -TrustedSources @($settings.trustedSources) -Owners ([string[]]@($settings.owners)) -CoordinatorSources $sources -Now (Get-SfCoordinatorClock)
+    $run = Get-SfDeciderRun -Question $Question -Issue $issue -Comments @($comments.All) -TrustedSources @($settings.trustedSources) -Owners ([string[]]@($settings.owners)) -CoordinatorSources $sources -Now (Get-SfCoordinatorClock)
     [pscustomobject]@{ Run = $run; Issue = $issue; Settings = $settings }
 }
 

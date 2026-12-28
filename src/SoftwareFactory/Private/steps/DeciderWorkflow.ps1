@@ -87,17 +87,38 @@ function Get-SfDeciderModelState {
     'no-api-spend'
 }
 
+function Get-SfDeciderModelEnd {
+    <#
+        How the step that runs the model ended, as the word for the job post:
+        ran, failed or not-known. -Outcome is steps.<id>.outcome of GitHub:
+        success, failure, cancelled or skipped, before continue-on-error is
+        applied (Contexts, read 2026-12-28). The step runs with
+        continue-on-error, so its conclusion says success after a failure.
+        Only the exact word success is a success (CLAUDE.md hard rule 13).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Outcome)
+    if ($Outcome -ceq 'success') { return 'ran' }
+    if ($Outcome -ceq 'failure') { return 'failed' }
+    'not-known'
+}
+
 function Get-SfDeciderNotSureCause {
     <#
-        Why no model ran, as the one plain sentence of a not-sure answer, or
-        $null when it ran. -Model is the word that the first job handed over.
-        A word that the factory does not know is never read as "it ran"
-        (CLAUDE.md hard rule 13).
+        Why there is no answer of the model to read, as the one plain sentence
+        of a not-sure answer, or $null when the model ran. -Model is the word
+        that the first job handed over. The word run says only that the model
+        was to run (Get-SfDeciderModelState), so it is Not known here. A word
+        that the factory does not know is never read as "it ran" (CLAUDE.md
+        hard rule 13). The sentence of a failed step names no reason: an old
+        token, a reached limit and a failed install all look the same here.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Model)
     switch -CaseSensitive ($Model) {
-        'run' { return $null }
+        'ran' { return $null }
+        'failed' { return 'The step of the decider workflow that runs the model failed, so the decider is not sure.' }
         'no-data' { return 'The decider could not read the data of the job, so the model did not run.' }
         'no-credential' { return 'The environment factory-decider holds no Claude credential, so the model did not run.' }
         'no-api-spend' { return 'The settings file allows no Claude API spend, so the model did not run.' }

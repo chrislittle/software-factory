@@ -439,7 +439,7 @@ and what waits for it.
       private target gets no decider workflow yet
       (SF-DECIDER-PRIVATE-POOL-1).
     - This action has three parts. Do part 1 now. Part 2 waits. Part 3
-      comes after part 2.
+      comes after part 2. Part 4 is only for a fault.
     - Part 1 makes the App and installs it on the target. It holds no
       secret.
     - **Do not start part 2 yet.** Part 2 puts the App's key in the target.
@@ -555,6 +555,8 @@ and what waits for it.
       for each month (SF-DECIDER-SPEND-1).
     - To stop the decider, change `"on"` of that entry to `false`. Then each
       new job waits for you again.
+    - When a job shows a fault of the decider, for example after the plan
+      token is too old, do the repair of part 4.
 
     - After part 2, the build session writes the App as the `decider`
       source of the settings file: the login `<decider-app-slug>[bot]` and
@@ -568,6 +570,59 @@ and what waits for it.
       old key on the same page).
     - What waits: the sandbox run of SF-DECIDER-SANDBOX-1 and
       SF-DECIDER-SOURCE-1, and each job fact that the decider gives.
+
+    Part 4. When the decider workflow has a fault. Do this only when a job
+    shows one of the two faults below.
+
+    To see the run (GitHub, Using workflow run logs, read 2026-12-28): in the
+    target repository, click **Actions**. In the left sidebar, click
+    **Factory decider**. Click the run whose name holds the number of the job
+    ticket: `Factory decider: job <number>, question <id>`.
+
+    Fault A. The job waits for you, and its status says that the decider is
+    not sure. The answer comment of the decider GitHub App says: "The step of
+    the decider workflow that runs the model failed, so the decider is not
+    sure." The factory does not know why the step failed.
+
+    34. In the run, click the job **Answer**. Open the step **Run the model**.
+        Read why it failed. The job itself shows no failure. Possible causes
+        are a plan token that is too old, a limit of your Claude plan or API
+        credit, and a failed install.
+    35. Correct the cause. For a new token, do steps 28 to 30 again.
+    36. Wait until 30 minutes after the question. The run shows its start
+        time.
+    37. On the job ticket, find the answer comment of the decider GitHub App.
+        Delete that comment.
+    38. Then remove the label `factory:needs-owner` from the job ticket. The
+        coordinator asks the decider again in its next run.
+
+    - Do step 37 before step 38. With the answer still there, the coordinator
+      adds the label again.
+    - If you do step 38 too early, the coordinator asks nothing yet. The first
+      coordinator run after the 30 minutes asks again. A comment that you
+      write on the job ticket starts a run.
+    - Steps 36 to 38 are also the repair for an answer that says that the
+      environment holds no Claude credential, or that the factory could not
+      read if the model ran. Correct the cause first.
+
+    Fault B. The status of the job says: "The decider did not answer in 30
+    minutes." Or the job stays at To sort, and its status says that the job waits for
+    the answer (SF-DECIDER-NO-ANSWER-RUN-1). One cause is an App key that is
+    missing or wrong. Then the model already used your Claude plan or API
+    credit, and no answer came.
+
+    39. In the run, see if the job **Post** failed at the step **Make a token
+        of the decider GitHub App for this repository only**. If it did not,
+        tell the build session what the run shows.
+    40. Compare the variable `FACTORY_DECIDER_APP_ID` with the App ID of step
+        12. Correct it if it differs.
+    41. Make a new key and put it in the environment (steps 18, 24 and 26).
+        On the page of step 18, delete the old key.
+    42. Wait until 30 minutes after the question. If the job ticket does not
+        have the label `factory:needs-owner`, write a comment on it. The
+        comment starts a coordinator run, and that run adds the label.
+    43. Remove the label `factory:needs-owner`. The coordinator asks the
+        decider again. There is no answer comment to delete.
 
 17. **Keep the token that starts the Copilot cloud agent in an environment
     that only the default branch can use** (SF-COPILOT-AGENT-START-NO-PC-1,

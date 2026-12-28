@@ -44,7 +44,7 @@ and a decider answer could stand beside a verdict from the same account.
 
 Left after the progress of 2026-12-14 (below): the sandbox run only. It
 stays in this item, and SF-DECIDER-SANDBOX-1 uses it. It needs the owner's
-decider GitHub App (docs/owner-actions.md, action 16, both parts) and the
+decider GitHub App (docs/owner-actions.md, action 16, parts 1 to 3) and the
 decider workflow (SF-DECIDER-WORKFLOW-1, built on 2026-12-28). The run
 measures:
 
