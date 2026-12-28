@@ -78,9 +78,10 @@ Describe 'the cloud worker prompt' {
 
     It 'runs the factory''s own command one time, with the repository, the issue number and the work type as its only inputs' {
         $script:prompt | Should -Match ([regex]::Escape('pwsh -NoProfile -Command "Import-Module ./src/SoftwareFactory; (Invoke-SfCloudWorkerStart -Repository <owner>/<repo> -Issue <number or none> -WorkType <work type>).Report"'))
-        # Two factory commands: the start decision, and the job text of step 8
-        # (SF-WORKER-UNTRUSTED-TEXT-1). Each is there one time.
-        @([regex]::Matches($script:prompt, '\b[A-Z][a-z]+-Sf[A-Za-z]+') | ForEach-Object { $_.Value }) | Should -Be @('Invoke-SfCloudWorkerStart', 'Get-SfWorkerJobText')
+        # Three factory commands: the start decision, the job text of step 8
+        # (SF-WORKER-UNTRUSTED-TEXT-1), and the pull request of step 10
+        # (SF-ACTIONS-HOST-PR-1). Each is there one time.
+        @([regex]::Matches($script:prompt, '\b[A-Z][a-z]+-Sf[A-Za-z]+') | ForEach-Object { $_.Value }) | Should -Be @('Invoke-SfCloudWorkerStart', 'Get-SfWorkerJobText', 'Open-SfJobPullRequest')
         $script:prompt | Should -Match ([regex]::Escape('Run this one command, one time.'))
         $placeholders = @([regex]::Matches($script:prompt, '<[^<>]+>') | ForEach-Object { $_.Value } | Sort-Object -Unique)
         $placeholders | Should -Be @('<number or none>', '<owner>', '<repo>', '<work type>')
@@ -281,7 +282,7 @@ Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-
         $reviewerAt | Should -BeGreaterThan -1 -Because 'a reviewer on this prompt gives a verdict and never pushes'
         $builderAt | Should -BeGreaterThan $reviewerAt
         # Every test and push line of step 10 is in the builder's list.
-        foreach ($line in '- Run the tests of the repository', '- If a test fails, try to fix it.', '- Push your work, also when a test still fails.', '- Push your work only to the branch') {
+        foreach ($line in '- Run the tests of the repository', '- If a test fails, try to fix it.', '- Push your work, also when a test still fails.', '- Push your work only to the branch', '- After your last push, open the pull request with one command.') {
             Get-SfSentenceAt $script:step10 $line | Should -BeGreaterThan $builderAt -Because "'$line' is for a builder"
         }
         $script:prompt | Should -Match '(?m)^- A reviewer and a security reviewer never push\.\s*$'
@@ -303,6 +304,32 @@ Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-
         $script:prompt | Should -Not -Match 'Never push when the last test run failed'
         $script:prompt | Should -Not -Match 'do not\s+push'
     }
+
+    # SF-ACTIONS-HOST-PR-1 (design section 14.5, Who opens the job's pull
+    # request): the builder opens the pull request with the factory's command.
+    It 'step 10: after its last push the builder runs the pull request command one time, in every round' {
+        $at = Get-SfSentenceAt $script:step10 '- After your last push, open the pull request with one command.'
+        $at | Should -BeGreaterThan (Get-SfSentenceAt $script:step10 '- Push your work only to the branch that the line `Branch:` names.')
+        foreach ($sentence in @(
+                'Do this in every round, also when a pull request is open. If you pushed nothing, do not run it.'
+                'Go to the folder of the software-factory repository. Run this command one time, with the two numbers of step 8 in place of ISSUE and ID:'
+                'pwsh -NoProfile -Command "Import-Module ./src/SoftwareFactory; (Open-SfJobPullRequest -Repository <owner>/<repo> -Issue ISSUE -StartRecord ID).Report"'
+                'If its first line is not exactly `Pull request: open`, or the command fails, do not run it again.'
+                'Step 11 says where you write it. Then go back to the folder of the repository <owner>/<repo>.'
+            )) { Get-SfSentenceAt $script:step10 $sentence | Should -BeGreaterThan $at -Because "step 10 says: $sentence" }
+        # A reviewer never gets there, and no other way to open one is named.
+        $script:prompt | Should -Not -Match 'gh pr|/pulls'
+    }
+
+    It 'step 11: a pull request command that did not open one is in the text of the true end record, and does not change the result' {
+        Get-SfSentenceAt $script:step11 'If the pull request command of step 10 failed, or its first line was not exactly `Pull request: open`, write the lines that it printed, or its error message, after the second line. This does not change the first line.' | Should -BeGreaterThan -1
+        . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+        Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory') -Force
+        Block-SfExternalCalls
+        $body = "end worker builder round 1 commit none result finished`nTests: passed. ./test.ps1`nPull request: not opened`nGitHub refused to open the pull request (HTTP 403)."
+        (InModuleScope SoftwareFactory -Parameters @{ b = $body } { param($b) ConvertFrom-SfWorkerEndRecord -Body $b }).result | Should -BeExactly 'finished'
+    }
+
 
     It 'step 10 says that CI runs the tests again, and that a failed CI result starts a builder again' {
         Get-SfSentenceAt $script:step10 'CI runs the tests again after the push. If CI fails, the factory starts a builder again with the failing test.' | Should -BeGreaterThan -1
@@ -393,7 +420,8 @@ Describe 'the cloud worker prompt rules' {
         '- Never decide a start yourself. The command of step 4 decides it.'
         '- Never work for an issue that the printed lines do not name.'
         '- Never push to the default branch. Never push with force.'
-        '- Never open a pull request, and never merge.'
+        '- Never merge.'
+        '- Only a builder opens a pull request, and only with the command of step 10.'
         '- Never write a label. Never change or delete a comment.'
         '- Never change a file of the software-factory repository.'
         '- Do not use any connector or MCP tool.'

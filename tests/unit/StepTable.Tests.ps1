@@ -41,6 +41,8 @@ BeforeAll {
             mergeCall     = 'allowed'
             paused        = $false
             failedReads   = @()
+            # SF-ACTIONS-HOST-PR-1: the coordinator of this run opens pull requests.
+            opensPullRequest = $true
             # SF-READ-WAIT-TIME-1: the time of the run.
             now           = [DateTimeOffset]::new(2026, 12, 24, 12, 0, 0, [TimeSpan]::Zero)
             # SF-OWNER-LABEL-RULE-1: the owner or the coordinator set each label.
@@ -2979,6 +2981,72 @@ Describe 'the step table: Review moves to CI only with an open pull request or n
         @($r.Actions | ForEach-Object { $_['do'] }) | Should -Contain 'open-pull-request'
     }
 }
+
+Describe 'the step table: a host whose coordinator opens no pull request (SF-ACTIONS-HOST-PR-1; design section 14.5)' {
+    BeforeAll {
+        $script:ownerSteps = 'The branch factory/job-7 has no pull request. The coordinator on GitHub Actions does not open one. ' +
+            'Open a pull request from the branch factory/job-7 to the default branch, and write the line "Closes #7" in its text. ' +
+            'Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. Do not merge the pull request by hand.'
+        function New-SfNoPullJob {
+            param([string]$State, [hashtable]$Change = @{})
+            $job = New-SfJob @{ labels = @("factory:$State", 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }
+                verdicts = @((New-SfVerdict -Commit $script:B)); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B)); opensPullRequest = $false }
+            foreach ($k in $Change.Keys) { $job[$k] = $Change[$k] }
+            $job
+        }
+    }
+
+    It 'at <State> with no pull request: no POST, no state label moves, and the reason says what the owner does' -ForEach @(
+        @{ State = 'review'; Lead = 'The review said SHIP. ' }, @{ State = 'ci'; Lead = 'The job is at CI. ' }
+    ) {
+        $out = Get-SfStep (New-SfNoPullJob $State)
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.NeedsOwner | Should -BeTrue
+        $out.Reason | Should -BeExactly ($Lead + $script:ownerSteps)
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        @((Get-SfDo $out 'labels')[0].add) | Should -Be @('factory:needs-owner')
+        @((Get-SfDo $out 'labels')[0].remove).Count | Should -Be 0
+        $out.Status.state | Should -BeExactly $State
+        $out.Status.needsOwner | Should -BeTrue
+    }
+
+    It 'at <State>, an answer that is <Name> is Not known: no pull request opens' -ForEach @(
+        foreach ($s in 'review', 'ci') {
+            @{ State = $s; Name = 'missing'; Value = $null; Drop = $true }
+            @{ State = $s; Name = 'empty'; Value = $null; Drop = $false }
+            @{ State = $s; Name = 'a text'; Value = 'true'; Drop = $false }
+        }
+    ) {
+        $job = New-SfNoPullJob $State @{ opensPullRequest = $Value }
+        if ($Drop) { $job.Remove('opensPullRequest') }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly 'Not known: the coordinator did not read if it opens the pull request on its host.'
+        (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        $out.Status.state | Should -BeExactly $State
+    }
+
+    It 'the owner opened the pull request and removed the label: the job goes on from Review to CI with no POST' {
+        $out = Get-SfStep (New-SfNoPullJob 'review' @{ pullRequest = @{ number = 11; state = 'open'; head = $script:B; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' } })
+        $out.Step | Should -BeExactly 'open-pull-request'
+        Get-SfDoOrder $out | Should -BeExactly 'labels,write-status'
+        $out.Status.state | Should -BeExactly 'ci'
+    }
+
+    It 'the answer changes nothing before the SHIP, or with a pull request: <Name>' -ForEach @(
+        @{ Name = 'a reviewer that runs, with an open pull request'; Verdict = $null; Running = $true; Want = 'wait' }
+        @{ Name = 'a fix verdict, with an open pull request'; Verdict = 'fix'; Running = $false; Want = 'back-to-builder' }
+    ) {
+        $change = @{ pullRequest = @{ number = 11; state = 'open'; head = $script:B; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' }
+            verdicts = @(if ($Verdict) { New-SfVerdict -Verdict $Verdict -Commit $script:B }); workers = @((New-SfWorker -Kind 'reviewer' -StartCommit $script:B -State $(if ($Running) { 'running' } else { 'finished' }))) }
+        foreach ($opens in $true, $false) {
+            $out = Get-SfStep (New-SfNoPullJob 'review' ($change + @{ opensPullRequest = $opens }))
+            $out.Step | Should -BeExactly $Want
+            (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        }
+    }
+}
+
 # SF-SECURITY-PASS-STALL-1 (design section 5, The guard's answer, Which
 # refusals clear by themselves). Finding SR-06 of the independent review: a
 # job that changes a risky path with no risk: label reaches CI with no

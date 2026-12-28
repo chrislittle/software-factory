@@ -123,10 +123,11 @@ means that the owner chooses before the item is built.
 14. SF-REVIEWER-SOURCE-MATCH-1: a verdict counts only when the place of the
     reviewer and its trusted source match. A test proves it for the cloud
     reviewers of rank 13.
-15. SF-ACTIONS-HOST-PR-1: the coordinator workflow has `pull-requests: read`,
-    so it cannot open the pull request after SHIP. A pull request that
-    `GITHUB_TOKEN` opens also gets CI runs that wait for an approval. Owner's
-    hands if the fix is a GitHub App token in an environment secret.
+15. SF-ACTIONS-HOST-PR-SANDBOX-1: the Claude cloud builder opens the pull
+    request, because the coordinator workflow cannot (SF-ACTIONS-HOST-PR-1,
+    done 2026-12-28). No run in the public sandbox shows that its CI starts
+    with no approval. Owner's decision: a yes to the probe, which uses his
+    Claude plan.
 16. SF-ACTIONS-HOST-EVENTS-1: no run shows that a finished CI run or a pull
     request event starts the coordinator workflow. The workflow has no
     hourly backstop, so a missed event leaves the job at CI.

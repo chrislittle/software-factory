@@ -15,8 +15,13 @@ opened the pull request, and refused a second one with HTTP 422.
 Nobody has run it from a Claude Code cloud scheduled task (formerly
 routine). The cloud proxy refuses writes to git references and refuses
 GraphQL (design section 5). Whether it lets this POST through is not
-measured. If it refuses, every job whose review says SHIP waits for the
-owner at CI with "The coordinator could not open the pull request."
+measured. If it refuses, a job whose review says SHIP and that has no pull
+request waits for the owner at CI with "The coordinator could not open the
+pull request."
+
+Since 2026-12-28 a Claude cloud builder opens the pull request itself after
+its push (SF-ACTIONS-HOST-PR-1; design section 14.5). So this item is about a
+job whose builder opened none, for example a PC builder.
 
 The sandbox coordinator copy in `factory-sandbox-new` was old on
 2026-11-29, so SF-COORDINATOR-2 did not run it there. The copy must be

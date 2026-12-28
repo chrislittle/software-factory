@@ -28,6 +28,7 @@
         'Invoke-SfPcWorkerRun'
         'Invoke-SfPcWorkerScript'
         'Invoke-SfTestRecordRun'
+        'Open-SfJobPullRequest'
         'Publish-SfTestRecord'
         'Read-SfTargetSettings'
         'Start-SfApp'
