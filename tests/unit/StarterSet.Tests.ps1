@@ -104,11 +104,12 @@ Describe 'the catalogue sets on exactly the starter set of the first run' {
         (InModuleScope SoftwareFactory -Parameters @{ j = $script:catalogText } { param($j) ConvertFrom-SfWorkTypeRegistry -Json $j }).Result | Should -Be 'ok'
     }
 
-    It 'has the decider workflow for the decider, not built: no workflow of the factory writes its answer yet (SF-DECIDER-WORKFLOW-1)' {
+    It 'has the decider workflow for the decider, to prove: the template is built, and no sandbox probe measured it (SF-DECIDER-WORKFLOW-1, SF-DECIDER-SANDBOX-1)' {
         $entry = Get-SfEntry (Get-SfCatalogDoc) 'decider-workflow'
         $entry | Should -Not -BeNullOrEmpty
         @($entry['roles']) | Should -Be @('decider')
-        $entry['proof'] | Should -Be 'not-built'
+        $entry['proof'] | Should -Be 'to-prove'
+        $entry.Contains('measuredBy') | Should -BeFalse -Because '-Tools accepts a measured entry, and this one uses the owner''s Claude plan'
         $entry['runsOn'] | Should -Be 'github-hosted-runner'
     }
 
@@ -187,21 +188,26 @@ Describe 'each script that a starter-set entry names exists in the module' {
 
 Describe 'a new install''s registry has only the starter set on' {
 
-    It 'with -Tools claude and the two reviewers accepted, the starter set is on, and the decider workflow is off because it is not built' {
+    It 'with -Tools claude and the two reviewers accepted, the starter set is on, and the owner did not accept the decider workflow' {
         $made = New-SfTestRegistry -Choice 'claude' -Accept $script:reviewers
-        Get-SfOnKeys $made.Doc | Should -Be @($script:starter | Where-Object { $_ -cne 'decider-workflow' } | Sort-Object)
-        (Get-SfEntry $made.Doc 'decider-workflow')['on'] | Should -BeFalse
+        Get-SfOnKeys $made.Doc | Should -Be @($script:starter | Sort-Object)
+        # On, and not accepted: the coordinator asks nothing, so no install
+        # starts a paid run by itself (SF-DECIDER-WORKFLOW-1).
+        (Get-SfEntry $made.Doc 'decider-workflow')['ownerAcceptsUnproven'] | Should -BeFalse
+        InModuleScope SoftwareFactory -Parameters @{ j = $made.Text } {
+            param($j) Test-SfDeciderWorkflowOn -Registry (ConvertFrom-SfWorkTypeRegistry -Json $j).Registry
+        } | Should -BeFalse
         foreach ($key in $script:reviewers) { (Get-SfEntry $made.Doc $key)['ownerAcceptsUnproven'] | Should -BeTrue -Because $key }
     }
 
     It 'with -Tools both and every tool found, no Copilot work type is on' {
         $made = New-SfTestRegistry -Choice 'both' -Tools $script:allTools
-        Get-SfOnKeys $made.Doc | Should -Be @($script:starter | Where-Object { $_ -cne 'decider-workflow' } | Sort-Object)
+        Get-SfOnKeys $made.Doc | Should -Be @($script:starter | Sort-Object)
     }
 
     It 'with no -Tools, the starter set is on and the owner accepted nothing' {
         $made = New-SfTestRegistry -Choice ''
-        Get-SfOnKeys $made.Doc | Should -Be @($script:starter | Where-Object { $_ -cne 'decider-workflow' } | Sort-Object)
+        Get-SfOnKeys $made.Doc | Should -Be @($script:starter | Sort-Object)
         @($made.Doc['workTypes'] | Where-Object { $_['ownerAcceptsUnproven'] -eq $true }).Count | Should -Be 0
     }
 
@@ -256,6 +262,18 @@ Describe 'a missing decider does not stop the install' {
         # Review round 1: design section 3a counts only an answer of the
         # decider workflow, so the reason names that one place and no other
         # decider.
+        $decider = @($check.Reasons | Where-Object { $_ -like 'No choice is on for the decider.*' })
+        $decider.Count | Should -Be 1
+        $decider[0] | Should -BeExactly 'No choice is on for the decider. Each job that needs it waits for the owner. Only an answer of the GitHub Actions decider workflow counts. The GitHub Actions decider workflow is set on in the registry, but it is not proven. It does not count as on until the owner accepts it.'
+    }
+
+    It 'says that the decider workflow is not built when the registry says so, as an older install does' {
+        $doc = Get-SfCatalogDoc
+        (Get-SfEntry $doc 'decider-workflow')['proof'] = 'not-built'
+        $check = InModuleScope SoftwareFactory -Parameters @{ j = ($doc | ConvertTo-Json -Depth 20) } {
+            param($j)
+            Test-SfRegistryRoles -Registry (ConvertFrom-SfWorkTypeRegistry -Json $j).Registry
+        }
         $decider = @($check.Reasons | Where-Object { $_ -like 'No choice is on for the decider.*' })
         $decider.Count | Should -Be 1
         $decider[0] | Should -BeExactly 'No choice is on for the decider. Each job that needs it waits for the owner. Only an answer of the GitHub Actions decider workflow counts. The GitHub Actions decider workflow is not built yet.'
@@ -325,7 +343,7 @@ Describe 'the help of the install names what a new install needs' {
 
     It 'the -Tools help names each starter work type that -Tools does not accept' {
         $need = @((Get-SfCatalogDoc)['workTypes'] | Where-Object { $_['on'] -eq $true -and $_['proof'] -eq 'to-prove' -and -not $_['measuredBy'] } | ForEach-Object { [string]$_['key'] })
-        $need | Should -Be $script:reviewers
+        @($need | Sort-Object) | Should -Be @(@($script:reviewers) + 'decider-workflow' | Sort-Object)
         foreach ($file in 'tools/Install-SfFactory.ps1', 'src/SoftwareFactory/Public/Invoke-SfBootstrap.ps1') {
             $text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $file))
             $tools = [regex]::Match($text, '(?s)(\.PARAMETER Tools|-Tools claude, copilot or both).*?(\n\s*\n|\.PARAMETER|\.OUTPUTS)').Value

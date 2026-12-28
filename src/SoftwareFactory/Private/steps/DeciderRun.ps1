@@ -1,8 +1,10 @@
 # The decider workflow's own logic around the model (design section 6, What
 # the model reads and writes; SF-DECIDER-PROMPT-1). The workflow is
-# SF-DECIDER-WORKFLOW-1: it reads GitHub through the boundary, calls these
-# functions, runs the model with the fixed prompt Templates/decider.prompt.md,
-# and posts the comment that New-SfDeciderAnswerComment gives.
+# Templates/bootstrap/factory-decider.yml (SF-DECIDER-WORKFLOW-1). Its three
+# cmdlets (Initialize-, Read- and Publish-SfDeciderAnswer) read GitHub through
+# the boundary, call these functions, and post the comment that
+# New-SfDeciderAnswerComment gives. The model runs between them, with the fixed
+# prompt Templates/decider.prompt.md.
 #
 # Why the model writes only the answer data, and the factory writes the
 # comment: the reader of the answer (Get-SfJobFactsAnswer) needs one exact

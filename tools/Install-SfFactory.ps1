@@ -31,6 +31,8 @@
     probe measured. The report names each one as not proven. No probe
     measured the two reviewers of the starter set. Give their keys to
     -AcceptUnproven: claude-cloud-reviewer, claude-cloud-security-reviewer.
+    No probe measured the decider workflow (decider-workflow). Accept it
+    after action 16 of docs/owner-actions.md, not before.
 
 .PARAMETER PlanOnly
     Print the plan and make nothing.
