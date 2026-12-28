@@ -612,6 +612,18 @@ and what waits for it.
         run." Tell the build session what the run shows.
       - "The factory could not read if the model ran, so the decider is not
         sure." Tell the build session what the run shows.
+      - "The job ticket text does not name one item file." Correct the text of
+        the job ticket.
+      - "The default branch does not have the item file of the job ticket."
+        Merge the item file to main, or correct the text of the job ticket.
+      - "The decider could not read the item file." Tell the build session
+        what the run shows.
+      - "The decider could not read the definitions of complexity in the
+        settings file." Correct the settings file on main.
+      - "The factory could not read the answer of the model, so the decider is
+        not sure." The model ran. To ask it again, do steps 36 to 38.
+      - "The reason of the model was not one plain sentence, so the decider is
+        not sure." The model ran. To ask it again, do steps 36 to 38.
 
     Fault B. The status of the job says: "The decider did not answer in 30
     minutes." Or the job stays at To sort, and its status says that the job waits for

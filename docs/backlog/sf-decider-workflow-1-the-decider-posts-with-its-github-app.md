@@ -246,11 +246,14 @@ Mutation checks of this round: 24 new, and 10 of the first round again:
 ### Review of commit 830fa84c (SHIP, one note)
 
 The four notes are fixed. The new note: the repair of action 16, part 4, did
-not name the cause "The settings file allows no Claude API spend". Fixed: part
-4 now has each cause word for word, with what to do. A test takes the causes
-from `Get-SfDeciderNotSureCause` and finds each one in action 16. Two mutations,
-both caught: a cause removed from the document, and new words in the function.
+not name the cause "The settings file allows no Claude API spend". The check of
+the fix (ca249625) found six more sentences that the owner can see and that
+action 16 did not name. Fixed: part 4 now has each fixed sentence of a not-sure
+answer word for word, with what to do. A test takes the sentences from
+`Get-SfDeciderNotSureCause`, `New-SfDeciderInput` and
+`New-SfDeciderAnswerComment` and finds each one in action 16. Three mutations,
+one for each function, all caught.
 
-The security pass on the same commit was CLEAN, with no finding to fix. Its one
+The security pass on 830fa84c was CLEAN, with no finding to fix. Its one
 note, that no run has measured the file limits of the model, is in
 SF-DECIDER-NO-FILE-TOOLS-1 and SF-DECIDER-SANDBOX-1.

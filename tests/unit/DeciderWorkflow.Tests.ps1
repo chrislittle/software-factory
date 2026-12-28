@@ -964,18 +964,33 @@ Describe 'what the bootstrap does with the decider workflow (Get-SfDeciderWorkfl
 }
 
 Describe 'The owner steps for a job that the decider did not answer' {
-    # The review of 830fa84c found a cause that action 16 did not name. So the
-    # words come from the function itself: a new cause needs its repair here.
-    It 'action 16 has each cause of Get-SfDeciderNotSureCause, word for word' {
-        $lines = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../docs/owner-actions.md') -Raw
-        $action = [regex]::Match($lines, '(?ms)^16\. .*?(?=^17\. )').Value -replace '\s+', ' '
-        $action | Should -Not -BeNullOrEmpty
-        $causes = InModuleScope SoftwareFactory {
-            $body = (Get-Command Get-SfDeciderNotSureCause).ScriptBlock.Ast
-            $words = @($body.FindAll({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)[0].Clauses | ForEach-Object { $_.Item1.Value })
-            foreach ($word in $words + 'a-word-nobody-knows') { Get-SfDeciderNotSureCause -Model $word }
+    # The reviews of 830fa84c and ca249625 found causes that action 16 did not
+    # name. So the words come from the code itself: a new cause needs its
+    # repair in action 16.
+    BeforeAll {
+        $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../docs/owner-actions.md') -Raw
+        $script:action16 = [regex]::Match($text, '(?ms)^16\. .*?(?=^17\. )').Value -replace '\s+', ' '
+    }
+
+    It 'action 16 has each fixed sentence of a not-sure answer of <Name>, word for word' -ForEach @(
+        @{ Name = 'Get-SfDeciderNotSureCause'; Least = 5 }
+        @{ Name = 'New-SfDeciderInput'; Least = 4 }
+        @{ Name = 'New-SfDeciderAnswerComment'; Least = 2 }
+    ) {
+        $script:action16 | Should -Not -BeNullOrEmpty
+        # Each whole sentence in the function, without its throw statements:
+        # a throw writes no comment.
+        $causes = InModuleScope SoftwareFactory -Parameters @{ Name = $Name } {
+            param($Name)
+            $tree = (Get-Command $Name).ScriptBlock.Ast
+            $strings = $tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.StringConstantExpressionAst] }, $true)
+            foreach ($s in $strings) {
+                $up = $s.Parent
+                while ($up -and $up -isnot [System.Management.Automation.Language.ThrowStatementAst]) { $up = $up.Parent }
+                if (-not $up -and $s.Value -cmatch '^The .+\.$') { $s.Value }
+            }
         }
-        @($causes).Count | Should -BeGreaterOrEqual 5
-        foreach ($cause in $causes) { $action.Contains([string]$cause) | Should -BeTrue -Because $cause }
+        @($causes).Count | Should -BeGreaterOrEqual $Least
+        foreach ($cause in $causes) { $script:action16.Contains([string]$cause) | Should -BeTrue -Because $cause }
     }
 }
