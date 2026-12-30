@@ -52,6 +52,39 @@ and the readiness check does not look for one.
 4. Write the choice into design section 14.5 first, then the bootstrap, the
    readiness check and the user guide.
 
+## Measured 2026-12-30: GitHub blocks the event
+
+The owner merged the bootstrap pull request in `factory-sandbox-public`. The
+`closed` event of that pull request started run 52828599942. It ended with
+`startup_failure` and had no job. The page of the run says: "GitHub restricts
+`pull_request_target` on public repositories by default. To allow the event
+trigger, configure an Actions policy." The repository had no Actions policy
+(`GET repos/<owner>/<repo>/actions/policies`, total_count 0).
+
+So step 2 is done for `closed`. The events `opened` and `synchronize` are not
+measured. The pull request of this run came from a branch of the repository
+itself, not from a fork.
+
+The finished CI run on main then started run 52828728085 (`workflow_run`). It
+passed, and its intake made the job ticket of the one open item.
+
+The policy pages, read 2026-12-30
+(https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target
+and
+https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution):
+
+- The owner makes a policy under Settings, Actions, Policies. It can name one
+  workflow file and the events that it allows.
+- GitHub recommends a safer event where that is possible.
+
+**Recommended: the second choice of step 3, no `pull_request_target`
+trigger.** Each public target then works with no change to a security setting,
+and no blocked run shows as a failure. The events that must carry the job are
+the end record of a worker (a comment), a finished CI run, and the issue
+events. Before the build, trace each pull request event to one of these. One
+case to trace is a pull request with a merge conflict, which can have no CI
+run (not verified). The owner's answer is open.
+
 ## What it must prove
 
 - A sandbox run in `factory-sandbox-public` with the run id: a pull request

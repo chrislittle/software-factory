@@ -58,7 +58,9 @@ The reviewers have their own prompts (The cloud reviewer tasks, below).
   filter "issue labels include `start:<kind>`" (measured in factory-sandbox
   on 2026-12-04, SF-WORKER-START-CLOUD-1). No schedule.
 - Tools: Bash, Read, Glob, Grep, Edit and Write.
-- Environment: the "Default" cloud environment. The worker gets Pester and
+- Environment: the "Default" cloud environment, or another cloud environment
+  that the owner names. Its network must let the session get to each address
+  that the prompt downloads from. The worker gets Pester and
   PSScriptAnalyzer from two pinned files (The pinned test tools, below). It
   installs nothing from the PowerShell Gallery. That step is to prove in a
   live cloud run (SF-CLOUD-TEST-TOOLS-1).
@@ -136,8 +138,9 @@ Make each task with these values:
    a new temporary folder. Do not give Edit: a reviewer changes no code.
 5. Connectors: none. Make the task with `clear_mcp_connections: true`, as the
    coordinator routine.
-6. Environment: the "Default" cloud environment. A reviewer downloads only
-   the pinned PowerShell file.
+6. Environment: the "Default" cloud environment, or another cloud
+   environment that the owner names. A reviewer downloads only the pinned
+   PowerShell file.
 
 The start, status and stop scripts must be on the default branch of the
 target. The bootstrap writes them. Their templates are in
