@@ -337,7 +337,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'start:reviewer' }
         $result = Invoke-SfMc
         $result.Outcome | Should -BeExactly 'merged'
-        @($result.Lines) -join '|' | Should -BeLike '*could not remove a start label*'
+        @($result.Lines) -join '|' | Should -BeLike '*could not remove a start label from the job ticket.|Run the merge command again. It removes the start label and makes no merge call.*'
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,start:reviewer,worker:pc-claude'
     }
 
