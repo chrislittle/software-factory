@@ -66,3 +66,23 @@ session gives him in the conversation.
 - The registry of the install holds the one set of work types of
   SF-FIRST-RUN-LIST-1, and no other work type is on.
 - No real identifier is in the repository (CLAUDE.md hard rule 11).
+
+## Results so far (2026-12-30)
+
+- Steps 1 and 2: done. The practice project is a link checker, with one open
+  item, LC-MISSING-FILE-1.
+- Step 3: the install made 20 labels, the control issue and the bootstrap
+  pull request. The pull request is not merged yet.
+- Step 4 and the credential of step 5: the owner did them before the merge.
+  So the decider is there when the first job comes. The names of the two
+  secrets, the variable, the branch rule and the admin rule were read back
+  through GitHub. Nobody read a value of a secret.
+- Step 5, the work type `decider-workflow`, and step 8, the gaming check: they
+  are in the bootstrap pull request, so the owner merges one time.
+- Step 6: done before. A cloud scheduled task started on a label of this
+  repository on 2026-12-28.
+- Left: the three cloud scheduled tasks, the decision on the test record
+  check, the comment limit, the merge, the readiness check, and the CI run
+  that fails on purpose.
+- At the end of the tests, the owner revokes the Claude token of the decider
+  (action 16 of `docs/owner-actions.md`).
