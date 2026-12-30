@@ -104,7 +104,21 @@ session gives him in the conversation.
   Passed. Missing are Branch protection, Merge identity, Merge environment,
   Reviewer identity, Comment limit and Worker admin rights. No PC worker is
   on.
-- Left: the pull request event, the CI run that fails on purpose, and the
-  comment limit after the first job.
+- The first job, 2026-12-30: LC-MISSING-FILE-1, job ticket 11, pull request 13.
+  The pause ended at 20:55:29 UTC. The decider answered at 20:58:20. The builder
+  ended round 1 at 21:02:30. The review of round 1 said FIX FIRST at 21:05:02,
+  for a network call on Windows. The builder ended round 2 at 21:09:38. The
+  review said SHIP at 21:12:19, and the guard then allowed the merge at commit
+  73e8a08f. The owner ran the merge command, and GitHub merged at 21:17:47
+  (merge commit 83909a35). CI on main passed.
+- Found in that job: the end of the pause woke no job (SF-PAUSE-WAKE-1); extra
+  cloud sessions started (SF-CLOUD-WORKER-NOISE-1); the CI ran in each round
+  (SF-CI-AFTER-REVIEW-1); the job ticket did not show that it waited for the
+  merge (SF-READY-TO-MERGE-1). The merge command prints nothing while it reads
+  the proofs, so it looks stopped (SF-MERGE-COMMAND-PROGRESS-1).
+- Left: the CI run that fails on purpose, and the comment limit after the
+  first job. Also left: after the next update of the module copy, set and
+  remove the pause, and record the run that steps the open jobs with no other
+  event (SF-PAUSE-WAKE-1).
 - At the end of the tests, the owner revokes the Claude token of the decider
   (action 16 of `docs/owner-actions.md`).

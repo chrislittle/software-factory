@@ -43,3 +43,27 @@ What to build:
 - A schema test and a sample for the new job-status version, and the old
   version still read.
 - A mutation for each rule.
+
+## Note of 2026-12-30: the job ticket itself must show it
+
+In the first real job, the owner looked at the list of issues on GitHub and
+could not see that job ticket 11 was ready. It had the label `factory:ci`. Only
+the status comment said that the guard allowed the merge and which command to
+run. The owner asked for a visible sign.
+
+This item also gives the job ticket a label that says that the job waits for the
+owner's merge, for example `ready-to-merge`. The name must not start with
+`factory:`. The reader of a job takes each such label, except
+`factory:needs-owner`, as the state of the job (`Get-SfJobLabelState`), and two
+states read as Not known:
+
+- The coordinator adds it when the guard allows the merge and the owner makes
+  the merge call. It removes it on a new commit, on a refusal and after the
+  merge.
+- The label is a sign for people. No merge reads it: the merge command runs the
+  guard again on the exact commit (hard rule 12). A test and a mutation check
+  prove that a hand-set label merges nothing.
+- With `factoryMergesByItself` true, the factory adds no such label.
+- While a `start:` label is on the job ticket, each added label can start an
+  extra cloud session (SF-CLOUD-WORKER-NOISE-1). So this label goes on only after
+  the start labels are off.

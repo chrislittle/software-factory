@@ -844,7 +844,8 @@ joins them: one merge closes the issue and marks the item DONE.
 `Private/intake/Intake.ps1`). The coordinator run with no issue does intake
 first: the hourly run, a dispatch of the coordinator workflow with the
 issue `none`, and on the GitHub Actions host a run for a finished CI run
-(`workflow_run`). A run for an issue or a pull request does no intake.
+(`workflow_run`). A run for the control issue does the same when the pause is
+off (section 14.2). A run for another issue or a pull request does no intake.
 
 - **A finished CI run does intake.** The coordinator workflow takes the
   issue from `github.event.issue.number`, then
@@ -4457,7 +4458,8 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
   when the registry names another host, or when the registry cannot be read
   (section 14.5);
 - steps the job the event names, when the issue is open. The lock issue and
-  the control issue are never job tickets;
+  the control issue are never job tickets. An event of the control issue
+  steps every open job when the pause is off (section 14.2);
 - steps, for an event on a pull request, only the job of that pull request
   (SF-COORDINATOR-EVENTS-1). The head branch `factory/job-<n>` names job n.
   A pull request on another branch names each job that a `Closes #<n>` line
@@ -9379,6 +9381,32 @@ SF-PAUSE-WORKERS-1 builds it, with a kill-resume test.
   before it asks or starts the decider. The status comment then says "The
   factory is paused. The coordinator does not ask the decider."
 
+**The end of the pause wakes the jobs** (decided 2026-12-30;
+SF-PAUSE-WAKE-1).
+
+- The removed label is an event of the control issue, so it starts a
+  coordinator run for that issue. Before this decision, that run did nothing.
+  Each job then waited for its next event. The target has no hourly schedule
+  by default, so that wait could have no end.
+- Now a run for the control issue reads the pause first. When the pause is
+  off, the run does what a run with no issue does (section 5): it does intake
+  and steps the open job tickets.
+- When the pause is on, the run does nothing. When the pause is Not known, the
+  run steps no job and says so.
+- The run looks only at the pause, not at the kind of event. Another event of
+  the control issue, for example the removed release stop, can also start it.
+  A step that ran before does nothing again (hard rule 3), so this is safe.
+- When the control issue is also the lock issue and the run uses the comment
+  lock, its events wake no job, because each lock comment is such an event. The
+  next run with no issue then steps the jobs. The GitHub Actions host uses no
+  comment lock, so there the end of the pause wakes the jobs.
+- The run reads the pause one time. If that read is Not known, the jobs wait
+  for the next event. A job that got `factory:needs-owner` still waits for the
+  owner.
+- No coordinator run writes to the control issue, except the lock comments.
+  Start-SfApp writes the pause label there for the owner. A part that starts to
+  write there must not wake a run with each write.
+
 ### 14.3 Each work type has a time limit
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
@@ -9790,8 +9818,9 @@ runs in a month of 30 days. Your actions says:
 Without the backstop, a job moves only on an event (section 5): a lost event
 leaves the job where it is until the next event on it. Intake runs only in
 the run with no issue (section 4, How intake makes a job ticket). Without
-the backstop, that run is a run for a finished CI run (`workflow_run`),
-or a run that the owner starts by hand with the issue `none`. So a new
+the backstop, that run is a run for a finished CI run (`workflow_run`), a run
+for the control issue with the pause off (section 14.2), or a run that the
+owner starts by hand with the issue `none`. So a new
 item file gets its job ticket after the next finished CI run of the
 target (SF-INTAKE-TRIGGER-1).
 
@@ -9848,7 +9877,8 @@ and its write, the pull request stays on the commit that was read (section
   `workflow_dispatch`; and an hourly schedule only when the owner adds it (No
   schedule by default, above).
 - The issue of a run: the event's issue number, else the dispatch input,
-  else `none`. A comment on a pull request names the pull request there, and
+  else `none`. A run for the control issue wakes the jobs when the pause is
+  off (section 14.2). A comment on a pull request names the pull request there, and
   the run steps only the job of that pull request. A `workflow_run` run gets
   `none` (not verified: SF-INTAKE-SANDBOX-1), so it steps the job tickets
   as the hourly run does, and does intake first (section 4, How intake

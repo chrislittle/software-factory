@@ -32,3 +32,10 @@ Found again by SF-SECURITY-REVIEW-1 (SR-04), 2026-11-29: this item counts runs a
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 13 (should fix): spend limits are required in the settings file, and no code obeys them.
+
+## Note of 2026-12-30 (SF-PAUSE-WAKE-1)
+
+An event of the control issue now steps every open job when the pause is off.
+On the cloud scheduled task host, a write of the factory to that issue can start
+the next full run. Do not make a loop: write there only when something changed,
+or let the run ignore its own writes.

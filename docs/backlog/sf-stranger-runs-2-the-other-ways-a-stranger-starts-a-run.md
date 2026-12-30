@@ -29,6 +29,8 @@ no limit on comments, or after the limit ended:
    (`src/routines/README.md`). GitHub events over the hourly cap are dropped
    (design section 5). Whether the trigger can filter on the author of a
    comment is not verified. The limit on comments is the only stop today.
+   Since SF-PAUSE-WAKE-1, a comment on the control issue does intake and steps
+   every open job there when the pause is off.
    The cloud worker tasks start only on a label. A stranger cannot set a
    label by hand, but see way 5.
 5. **An issue template of the target that sets a label.** A stranger opens an

@@ -1929,12 +1929,23 @@ Describe 'Invoke-SfCoordinatorRun: review round 1 findings' {
         # pause would stop the builder of job 7 (SF-PAUSE-WORKERS-1).
         Add-SfFakeIssue -Gh $gh -Number 2 -Title 'Factory control' -Labels @('factory:release-stop')
         Use-SfFakeGitHub $gh
-        $null = Invoke-SfRun -Issue '2'
+        # The event of the control issue steps the open jobs, with the pause
+        # off (SF-PAUSE-WAKE-1), and never the control issue.
+        foreach ($event in '2', 'none') {
+            $r = Invoke-SfRun -Issue $event
+            $r.Summary | Should -Not -Match 'Job 2:'
+            @(Get-SfLockLines $gh -Job 2).Count | Should -Be 0
+            $gh.issues['2'].labels | Should -Be @('factory:release-stop')
+            @(Get-SfStarts $gh -Issue 7).Count | Should -Be 1
+        }
+    }
+
+    It 'an event of a control issue that is also the lock issue wakes no job: each lock comment is one (SF-PAUSE-WAKE-1)' {
+        $gh = New-SfFakeGitHub
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRun -Issue '1'
         $gh.writes | Should -Be 0
-        $null = Invoke-SfRun -Issue 'none'
-        @(Get-SfLockLines $gh -Job 2).Count | Should -Be 0
-        $gh.issues['2'].labels | Should -Not -Contain 'factory:needs-owner'
-        @(Get-SfStarts $gh -Issue 7).Count | Should -Be 1
+        $r.Summary | Should -Match 'Nothing to do'
     }
 
     It 'the pick leaves out every issue it is told to skip (finding 4)' {
@@ -3154,8 +3165,66 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         $gh.issues['1'].labels.Add('factory:ready')
         Use-SfFakeGitHub $gh
         $r = Invoke-SfRunNoLock -Issue '1'
+        # An event of the control issue steps the open jobs
+        # (SF-PAUSE-WAKE-1). The control issue itself is not one of them.
+        $r.Summary | Should -Not -Match 'Job 1:'
+        $gh.issues['1'].labels | Should -Be @('factory:ready')
+        @(Get-SfStarts $gh -Issue 1).Count | Should -Be 0
+    }
+
+    # SF-PAUSE-WAKE-1: the event of the removed pause label names the control
+    # issue. Before, that run did nothing, and each job waited for its next
+    # event (measured in the public sandbox, 2026-12-30).
+    It 'the end of the pause wakes the jobs: the run of the control issue starts the builder of a job that waited' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Add-SfFakeLabelEvent -Gh $gh
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRunNoLock
+        @(Get-SfStarts $gh).Count | Should -Be 0
+        (Get-SfStatusDoc $gh).reason | Should -BeExactly 'The factory is paused. The coordinator starts no worker.'
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+        $r = Invoke-SfRunNoLock -Issue '1'
+        $r.Summary | Should -Match 'Job 7:'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+        # Run it again: no second builder (hard rule 3).
+        $null = Invoke-SfRunNoLock -Issue '1'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'the end of the pause wakes the jobs on this host also when the settings file still names the control issue as the lock issue' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh -KeepLockIssue
+        Add-SfFakeLabelEvent -Gh $gh
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRunNoLock -Issue '1'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'the run of the control issue does intake first, as a run with no issue does' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Use-SfFakeGitHub $gh
+        Mock -ModuleName SoftwareFactory Invoke-SfCoordinatorIntake { 'Intake: the test line.' }
+        (Invoke-SfRunNoLock -Issue '1').Summary | Should -Match 'Intake: the test line'
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfCoordinatorIntake -Times 1 -Exactly
+        (Invoke-SfRunNoLock -Issue '7').Summary | Should -Not -Match 'Intake'
+    }
+
+    It 'an event of the control issue steps no job while the pause is <What>' -ForEach @(
+        @{ What = 'on'; Login = $null; Want = '*is the control issue, and the factory is paused. Nothing to do.' }
+        @{ What = 'Not known'; Login = 'contoso-visitor'; Want = 'Not known: *the pause*It stepped no job.' }
+    ) {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Add-SfFakeLabelEvent -Gh $gh
+        # Another account removes the pause that the owner set: Not known.
+        if ($Login) { Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled -Login $Login }
+        Use-SfFakeGitHub $gh
+        $r = Invoke-SfRunNoLock -Issue '1'
         $gh.writes | Should -Be 0
-        $r.Summary | Should -Match 'Nothing to do'
+        $r.Summary | Should -BeLike $Want
     }
 
     It 'writes nothing when the registry does not name this host: <What>' -ForEach @(
@@ -10278,6 +10347,16 @@ Describe 'Invoke-SfCoordinatorRun: the run that makes a job ticket steps it at T
         function Invoke-SfNoIssueRun {
             param([string]$Lock)
             Invoke-SfCoordinatorRun -Repository $script:repo -Issue none -Lock $Lock
+        }
+    }
+
+    It 'a run for the control issue with the pause off makes the job ticket, and the next one makes no second (SF-PAUSE-WAKE-1)' {
+        $gh = New-SfIntakeStepGitHub -Lock none
+        Use-SfFakeGitHub $gh
+        $before = $gh.issues.Count
+        foreach ($i in 1..2) {
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 1 -Lock none
+            $gh.issues.Count | Should -Be ($before + 1)
         }
     }
 
