@@ -78,7 +78,7 @@ One coordinator run does these things for one job:
 
 "The coordinator starts a worker" means one thing in the code today: it posts the start record, a comment on the job ticket.
 For a work type in Anthropic's cloud, it removes an old `start:<kind>` label first, and adds the label after the start record.
-The label comes off when a run claimed the worker or the worker ended, and always before the coordinator adds another label ([design section 7](design.md)).
+The label comes off when a run claimed the worker or the worker ended, and the coordinator tries this before it adds another label ([design section 7](design.md)).
 The label only makes an event. The cloud worker task reads the start record, never the label, as the start.
 
 | Move | The code that decides it | The code that does it |

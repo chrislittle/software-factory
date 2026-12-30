@@ -335,7 +335,9 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         Use-SfMcWorld -World (New-SfMcAnswers)
         Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('start:reviewer'))
         Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'start:reviewer' }
-        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        $result = Invoke-SfMc
+        $result.Outcome | Should -BeExactly 'merged'
+        @($result.Lines) -join '|' | Should -BeLike '*could not remove a start label*'
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,start:reviewer,worker:pc-claude'
     }
 

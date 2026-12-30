@@ -279,6 +279,9 @@ Describe 'the start labels that no worker needs any more (SF-CLOUD-WORKER-NOISE-
         @{ Name = 'a claimed worker gets no label again'; Workers = @(@{}); Labels = @(); Claimed = @(10); Want = 'write [] remove []' }
         @{ Name = 'an ended worker needs no label'; Workers = @(@{ State = 'finished' }); Labels = @('start:builder'); Want = 'write [] remove [start:builder]' }
         @{ Name = 'a failed worker needs no label'; Workers = @(@{ State = 'failed' }); Labels = @('start:builder'); Want = 'write [] remove [start:builder]' }
+        @{ Name = 'a worker whose state is Not known, with no claim: no label is spent and none is written'; Workers = @(@{ State = 'not-known' }); Labels = @('start:builder'); Want = 'write [] remove []' }
+        @{ Name = 'a worker whose state is Not known, with no claim and no label'; Workers = @(@{ State = 'not-known' }); Labels = @(); Want = 'write [] remove []' }
+        @{ Name = 'a claimed worker whose state is Not known needs no label'; Workers = @(@{ State = 'not-known' }); Labels = @('start:builder'); Claimed = @(10); Want = 'write [] remove [start:builder]' }
         @{ Name = 'one of two builders has no claim'; Workers = @(@{}, @{ Id = 20 }); Labels = @('start:builder'); Claimed = @(10); Want = 'write [] remove []' }
         @{ Name = 'the builder ended and the reviewer has no label'; Workers = @(@{ State = 'finished' }, @{ Id = 20; Kind = 'reviewer' }); Labels = @('start:builder'); Want = 'write [start:reviewer] remove [start:builder]' }
         @{ Name = 'a work type that the registry does not have: no label is spent'; Workers = @(@{ State = 'finished' }, @{ Id = 20; Kind = 'reviewer'; Type = 'no-such-type' }); Labels = @('start:builder'); Want = 'write [] remove []' }

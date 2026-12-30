@@ -1046,10 +1046,10 @@ function ConvertTo-SfCoordinatorJob {
             if ($workerRead.Known) {
                 $workers = @(Add-SfWorkerTimeLimit -Workers $workerRead.Workers -Registry $Read['registry'] -Now $Read['now'])
                 $workersKnown = $true
-                # The claims of the workers that run, for their start labels
+                # The claims of the workers that run or can run, for their start labels
                 # (Get-SfNeededStartLabel; SF-CLOUD-WORKER-NOISE-1). The step
                 # table reads no claim.
-                $claimsOf = Get-SfWorkerClaims -Comments @($Read['comments']) -Workers @($workers | Where-Object { $_['state'] -ceq 'running' }) -TrustedSources @($Read['trustedSources']) -Owners $owners
+                $claimsOf = Get-SfWorkerClaims -Comments @($Read['comments']) -Workers @($workers | Where-Object { $_['state'] -cin 'running', 'not-known' }) -TrustedSources @($Read['trustedSources']) -Owners $owners
             }
             else { $readErrors.Add('the state of the workers') }
             $verdictComments = @($Read['comments'])

@@ -809,8 +809,8 @@ joins them: one merge closes the issue and marks the item DONE.
   starts), and `start:copilot-cloud-agent` for the Copilot cloud agent. It
   only makes a label event, and no part reads it as state. It comes off when a
   run claimed the worker (section 7, When the start label comes off).
-- The labels of a finished job. A job ticket at Merged or Stopped has no start
-  label. All its other labels stay as the history of the job: the state, the
+- The labels of a finished job. The factory removes each start label from a job
+  ticket at Merged or Stopped (the exceptions: section 7). All its other labels stay as the history of the job: the state, the
   round, the work type and the job facts. The app reads them on a closed job
   ticket: the state label says Merged or Stopped in History, and the details
   show each label (section 11). The merge command reads the state label when
@@ -7403,8 +7403,14 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
     removal. If a read does not list a claim or a start record yet, a label
     can come off or come back one time too many. The next run corrects it.
     A session that the label starts then finds the claim and does nothing.
-  - When the state of the workers is Not known, or the registry does not name
-    the work type of a running worker, no label comes off. A run with a
+  - A removal makes an `unlabeled` event. The coordinator as a cloud scheduled
+    task takes each issue event of the target, so a removal can start one more
+    coordinator run there. Not measured. As a GitHub Actions workflow it gets
+    no run from its own label writes.
+  - If somebody deletes a claim comment while its worker runs, the repair
+    writes the start label again. That can start a second worker.
+  - When the state of one worker with no claim is Not known, or the registry
+    does not name the work type of a running worker, no label comes off. A run with a
     failed read removes none: its one write is the count (section 14.1).
   - A removal that GitHub refuses stops no job. The label costs a session and
     moves nothing, so the next label write or the next run tries again.

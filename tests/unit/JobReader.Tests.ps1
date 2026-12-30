@@ -635,6 +635,11 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         & $spentOf @($start) | Should -BeExactly 'write [] remove []'
         & $spentOf @($start, $claim) | Should -BeExactly 'write [] remove [start:builder]'
         & $spentOf @($start) { param($r) $r.now = [DateTimeOffset]'2026-12-20T12:00:00Z' } | Should -BeExactly 'write [] remove [start:builder]'
+        # A start record from after the clock of the run: that worker is Not
+        # known, so its label stays until a run claims it.
+        $early = { param($r) $r.now = [DateTimeOffset]::Parse([string]$start.created_at).AddMinutes(-6) }
+        & $spentOf @($start) $early | Should -BeExactly 'write [] remove []'
+        & $spentOf @($start, $claim) $early | Should -BeExactly 'write [] remove [start:builder]'
         # An end record that was edited: the state of the workers is Not known.
         $edited = New-SfComment -Id 12 -Body 'end worker builder round 1 commit none result finished'
         $edited.updated_at = '2026-12-19T12:00:00Z'

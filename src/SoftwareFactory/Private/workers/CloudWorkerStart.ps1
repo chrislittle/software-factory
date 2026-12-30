@@ -99,15 +99,18 @@ function Get-SfNeededStartLabel {
 
         Returns Labels, and Known: $false when the label of an unclaimed
         running worker is not known, because the registry did not come
-        through its reader or has no single entry for the work type.
+        through its reader or has no single entry for the work type. Known is
+        also $false for an unclaimed worker with the state not-known
+        (Add-SfWorkerTimeLimit): it can still run, so its label is not spent.
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers, [Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][hashtable]$ClaimsOf)
     $known = $true
     $registryRead = ($null -ne $Registry -and (Test-SfWorkTypeRegistryMark -Registry $Registry))
     $needed = [System.Collections.Generic.List[string]]::new()
-    foreach ($w in @($Workers | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['state'] -ceq 'running' })) {
+    foreach ($w in @($Workers | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['state'] -cin 'running', 'not-known' })) {
         if ($null -ne $ClaimsOf -and $ClaimsOf.ContainsKey([long]$w['id']) -and $ClaimsOf[[long]$w['id']].Count) { continue }
+        if ($w['state'] -ceq 'not-known') { $known = $false; continue }
         $entry = @(if ($registryRead) { $Registry['workTypes'] | Where-Object { $_['key'] -ceq [string]$w['workType'] } })
         if ($entry.Count -ne 1) { $known = $false; continue }
         $label = Get-SfWorkerStartLabel -Entry $entry[0] -Kind ([string]$w['kind'])
@@ -151,7 +154,7 @@ function Get-SfSpentStartLabel {
         label that anybody adds starts one more session (measured in the
         sandbox, 2026-12-30; design section 7).
 
-        When the label of one running worker is not known, no label is spent:
+        When the need of one worker is not known, no label is spent:
         a label that a worker still needs must stay.
     #>
     [CmdletBinding()]

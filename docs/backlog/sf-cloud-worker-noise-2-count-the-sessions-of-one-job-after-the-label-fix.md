@@ -24,6 +24,8 @@ trigger of Claude in that order.
 
 ## What it must prove
 
+- With the coordinator as a cloud scheduled task, the count of coordinator runs
+  that the removals of start labels start.
 - The next job in the sandbox with a FIX FIRST gives a table of label events
   and sessions: each worker start has one session.
 - One job with a security reviewer gives the count of sessions of its double

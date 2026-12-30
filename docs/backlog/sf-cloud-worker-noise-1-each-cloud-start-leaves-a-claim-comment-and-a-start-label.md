@@ -92,7 +92,14 @@ the coordinator at each write of two lives, and the merge command at each
 write after the merge. Two old tests of SF-WORKER-START-CLOUD-1 changed: a
 start with an old label now has one more removal.
 
-**Mutation checks:** 25 applied, 25 caught. They break the need of a label (the
+**The review found:** a worker whose state is Not known lost its start label.
+It now keeps the label until a run claims it. The merge command now says when
+GitHub refuses the removal of a start label.
+
+**Also in this branch, documents only:** the owner's rule on newer models in
+SF-MODEL-CHOICE-1, and the order of SF-MODELS-5-6-1 on the board.
+
+**Mutation checks:** 25 applied, 25 caught, and 4 more after the review. They break the need of a label (the
 claim, the end of the worker, a work type that is not known, the exact names),
 the two places of the removal in the coordinator and their order, the failed
 read, Merged, Stopped, and the removal, its order and its failure in the merge

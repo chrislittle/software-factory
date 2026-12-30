@@ -118,7 +118,10 @@ function Invoke-SfJobMerge {
     $startLabels = @($plan.StartLabels | Where-Object { $_ })
     if ($startLabels.Count) {
         try { Set-SfCoordinatorLabels -Repository $Repository -Issue $Job -Remove $startLabels }
-        catch { Write-Verbose "The merge command could not remove a start label. $($_.Exception.Message)" }
+        catch {
+            Write-Verbose "The merge command could not remove a start label. $($_.Exception.Message)"
+            $lines.Add('Not known: the merge command could not remove a start label from the job ticket. Remove each label that starts with start: by hand.')
+        }
     }
 
     # The labels after the merge, never before: add Merged, then remove CI.
