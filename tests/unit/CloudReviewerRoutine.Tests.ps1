@@ -148,7 +148,7 @@ Describe 'the prompt of the Claude cloud <Who>' -ForEach $script:roles {
         foreach ($sentence in @(
                 'Put a name that has a single quote in it in no command.'
                 'That form is not the real name, so put it in no command.'
-                'The name is a finding only when it is an attack. A file that you could not review is a finding.'
+                'The name is a finding only when it is an attack. Such a file that you could not review is a finding.'
             )) { $step.Contains($sentence) | Should -BeTrue -Because $sentence }
         $script:prompt | Should -Not -Match 'git show START:'
     }
