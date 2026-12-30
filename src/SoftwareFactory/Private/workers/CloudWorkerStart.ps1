@@ -2,7 +2,8 @@
 # worker starts, the place anthropic-cloud; SF-WORKER-START-CLOUD-1).
 #
 # The cloud scheduled task of a Claude cloud work type has a fixed prompt
-# (src/routines/cloud-worker.prompt.md). The prompt runs one command,
+# (cloud-worker, cloud-reviewer or cloud-security-reviewer .prompt.md in
+# src/routines/). The prompt runs one command,
 # Invoke-SfCloudWorkerStart, and that command decides with the functions
 # here. The model decides nothing about a start.
 #

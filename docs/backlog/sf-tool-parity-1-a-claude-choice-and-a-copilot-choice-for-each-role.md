@@ -21,15 +21,15 @@ The work-type catalogue
 | Builder | PC | Claude Code builder on the PC (proven) | GitHub Copilot CLI builder on the PC (to prove) |
 | Builder | cloud | Claude cloud builder (to prove) | GitHub Copilot coding agent (to prove) |
 | Reviewer | PC | Claude reviewer (proven) | Copilot CLI reviewer (place to prove, off) |
-| Reviewer | cloud | **none** (SF-CLOUD-REVIEWERS-1) | Copilot code review at Max (to prove, off) |
+| Reviewer | cloud | Claude cloud reviewer (to prove, SF-CLOUD-REVIEWERS-1) | Copilot code review at Max (to prove, off) |
 | Security reviewer | PC | Claude security reviewer (proven) | Copilot CLI security reviewer (place to prove, off) |
-| Security reviewer | cloud | **none** (SF-CLOUD-REVIEWERS-1) | **none** |
+| Security reviewer | cloud | Claude cloud security reviewer (to prove, SF-CLOUD-REVIEWERS-1) | **none** |
 | Decider | cloud | Claude Code routine decider, Claude API decider (to prove) | **none**: the Copilot CLI decider has no place yet (to prove, off) |
 | Scan | owner session or CI | Claude Security branch and release scans (proven) | the target's code scanning (to prove, off) |
 
 The gaps:
-- Claude has no cloud reviewer and no cloud security reviewer
-  (SF-CLOUD-REVIEWERS-1).
+- No sandbox run measured the Claude cloud reviewer or the Claude cloud
+  security reviewer (SF-CLOUD-REVIEWERS-1).
 - GitHub Copilot has no security reviewer that runs: an owner with only
   GitHub Copilot sees each job on a risky path wait for the owner (README).
 - GitHub Copilot has no decider with a place.
@@ -53,7 +53,8 @@ has a catalogue entry yet, and no sandbox run measured one.
 What this changes in the gaps above:
 
 - The cloud reviewer gap has two more Claude choices to prove, beside the
-  entries of SF-CLOUD-REVIEWERS-1. The cloud security reviewer gap stays.
+  entries of SF-CLOUD-REVIEWERS-1. No feature here fills the cloud security
+  reviewer gap.
 - Claude's page says that the Claude Code GitHub Action runs on a
   GitHub-hosted runner (https://code.claude.com/docs/en/github-actions,
   read 2026-12-04). No sandbox run measured it.

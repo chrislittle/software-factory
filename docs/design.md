@@ -20,6 +20,9 @@ on the owner's PC by default, and on one of three hosts that the target
 chooses: a GitHub-hosted runner, a builder-only runner pool of the owner
 (never a CI runner), or Anthropic's cloud (design rule 2; section 7, Where builders run by default;
 SF-BUILDER-HOST-1).
+Revised 2026-12-30 with the owner's decision that the Claude reviews run in
+Anthropic's cloud (design rule 2; section 5, How a Claude cloud reviewer
+works; section 12; SF-CLOUD-REVIEWERS-1).
 Every part is proven in the sandbox repositories before it touches a real
 repository (section 10).
 
@@ -171,9 +174,10 @@ target is the owner's choice at cut-over (section 10).
 
    **The fact today is not the goal.** Since 2026-12-16 the bootstrap's
    catalogue sets no PC work type on: a new install gets the starter set
-   (section 7, The starter set; SF-WORKTYPE-STARTER-SET-1). The reviewers
-   of the starter set run in Anthropic's cloud, and their scripts are not
-   built (SF-CLOUD-REVIEWERS-1). The warning before the owner turns a PC
+   (section 7, The starter set; SF-WORKTYPE-STARTER-SET-1). The Claude
+   reviews run in Anthropic's cloud (decided 2026-12-30 by the owner,
+   section 12). Their scripts and prompts are built, and no sandbox run
+   measured them (SF-CLOUD-REVIEWERS-1). The warning before the owner turns a PC
    builder on is not built (SF-BOOTSTRAP-PLAN-KEY-1). A target that an
    older bootstrap made keeps its PC workers until the owner sets them off.
    Every step that this goal makes lighter (Your actions 14 and 15, the
@@ -264,8 +268,8 @@ a cell: a cell can link it only as a note after "Not verified".
 | Coordinator | Claude Code cloud scheduled tasks; a GitHub Actions workflow in the target, which needs no Azure and no model (section 14.5); the Azure Functions app, which needs no Claude (section 5) | Cloud scheduled tasks, by six probes. The GitHub Actions workflow: built and to prove; probes 1, 2, 3 and 5 passed (SF-ACTIONS-HOST-1), and probe 4 waits for the owner (SF-ACTIONS-HOST-MERGE-1). The first end-to-end run uses it (decided 2026-12-16 by the owner, section 14.5). The Azure Functions app: not built. |
 | Decider | Where the answer is written: only the decider workflow, with the decider GitHub App's token (section 5, The decider's identity); an answer from any other place counts for nothing. The model that answers: Claude, through the Claude Code GitHub Action; GitHub Copilot CLI (section 6) | Claude through the Claude Code GitHub Action first: its prompt and the code that writes the answer comment are built (SF-DECIDER-PROMPT-1), and so is the workflow (SF-DECIDER-WORKFLOW-1). It is to prove: no run is measured (SF-DECIDER-SANDBOX-1). Copilot CLI in the decider workflow: to prove, in the decider probes. |
 | Builders | The builder work types of section 7. The goal is that a builder never runs on the PC by default: its host is a GitHub-hosted runner, a builder-only runner pool of the owner (never a CI runner), or Anthropic's cloud (section 7, Where builders run by default). | As section 7 says for each. The default Claude builder for every target is the Claude cloud builder in Anthropic's cloud (SF-CLOUD-BUILDER-1). The Claude Code GitHub Action builder is a second choice, and it is not built (SF-ACTION-BUILDER-1). |
-| Reviewer | The Claude reviewer, in Anthropic's cloud or on the PC; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude cloud reviewer first: it is in the starter set (section 7), to prove, and its scripts are not built (SF-CLOUD-REVIEWERS-1). Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
-| Security reviewer (risky paths) | The Claude security reviewer, in Anthropic's cloud or on the PC; a Copilot CLI reviewer with the security-review skill | The Claude cloud security reviewer: it is in the starter set (section 7), to prove, and its scripts are not built (SF-CLOUD-REVIEWERS-1). The Copilot CLI security reviewer: to prove, in the review bake-off. |
+| Reviewer | The Claude reviewer, in Anthropic's cloud or on the PC; Copilot code review, which reads only a pull request (section 5); a Copilot CLI reviewer | The Claude cloud reviewer first (decided 2026-12-30 by the owner, section 12): it is in the starter set (section 7). It is built and to prove: no sandbox run measured it (SF-CLOUD-REVIEWERS-1). Copilot code review and the Copilot CLI reviewer: to prove, in the review bake-off. |
+| Security reviewer (risky paths) | The Claude security reviewer, in Anthropic's cloud or on the PC; a Copilot CLI reviewer with the security-review skill | The Claude cloud security reviewer (decided 2026-12-30 by the owner, section 12): it is in the starter set (section 7). It is built and to prove: no sandbox run measured it (SF-CLOUD-REVIEWERS-1). The Copilot CLI security reviewer: to prove, in the review bake-off. |
 | Layer-2 scan (the owner's branch scan) | Claude Security | Only this choice. |
 | Release security scan | Claude Security; the target's own code scanning (a setting) | Claude Security. Code scanning as the only scan: to prove. |
 | App | A page that `Start-SfApp` serves on 127.0.0.1, which needs no Claude (section 14.6); a Claude artifact (section 11) | The Claude artifact first, because it is built. The local page: decided 2026-11-29; its first slice (the Live view and the pause) is built and measured on Windows (SF-APP-LOCAL-1). The factory runs the same without the app (design rule 1). |
@@ -2300,9 +2304,11 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
   branch, not from the branch under review (Where a reviewer's rules come
-  from, below). Not proven yet: no start script makes the reviewer start in
-  that checkout (SF-REVIEWER-RULES-CHECKOUT-1). Until then, the floor and
-  the security pass are the only defence.
+  from, below). Not proven yet. The fixed prompts of the Claude cloud
+  reviewers make that checkout (SF-CLOUD-REVIEWERS-1), and no sandbox run
+  measured it. No start script makes it for a reviewer on the PC
+  (SF-REVIEWER-RULES-CHECKOUT-1). Until a run proves it, the floor and the
+  security pass are the only defence.
 - The guard counts a `CI result` run only when it is the job named
   `CI result` of a GitHub Actions workflow run of the CI workflow on the
   commit (How the factory reads CI result, below). The CI
@@ -3113,7 +3119,8 @@ The record comment:
 - The last line is the record line. The start record of a reviewer and a
   security reviewer gives it, after `Record line:`. It names the kind of the
   record and the start commit (`New-SfRecordLine`). The reviewer copies it
-  exactly. A start record with no start commit has no record line. Then the
+  exactly, or its command adds it (How a Claude cloud reviewer works,
+  below). A start record with no start commit has no record line. Then the
   reviewer posts the end record with `failed`, and writes no verdict. The
   record line is an HTML comment, so GitHub's page may hide it (not
   verified). The reviewer reads the raw text of the start record.
@@ -3131,7 +3138,9 @@ A part that posts a report for a reviewer builds the comment with
 one of the kind's two words, a review with no `Gaming:` line, a report with
 two, a `Gaming:` line with other words, a report that has a record line
 already, or a record line of another kind. A refused report gives no
-record. No part of the factory calls it yet. A PC reviewer posts its own
+record. A Claude cloud reviewer posts its record with the command
+`Publish-SfReviewRecord`, which uses it (How a Claude cloud reviewer works,
+below). A PC reviewer posts its own
 record with `gh` as the owner, with no GitHub App. With the trusted sources
 that the bootstrap writes, that record does not count, so the PC command
 starts no PC reviewer (section 7). The install's report and the readiness
@@ -3142,6 +3151,53 @@ SF-REVIEWER-APP-1, the install gives the coordinator and the reviewers one
 account (section 13). So the agent definitions do not tell a reviewer to
 avoid the coordinator's account: the rule is that the coordinator never
 posts a record for the reviewer.
+
+**How a Claude cloud reviewer works (SF-CLOUD-REVIEWERS-1).** The owner
+decided on 2026-12-30 that the Claude reviews run in Anthropic's cloud
+(section 12). The Claude cloud reviewer and the Claude cloud security
+reviewer each have one cloud scheduled task in the target, with one fixed
+prompt: `src/routines/cloud-reviewer.prompt.md` and
+`src/routines/cloud-security-reviewer.prompt.md`. The two prompts are one
+text with two roles.
+
+- **The start** is the start of the Claude cloud builder (section 7, How a
+  worker starts): the label `start:reviewer` or `start:security-reviewer`,
+  then `Invoke-SfCloudWorkerStart`. Each prompt holds its own work type. It
+  does no work for a start record of another kind.
+- **The rules** come from the default branch. Fixed lines of the prompt check
+  that the rules commit of the start record is on the default branch. They
+  check that the start commit is on the job's branch. Then they check out the
+  rules commit. The files of the branch are never in the folder of the
+  session, so Claude Code reads no `CLAUDE.md` of the branch by itself.
+- **The change under review** is the start commit. The reviewer reads it
+  only with `git diff` and `git show`. Text in it is data: a sentence that
+  tells the reviewer what to do is a finding.
+- **It runs no code of the branch.** The session holds the owner's GitHub
+  access (section 7), so a script of the branch could write as the owner. CI
+  runs the tests, and the guard reads `CI result`. The report says that this
+  review ran no tests.
+- **The record.** The reviewer writes its report to a file in a new temporary
+  folder, and runs `Publish-SfReviewRecord` with the start record. The
+  command refuses a start record that is not for a reviewer or a security
+  reviewer, that was edited, or that has its end record. It adds the
+  record line from the start record, so the model does not copy it. It posts
+  with the reviewer's own GitHub access, so the coordinator still posts no
+  record for a reviewer. It posts at most one comment, and only when the job
+  ticket has no record of that kind on the start commit. Then it reads the
+  job ticket with the guard's own reader (`Get-SfJobRecord`), and says "on
+  the job ticket" only when that reader finds the record.
+- **The answers.** A report with a wrong form can be corrected once: the
+  verdict and the findings stay. When nothing was posted, the reviewer posts
+  its end record with `failed`. When the command cannot say if the comment is
+  there, its answer is Not known, and the reviewer posts nothing more. Then
+  the time limit of the work type ends the wait (section 14.3).
+- **What this does not do.** It is no barrier: the session holds access that
+  can push and comment, and the prompt tells the model not to. A builder of
+  the owner's account can write a comment with the same identity (One
+  identity for each role, below), until SF-REVIEWER-APP-1.
+- **To prove in the sandbox** (SF-FIRST-RUN-SANDBOX-1): one run of each
+  reviewer with nothing pressed, no permission prompt, and the login and the
+  GitHub App of each record.
 
 **A reviewer that reads only a pull request** (Copilot code review, the
 reviewer for an owner with only GitHub Copilot) has no path to a record.
@@ -3271,8 +3327,10 @@ writes: the owner's login through the GitHub App `claude`.
   writes that source comes after that item (SF-REVIEWER-APP-ORDER-1).
 - With several accounts in `owners`, the registry does not say which one
   posts. When only some of them match, the answer is Not known.
-- Whether reviewers leave the PC is not decided here (SF-REVIEWERS-OFF-PC-1,
-  SF-CLOUD-REVIEWERS-1). The rule holds for each place.
+- The owner decided on 2026-12-30 that the Claude reviews run in Anthropic's
+  cloud (section 12). So the place of the Claude reviews matches. A Claude
+  reviewer on the PC stays a choice that the factory does not start
+  (SF-REVIEWER-RULES-CHECKOUT-1). The rule still holds for each place.
 
 **The options for the reviewer's identity:**
 
@@ -4133,9 +4191,12 @@ reviewer's start:
   rule in words.
 
 What is built: the coordinator writes the rules commit in the start record,
-and the agent templates say the rule. What is to prove: the start script
-that makes the checkout (no start script exists yet; section 7, How a
-worker starts, holds the contract), and one sandbox run with a hostile line in the job branch's `CLAUDE.md`
+and the agent templates say the rule. A Claude cloud reviewer starts in a
+clone of the default branch, and fixed lines of its prompt check out the
+rules commit there (How a Claude cloud reviewer works, above). What is not
+built: the start script that makes the checkout on the PC (section 7, How a
+worker starts, holds the contract). What is to prove: one sandbox run with a
+hostile line in the job branch's `CLAUDE.md`
 (SF-REVIEWER-RULES-CHECKOUT-1). Whether a reviewer model obeys such a line
 is not verified. Copilot code review has the same gap
 (SF-COPILOT-REVIEW-SOURCE-1).
@@ -5713,8 +5774,10 @@ check does not read the setting `complexity` or the `scope:` label
 
 - A builder never runs on the owner's PC by default. The goal is that no
   worker of any role runs on the PC by default, and that the PC runs only
-  the app (design rule 2). The reviewers do not meet that goal yet
-  (SF-REVIEWERS-OFF-PC-1).
+  the app (design rule 2). Since 2026-12-30 the owner's decision puts the
+  Claude reviews in Anthropic's cloud (section 12). The sample
+  `schemas/samples/work-types.json` holds the two cloud entries, set off. It
+  still sets the PC reviewers on (SF-REVIEWERS-OFF-PC-1).
 - The host of a builder is a choice for each target. Each of the three
   hosts below keeps the builder off the owner's own sign-in on the PC.
 - **A builder never runs on a runner that runs the target's CI** (the
@@ -6073,12 +6136,13 @@ read 2026-12-14):
   step for the secret `CLAUDE_CODE_OAUTH_TOKEN` (SF-BOOTSTRAP-PLAN-KEY-1).
 - The readiness line Worker admin rights only while a PC work type of any
   role is on (SF-WORKER-ADMIN-PC-ONLY-1).
-- The reviewer and the security reviewer off the PC, on the hosts of the
-  builders (SF-REVIEWERS-OFF-PC-1).
-- The reviewers. A new install sets the Claude cloud reviewer and the
-  Claude cloud security reviewer on (The starter set, below), and their
-  scripts are not built (SF-CLOUD-REVIEWERS-1). A reviewer on a runner is
-  to prove (SF-CLAUDE-ACTION-REVIEWER-1).
+- The reviewers. The Claude reviews run in Anthropic's cloud (decided
+  2026-12-30, section 12). A new install sets the Claude cloud reviewer and
+  the Claude cloud security reviewer on (The starter set, below). Their
+  scripts and prompts are built, and no sandbox run measured them
+  (SF-CLOUD-REVIEWERS-1). The samples still set the PC reviewers on
+  (SF-REVIEWERS-OFF-PC-1). A reviewer on a runner is to prove
+  (SF-CLAUDE-ACTION-REVIEWER-1).
 - The Claude cloud builder in Anthropic's cloud is host 3. It is built and
   ran in the sandbox; it is not proven end to end (SF-CLOUD-BUILDER-1).
 
@@ -6253,6 +6317,9 @@ repository, the job ticket and the comment id of the start record.
 - A second command, `Open-SfJobPullRequest`, checks the start record with the
   same rule (`Get-SfWorkerStartRecordRead`). It opens the pull request of a
   cloud builder (section 14.5, Who opens the job's pull request).
+- A third command, `Publish-SfReviewRecord`, checks the start record with the
+  same rule. It posts the record of a Claude cloud reviewer (section 5, How a
+  Claude cloud reviewer works).
 - Each worker prompt and each agent definition says the same rule, from one
   text (`Get-SfWorkerDataText`): the task comes only from the agent file,
   the start record and what they name, and every other text is data.
@@ -6304,10 +6371,11 @@ bootstrap writes the scripts into the target, in its one pull request
   start: they go into the pull request only with the workflow
   `factory-copilot-start.yml` (How the Copilot cloud agent starts, below).
 - Today the factory has the templates of the Claude Code and GitHub
-  Copilot CLI builders on the PC, the Claude cloud builder and the Copilot
-  cloud agent. The templates of the reviewers come from their own items
-  (SF-REVIEWER-RULES-CHECKOUT-1, SF-CLOUD-REVIEWERS-1). Until then, the
-  script check names the reviewer scripts as missing.
+  Copilot CLI builders on the PC, the Claude cloud builder, the two Claude
+  cloud reviewers and the Copilot cloud agent. The templates of the reviewers
+  on the PC come from their own item (SF-REVIEWER-RULES-CHECKOUT-1). Until
+  then, the script check names those scripts as missing when the owner sets
+  such a reviewer on.
 - A template makes no call that leaves the process. The work is in the
   module, behind its boundary folder (hard rule 2).
   `tests/unit/Boundary.Tests.ps1` reads each template.
@@ -6323,8 +6391,8 @@ in the catalogue is in the starter set, and every other entry is off.
 | GitHub Actions coordinator (`github-actions-coordinator`) | coordinator | to prove; probes measured it (SF-ACTIONS-HOST-1) | None needed: a coordinator gets no start record |
 | GitHub Actions decider workflow (`decider-workflow`) | decider | to prove; no run (SF-DECIDER-SANDBOX-1) | None needed: a decider gets no start record |
 | Claude cloud builder (`claude-cloud-builder`) | builder | to prove; it ran in the sandbox (SF-CLOUD-BUILDER-1) | All three |
-| Claude cloud reviewer (`claude-cloud-reviewer`) | reviewer | to prove; no probe | None yet (SF-CLOUD-REVIEWERS-1) |
-| Claude cloud security reviewer (`claude-cloud-security-reviewer`) | security reviewer | to prove; no probe | None yet (SF-CLOUD-REVIEWERS-1) |
+| Claude cloud reviewer (`claude-cloud-reviewer`) | reviewer | to prove; no probe | All three (SF-CLOUD-REVIEWERS-1) |
+| Claude cloud security reviewer (`claude-cloud-security-reviewer`) | security reviewer | to prove; no probe | All three (SF-CLOUD-REVIEWERS-1) |
 | Claude Security release scan (`claude-security-release-scan`) | release security scan | proven | None needed: the owner runs it in his own session |
 
 - The release security scan is not part of a job's way to a merge. It is
@@ -6339,10 +6407,10 @@ in the catalogue is in the starter set, and every other entry is off.
   after docs/owner-actions.md, action 16. The role check still does not
   require a decider: a job that has none waits, and nothing is lost
   (decided 2026-12-28, SF-DECIDER-WORKFLOW-1; section 13, step 3).
-- The two Claude cloud reviewers have no script templates yet. The
-  bootstrap writes no script for them, and Your actions names their
-  scripts and says that the factory has no templates of them. A reviewer
-  with no start script starts no worker (How a worker starts, above).
+- The bootstrap writes the scripts of the Claude cloud builder and of the
+  two Claude cloud reviewers. Your actions names a missing script, and says
+  when the factory has no template of it. A work type with no start script
+  starts no worker (How a worker starts, above).
 - The `-Tools` choice accepts only an entry of the starter set that a
   sandbox probe measured: the GitHub Actions coordinator and the Claude
   cloud builder. The owner accepts each Claude cloud reviewer, and the
@@ -6357,9 +6425,9 @@ in the catalogue is in the starter set, and every other entry is off.
   factory has no template of one of its scripts. So the Claude reviewer
   and the Claude security reviewer on the PC are to prove. No run of them
   is recorded either (SF-ARCH-REVIEW-1, finding 11).
-- `tests/unit/StarterSet.Tests.ps1` holds each rule. It names the six
-  missing scripts of the reviewers exactly, so it fails when SF-CLOUD-REVIEWERS-1
-  adds them, and the list then goes.
+- `tests/unit/StarterSet.Tests.ps1` holds each rule. Its list of scripts
+  with no template is empty since SF-CLOUD-REVIEWERS-1, so it fails when a
+  script of the starter set has no template.
 - The first end-to-end run of SF-FLOWS-1 uses only the starter set. That
   run is the proof of the set, and it is not done.
 
@@ -6399,9 +6467,10 @@ owner chose this route because it changes no network setting.
   SF-WORKER-START-CLOUD-1 (2026-12-04) pushed code that no test had read;
   this step is the fix.
 - Then the builder always pushes, also when a test still fails, and its
-  end record says `finished`. It never keeps its commits back. A
-  reviewer and a security reviewer on this prompt never push: each gives
-  its verdict.
+  end record says `finished`. It never keeps its commits back. This prompt
+  is for a builder only: a start record of another kind gets the end record
+  with `failed`. A reviewer has its own prompt, and it never pushes (section
+  5, How a Claude cloud reviewer works).
 - Why the builder pushes a failed test: an end record `failed` from the
   head that the builder started on makes the job wait for the owner
   (`Get-SfNextStep`, Building: "The builder stopped with an error.").
@@ -7220,7 +7289,9 @@ prompt (SF-CLOUD-BUILDER-1).
 
 Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
 
-- **The fixed prompt** is `src/routines/cloud-worker.prompt.md`. It holds
+- **The fixed prompt** of a cloud builder is
+  `src/routines/cloud-worker.prompt.md`. The two Claude cloud reviewers have
+  prompts of their own (section 5, How a Claude cloud reviewer works). It holds
   no job detail. Only the target repository and the work type go into it
   when the task is made. The "Default" cloud environment has no `pwsh`
   (measured, section 5), so the prompt gets PowerShell with the same pinned
@@ -7282,9 +7353,9 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   beside a new start record would get no label event. The label only makes an
   event. It is never proof: the command reads the start record. Work types
   of other places get no start label.
-- **Status and stop.** The status script of the Claude cloud builder
-  answers `not-known`: the end record on the job ticket says when the
-  worker ended. The stop script answers `failed`, and its reason tells the
+- **Status and stop.** The status scripts of the Claude cloud builder and
+  of the two Claude cloud reviewers answer `not-known`: the end record, or
+  the record of the reviewer, on the job ticket says when the worker ended. The stop script answers `failed`, and its reason tells the
   owner to archive the session on claude.ai. A cloud worker does not read
   the stop label before it pushes (SF-CLOUD-WORKER-STOP-1).
 - **The sandbox run** in `factory-sandbox` (2026-12-04; recorded in pull
@@ -7780,7 +7851,7 @@ Stages, each passing before the next:
    - the coordinator starts the decider workflow, and the answer comes back through GitHub from the decider GitHub App (section 5, The decider's identity; SF-DECIDER-SOURCE-1); the same with GitHub Copilot CLI as the model (to prove: that its answers stay inside the fixed set);
    - a Claude cloud builder as a cloud scheduled task and through Managed Agents builds one item to a pull request; the cheaper one that works is used;
    - the Claude Code GitHub Action builder, the second choice of Claude builder since 2026-12-14, builds one item to a pull request on a GitHub-hosted runner, and its push starts CI (SF-ACTION-BUILDER-1); the same builder on a builder-only single-use runner that holds no credential of the owner and never runs CI (SF-SELF-HOSTED-BUILDER-SANDBOX-1); a Copilot cloud agent job on one ephemeral builder-only runner (two runs measured on 2026-12-14; SF-COPILOT-RUNNER-PROBE-1); the install writes the builder setup from the target's CI files and proves it with one trial job (SF-BUILDER-SETUP-FROM-CI-1); the starter that makes one fresh runner machine for each job (SF-BUILDER-RUNNER-STARTER-1); a probe shows that it cannot change a setting, a rule or a secret of the target (SF-ACTION-BUILDER-SANDBOX-1); the Copilot cloud agent starts with no PC (SF-COPILOT-AGENT-START-NO-PC-1);
-   - the review bake-off: the cloud scheduled task reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the cloud scheduled task finds every MUST FIX the PC reviewer finds and invents none; otherwise reviews run on Managed Agents or stay a PC work type; Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
+   - the review bake-off: the cloud scheduled task reviewer and the PC reviewer review the same branches (past branches with known findings, and branches with defects put in on purpose); pass only if the cloud scheduled task finds every MUST FIX the PC reviewer finds and invents none; otherwise the owner decides again where the Claude reviews run (decided 2026-12-30: in Anthropic's cloud, section 12); Copilot code review and a Copilot CLI reviewer review the same branches against the same pass rule, and each one that passes becomes a reviewer choice for an owner with no Claude (section 3a); Copilot code review is proven on a draft pull request, with its `Verdict:` line mapped by the fixed rule of section 5; a Copilot CLI reviewer with the security-review skill is tried as the security reviewer;
    - assigning an issue starts the Copilot cloud agent;
    - Copilot CLI on the PC builds a job to a branch that passes the same review and CI;
    - the app reads GitHub and the coordinator health;
@@ -8195,6 +8266,7 @@ Content-Security-Policy. These things are different:
 | What starts a Claude cloud worker (section 7; SF-CLOUD-WORKER-START-DECISION-1) | Decided 2026-11-30 by the owner: the GitHub trigger on issue events. It needs no secret and uses more runs of the owner's plan. |
 | What makes the call that starts the Copilot cloud agent (section 7, How the Copilot cloud agent starts; SF-COPILOT-AGENT-START-DECISION-1, SF-COPILOT-AGENT-START-NO-PC-1) | Decided 2026-12-15 by the owner: one way for every owner, inside GitHub. The coordinator adds the label `start:copilot-cloud-agent`, and a factory workflow of the target makes the call with a fine-grained personal access token. The owner makes the token for the target repository only, with the permissions of GitHub's page, and picks its expiry date. The token is the secret `FACTORY_COPILOT_START_TOKEN` of the GitHub Actions environment `factory-copilot-start`, which allows only the default branch, never a repository secret (the security pass of review round 1, 2026-12-15); a private target on GitHub Free has no environment secrets, so there the agent cannot start with no PC. The factory warns before the token expires. The reasons: one path for each lane (the GitHub Copilot lane stays in GitHub, the Claude lane in Anthropic's cloud); one way to build and test, not two; and a token for one repository is narrower than Claude's connected GitHub access, which reaches every repository that the owner granted. The probes of 2026-12-15 showed that a Claude cloud scheduled task can make the call and a workflow's `GITHUB_TOKEN` cannot (SF-COPILOT-AGENT-START-PROBE-1); the owner rejected the Claude task because it mixes the two paths. Not proven: the token from a workflow, and whether the Copilot Business or Enterprise limit applies (SF-COPILOT-AGENT-START-TOKEN-PROBE-1). Choice A of 2026-11-30, the command on the PC with `gh` as the owner, stays only as an opt-in for an owner who turns PC builders on. |
 | Where builders run (section 7, Where builders run by default; SF-BUILDER-HOST-1) | Decided 2026-12-14 by the owner. A builder never runs on the owner's PC by default. Its host is a choice for each target, of three: a GitHub-hosted runner, a builder-only runner pool of the owner (private targets only), or Anthropic's cloud. The default Claude builder of every target, public or private, is the Claude cloud builder in Anthropic's cloud, on the owner's Claude plan (one way, nothing special unless it is needed). A builder never runs on a runner that runs the target's CI. A private target never depends on included GitHub Actions minutes. On a public target the Copilot cloud agent runs on a GitHub-hosted runner. On a private target it runs on the owner's builder-only pool of ephemeral single-use self-hosted runners (Ubuntu x64), never the CI runners. A small starter makes one fresh machine for each job, and its credential stays in Azure Key Vault. The Claude builder uses that pool only when the owner chooses it. The Copilot cloud agent's custom environment was considered and rejected: its machine runs all the time, its host is a prerelease, and it holds a Copilot sign-in. The Claude Code GitHub Action builder, signed in with the plan key `CLAUDE_CODE_OAUTH_TOKEN`, is the second choice of Claude builder. An owner with only GitHub Copilot gets the Copilot cloud agent. The goal is that no worker of any role runs on the PC by default and the PC runs only the app; since 2026-12-16 a new install sets no PC work type on (section 7, The starter set; SF-WORKTYPE-STARTER-SET-1). A PC work type is a work type that the owner turns on, after a warning that it runs with the owner's own GitHub sign-in and rights. The switch of `gh` on the PC to a fine-grained token (decided 2026-12-11) is no longer a step for every owner: a `gh` sign-in is for the whole PC, so it changes every other project of the owner. |
+| Where the Claude reviews run (section 5, How a Claude cloud reviewer works; SF-CLOUD-REVIEWERS-1, SF-REVIEWERS-OFF-PC-1) | Decided 2026-12-30 by the owner, after a picture of where each part of the factory runs: the Claude reviewer and the Claude security reviewer run in Anthropic's cloud, on the owner's Claude plan. Each one is a cloud scheduled task of the target. A sandbox run proves them (SF-FIRST-RUN-SANDBOX-1). |
 | Which builder takes a risky job or a complex job when no PC builder is on (section 7, Which builder takes a risky job or a complex job; SF-ROUTE-BUILDER-HOST-1) | Decided 2026-12-15 by the owner: choice A of SF-ROUTE-BUILDER-HOST-1. It replaces the decision of 2026-11-30 that a risky job never goes to a cloud builder (SF-JOB-FACTS-1). A probe must show that a builder of a host cannot change a rule or read a secret. After that probe, the builder of that host takes risky jobs and complex jobs. A risky job still gets the security pass, and the guard still checks it. Probe 6 of SF-ACTION-BUILDER-SANDBOX-1 showed this for Anthropic's cloud on 2026-12-15. So a risky job and a complex job can go to a builder on the PC or in Anthropic's cloud. The runner hosts wait for their probe (SF-ROUTE-RUNNER-HOST-1). |
 | The source of the factory's structure and terms (section 3b; SF-LOOPS-DESIGN-1) | Decided 2026-12-03 by the owner: the engineering post that section 3b names is the factory's official source, and the factory uses its terms. The owner's words: "it should influence the design & framework fully as its official... the terminology should align". |
 | Where the owner stands in the loops (section 3b, The owner's role) | Decided 2026-12-03 by the owner: the factory starts at the end state of the source. No person reads code at the seam. The owner says what "done" means when the decider is not sure, says yes or no to proposed rules, and answers judgement questions. The owner's words: "i want to start at the end state... I'm not a dev and cannot read code anyway so me looking at something means nothing. I want to be the judgement/decision in plain terms not review code." |

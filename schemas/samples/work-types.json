@@ -211,6 +211,60 @@
       }
     },
     {
+      "key": "claude-cloud-reviewer",
+      "name": "Claude cloud reviewer",
+      "roles": [
+        "reviewer"
+      ],
+      "product": "A Claude Code cloud scheduled task, with the target's reviewer agent",
+      "model": "Claude Opus 5.5",
+      "runsOn": "anthropic-cloud",
+      "canDo": [],
+      "ciRunners": [],
+      "timeLimitMinutes": 1440,
+      "paidBy": "The owner's Claude plan",
+      "on": false,
+      "proof": "to-prove",
+      "ownerAcceptsUnproven": false,
+      "scripts": {
+        "start": ".factory/work-types/claude-cloud-reviewer/start.ps1",
+        "status": ".factory/work-types/claude-cloud-reviewer/status.ps1",
+        "stop": ".factory/work-types/claude-cloud-reviewer/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-reviewer.md",
+        "role": "reviewer"
+      }
+    },
+    {
+      "key": "claude-cloud-security-reviewer",
+      "name": "Claude cloud security reviewer",
+      "roles": [
+        "security-reviewer"
+      ],
+      "product": "A Claude Code cloud scheduled task, with the target's security reviewer agent",
+      "model": "Claude Opus 5.5",
+      "runsOn": "anthropic-cloud",
+      "canDo": [],
+      "ciRunners": [],
+      "timeLimitMinutes": 1440,
+      "paidBy": "The owner's Claude plan",
+      "on": false,
+      "proof": "to-prove",
+      "ownerAcceptsUnproven": false,
+      "scripts": {
+        "start": ".factory/work-types/claude-cloud-security-reviewer/start.ps1",
+        "status": ".factory/work-types/claude-cloud-security-reviewer/status.ps1",
+        "stop": ".factory/work-types/claude-cloud-security-reviewer/stop.ps1"
+      },
+      "needs": "claude",
+      "agentFile": {
+        "path": ".claude/agents/factory-security-reviewer.md",
+        "role": "security-reviewer"
+      }
+    },
+    {
       "key": "copilot-code-review",
       "name": "Copilot code review at Max",
       "roles": [

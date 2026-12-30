@@ -38,7 +38,10 @@ Do these steps in this order.
    - If the command fails, report its error message and stop. Do not run
      it again.
 6. The first line is `Start: yes`. You are the worker that the printed
-   lines name. Go to the folder of the repository <owner>/<repo>.
+   lines name. This prompt is for a builder only. If the line `Kind:` is not
+   exactly `Kind: builder`, do no work. Post the end record of step 11 with
+   the text after `End record, failed:`, and stop. If it is, go to the
+   folder of the repository <owner>/<repo>.
 7. Read the file that the line `Agent file:` names. It says how you work.
 8. Read the start record. Its comment id is on the line `Start record:`.
    The issue number is on the line `Job ticket:`. Go to the folder of the
@@ -82,9 +85,7 @@ Do these steps in this order.
    Never get Pester or PSScriptAnalyzer from another address or in another version.
 10. Do the task as the agent file says. If step 3 printed a full path of
     `pwsh`, use that path in place of `pwsh` each time you run PowerShell.
-    If you are a reviewer or a security reviewer, you never push. Give
-    your verdict as the agent file says, and go to step 11.
-    If you are a builder, do these things:
+    Then do these things:
     - Run the tests of the repository <owner>/<repo> before you push, as
       the agent file or the rules of that repository say. Run them after
       your last change. Run every test that you can run. If step 9 failed,
@@ -124,6 +125,14 @@ Do these steps in this order.
     exactly `Pull request: open`, write the lines that it printed, or its
     error message, after the second line. This does not change the first
     line.
+    Write the comment into the file `end.md` in a new folder that
+    `mktemp -d` makes. Run this command, with the number of the job ticket
+    in place of ISSUE and the full path of the file in place of FILE. The
+    commands `gh issue` do not work in this session:
+
+    gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq .id
+
+    Run it one time only.
 
 Rules:
 
@@ -132,9 +141,8 @@ Rules:
 - Never push to the default branch. Never push with force.
 - A builder never keeps its commits back because a test failed. It pushes
   them, and says so on the second line of the end record.
-- A reviewer and a security reviewer never push.
 - Never merge.
-- Only a builder opens a pull request, and only with the command of step 10.
+- Open a pull request only with the command of step 10.
 - Never write a label. Never change or delete a comment.
 - Never change a file of the software-factory repository.
 - Do not use any connector or MCP tool.

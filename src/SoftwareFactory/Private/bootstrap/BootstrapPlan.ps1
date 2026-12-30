@@ -1625,7 +1625,7 @@ function New-SfBootstrapPlan {
     if ($scriptProblems.Count) {
         # SF-WORKTYPE-STARTER-SET-1: the owner reads why the bootstrap did not
         # write a missing script: the factory has no template of it at the
-        # catalogue's path (the Claude cloud reviewers, SF-CLOUD-REVIEWERS-1).
+        # catalogue's path (the Claude reviewers on the PC, SF-REVIEWER-RULES-CHECKOUT-1).
         $noTemplate = [System.Collections.Generic.List[object]]::new()
         foreach ($problem in @($scriptProblems | Where-Object { $_.Problem -ceq 'missing' })) {
             if (@($noTemplate | Where-Object { $_['key'] -ceq $problem.WorkType }).Count) { continue }

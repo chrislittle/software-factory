@@ -91,3 +91,12 @@ the reason. The Claude reviewer and the Claude security reviewer run on the
 PC in the bootstrap's catalogue, so their scripts run from the PC command
 of SF-WORKER-START-PC-1. The bootstrap writes the scripts in
 SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1.
+
+## Note from SF-CLOUD-REVIEWERS-1 (2026-12-30)
+
+The two Claude cloud reviewers do not use a start script for the checkout.
+Their fixed prompts make it, in the clone of the default branch that the
+cloud session starts in. `tests/unit/CloudReviewerRoutine.Tests.ps1` runs
+those lines on local repositories. This item keeps the start scripts of the
+two Claude reviewers on the PC, and the sandbox run with the hostile line.
+That run can use a Claude cloud reviewer.

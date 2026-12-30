@@ -49,7 +49,10 @@ session gives him in the conversation.
    Claude cloud reviewer, as `src/routines/README.md` says. The owner says
    yes first, because each run uses his Claude plan. Use the prompt text of
    that day: the builder opens the job's pull request with the command that the
-   prompt names (SF-ACTIONS-HOST-PR-1).
+   prompt names (SF-ACTIONS-HOST-PR-1). The prompts of the reviewers are
+   `src/routines/cloud-reviewer.prompt.md` and
+   `src/routines/cloud-security-reviewer.prompt.md` (SF-CLOUD-REVIEWERS-1).
+   That item lists what the first run of each reviewer must show.
 8. The settings file turns the gaming check on, as the owner decided on
    2026-12-03 (design section 14.10). The test record check is on or off,
    as the owner decides (SF-FIRST-RUN-LIST-1, ranks 18 to 20).

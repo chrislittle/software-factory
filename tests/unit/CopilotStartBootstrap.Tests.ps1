@@ -157,10 +157,9 @@ Describe 'the bootstrap writes the Copilot start when the environment is ready' 
     It 'the script check finds no problem of the Copilot cloud agent after this pull request' {
         $plan = Get-SfPlan
         ($plan.YourActions -join "`n") | Should -Not -Match 'copilot-coding-agent/'
-        # SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the line names only the scripts
-        # that no bootstrap pull request holds (the reviewers, which have no
-        # template yet).
-        ($plan.YourActions -join "`n") | Should -Match 'The target and the bootstrap pull request do not hold these scripts\. Claude cloud reviewer is on\.'
+        # SF-CLOUD-REVIEWERS-1: the pull request holds the scripts of every
+        # work type that is on, so the line is gone.
+        ($plan.YourActions -join "`n") | Should -Not -Match 'do not hold these scripts'
     }
 
     It 'each file is in the pull request once, and only the Copilot plan writes the scripts of the Copilot cloud agent' {

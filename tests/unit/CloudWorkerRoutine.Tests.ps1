@@ -276,16 +276,15 @@ Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-
         Get-SfSentenceAt $script:step10 'Run every test that you can run. If step 9 failed, you cannot run a test that needs Pester or PSScriptAnalyzer.' | Should -BeGreaterThan -1
     }
 
-    It 'step 10: a reviewer never pushes, and the test and push lines are for a builder only' {
-        $reviewerAt = Get-SfSentenceAt $script:step10 'If you are a reviewer or a security reviewer, you never push. Give your verdict as the agent file says, and go to step 11.'
-        $builderAt = Get-SfSentenceAt $script:step10 'If you are a builder, do these things:'
-        $reviewerAt | Should -BeGreaterThan -1 -Because 'a reviewer on this prompt gives a verdict and never pushes'
-        $builderAt | Should -BeGreaterThan $reviewerAt
-        # Every test and push line of step 10 is in the builder's list.
-        foreach ($line in '- Run the tests of the repository', '- If a test fails, try to fix it.', '- Push your work, also when a test still fails.', '- Push your work only to the branch', '- After your last push, open the pull request with one command.') {
-            Get-SfSentenceAt $script:step10 $line | Should -BeGreaterThan $builderAt -Because "'$line' is for a builder"
-        }
-        $script:prompt | Should -Match '(?m)^- A reviewer and a security reviewer never push\.\s*$'
+    # SF-CLOUD-REVIEWERS-1: the reviewers have prompts of their own. This
+    # prompt told a reviewer to post an end record after its verdict, which
+    # design section 5 forbids, so it now does no work for one.
+    It 'step 6: the prompt is for a builder only, and a worker of another kind does no work and never pushes' {
+        $flat = $script:prompt -replace '\s+', ' '
+        $gate = $flat.IndexOf('This prompt is for a builder only. If the line `Kind:` is not exactly `Kind: builder`, do no work. Post the end record of step 11 with the text after `End record, failed:`, and stop.')
+        $gate | Should -BeGreaterThan $flat.IndexOf('The first line is `Start: yes`.')
+        foreach ($work in 'Read the file that the line `Agent file:` names', 'Get-SfWorkerJobText', '- Push your work, also when a test still fails.') { $flat.IndexOf($work) | Should -BeGreaterThan $gate }
+        $flat | Should -Not -Match '(?i)reviewer|verdict'
     }
 
     # Review of round 2 (2026-12-16): the old rule "after a failed test that you
@@ -388,6 +387,14 @@ Describe 'the cloud worker prompt: the command decides the start' {
         }
     }
 
+    It 'step 11 posts the end record with the REST call, from a file, one time' {
+        # The proxy of a cloud session refuses gh issue (src/routines/README.md).
+        $from = $script:prompt.IndexOf('11. Post the end record')
+        $step = $script:prompt.Substring($from, $script:prompt.IndexOf("`nRules:") - $from)
+        $step | Should -Match "(?m)^    gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq \.id\s*$"
+        $step | Should -Match 'Run it one time only\.'
+    }
+
     It 'takes the work from the printed lines: the agent file, the start record, the branch and the end record lines' {
         $script:prompt | Should -Match ([regex]::Escape('Read the file that the line `Agent file:` names.'))
         $script:prompt | Should -Match ([regex]::Escape('Its comment id is on the line `Start record:`.'))
@@ -421,7 +428,7 @@ Describe 'the cloud worker prompt rules' {
         '- Never work for an issue that the printed lines do not name.'
         '- Never push to the default branch. Never push with force.'
         '- Never merge.'
-        '- Only a builder opens a pull request, and only with the command of step 10.'
+        '- Open a pull request only with the command of step 10.'
         '- Never write a label. Never change or delete a comment.'
         '- Never change a file of the software-factory repository.'
         '- Do not use any connector or MCP tool.'
@@ -457,7 +464,10 @@ Describe 'the cloud worker prompt rules' {
                 'Never read the job ticket or its comments in another way.'
                 'Then go back to the folder of the repository <owner>/<repo>.'
             )) { $step8.Contains($sentence) | Should -BeTrue -Because $sentence }
-        $script:prompt | Should -Not -Match 'gh api'
+        # The one gh api call posts the end record and prints only an id. No
+        # gh api call reads the job ticket: its text has no marks of data.
+        @([regex]::Matches($script:prompt, 'gh api[^\n]*') | ForEach-Object { $_.Value.TrimEnd() }) |
+            Should -Be @("gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq .id")
     }
 
     It 'never asks for the newest PowerShell release, and names no other download source' {

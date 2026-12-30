@@ -6,7 +6,8 @@ function Invoke-SfCloudWorkerStart {
     .DESCRIPTION
         Design section 7, How a worker starts, the place anthropic-cloud
         (SF-WORKER-START-CLOUD-1). The fixed prompt of the cloud scheduled
-        task (src/routines/cloud-worker.prompt.md) runs only this command to
+        task (cloud-worker, cloud-reviewer or cloud-security-reviewer
+        .prompt.md in src/routines/) runs only this command to
         decide a start. The model never decides one.
 
         The rules live in Invoke-SfWorkerStartOnEvent, which the start of the

@@ -64,8 +64,8 @@ means that the owner chooses before the item is built.
 1. SF-WORKTYPE-SCRIPTS-BOOTSTRAP-1: the install wrote only the scripts of
    the Copilot cloud agent, so no Claude cloud worker could start. Built on
    2026-12-16: the install now writes the scripts of each work type that is
-   on and has a template. The Claude reviewers have no templates yet
-   (SF-CLOUD-REVIEWERS-1).
+   on and has a template. The two Claude cloud reviewers have theirs since
+   2026-12-30 (SF-CLOUD-REVIEWERS-1).
 2. SF-WORKTYPE-SCRIPTS-GATE-1: with a script missing, the coordinator writes
    a start record that no worker answers, and the job shows "The builder
    runs" with no end. Built on 2026-12-16: the coordinator reads the scripts
@@ -75,8 +75,8 @@ means that the owner chooses before the item is built.
    coordinator, the PC builders and the PC reviewers on, and the GitHub
    Actions coordinator off. The install must write the one set above only.
    Built on 2026-12-16: the catalogue sets on only the starter set above.
-   Every other work type is off. The two Claude cloud reviewers have no
-   script templates yet (SF-CLOUD-REVIEWERS-1).
+   Every other work type is off. The script templates of the two Claude
+   cloud reviewers came on 2026-12-30 (SF-CLOUD-REVIEWERS-1).
 4. SF-INTAKE-1 and SF-JOB-TICKET-ITEM-PATH-1, built in one branch: no code
    made a job ticket from an item file, and the run starts at intake. A job
    ticket with no item file path makes the guard refuse as Not known, so
@@ -121,9 +121,11 @@ means that the owner chooses before the item is built.
     `github-actions[bot]` starts a Claude cloud task. If it does not, no
     worker starts. Owner's decision: a yes to the probe, which uses his
     Claude plan. Done 2026-12-28: the label starts the task.
-13. SF-CLOUD-REVIEWERS-1: the scripts of the two Claude cloud reviewers are
-    not built, and no PC worker is in the set. Owner's decision: the owner first sees a
-    picture of where each part runs.
+13. SF-CLOUD-REVIEWERS-1: the scripts of the two Claude cloud reviewers were
+    not built, and no PC worker is in the set. Decided 2026-12-30 by the
+    owner, after a picture of where each part runs: the Claude reviews run in
+    Anthropic's cloud. Built on 2026-12-30. SF-FIRST-RUN-SANDBOX-1 holds the
+    sandbox run.
 14. SF-REVIEWER-SOURCE-MATCH-1: a verdict counts only when the place of the
     reviewer and its trusted source match. A test proves it for the cloud
     reviewers of rank 13. Done 2026-12-28.

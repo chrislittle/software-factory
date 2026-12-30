@@ -49,9 +49,9 @@ BeforeAll {
             each with the text "# planted <name>". -Catalog: a catalogue text
             in place of the factory's own.
         #>
-        param($Target = (New-SfTestTarget), [string]$Choice = 'claude', [hashtable]$Tools = $script:claudeTools, [string[]]$Planted = @(), [string]$Catalog = '')
-        InModuleScope SoftwareFactory -Parameters @{ t = $Target; tl = $Tools; c = $Choice; pl = $Planted; cat = $Catalog } {
-            param($t, $tl, $c, $pl, $cat)
+        param($Target = (New-SfTestTarget), [string]$Choice = 'claude', [hashtable]$Tools = $script:claudeTools, [string[]]$Planted = @(), [string]$Catalog = '', [string[]]$Accept = @())
+        InModuleScope SoftwareFactory -Parameters @{ t = $Target; tl = $Tools; c = $Choice; pl = $Planted; cat = $Catalog; more = $Accept } {
+            param($t, $tl, $c, $pl, $cat, $more)
             if ($pl.Count) {
                 $script:plantedNames = $pl
                 Mock Test-SfBootstrapTemplate -ParameterFilter { $script:plantedNames -ccontains $Name } { $true }
@@ -65,8 +65,10 @@ BeforeAll {
             # set. The owner here also accepts the cloud scheduled task
             # coordinator (so no module copy of the GitHub Actions coordinator
             # is needed), the Claude Code builder on the PC (a second builder
-            # with templates), and the two Claude cloud reviewers.
-            New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ tools = $c; acceptUnproven = @('routines-coordinator', 'claude-code-pc-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') }
+            # with templates), and the two Claude cloud reviewers. -Accept adds
+            # more, such as the Claude reviewers on the PC, which have no
+            # templates.
+            New-SfBootstrapPlan -Target $t -Tools $tl -Owner @{ tools = $c; acceptUnproven = @('routines-coordinator', 'claude-code-pc-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') + @($more) }
         }
     }
     function Get-SfPlanFile {
@@ -167,16 +169,17 @@ Describe 'the catalogue names the template of each script' {
 
     It 'Test-SfBootstrapTemplate says yes for a template the factory has, and no for one it has not' {
         InModuleScope SoftwareFactory { Test-SfBootstrapTemplate -Name 'work-types/claude-cloud-builder/start.ps1' } | Should -BeTrue
-        InModuleScope SoftwareFactory { Test-SfBootstrapTemplate -Name 'work-types/claude-cloud-reviewer/start.ps1' } | Should -BeFalse
+        InModuleScope SoftwareFactory { Test-SfBootstrapTemplate -Name 'work-types/claude-cloud-reviewer/start.ps1' } | Should -BeTrue
+        InModuleScope SoftwareFactory { Test-SfBootstrapTemplate -Name 'work-types/claude-reviewer/start.ps1' } | Should -BeFalse
     }
 }
 
 Describe 'the bootstrap writes the scripts of each work type that is on and gets a start record' {
 
-    It 'with -Tools claude, the pull request holds exactly the scripts of the two Claude builders, with the template text' {
+    It 'with -Tools claude, the pull request holds exactly the scripts of the two Claude builders and the two Claude cloud reviewers, with the template text' {
         $plan = Get-SfPlan
         $plan.Stop | Should -BeFalse
-        $want = @((Get-SfThree 'claude-code-pc-builder') + (Get-SfThree 'claude-cloud-builder') | Sort-Object)
+        $want = @((Get-SfThree 'claude-code-pc-builder') + (Get-SfThree 'claude-cloud-builder') + (Get-SfThree 'claude-cloud-reviewer') + (Get-SfThree 'claude-cloud-security-reviewer') | Sort-Object)
         Get-SfScriptFiles $plan | Should -Be $want
         foreach ($path in $want) {
             $file = Get-SfPlanFile $plan $path
@@ -200,9 +203,9 @@ Describe 'the bootstrap writes the scripts of each work type that is on and gets
     }
 
     It 'writes the scripts of a reviewer and a security reviewer once the factory has their templates' {
-        $planted = @('start', 'status', 'stop' | ForEach-Object { "work-types/claude-cloud-reviewer/$_.ps1"; "work-types/claude-cloud-security-reviewer/$_.ps1" })
-        $plan = Get-SfPlan -Planted $planted
-        foreach ($key in 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') {
+        $planted = @('start', 'status', 'stop' | ForEach-Object { "work-types/claude-reviewer/$_.ps1"; "work-types/claude-security-reviewer/$_.ps1" })
+        $plan = Get-SfPlan -Planted $planted -Accept 'claude-reviewer', 'claude-security-reviewer'
+        foreach ($key in 'claude-reviewer', 'claude-security-reviewer') {
             foreach ($name in 'start', 'status', 'stop') {
                 (Get-SfPlanFile $plan ".factory/work-types/$key/$name.ps1").text | Should -BeExactly "# planted work-types/$key/$name.ps1`n"
             }
@@ -210,8 +213,10 @@ Describe 'the bootstrap writes the scripts of each work type that is on and gets
     }
 
     It 'writes no script whose template the factory does not have' {
-        $plan = Get-SfPlan
-        foreach ($key in 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') {
+        # The Claude reviewers on the PC (SF-REVIEWER-RULES-CHECKOUT-1).
+        $plan = Get-SfPlan -Accept 'claude-reviewer', 'claude-security-reviewer'
+        $plan.Stop | Should -BeFalse
+        foreach ($key in 'claude-reviewer', 'claude-security-reviewer') {
             foreach ($path in (Get-SfThree $key)) { Get-SfPlanFile $plan $path | Should -BeNullOrEmpty -Because $path }
         }
     }
@@ -306,37 +311,36 @@ Describe 'the bootstrap never changes a script the target has' {
 Describe 'after the pull request, the script check and Your actions' {
 
     It 'finds no problem for the plan''s own registry when each work type has its templates, and the line is gone' {
-        $planted = @('start', 'status', 'stop' | ForEach-Object { "work-types/claude-cloud-reviewer/$_.ps1"; "work-types/claude-cloud-security-reviewer/$_.ps1" })
         $target = New-SfTestTarget
-        $plan = Get-SfPlan -Target $target -Planted $planted
+        $plan = Get-SfPlan -Target $target
         @(Get-SfScriptLine $plan).Count | Should -Be 0
         @(Get-SfTestProblem (Invoke-SfApplyPlan $target $plan)).Count | Should -Be 0
     }
 
     It 'names only the scripts that no template covers, with the true first sentence' {
         $target = New-SfTestTarget
-        $plan = Get-SfPlan -Target $target
+        $plan = Get-SfPlan -Target $target -Accept 'claude-reviewer', 'claude-security-reviewer'
         $line = @(Get-SfScriptLine $plan)
         $line.Count | Should -Be 1
         $line[0] | Should -Match '^The target and the bootstrap pull request do not hold these scripts\. '
-        $line[0] | Should -Match 'Claude cloud reviewer is on\. The target has no start script'
-        $line[0] | Should -Match 'Claude cloud security reviewer is on\.'
-        $line[0] | Should -Not -Match 'claude-code-pc-builder|claude-cloud-builder'
+        $line[0] | Should -Match 'Claude reviewer is on\. The target has no start script'
+        $line[0] | Should -Match 'Claude security reviewer is on\.'
+        $line[0] | Should -Not -Match 'claude-code-pc-builder|claude-cloud-'
         $line[0] | Should -Match 'A work type with no start script starts no worker\.$'
         $after = @(Get-SfTestProblem (Invoke-SfApplyPlan $target $plan))
-        @($after | ForEach-Object WorkType | Sort-Object -Unique) | Should -Be @('claude-cloud-reviewer', 'claude-cloud-security-reviewer')
+        @($after | ForEach-Object WorkType | Sort-Object -Unique) | Should -Be @('claude-reviewer', 'claude-security-reviewer')
     }
 
     It 'with an own bootstrap pull request open, the line does not name the scripts that pull request holds' {
-        $first = Get-SfPlan
+        $first = Get-SfPlan -Accept 'claude-reviewer', 'claude-security-reviewer'
         $target = New-SfTestTarget
         $target.openBootstrapPullRequest = New-SfOwnPullRequest $first
-        $plan = Get-SfPlan -Target $target
+        $plan = Get-SfPlan -Target $target -Accept 'claude-reviewer', 'claude-security-reviewer'
         $plan.Stop | Should -BeFalse
         $plan.Files | Should -BeNullOrEmpty
         $line = @(Get-SfScriptLine $plan) -join "`n"
-        $line | Should -Not -Match 'claude-code-pc-builder|claude-cloud-builder'
-        $line | Should -Match 'Claude cloud reviewer is on\.'
+        $line | Should -Not -Match 'claude-code-pc-builder|claude-cloud-'
+        $line | Should -Match 'Claude reviewer is on\.'
     }
 }
 
@@ -392,7 +396,7 @@ Describe 'a second run, and a run that stopped on the way' {
 
 Describe 'the scripts of the Copilot cloud agent keep the gate of the Copilot start' {
 
-    It 'with no read of the environment, no script of the Copilot cloud agent, and the other builders get theirs' {
+    It 'with no read of the environment, no script of the Copilot cloud agent, and the other work types get theirs' {
         $plan = InModuleScope SoftwareFactory -Parameters @{ t = (New-SfTestTarget); tl = $script:allTools } {
             # SF-WORKTYPE-STARTER-SET-1: the owner accepts each work type that
             # the starter set leaves off and this case needs.
@@ -400,7 +404,7 @@ Describe 'the scripts of the Copilot cloud agent keep the gate of the Copilot st
         }
         $plan.Stop | Should -BeFalse
         foreach ($path in (Get-SfThree 'copilot-coding-agent')) { Get-SfPlanFile $plan $path | Should -BeNullOrEmpty -Because $path }
-        $want = @((Get-SfThree 'claude-code-pc-builder') + (Get-SfThree 'copilot-cli-pc-builder') + (Get-SfThree 'claude-cloud-builder') | Sort-Object)
+        $want = @((Get-SfThree 'claude-code-pc-builder') + (Get-SfThree 'copilot-cli-pc-builder') + (Get-SfThree 'claude-cloud-builder') + (Get-SfThree 'claude-cloud-reviewer') + (Get-SfThree 'claude-cloud-security-reviewer') | Sort-Object)
         Get-SfScriptFiles $plan | Should -Be $want
     }
 }

@@ -31,6 +31,7 @@
         'Invoke-SfTestRecordRun'
         'Open-SfJobPullRequest'
         'Publish-SfDeciderAnswer'
+        'Publish-SfReviewRecord'
         'Publish-SfTestRecord'
         'Read-SfDeciderAnswer'
         'Read-SfTargetSettings'
