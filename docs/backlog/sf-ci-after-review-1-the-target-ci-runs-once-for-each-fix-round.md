@@ -16,37 +16,50 @@ ac25ccc5, and the review sent that commit back. The CI there takes about one
 minute. The owner has projects with a CI of about 20 minutes and asked for
 this.
 
-## Options
+## Decided 2026-12-30 by the owner
 
-1. **An option of the settings file: CI after the review.** The review and the
-   security pass read the code first. The full CI runs one time, on the commit
-   that they passed. The builder still runs the tests of its change itself. A
-   failed CI then costs one more review.
-2. **A small CI first, the full CI after the review.** The target gives the
-   fast checks a workflow of their own.
-3. **As today.** Good for a target with a short CI: the CI and the review run
-   at the same time, so a job ends sooner.
+The factory uses the order that the owner's other project uses, for every
+target. There is no setting for it. The length of the CI is not known at the
+install, and it grows.
 
-Recommended: option 1 as a choice for each target, with today's order as the
-default.
+1. The builder runs the changed tests while it works, and the full suite one
+   time at the end of its round. It pushes the branch and opens no pull request.
+2. The review reads the branch, and then the security pass on a risky path. A
+   finding goes back to the builder on the same branch. No CI runs for it.
+3. After SHIP (and PASS), the pull request opens. The CI of the target runs
+   then, on the commit that passed.
+4. The guard asks for `CI result` on that exact commit, as today (hard rule 12).
 
-The proof stays the same in each option: the guard asks for `CI result` on the
-exact commit (hard rule 12).
+What this does not save: the builder still runs the full suite in each round.
+A failed CI after the review costs one more round. A target whose CI also
+starts on each push of a branch still runs it in each round.
 
-## Not verified
+This replaces the choice of 2026-12-28 in design section 14.5 (The pull request
+is open before the review). That choice came from one limit: a pull request
+that the coordinator opens with `GITHUB_TOKEN` gets CI runs that wait for an
+approval.
 
-- How the coordinator starts the CI after the review. One way is a draft pull
-  request and a CI that skips drafts. Another is a dispatch of the CI workflow
-  on the job branch. GitHub's rules for a workflow that `GITHUB_TOKEN` starts
-  must be read and measured first.
-- If `CI result` of such a run counts on the head commit for the guard.
-- SF-REVIEW-AFTER-CI-1 asks the opposite question (the review waits for the
-  CI). Decide the two together.
+## Open: who opens the pull request after the review
+
+The coordinator on the GitHub Actions host cannot, because of the limit above.
+Read GitHub's pages and measure in the sandbox before the choice. Candidates:
+
+- a short cloud session that runs only `Open-SfJobPullRequest`;
+- the last reviewer's session, after its verdict. The reviewer then gets a
+  write, so this needs the security pass;
+- a GitHub App of the owner. This needs the owner's hands and a branch scan.
+
+Decide SF-REVIEW-AFTER-CI-1 with this item: that item asks if the review waits
+for the CI. With this order there is no CI before the review.
 
 ## What it must prove
 
-- With the option on, a job with one fix round runs the full CI one time.
-- With the option on, no merge is possible with no `CI result` on the exact
-  commit, with a mutation check.
-- With the option off, nothing changes.
-- A sandbox run of each choice, with the run ids and the minutes.
+- A job with one fix round starts the CI of its pull request one time, on the
+  commit that the review passed.
+- A review that says FIX FIRST opens no pull request.
+- No merge is possible with no `CI result` on the exact commit, with a mutation
+  check.
+- A failed CI after the review sends the job back to the builder, and the new
+  commit gets a new review.
+- A kill-resume test for the step that opens the pull request.
+- A sandbox run with one fix round, with the run ids.
