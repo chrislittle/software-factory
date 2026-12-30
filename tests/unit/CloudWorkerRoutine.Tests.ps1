@@ -387,6 +387,14 @@ Describe 'the cloud worker prompt: the command decides the start' {
         }
     }
 
+    It 'step 11 posts the end record with the REST call, from a file, one time' {
+        # The proxy of a cloud session refuses gh issue (src/routines/README.md).
+        $from = $script:prompt.IndexOf('11. Post the end record')
+        $step = $script:prompt.Substring($from, $script:prompt.IndexOf("`nRules:") - $from)
+        $step | Should -Match "(?m)^    gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq \.id\s*$"
+        $step | Should -Match 'Run it one time only\.'
+    }
+
     It 'takes the work from the printed lines: the agent file, the start record, the branch and the end record lines' {
         $script:prompt | Should -Match ([regex]::Escape('Read the file that the line `Agent file:` names.'))
         $script:prompt | Should -Match ([regex]::Escape('Its comment id is on the line `Start record:`.'))
@@ -456,7 +464,10 @@ Describe 'the cloud worker prompt rules' {
                 'Never read the job ticket or its comments in another way.'
                 'Then go back to the folder of the repository <owner>/<repo>.'
             )) { $step8.Contains($sentence) | Should -BeTrue -Because $sentence }
-        $script:prompt | Should -Not -Match 'gh api'
+        # The one gh api call posts the end record and prints only an id. No
+        # gh api call reads the job ticket: its text has no marks of data.
+        @([regex]::Matches($script:prompt, 'gh api[^\n]*') | ForEach-Object { $_.Value.TrimEnd() }) |
+            Should -Be @("gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq .id")
     }
 
     It 'never asks for the newest PowerShell release, and names no other download source' {

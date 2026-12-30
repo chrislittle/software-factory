@@ -88,8 +88,9 @@ pull request; SF-ACTIONS-HOST-PR-1). The command checks the start record,
 opens at most one pull request, and never merges. Paste the new prompt into
 each cloud worker task. With an older prompt the builder opens none: the
 coordinator cloud scheduled task then opens it, and on the GitHub Actions host
-the job waits for the owner. Update the agent definitions of the target with
-the bootstrap too: an older builder definition says to open no pull request.
+the job waits for the owner. Replace an older builder definition of the target
+too: it says to open no pull request. The bootstrap does not do that (An older
+agent definition, below).
 
 Why two events start one worker: each run posts a claim comment on the job
 ticket, waits, and reads the job ticket again. Only the lowest claim starts
@@ -103,6 +104,13 @@ templates for the Claude cloud builder are in
 
 The step of the prompt that gets PowerShell is the same in all four prompts.
 Change them together.
+
+Why a prompt names `gh api` for the end record: the GitHub proxy of a cloud
+session refuses GitHub's GraphQL interface, so `gh issue` and `gh pr` get an
+error
+(https://code.claude.com/docs/en/cloud-environments, GitHub proxy, read
+2026-12-30). The same page names `gh api` with a REST path as the way. No
+sandbox run measured the comment call yet (SF-FIRST-RUN-SANDBOX-1).
 
 ## The cloud reviewer tasks
 
@@ -135,8 +143,17 @@ The start, status and stop scripts must be on the default branch of the
 target. The bootstrap writes them. Their templates are in
 `src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-reviewer/`
 and `src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-security-reviewer/`.
-Update the agent definitions of the target with the bootstrap too: an older
-reviewer definition does not name the command that posts the record.
+Replace an older reviewer definition of the target too: it tells the reviewer
+to run a test and to copy the record line, and it does not name the command
+that posts the record.
+
+**An older agent definition.** The bootstrap writes an agent definition only
+when the target has no file at that path. It never changes one that is there,
+and no part of the factory updates one yet (SF-FACTORY-UPDATE-JOB-1). So
+delete the older file in a pull request of the target, merge it, and run the
+bootstrap again. If the owner changed that file, keep his text: put the new
+rules into the file by hand, from
+`src/SoftwareFactory/Templates/bootstrap/agents/`.
 
 What the prompt makes sure of:
 

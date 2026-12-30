@@ -125,6 +125,14 @@ Do these steps in this order.
     exactly `Pull request: open`, write the lines that it printed, or its
     error message, after the second line. This does not change the first
     line.
+    Write the comment into the file `end.md` in a new folder that
+    `mktemp -d` makes. Run this command, with the number of the job ticket
+    in place of ISSUE and the full path of the file in place of FILE. The
+    commands `gh issue` do not work in this session:
+
+    gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq .id
+
+    Run it one time only.
 
 Rules:
 

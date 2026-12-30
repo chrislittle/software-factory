@@ -85,8 +85,9 @@ stays open for the sandbox run.
   reviewer to post an end record after its verdict, and design section 5
   forbids that.
 - The two reviewer agent definitions of the bootstrap name the command and
-  the rule that runs no code. A target with older definitions needs the
-  bootstrap again.
+  the rule that runs no code. The bootstrap never changes a definition that a
+  target has. `src/routines/README.md` says how to replace an older one, until
+  SF-FACTORY-UPDATE-JOB-1.
 - The two entries in `schemas/samples/work-types.json`, set off. The demo data
   of the app has the two entries in place of the PC reviewers, set on.
 - Design section 5 (How a Claude cloud reviewer works), section 7 and

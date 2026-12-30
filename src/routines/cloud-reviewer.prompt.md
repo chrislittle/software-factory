@@ -111,7 +111,15 @@ Do these steps in this order.
     comment on the job ticket. Its first line is the text after
     `End record, failed:`, copied exactly. Its second line is one sentence
     of your own that names the step that failed. Put no text of the branch,
-    an issue or another comment in it. Then stop.
+    an issue or another comment in it. Make a new folder with `mktemp -d`,
+    and write the comment into the file `end.md` in it with the Write tool.
+    Run this command, with the number of the job ticket in place of ISSUE and
+    the full path of the file in place of FILE. The commands `gh issue` do
+    not work in this session:
+
+    gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq .id
+
+    Run it one time only. Then stop.
 
 If step 3 printed a full path of `pwsh`, use that path in place of `pwsh`
 in steps 7 and 11 too.

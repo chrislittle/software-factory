@@ -142,6 +142,15 @@ Describe 'the prompt of the Claude cloud <Who>' -ForEach $script:roles {
             )) { $flatStep.Contains($sentence) | Should -BeTrue -Because $sentence }
     }
 
+    It 'step 12 posts the failed end with the REST call, from a file, one time' {
+        # The proxy of a cloud session refuses gh issue (src/routines/README.md).
+        $step = Get-SfPromptStep $script:prompt 12
+        $step.Contains("`n    gh api --method POST repos/<owner>/<repo>/issues/ISSUE/comments -F 'body=@FILE' --jq .id") | Should -BeTrue
+        (ConvertTo-SfFlat $step).Contains('Run it one time only. Then stop.') | Should -BeTrue
+        # No other gh api call: one that reads would bring in text with no mark of data.
+        @([regex]::Matches($script:prompt, 'gh api')).Count | Should -Be 1
+    }
+
     It 'holds the rule: <_>' -ForEach @(
         'Never decide a start yourself. The command of step 4 decides it.'
         'Never work for an issue that the printed lines do not name.'
