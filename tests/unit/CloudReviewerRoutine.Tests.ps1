@@ -270,6 +270,10 @@ Describe 'the lines that make the review folder' {
 
     It 'is not ready, and never holds the branch: <Name>' -Skip:$IsWindows -ForEach @(
         @{ Name = 'the rules commit is on the job branch only'; Change = { param($c) @{ Rules = $c.Start } } }
+        # A name can move, and a short id can name another commit: only the full
+        # commit id of the start record counts as the rules commit.
+        @{ Name = 'the rules commit is a branch name'; Change = { @{ Rules = 'trunk' } } }
+        @{ Name = 'the rules commit is a short commit id'; Change = { param($c) @{ Rules = $c.Rules.Substring(0, 12) } } }
         @{ Name = 'the start commit is not on the job branch'; Change = { param($c) @{ Start = $c.Newer } } }
         @{ Name = 'the start commit is on no branch of GitHub'; Change = { @{ Start = 'd' * 40 } } }
         @{ Name = 'the job branch is not on GitHub'; Change = { @{ Branch = 'factory/job-8' } } }
