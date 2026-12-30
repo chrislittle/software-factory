@@ -252,6 +252,58 @@ AfterAll {
     Unblock-SfExternalCalls
 }
 
+Describe 'the start labels that no worker needs any more (SF-CLOUD-WORKER-NOISE-1)' {
+    BeforeAll {
+        function Get-SfTestStartLabelPlan {
+            <# What the repair writes and what the removal takes off, for the same read. #>
+            param([object[]]$Workers = @(), [string[]]$Labels = @(), [long[]]$Claimed = @(), [switch]$NoRegistry)
+            InModuleScope SoftwareFactory -Parameters @{ w = $Workers; l = $Labels; c = $Claimed; none = [bool]$NoRegistry; root = $script:repoRoot } {
+                param($w, $l, $c, $none, $root)
+                $registry = if ($none) { $null } else { (ConvertFrom-SfWorkTypeRegistry -Json ([System.IO.File]::ReadAllText((Join-Path $root 'schemas/samples/work-types.json')))).Registry }
+                $claimsOf = @{}
+                foreach ($x in $w) { $claimsOf[[long]$x['id']] = @(if ($c -contains $x['id']) { @{ id = 99 } }) }
+                $set = @{ Workers = $w; Labels = $l; Registry = $registry; ClaimsOf = $claimsOf }
+                'write [' + (@(Get-SfStartLabelRepair @set) -join ',') + '] remove [' + (@(Get-SfSpentStartLabel @set) -join ',') + ']'
+            }
+        }
+        function New-SfTestStartWorker {
+            param([long]$Id = 10, [string]$Kind = 'builder', [string]$State = 'running', [string]$Type = "claude-cloud-$Kind")
+            [ordered]@{ kind = $Kind; round = 1; startCommit = $null; state = $State; workType = $Type; id = $Id }
+        }
+    }
+
+    It '<Name>: <Want>' -ForEach @(
+        @{ Name = 'a running worker with no claim keeps its label'; Workers = @(@{}); Labels = @('start:builder'); Want = 'write [] remove []' }
+        @{ Name = 'a running worker with no claim and no label gets it'; Workers = @(@{}); Labels = @(); Want = 'write [start:builder] remove []' }
+        @{ Name = 'a claimed worker needs no label'; Workers = @(@{}); Labels = @('start:builder'); Claimed = @(10); Want = 'write [] remove [start:builder]' }
+        @{ Name = 'a claimed worker gets no label again'; Workers = @(@{}); Labels = @(); Claimed = @(10); Want = 'write [] remove []' }
+        @{ Name = 'an ended worker needs no label'; Workers = @(@{ State = 'finished' }); Labels = @('start:builder'); Want = 'write [] remove [start:builder]' }
+        @{ Name = 'a failed worker needs no label'; Workers = @(@{ State = 'failed' }); Labels = @('start:builder'); Want = 'write [] remove [start:builder]' }
+        @{ Name = 'a worker whose state is Not known, with no claim: no label is spent and none is written'; Workers = @(@{ State = 'not-known' }); Labels = @('start:builder'); Want = 'write [] remove []' }
+        @{ Name = 'a worker whose state is Not known, with no claim and no label'; Workers = @(@{ State = 'not-known' }); Labels = @(); Want = 'write [] remove []' }
+        @{ Name = 'a claimed worker whose state is Not known needs no label'; Workers = @(@{ State = 'not-known' }); Labels = @('start:builder'); Claimed = @(10); Want = 'write [] remove [start:builder]' }
+        @{ Name = 'one of two builders has no claim'; Workers = @(@{}, @{ Id = 20 }); Labels = @('start:builder'); Claimed = @(10); Want = 'write [] remove []' }
+        @{ Name = 'the builder ended and the reviewer has no label'; Workers = @(@{ State = 'finished' }, @{ Id = 20; Kind = 'reviewer' }); Labels = @('start:builder'); Want = 'write [start:reviewer] remove [start:builder]' }
+        @{ Name = 'a work type that the registry does not have: no label is spent'; Workers = @(@{ State = 'finished' }, @{ Id = 20; Kind = 'reviewer'; Type = 'no-such-type' }); Labels = @('start:builder'); Want = 'write [] remove []' }
+        @{ Name = 'no registry and a running worker: no label is spent'; Workers = @(@{}); Labels = @('start:reviewer'); NoRegistry = $true; Want = 'write [] remove []' }
+        @{ Name = 'no registry and no running worker'; Workers = @(@{ State = 'finished' }); Labels = @('start:builder'); NoRegistry = $true; Want = 'write [] remove [start:builder]' }
+        @{ Name = 'the Copilot cloud agent, claimed'; Workers = @(@{ Type = 'copilot-coding-agent' }); Labels = @('start:copilot-cloud-agent'); Claimed = @(10); Want = 'write [] remove [start:copilot-cloud-agent]' }
+        @{ Name = 'other labels stay'; Workers = @(); Labels = @('factory:building', 'start:date', 'round:1', 'start:security-reviewer', ('start:builder' + [char]0x200B)); Want = 'write [] remove [start:security-reviewer]' }
+    ) {
+        $made = @($Workers | ForEach-Object { $one = $_; New-SfTestStartWorker @one })
+        Get-SfTestStartLabelPlan -Workers $made -Labels $Labels -Claimed @($Claimed | Where-Object { $_ }) -NoRegistry:([bool]$NoRegistry) | Should -BeExactly $Want
+    }
+
+    It 'every start label that the coordinator can write is one that it can take off' {
+        InModuleScope SoftwareFactory {
+            $kinds = (Get-Command Get-SfWorkerScriptKind).ScriptBlock.Invoke()
+            @($kinds).Count | Should -BeGreaterThan 2
+            foreach ($k in $kinds) { Test-SfStartLabelName -Name (Get-SfWorkerStartLabel -Entry @{ runsOn = 'anthropic-cloud' } -Kind $k) | Should -BeTrue }
+            Test-SfStartLabelName -Name (Get-SfCopilotAgentStartLabel) | Should -BeTrue
+        }
+    }
+}
+
 Describe 'the start label of a cloud work type' {
     It 'is start:<kind> for a work type in Anthropic''s cloud, and nothing for any other place' {
         InModuleScope SoftwareFactory {

@@ -419,6 +419,7 @@ BeforeAll {
                 $i = $Gh.issues[$Matches[1]]
                 if ($Method -eq 'GET') { $result = @($i.labels | ForEach-Object { @{ name = $_ } }); break }
                 Sync-SfFakeLabelEvent -Gh $Gh -Issue $i.number
+                $new = @($Body.labels | Where-Object { -not $i.labels.Contains($_) })
                 foreach ($l in @($Body.labels)) {
                     if (-not $i.labels.Contains($l)) {
                         # GitHub makes the event of the label with the write.
@@ -429,6 +430,11 @@ BeforeAll {
                         if ($Gh.labelLagReads -gt 0 -and ($l -like 'worker:*' -or $l -ceq 'risk:risky')) { $Gh.labelLag["$($i.number)|$l"] = $Gh.labelLagReads }
                     }
                 }
+                # SF-CLOUD-WORKER-NOISE-1: the trigger of a cloud worker task
+                # filters on the labels that the issue has. So each label
+                # that this call really added starts one session for each
+                # start label on the issue (measured, 2026-12-30).
+                if ($Gh.Contains('sessions')) { foreach ($l in $new) { foreach ($s in @($i.labels | Where-Object { $_ -clike 'start:*' })) { $Gh.sessions.Add($s) } } }
                 $result = @($i.labels | ForEach-Object { @{ name = $_ } })
                 break
             }
@@ -10544,13 +10550,15 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
         $g = New-SfCloudGitHub -Labels @('factory:building', 'round:1', "worker:$script:cloudBuilder", 'start:builder')
         Use-SfFakeGitHub $g
         $script:labelsAfterRemove = $null
-        # Writes: claim, label remove, start record, label add. The old
-        # label goes BEFORE the start record (review finding 1): a run that
+        # Writes: claim, label remove after the read (SF-CLOUD-WORKER-NOISE-1),
+        # label remove of the start (HTTP 404: it is gone), start record,
+        # label add. The old label goes BEFORE the start record (review finding 1): a run that
         # stops after the start record then leaves no start label, and the
         # repair writes it.
         $g.afterWrite[2] = { $script:labelsAfterRemove = Get-SfLabelsSorted $script:gh; $script:startsAfterRemove = @(Get-SfStarts $script:gh).Count }
         $null = Invoke-SfRun
-        @(Get-SfJobWrites $g)[0..2] | Should -Be @(
+        @(Get-SfJobWrites $g)[0..3] | Should -Be @(
+            'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
             'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
             'POST repos/contoso/target/issues/7/comments'
             'POST repos/contoso/target/issues/7/labels'
@@ -10683,15 +10691,17 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             $script:oldLabels = @('factory:building', 'round:1', "worker:$script:cloudBuilder", 'start:builder')
         }
 
-        It 'the life without a stop has the 6 writes this test stops between' {
+        It 'the life without a stop has the 7 writes this test stops between' {
             $g = New-SfCloudGitHub -Labels $script:oldLabels
             Use-SfFakeGitHub $g
             $null = Invoke-SfRun
-            # claim, start label remove, start record, start label add, status, release.
-            $g.writes | Should -Be 6
+            # claim, start label remove after the read
+            # (SF-CLOUD-WORKER-NOISE-1), start label remove of the start
+            # (HTTP 404), start record, start label add, status, release.
+            $g.writes | Should -Be 7
         }
 
-        It 'a run stopped before write <K>: the job ends with one start record, and a label event that comes after it' -ForEach @(1..6 | ForEach-Object { @{ K = $_ } }) {
+        It 'a run stopped before write <K>: the job ends with one start record, and a label event that comes after it' -ForEach @(1..7 | ForEach-Object { @{ K = $_ } }) {
             $g = New-SfCloudGitHub -Labels $script:oldLabels
             $g.labelAdded = [System.Collections.Generic.List[string]]::new()
             Use-SfFakeGitHub $g
@@ -10733,6 +10743,276 @@ Describe 'Invoke-SfCoordinatorRun: the start label of a worker in Anthropic''s c
             Get-SfLabelsSorted $w | Should -BeExactly (Get-SfLabelsSorted $script:cloudClean)
             @(Get-SfStarts $w).Count | Should -Be 1 -Because 'no worker starts twice'
             (Get-SfLockLines $w)[-1] | Should -BeExactly 'release job 7'
+        }
+    }
+}
+
+# SF-CLOUD-WORKER-NOISE-1 (design section 7, When the start label comes off).
+# The trigger of a cloud worker task reads the labels that the issue HAS, not
+# the label of the event. So each label that is added while start:<kind> is on
+# the job ticket starts one more session. The model counts those sessions.
+Describe 'Invoke-SfCoordinatorRun: a start label comes off before another label is added (SF-CLOUD-WORKER-NOISE-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:noiseHead1 = 'b' * 40
+        $script:noiseHead2 = 'd' * 40
+        function New-SfNoiseGitHub {
+            <# Job 7 with its builder and its reviewers in Anthropic's cloud. The model counts the sessions of the cloud tasks. #>
+            param([string[]]$Labels = @('factory:ready', 'worker:claude-cloud-builder'))
+            $g = New-SfFakeGitHub
+            $doc = $script:registryText | ConvertFrom-Json -AsHashtable
+            foreach ($e in $doc.workTypes) {
+                if ($e.key -cin 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer') { $e.on = $true; $e.ownerAcceptsUnproven = $true }
+                if ($e.key -cin 'claude-reviewer', 'claude-security-reviewer') { $e.on = $false }
+            }
+            $g.files['.factory/work-types.json'] = ($doc | ConvertTo-Json -Depth 20)
+            Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels $Labels
+            $g.issues['7'].body = 'The item file is docs/backlog/sf-demo-1-a-demo-item.md.'
+            $g.files['docs/backlog/sf-demo-1-a-demo-item.md'] = "# SF-DEMO-1: a demo item`n`n> **Paths** | docs/demo.md |`n> **Needs** | none |`n"
+            $g.sessions = [System.Collections.Generic.List[string]]::new()
+            $g.labelAdded = [System.Collections.Generic.List[string]]::new()
+            $g
+        }
+        function Add-SfNoiseStart {
+            param($Gh, [string]$Kind = 'builder', [int]$Round = 1, [string]$Commit = 'none', [string]$Type = "claude-cloud-$Kind")
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "start worker $Kind round $Round commit $Commit type $Type"
+        }
+        function Add-SfNoiseClaim {
+            param($Gh, [string]$Kind = 'builder', [int]$Round = 1, [string]$Commit = 'none', [string]$Type = "claude-cloud-$Kind", [string]$Login = 'contoso-owner')
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "claim worker $Kind round $Round commit $Commit type $Type token $('t' * 32)" -Login $Login
+        }
+        function Add-SfNoiseBuilt {
+            <# The builder pushed, and wrote its end record. #>
+            param($Gh, [int]$Round = 1, [string]$From = 'none', [string]$Head = $script:noiseHead1)
+            $Gh.refs['refs/heads/factory/job-7'] = $Head
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "end worker builder round $Round commit $From result finished"
+        }
+        function Add-SfNoiseVerdict {
+            param($Gh, [string]$Verdict, [string]$Commit)
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "Verdict: $Verdict`n`nFindings: none.`n<!-- software-factory:record kind=reviewer commit=$Commit -->"
+        }
+        function Invoke-SfNoiseRun { param($Gh) $Gh.clock = $Gh.clock.AddMinutes(31); $null = Invoke-SfRun }
+        function Get-SfNoiseStartLabels { param($Gh) @($Gh.issues['7'].labels | Where-Object { $_ -clike 'start:*' }) -join ',' }
+        function Get-SfNoiseLabelCalls { param($Gh, [int]$From = 0) @($Gh.calls | Select-Object -Skip $From | Where-Object { $_ -cmatch '^(POST|DELETE) .*/issues/7/labels' } | ForEach-Object { [uri]::UnescapeDataString(($_ -creplace 'repos/contoso/target/issues/7/labels/?', '')).Trim() }) }
+        function New-SfNoiseBuilt {
+            <# Job 7 at Building: the cloud builder claimed its start and ended, and its start label is still there. #>
+            param([string[]]$More = @())
+            $g = New-SfNoiseGitHub -Labels (@('factory:building', 'round:1', 'worker:claude-cloud-builder', 'start:builder') + $More)
+            Add-SfNoiseStart $g
+            Add-SfNoiseClaim $g
+            Add-SfNoiseBuilt $g
+            $g
+        }
+    }
+
+    It 'two rounds, as measured in the sandbox: each worker start gives one session, and no other label gives one' {
+        # The same life gave 4 more builder sessions and 3 more reviewer
+        # sessions on 2026-12-30, with the start labels left on.
+        $g = New-SfNoiseGitHub
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        @($g.sessions) | Should -Be @('start:builder')
+        Add-SfNoiseClaim $g
+        Add-SfNoiseBuilt $g
+        Invoke-SfNoiseRun $g
+        @($g.sessions) | Should -Be @('start:builder', 'start:reviewer')
+        Add-SfNoiseClaim $g -Kind reviewer -Commit $script:noiseHead1
+        Add-SfNoiseVerdict $g 'FIX FIRST' $script:noiseHead1
+        Invoke-SfNoiseRun $g
+        $g.issues['7'].labels | Should -Contain 'round:2'
+        @($g.sessions) | Should -Be @('start:builder', 'start:reviewer', 'start:builder')
+        Add-SfNoiseClaim $g -Round 2 -Commit $script:noiseHead1
+        Add-SfNoiseBuilt $g -Round 2 -From $script:noiseHead1 -Head $script:noiseHead2
+        Invoke-SfNoiseRun $g
+        Add-SfNoiseClaim $g -Kind reviewer -Round 2 -Commit $script:noiseHead2
+        Add-SfNoiseVerdict $g 'SHIP' $script:noiseHead2
+        Invoke-SfNoiseRun $g
+        $g.issues['7'].labels | Should -Contain 'factory:ci'
+        @($g.sessions) | Should -Be @('start:builder', 'start:reviewer', 'start:builder', 'start:reviewer')
+        Get-SfNoiseStartLabels $g | Should -BeExactly ''
+    }
+
+    It 'the old start label goes before the first add, and the new start label is the last label of the step' {
+        $g = New-SfNoiseBuilt
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        # start:reviewer is removed before the start record too, as at each start.
+        Get-SfNoiseLabelCalls $g | Should -Be @('DELETE start:builder', 'POST', 'DELETE factory:building', 'DELETE start:reviewer', 'POST')
+        $g.labelAdded | Should -Be @('factory:review|1', 'start:reviewer|2')
+    }
+
+    It 'a claim takes the label off while the worker still runs: one removal, then no run writes to the job, and a label of another account starts no session' {
+        $g = New-SfNoiseGitHub
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly 'start:builder' -Because 'no run claimed the worker yet'
+        Add-SfNoiseClaim $g
+        $from = $g.calls.Count
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly ''
+        # The claim of the lock, the removal and the release: no status write.
+        @($g.calls | Select-Object -Skip $from | Where-Object { $_ -notlike 'GET *' }) | Should -Be @(
+            'POST repos/contoso/target/issues/1/comments'
+            'DELETE repos/contoso/target/issues/7/labels/start%3Abuilder'
+            'POST repos/contoso/target/issues/1/comments'
+        )
+        $writes = $g.writes
+        foreach ($i in 1..3) { Invoke-SfNoiseRun $g }
+        $g.writes | Should -Be $writes -Because 'the repair does not write the label of a claimed worker again'
+        $null = Invoke-SfFakeRest -Gh $g -Method POST -Path 'repos/contoso/target/issues/7/labels' -Body @{ labels = @('team:docs') }
+        @($g.sessions) | Should -Be @('start:builder')
+        @(Get-SfStarts $g).Count | Should -Be 1
+    }
+
+    It 'the claim of a stranger takes no label off' {
+        $g = New-SfNoiseGitHub
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        Add-SfNoiseClaim $g -Login 'contoso-visitor'
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly 'start:builder'
+    }
+
+    It 'the start label of the Copilot cloud agent comes off after its claim, and the repair writes it no more' {
+        $g = New-SfNoiseGitHub -Labels @('factory:building', 'round:1', 'worker:copilot-coding-agent', 'start:copilot-cloud-agent')
+        Add-SfNoiseStart $g -Type 'copilot-coding-agent'
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly 'start:copilot-cloud-agent'
+        Add-SfNoiseClaim $g -Type 'copilot-coding-agent'
+        Invoke-SfNoiseRun $g
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly ''
+    }
+
+    It 'two starts in one step: the second start label gives one more session of the first task (what remains)' {
+        $g = New-SfNoiseBuilt -More @('risk:risky')
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        @(Get-SfStarts $g).Count | Should -Be 3
+        @($g.sessions | Sort-Object) | Should -Be @('start:reviewer', 'start:reviewer', 'start:security-reviewer')
+    }
+
+    It 'a merge by another hand: every start label goes before Merged is added, also the one of a reviewer that never started' {
+        $g = New-SfNoiseGitHub -Labels @('factory:ci', 'round:1', 'worker:claude-cloud-builder', 'start:reviewer', 'start:builder', 'scope:one-job', 'complexity:simple')
+        $g.refs['refs/heads/factory/job-7'] = $script:noiseHead1
+        Add-SfNoiseVerdict $g 'SHIP' $script:noiseHead1
+        Add-SfNoiseStart $g -Kind 'security-reviewer' -Commit $script:noiseHead1
+        $null = Add-SfFakePull -Gh $g -Head $script:noiseHead1 -State 'closed' -MergedAt '2026-11-29T12:00:00Z'
+        Add-SfFakeCiResult -Gh $g -Commit $script:noiseHead1
+        $g.issues['7'].labels.Add('start:security-reviewer')
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        # The history of the job stays: state, round, work type and job facts.
+        Get-SfLabelsSorted $g | Should -BeExactly 'complexity:simple,factory:merged,round:1,scope:one-job,worker:claude-cloud-builder'
+        @($g.sessions).Count | Should -Be 0
+    }
+
+    It 'a job at <State> whose worker never started: the start label goes, and the repair writes none' -ForEach @(@{ State = 'stopped' }, @{ State = 'merged' }) {
+        $g = New-SfNoiseGitHub -Labels @("factory:$State", 'round:1', 'worker:claude-cloud-builder', 'start:builder')
+        Add-SfNoiseStart $g
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly ''
+        $g.issues['7'].labels | Should -Contain "factory:$State"
+        @($g.sessions).Count | Should -Be 0
+    }
+
+    It 'a removal that GitHub refuses one time is tried again before the add: no more session' {
+        $g = New-SfNoiseBuilt
+        $script:noiseRefused = 0
+        $g.failOn = { param($m, $p) if ($m -eq 'DELETE' -and $p -like '*start%3Abuilder' -and $script:noiseRefused -lt 1) { $script:noiseRefused++; return $true }; $false }
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        $script:noiseRefused | Should -Be 1
+        @($g.sessions) | Should -Be @('start:reviewer')
+    }
+
+    It 'a removal that GitHub always refuses stops no job: the reviewer starts, and nothing waits for the owner' {
+        $g = New-SfNoiseBuilt
+        $g.failOn = { param($m, $p) $m -eq 'DELETE' -and $p -like '*start%3Abuilder' }
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        $g.issues['7'].labels | Should -Contain 'factory:review'
+        $g.issues['7'].labels | Should -Contain 'start:reviewer'
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+    }
+
+    It 'a run with a failed read removes no start label: its one write is the count' {
+        $g = New-SfNoiseBuilt
+        $g.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/git/matching-refs/*' }
+        Use-SfFakeGitHub $g
+        Invoke-SfNoiseRun $g
+        Get-SfNoiseStartLabels $g | Should -BeExactly 'start:builder'
+        Get-SfNoiseLabelCalls $g | Should -BeNullOrEmpty
+    }
+
+    Context 'kill and resume at every write (hard rule 3)' {
+        BeforeAll {
+            function New-SfNoiseBuiltLife {
+                <# The same job, with the coordinator's own start and status comment: the label repair reads that status. #>
+                $g = New-SfNoiseGitHub
+                Use-SfFakeGitHub $g
+                Invoke-SfNoiseRun $g
+                Add-SfNoiseClaim $g
+                Add-SfNoiseBuilt $g
+                $g.sessions.Clear()
+                $g.labelAdded.Clear()
+                $g
+            }
+        }
+
+        It 'the two lives have the writes that these tests stop between' {
+            $g = New-SfNoiseBuiltLife
+            $before = $g.writes
+            Invoke-SfNoiseRun $g
+            # claim, start:builder remove, label add, label remove,
+            # start:reviewer remove, start record, start label add, status,
+            # release.
+            $g.writes - $before | Should -Be 9
+            # A builder that a run claimed, and that still runs: claim,
+            # start:builder remove, release.
+            $g = New-SfNoiseGitHub
+            Use-SfFakeGitHub $g
+            Invoke-SfNoiseRun $g
+            Invoke-SfNoiseRun $g
+            Add-SfNoiseClaim $g
+            $before = $g.writes
+            Invoke-SfNoiseRun $g
+            $g.writes - $before | Should -Be 3
+        }
+
+        It 'the builder ended, and a run stops before write <K>: one reviewer start, one reviewer session, and no builder session' -ForEach @(1..9 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfNoiseBuiltLife
+            $g.killAt = $g.writes + $K
+            Invoke-SfNoiseRun $g
+            $g.dead | Should -BeTrue
+            $g.dead = $false; $g.killAt = 0
+            foreach ($i in 1..4) { Invoke-SfNoiseRun $g }
+            Get-SfLabelsSorted $g | Should -BeExactly 'factory:review,round:1,start:reviewer,worker:claude-cloud-builder'
+            @(Get-SfStarts $g).Count | Should -Be 2 -Because 'no worker starts twice'
+            @($g.sessions) | Should -Be @('start:reviewer')
+            @($g.labelAdded | Where-Object { $_ -clike 'start:*' }) | Should -Be @('start:reviewer|2') -Because 'the label comes after the start record'
+            (Get-SfLockLines $g)[-1] | Should -BeExactly 'release job 7'
+        }
+
+        It 'the builder was claimed and runs, and a run stops before write <K>: the label is gone, and no worker starts again' -ForEach @(1..3 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfNoiseGitHub
+            Use-SfFakeGitHub $g
+            Invoke-SfNoiseRun $g
+            Invoke-SfNoiseRun $g
+            Add-SfNoiseClaim $g
+            $g.killAt = $g.writes + $K
+            Invoke-SfNoiseRun $g
+            $g.dead | Should -BeTrue
+            $g.dead = $false; $g.killAt = 0
+            foreach ($i in 1..3) { Invoke-SfNoiseRun $g }
+            Get-SfLabelsSorted $g | Should -BeExactly 'factory:building,round:1,worker:claude-cloud-builder'
+            @(Get-SfStarts $g).Count | Should -Be 1
+            @($g.sessions) | Should -Be @('start:builder')
         }
     }
 }

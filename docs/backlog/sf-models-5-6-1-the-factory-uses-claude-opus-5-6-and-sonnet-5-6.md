@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-30 from an owner request. Kind: catalogue, templates and documents.
 
-> **Open board** | Stage 1: pieces | 40 | **SF-MODELS-5-6-1** | **Claude Opus 5.6 and Sonnet 5.6 are out, and each Claude work type still names version 5.5** |
+> **Open board** | Stage 1: pieces | 2 | **SF-MODELS-5-6-1** | **Claude Opus 5.6 and Sonnet 5.6 are out, and each Claude work type still names version 5.5** |
 
 ## What is wrong
 

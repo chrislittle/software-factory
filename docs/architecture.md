@@ -37,7 +37,7 @@ The factory has four places.
   Both hosts run one entry point, `Invoke-SfCoordinatorRun`.
   The cloud scheduled task also runs once an hour. The GitHub Actions workflow has no schedule, and the install only offers one in Your actions.
 - **The workers.** The coordinator starts a worker with a start record, a comment on the job ticket.
-  For a work type in Anthropic's cloud, the coordinator then adds the label `start:<kind>`.
+  For a work type in Anthropic's cloud, the coordinator then adds the label `start:<kind>`. It removes the label when a run claimed the worker.
   That label event starts the work type's own cloud scheduled task, which runs `Invoke-SfCloudWorkerStart` ([SF-WORKER-START-CLOUD-1](backlog/sf-worker-start-cloud-1-the-cloud-scheduled-task-of-a-cloud-work-type.md)).
   This start ran once in the sandbox, and it is not proven end to end ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
   On the PC, `Invoke-SfPcWorkerRun` reads the start records of the PC work types and runs their scripts ([SF-WORKER-START-PC-1](backlog/sf-worker-start-pc-1-the-pc-command-and-the-scripts-of-the-pc-work-types.md)).
@@ -78,6 +78,7 @@ One coordinator run does these things for one job:
 
 "The coordinator starts a worker" means one thing in the code today: it posts the start record, a comment on the job ticket.
 For a work type in Anthropic's cloud, it removes an old `start:<kind>` label first, and adds the label after the start record.
+The label comes off when a run claimed the worker or the worker ended, and the coordinator tries this before it adds another label ([design section 7](design.md)).
 The label only makes an event. The cloud worker task reads the start record, never the label, as the start.
 
 | Move | The code that decides it | The code that does it |
@@ -444,7 +445,7 @@ The PC, the session and the control panel hold no state of a job (design rule 4)
 | Waits for the owner | The label `factory:needs-owner`, beside the state label |
 | The reason, the checks, the count and the time of failed reads, and the read wait mark | The status comment of the job ticket |
 | A worker that runs, and its result | A start record and an end record, comments on the job ticket |
-| The start of a cloud worker | The label `start:<kind>`, which only makes an event, and claim comments on the job ticket |
+| The start of a cloud worker | The label `start:<kind>`, which only makes an event and comes off after the claim, and claim comments on the job ticket |
 | A review verdict | A record comment with `Verdict:` and the commit it reviewed |
 | The pause | The label `factory:paused` on the Factory control issue, set by an owner |
 | The lock of the cloud scheduled task | Claim and release comments on the lock issue |

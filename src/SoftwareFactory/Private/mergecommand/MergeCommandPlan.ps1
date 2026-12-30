@@ -215,7 +215,9 @@ function Get-SfMergeCommandPlan {
         for that proof (schema guard-decision v3), each as a hashtable.
 
         Returns Outcome, Commit, Lines (plain sentences for the owner),
-        AddLabels, RemoveLabels, StatusBody and StatusCommentId:
+        AddLabels, RemoveLabels, StatusBody, StatusCommentId and StartLabels
+        (the start labels on the job ticket, to remove before a label is
+        added):
         - merge: make the merge call with Commit, then add and remove the
           labels, then write the status comment;
         - finish: the pull request is merged; only the labels and the status
@@ -259,6 +261,9 @@ function Get-SfMergeCommandPlan {
             Outcome = $outcome; Commit = $commit; Lines = @($lines)
             AddLabels = @($add); RemoveLabels = @($remove); StatusBody = $body; StatusCommentId = $commentId
             Dispatch = $dispatch
+            # No worker of a merged job needs a start label
+            # (SF-CLOUD-WORKER-NOISE-1).
+            StartLabels = @(if ($outcome -cin 'merge', 'finish') { $labelNames | Where-Object { Test-SfStartLabelName -Name $_ } })
         }
     }
     $notKnown = { param($why) & $result 'not-known' @($why, 'Nothing changed.') }
@@ -377,7 +382,10 @@ function Get-SfMergeCommandPlan {
         else {
             $lines.Add('The job ticket has no status comment from the coordinator. The coordinator writes it on its next run.')
         }
-        if (-not $add.Count -and -not $remove.Count -and $null -eq $body) {
+        # A start label that an earlier run could not remove is work too: a
+        # merged job ticket has none (SF-CLOUD-WORKER-NOISE-1).
+        $startLeft = @($labelNames | Where-Object { Test-SfStartLabelName -Name $_ }).Count
+        if (-not $add.Count -and -not $remove.Count -and $null -eq $body -and -not $startLeft) {
             $lines.Add('The job is at Merged. Nothing changed.')
             return (& $result 'nothing-to-do' $lines.ToArray() $head)
         }

@@ -104,3 +104,44 @@ measured in the sandbox, and it is not yet in the factory's call.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 **Paused.** On 2026-12-16 the owner restated the scope freeze (design section 14.10): no new part starts until SF-FLOWS-1 records one end-to-end run. This item is paused under the freeze. Its branch stays. The work continues when the freeze ends, or when the owner says so.
+
+## The owner's rule of 2026-12-30: find the models, and move up by itself
+
+The owner wants the factory to find the Claude models of the owner's account, as
+the Copilot list does, with no model written in the code. When a newer model
+comes, the factory uses it by default.
+
+What to build:
+
+- The setting names a family (for example Opus or Sonnet) and the choice "the
+  newest". "The newest" is the default. The owner can name one exact version,
+  and then the factory never changes it.
+- "Newer" stays in the same family. The factory never moves from one family to
+  another by itself, because the price and the use differ.
+- A change takes effect only between two jobs. The factory tests the new model
+  one time first. If that test fails or cannot run, the old model stays, and the
+  app says so.
+- The app shows the model in use, and says when it changed.
+
+Ways to find the models. Read the pages and measure before the choice:
+
+- The Claude API has a list of models, `GET /v1/models`, with the newest first
+  (https://platform.claude.com/docs/en/api/models/list, read 2026-12-30). If the
+  sign-in of a Claude subscription can read it is not verified. The decider has
+  such a sign-in, not an API key.
+- Claude Code can have names that always mean the newest model of a family. If
+  so, the decider can use such a name with no list. Not verified.
+- The model of a cloud scheduled task is a field of the task (design section 7).
+  If that field takes such a name, or if a program of the factory can change it,
+  is not verified. If neither works, the app tells the owner what to change.
+
+SF-MODELS-5-6-1 comes first: it moves the factory to the versions of today.
+
+What it must prove, for this part:
+
+- A newer model of the same family in the list becomes the model of the next
+  job, and never of a job that runs.
+- A newer model of another family changes nothing.
+- A named version stays when a newer one comes.
+- A failed test of the new model keeps the old one, with a line for the owner.
+- A list that cannot be read is Not known and changes nothing.
