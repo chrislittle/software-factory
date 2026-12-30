@@ -85,7 +85,15 @@ session gives him in the conversation.
   text of each one was read back and is the same as the reviewed prompt. Each
   one starts only on its start label, and has no connector. The model is
   Claude Opus 5.5, as the registry says. No task has run yet.
-- Left: the decision on the test record check, the comment limit, the merge, the readiness check, and the CI run
+- Step 8, the test record check: the owner decided on 2026-12-30 that it is
+  off for the first job. The second flow of SF-FLOWS-1 turns it on.
+- The comment limit waits until the first job is done. Nobody knows if a
+  GitHub App can comment under the limit, and a refused answer of the decider
+  would stop the first job. Until then, the coordinator workflow starts no
+  run for a comment of a stranger.
+- The control issue has the label `factory:paused` before the merge. So the
+  merge can make a job ticket, and it starts no decider and no worker.
+- Left: the comment limit after the first job, the merge, the readiness check, and the CI run
   that fails on purpose.
 - At the end of the tests, the owner revokes the Claude token of the decider
   (action 16 of `docs/owner-actions.md`).

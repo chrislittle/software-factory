@@ -151,7 +151,8 @@ means that the owner chooses before the item is built.
 
 The recommendation for ranks 18 to 20: the first run goes with the test
 record check off, and the second flow of SF-FLOWS-1 turns it on. The
-owner's decision of 2026-12-03 stands until the owner changes it.
+owner's decision of 2026-12-03 stood until 2026-12-30. On that day the owner
+decided as recommended: the first run goes with the check off.
 
 The gaming check needs no new item: the reviewer templates already ask the
 gaming question (`Templates/bootstrap/agents/reviewer.md`). The settings
