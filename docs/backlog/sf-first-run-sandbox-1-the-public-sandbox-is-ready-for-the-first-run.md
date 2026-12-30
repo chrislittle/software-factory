@@ -81,8 +81,11 @@ session gives him in the conversation.
   are in the bootstrap pull request, so the owner merges one time.
 - Step 6: done before. A cloud scheduled task started on a label of this
   repository on 2026-12-28.
-- Left: the three cloud scheduled tasks, the decision on the test record
-  check, the comment limit, the merge, the readiness check, and the CI run
+- Step 7: the three cloud scheduled tasks are made, after the owner's yes. The
+  text of each one was read back and is the same as the reviewed prompt. Each
+  one starts only on its start label, and has no connector. The model is
+  Claude Opus 5.5, as the registry says. No task has run yet.
+- Left: the decision on the test record check, the comment limit, the merge, the readiness check, and the CI run
   that fails on purpose.
 - At the end of the tests, the owner revokes the Claude token of the decider
   (action 16 of `docs/owner-actions.md`).
