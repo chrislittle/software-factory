@@ -29,8 +29,9 @@ ready. The GitHub Actions coordinator is its host.
    Record its author, if the author is a bot, its head commit and its text.
 4. Read each workflow run of the head commit. Record the event, the status and
    the conclusion of each run. Record if a run waits for an approval.
-5. Read the runs of the coordinator workflow. Record if the pull request
-   started one (event `pull_request_target`), and what that run did.
+5. Read the runs of the coordinator workflow. Record that the pull request
+   started none (SF-ACTIONS-HOST-PRT-POLICY-1), and which event started the
+   next one: the end record, or the finished CI run.
 6. Let the reviewer give SHIP. Record that the job moves to CI, and that the
    coordinator made no pull request.
 7. In a second job, let the reviewer say FIX FIRST. Record that the builder of
@@ -52,8 +53,8 @@ Write no account name and no id into this file (CLAUDE.md hard rule 11).
 
 - The pull request of the cloud builder gets a CI run with no approval, or the
   design section 14.5 says what it needs.
-- The coordinator's run from the `pull_request_target` event of that pull
-  request starts, and does not move the job before the builder's end record.
+- The end record and the finished CI run each start a coordinator run. No run
+  moves the job before the builder's end record.
 - One pull request exists for each job, also after a fix round.
 - The wait with no pull request shows the reason of the step table, and the
   owner's two steps end it.

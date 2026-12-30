@@ -6,9 +6,8 @@ name: Factory coordinator
 #
 # issues, issue_comment, workflow_run and schedule each run the workflow file
 # of the default branch, so a job branch cannot change this file for those
-# events. workflow_dispatch takes the branch the caller
-# chooses: the job's condition below skips every run that is not on the
-# default branch. A branch that changes this file can remove that condition;
+# events. workflow_dispatch takes the branch the caller chooses: the job's
+# condition below skips every run that is not on the default branch. A branch that changes this file can remove that condition;
 # design section 14.5 and SF-ACTIONS-HOST-IDENTITY-1 hold that risk.
 on:
   issues:
@@ -16,9 +15,9 @@ on:
   issue_comment:
     types: [created]
   # No pull request event (SF-ACTIONS-HOST-PRT-POLICY-1). GitHub blocks
-  # pull_request_target in a public repository, and pull_request can run the
-  # workflow file of the job branch. A finished CI run and the comment that
-  # ends a worker's round carry the job.
+  # pull_request_target in a public repository. Which workflow file a
+  # pull_request run takes is not verified. A finished CI run and the comment
+  # that ends a worker's round carry the job.
   workflow_run:
     workflows: ['<ci-workflow-name>']
     types: [completed]
@@ -56,8 +55,8 @@ jobs:
     # schedule has no event payload, and GitHub runs it only on the default
     # branch.
     #
-    # A comment or a new issue of a stranger skips this job (SF-STRANGER-RUNS-1; design section 14.5, Who can start a
-    # run). The finished CI run of a fork's pull request does not skip it
+    # A comment or a new issue of a stranger skips this job
+    # (SF-STRANGER-RUNS-1; design section 14.5, Who can start a run). The finished CI run of a fork's pull request does not skip it
     # (SF-STRANGER-RUNS-2). A comment, and an issue that is opened, count from an
     # account of the repository, from an account in the list (the owners and
     # the trusted sources of the settings file), or from a bot. The run judges

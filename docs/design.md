@@ -9611,9 +9611,8 @@ How it works:
 Measured 2026-11-29 in `factory-sandbox` (SF-CLOUD-BUILDER-1): a Claude cloud
 builder opened a pull request through the REST interface, and `CI result`
 passed on the push run and on the pull request run. Not measured: this
-command in a cloud session, a CI run with no approval in the public sandbox,
-and the coordinator's own run from that pull request
-(SF-ACTIONS-HOST-PR-SANDBOX-1).
+command in a cloud session, and a CI run with no approval in the public
+sandbox (SF-ACTIONS-HOST-PR-SANDBOX-1).
 
 **How the workflow gets the factory code** (SF-ACTIONS-HOST-1). The
 factory repository can be private. Measured 2026-11-29: a Claude cloud scheduled task
@@ -9779,10 +9778,9 @@ and its write, the pull request stays on the commit that was read (section
 `.github/workflows/factory-coordinator.yml` in the target):
 
 - It starts on: an issue opened, labeled, unlabeled or closed; an issue
-  comment; a finished run of
-  the target's CI workflow (`workflow_run`); `workflow_dispatch`; and an
-  hourly schedule only when the owner adds it (No schedule by default,
-  above).
+  comment; a finished run of the target's CI workflow (`workflow_run`);
+  `workflow_dispatch`; and an hourly schedule only when the owner adds it (No
+  schedule by default, above).
 - The issue of a run: the event's issue number, else the dispatch input,
   else `none`. A comment on a pull request names the pull request there, and
   the run steps only the job of that pull request. A `workflow_run` run gets
@@ -9809,7 +9807,8 @@ and its write, the pull request stays on the commit that was read (section
   | A reviewer gives its verdict | the verdict record (a comment) |
   | It has a merge conflict, so GitHub runs no CI on it | the last comment on the job ticket. When main moved later, the finished CI run on main |
   | The merge command or the merge workflow merges it | nothing is needed: the merge writes the Merged label and the status comment itself. The CI run on main then starts a run for the other jobs |
-  | A person closes it with no merge, or pushes a commit that gets no CI run | nothing at once. The next event of the target starts a run, and that run reads the pull request |
+  | A person closes it with no merge, or pushes a commit that gets no CI run | nothing at once. The next event on this job ticket, or the next finished CI run of the target, steps the job, unless it waits for the owner |
+  | A person merges it by hand on GitHub | the finished CI run on main, when the job ticket is still open. When the merge closed the job ticket, no run steps it, as before |
   | The Copilot cloud agent pushes to it | the finished CI run, when CI runs without an approval. Its end was never a pull request event |
 
 - The run checks out only `.factory/module/` at its own commit, which is on

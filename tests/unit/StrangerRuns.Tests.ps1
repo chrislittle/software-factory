@@ -1,8 +1,9 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
-# SF-STRANGER-RUNS-1 (review finding SR-04): a stranger's comment, new issue
-# or fork pull request event steps no job on a public target (design section
-# 14.5, Who can start a run; section 13, The comment limit). The other ways
-# are open (SF-STRANGER-RUNS-2).
+# SF-STRANGER-RUNS-1 (review finding SR-04): a stranger's comment or new
+# issue steps no job on a public target (design section 14.5, Who can start a
+# run; section 13, The comment limit). No pull request event starts the
+# workflow (SF-ACTIONS-HOST-PRT-POLICY-1; ActionsHost.Tests.ps1). The other
+# ways are open (SF-STRANGER-RUNS-2).
 #
 # The condition of the coordinator workflow is RUN here with event payloads
 # (_GitHubExpression.ps1), from the text the bootstrap writes. The list of
