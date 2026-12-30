@@ -93,7 +93,17 @@ session gives him in the conversation.
   run for a comment of a stranger.
 - The control issue has the label `factory:paused` before the merge. So the
   merge can make a job ticket, and it starts no decider and no worker.
-- Left: the comment limit after the first job, the merge, the readiness check, and the CI run
-  that fails on purpose.
+- Step 9: the owner merged the bootstrap pull request (merge commit
+  f975263c). CI on main passed. The first coordinator run after a finished CI
+  run passed too, and it made job ticket 11 for LC-MISSING-FILE-1.
+- GitHub blocked the coordinator run of the pull request event, because the
+  repository is public (SF-ACTIONS-HOST-PRT-POLICY-1). The factory stays
+  paused until that is fixed, so the first job shows no blocked run.
+- The readiness check after the merge: each line that the first job needs is
+  Passed. Missing are Branch protection, Merge identity, Merge environment,
+  Reviewer identity, Comment limit and Worker admin rights. No PC worker is
+  on.
+- Left: the pull request event, the CI run that fails on purpose, and the
+  comment limit after the first job.
 - At the end of the tests, the owner revokes the Claude token of the decider
   (action 16 of `docs/owner-actions.md`).
