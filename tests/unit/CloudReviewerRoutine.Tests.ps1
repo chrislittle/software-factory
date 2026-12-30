@@ -142,6 +142,13 @@ Describe 'the prompt of the Claude cloud <Who>' -ForEach $script:roles {
             )) { $flatStep.Contains($sentence) | Should -BeTrue -Because $sentence }
     }
 
+    It 'step 10 keeps a file name of the branch in single quotes, and puts a name that can end them in no command' {
+        $step = ConvertTo-SfFlat (Get-SfPromptStep $script:prompt 10)
+        $step.Contains('`git show ''START:<path>''`') | Should -BeTrue
+        $step.Contains('If a name has a quote, a backslash, a backtick, a `$` or a line break in it, put it in no command, and report the name as a finding.') | Should -BeTrue
+        $script:prompt | Should -Not -Match 'git show START:'
+    }
+
     It 'step 12 posts the failed end with the REST call, from a file, one time' {
         # The proxy of a cloud session refuses gh issue (src/routines/README.md).
         $step = Get-SfPromptStep $script:prompt 12
