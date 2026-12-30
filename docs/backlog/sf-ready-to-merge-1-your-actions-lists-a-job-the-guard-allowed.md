@@ -52,7 +52,10 @@ the status comment said that the guard allowed the merge and which command to
 run. The owner asked for a visible sign.
 
 This item also gives the job ticket a label that says that the job waits for the
-owner's merge, for example `factory:ready-to-merge`:
+owner's merge, for example `ready-to-merge`. The name must not start with
+`factory:`. The reader of a job takes each such label, except
+`factory:needs-owner`, as the state of the job (`Get-SfJobLabelState`), and two
+states read as Not known:
 
 - The coordinator adds it when the guard allows the merge and the owner makes
   the merge call. It removes it on a new commit, on a refusal and after the
@@ -61,5 +64,6 @@ owner's merge, for example `factory:ready-to-merge`:
   guard again on the exact commit (hard rule 12). A test and a mutation check
   prove that a hand-set label merges nothing.
 - With `factoryMergesByItself` true, the factory adds no such label.
-- The label is written with the rule of SF-CLOUD-WORKER-NOISE-1, so it starts no
-  extra cloud session.
+- While a `start:` label is on the job ticket, each added label can start an
+  extra cloud session (SF-CLOUD-WORKER-NOISE-1). So this label goes on only after
+  the start labels are off.

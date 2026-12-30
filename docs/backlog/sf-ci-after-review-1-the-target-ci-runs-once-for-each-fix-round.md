@@ -49,6 +49,13 @@ Read GitHub's pages and measure in the sandbox before the choice. Candidates:
   write, so this needs the security pass;
 - a GitHub App of the owner. This needs the owner's hands and a branch scan.
 
+Two cases need their own answer:
+
+- A reviewer that reads only a pull request, for example Copilot code review,
+  needs a draft pull request first (design section 5, the step table;
+  SF-STEP-DRAFT-PR-1).
+- The Copilot cloud agent opens its own pull request (design section 7).
+
 Decide SF-REVIEW-AFTER-CI-1 with this item: that item asks if the review waits
 for the CI. With this order there is no CI before the review.
 

@@ -9334,13 +9334,13 @@ SF-PAUSE-WAKE-1).
 - When the control issue is also the lock issue and the run uses the comment
   lock, its events wake no job, because each lock comment is such an event. The
   next run with no issue then steps the jobs. The GitHub Actions host uses no
-  comment lock, so there the end of the pause always wakes the jobs.
+  comment lock, so there the end of the pause wakes the jobs.
 - The run reads the pause one time. If that read is Not known, the jobs wait
   for the next event. A job that got `factory:needs-owner` still waits for the
   owner.
-- No part of the factory writes to the control issue after the install, except
-  the lock comments. A part that starts to write there must not wake a run
-  with each write.
+- No coordinator run writes to the control issue, except the lock comments.
+  Start-SfApp writes the pause label there for the owner. A part that starts to
+  write there must not wake a run with each write.
 
 ### 14.3 Each work type has a time limit
 
