@@ -155,21 +155,6 @@ Describe 'the condition of the coordinator workflow: the other events' {
         Test-SfJobRuns (New-SfEvent 'issues' @{ action = $Action; issue = (New-SfAuthored 'contoso-stranger' 'NONE') }) | Should -BeTrue
     }
 
-    It 'skips the job for a pull request from <Where>' -ForEach @(
-        @{ Where = 'a fork'; Repo = @{ full_name = 'contoso-stranger/app' } }
-        @{ Where = 'a fork that is deleted'; Repo = $null }
-    ) {
-        foreach ($action in 'opened', 'synchronize', 'closed') {
-            Test-SfJobRuns (New-SfEvent 'pull_request_target' @{ action = $action; pull_request = @{ head = @{ repo = $Repo } } }) | Should -BeFalse
-        }
-    }
-
-    It 'runs the job for a pull request from a branch of the target, whoever opened it' {
-        # The Copilot cloud agent opens its pull request as a bot.
-        $payload = @{ action = 'opened'; pull_request = @{ head = @{ repo = @{ full_name = 'contoso/app' } }; user = @{ login = 'Copilot'; type = 'Bot' }; author_association = 'NONE' } }
-        Test-SfJobRuns (New-SfEvent 'pull_request_target' $payload) | Should -BeTrue
-    }
-
     It 'runs the job for a finished CI run, a dispatch and the schedule' {
         Test-SfJobRuns (New-SfEvent 'workflow_run' @{ action = 'completed' }) | Should -BeTrue
         Test-SfJobRuns (New-SfEvent 'workflow_dispatch') | Should -BeTrue

@@ -9779,21 +9779,41 @@ and its write, the pull request stays on the commit that was read (section
 `.github/workflows/factory-coordinator.yml` in the target):
 
 - It starts on: an issue opened, labeled, unlabeled or closed; an issue
-  comment; a pull request opened, synchronized or closed; a finished run of
+  comment; a finished run of
   the target's CI workflow (`workflow_run`); `workflow_dispatch`; and an
   hourly schedule only when the owner adds it (No schedule by default,
   above).
-- The issue of a run: the event's issue number, else its pull request
-  number, else the dispatch input, else `none`. A `workflow_run` run gets
+- The issue of a run: the event's issue number, else the dispatch input,
+  else `none`. A comment on a pull request names the pull request there, and
+  the run steps only the job of that pull request. A `workflow_run` run gets
   `none` (not verified: SF-INTAKE-SANDBOX-1), so it steps the job tickets
   as the hourly run does, and does intake first (section 4, How intake
   makes a job ticket).
-- It uses `pull_request_target`, not `pull_request`. A `pull_request_target`
-  run takes the workflow file of the default branch (above). It never checks
-  out the pull request's code: it checks out only `.factory/module/` at the
-  run's own commit, which for these events is the last commit on the default
-  branch. So a job branch cannot change the coordinator through a pull
-  request event.
+- **No pull request event starts it** (decided 2026-12-30 by the owner, as
+  the more secure choice; SF-ACTIONS-HOST-PRT-POLICY-1). Until then it
+  started on `pull_request_target`. Since 2026-12-02, GitHub blocks that
+  event in public repositories, unless an Actions policy allows it
+  (https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target,
+  read 2026-12-30). Measured the same day in `factory-sandbox-public`: the
+  close of a pull request from a branch of the repository gave run
+  52828599942, with the conclusion `startup_failure` and no job. The factory
+  asks no owner to allow the event: a workflow with write access would then
+  start on a pull request of any account. It does not use `pull_request`:
+  which workflow file such a run takes is not verified (above). A private
+  target has the same workflow, so there is one behavior to prove.
+- **What carries each pull request step now:**
+
+  | What happens to the pull request | What starts the coordinator |
+  |---|---|
+  | The Claude cloud builder opens it, or pushes to it | the builder's end record (a comment), then the finished CI run |
+  | A reviewer gives its verdict | the verdict record (a comment) |
+  | It has a merge conflict, so GitHub runs no CI on it | the last comment on the job ticket. When main moved later, the finished CI run on main |
+  | The merge command or the merge workflow merges it | nothing is needed: the merge writes the Merged label and the status comment itself. The CI run on main then starts a run for the other jobs |
+  | A person closes it with no merge, or pushes a commit that gets no CI run | nothing at once. The next event of the target starts a run, and that run reads the pull request |
+  | The Copilot cloud agent pushes to it | the finished CI run, when CI runs without an approval. Its end was never a pull request event |
+
+- The run checks out only `.factory/module/` at its own commit, which is on
+  the default branch. It never checks out the code of a pull request.
 - One concurrency group for each repository, with `cancel-in-progress:
   false` and `queue: max`. Two events never run the coordinator together.
   This group is the lock, so the run takes no comment lock.
@@ -9832,16 +9852,15 @@ and its write, the pull request stays on the commit that was read (section
   (SF-ACTIONS-HOST-EVENTS-1).
 - **Who can start a run** (SF-STRANGER-RUNS-1; review finding SR-04). On a
   public target, any GitHub account can comment, open an issue and open a
-  pull request. The same condition skips the job for a stranger in three
+  pull request. The same condition skips the job for a stranger in two
   cases, and in no other (What stays open, below):
   - A comment (`issue_comment`): the job runs when the author association of
     the comment is `OWNER`, `MEMBER` or `COLLABORATOR`, when the login is in
     the list of accounts of the workflow, or when the author is a bot.
   - An issue that is opened (`issues`, `opened`): the same rule, for the
     author of the issue. Every other issue event starts the job.
-  - A pull request (`pull_request_target`): the job runs only when the head
-    branch is in the target itself. The guard takes no pull request from a
-    fork as the pull request of a job (section 5, Merging).
+  A pull request of a stranger starts no run by itself. The guard takes no
+  pull request from a fork as the pull request of a job (section 5, Merging).
 - **The list of accounts** has each login of `owners` and of
   `trustedSources` in the settings file that is not a bot. The bootstrap
   writes it. Why a list: GitHub hides a private organization membership from
@@ -9871,12 +9890,12 @@ and its write, the pull request stays on the commit that was read (section
   | The Claude cloud builder and reviewers | an owner's login, through the GitHub App `claude` | the association, or the list |
   | The reviewer or decider GitHub App | `<app>[bot]` | the trusted sources, in the run |
   | The coordinator (`github-actions[bot]`) | `GITHUB_TOKEN` | nothing: GitHub starts no run (above) |
-  | The Copilot cloud agent | a bot that is no trusted source | nothing: no reader counts its comments. Its pull request and its commits start runs, from a branch in the target |
+  | The Copilot cloud agent | a bot that is no trusted source | nothing: no reader counts its comments. A finished CI run on its commits starts a run |
   | A collaborator | their login | the association |
 
 - What the fields mean, and their source. `comment.author_association`,
-  `comment.user.login`, `comment.user.type`, `issue.author_association`,
-  `pull_request.head.repo` (null when the fork is deleted) are in GitHub's
+  `comment.user.login`, `comment.user.type` and `issue.author_association`
+  are in GitHub's
   published webhook description (the npm packages
   `@octokit/openapi-webhooks-types` 12.2.1 and `@octokit/webhooks-types`
   7.6.1, read 2026-12-24). `==` and `contains` on an array ignore case

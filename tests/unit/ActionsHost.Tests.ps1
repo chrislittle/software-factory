@@ -68,18 +68,21 @@ AfterAll {
 
 Describe 'the coordinator workflow template: what starts it' {
 
-    It 'starts on exactly the events of design section 14.5, and never on pull_request, push or a schedule' {
+    It 'starts on exactly the events of design section 14.5, and never on a pull request event, push or a schedule' {
+        # Changed on purpose by SF-ACTIONS-HOST-PRT-POLICY-1: GitHub blocks
+        # pull_request_target in a public repository, so the coordinator does
+        # not use it on any target.
         # Changed on purpose by SF-ACTIONS-BOOTSTRAP-1 (review): the hourly
         # backstop is opt-in, so the default text has no schedule.
         $on = Get-SfYamlBlock -Lines $script:lines -Key 'on'
-        @(Get-SfChildKey $on) | Should -Be @('issues', 'issue_comment', 'pull_request_target', 'workflow_run', 'workflow_dispatch')
+        @(Get-SfChildKey $on) | Should -Be @('issues', 'issue_comment', 'workflow_run', 'workflow_dispatch')
         $script:text | Should -Not -Match 'cron:'
     }
 
     It 'with -Schedule, adds the schedule before workflow_dispatch, and nothing else' {
         $with = InModuleScope SoftwareFactory { Get-SfCoordinatorWorkflowText -CiWorkflow 'CI' -Schedule }
         $on = Get-SfYamlBlock -Lines @($with -split "`n") -Key 'on'
-        @(Get-SfChildKey $on) | Should -Be @('issues', 'issue_comment', 'pull_request_target', 'workflow_run', 'schedule', 'workflow_dispatch')
+        @(Get-SfChildKey $on) | Should -Be @('issues', 'issue_comment', 'workflow_run', 'schedule', 'workflow_dispatch')
         # Only the schedule lines differ from the default text.
         $extra = @(Compare-Object @($script:text -split "`n") @($with -split "`n") | Where-Object SideIndicator -eq '=>' | ForEach-Object InputObject)
         @(Compare-Object @($script:text -split "`n") @($with -split "`n") | Where-Object SideIndicator -eq '<=').Count | Should -Be 0
@@ -89,7 +92,6 @@ Describe 'the coordinator workflow template: what starts it' {
     It 'takes the activity types <Event>: <Types>' -ForEach @(
         @{ Event = 'issues';              Types = '[opened, labeled, unlabeled, closed]' }
         @{ Event = 'issue_comment';       Types = '[created]' }
-        @{ Event = 'pull_request_target'; Types = '[opened, synchronize, closed]' }
         @{ Event = 'workflow_run';        Types = '[completed]' }
     ) {
         $block = Get-SfYamlBlock -Lines (Get-SfYamlBlock -Lines $script:lines -Key 'on') -Key $Event -Indent 2
@@ -163,12 +165,11 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
     It 'checks out only the module copy, keeps no credential, and never checks out a pull request''s code' {
         $with = Get-SfYamlBlock -Lines $script:lines -Key 'with' -Indent 8
         @($with | ForEach-Object Trim) | Should -Be @('persist-credentials: false', 'sparse-checkout: .factory/module')
-        # Changed on purpose by SF-STRANGER-RUNS-1: the condition of the job
-        # compares the repository of the head branch with this one. Nothing
-        # else names the head of a pull request.
+        # Changed on purpose by SF-ACTIONS-HOST-PRT-POLICY-1: no pull request
+        # event starts the workflow, so no line reads one.
         $steps = $script:text.Substring($script:text.IndexOf("`n    steps:`n"))
-        $steps | Should -Not -Match 'head_ref|pull_request\.head|ref:'
-        @($script:lines | Where-Object { $_ -match 'head_ref|pull_request\.head' }).Count | Should -Be 1
+        $steps | Should -Not -Match 'head_ref|ref:'
+        @($script:lines | Where-Object { $_ -match 'head_ref|event\.pull_request' }) | Should -BeNullOrEmpty
     }
 
     It 'the job runs only on the default branch: a dispatch on a job branch skips it (review finding 2)' {
@@ -202,7 +203,7 @@ Describe 'the coordinator workflow template: the lock, the token and the pins' {
         @($envBlock | ForEach-Object Trim) | Should -Be @(
             'GH_TOKEN: ${{ github.token }}'
             'SF_REPOSITORY: ${{ github.repository }}'
-            "SF_EVENT_ISSUE: `${{ github.event.issue.number || github.event.pull_request.number || inputs.issue || 'none' }}"
+            "SF_EVENT_ISSUE: `${{ github.event.issue.number || inputs.issue || 'none' }}"
             # SF-STRANGER-RUNS-1: the login of a bot that comments.
             "SF_COMMENT_BOT: `${{ github.event.comment.user.type == 'Bot' && (github.event.comment.user.login || 'not known') || '' }}"
         )
