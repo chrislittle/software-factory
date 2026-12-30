@@ -545,6 +545,7 @@ The pause stops every merge and every new worker.
 - Start-SfApp adds the label `factory:paused` to the control issue, or removes it.
 - Start-SfApp writes with the GitHub account that `gh` uses. That account must be in `owners` in the settings file.
 - While the pause is on, the guard refuses every merge, and the coordinator starts no worker.
+- When you remove the pause, the jobs that waited go on. You do nothing else.
 - A worker that already runs does not stop. Its result waits until you remove the pause.
 - To cancel before you choose, click **Cancel** or press Escape.
 

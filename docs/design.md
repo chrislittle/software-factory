@@ -9314,6 +9314,25 @@ SF-PAUSE-WORKERS-1 builds it, with a kill-resume test.
   before it asks or starts the decider. The status comment then says "The
   factory is paused. The coordinator does not ask the decider."
 
+**The end of the pause wakes the jobs** (decided 2026-12-30;
+SF-PAUSE-WAKE-1).
+
+- The removed label is an event of the control issue, so it starts a
+  coordinator run for that issue. Before this decision, that run did nothing.
+  Each job then waited for its next event. The target has no hourly schedule
+  by default, so that wait could have no end.
+- Now a run for the control issue reads the pause first. When the pause is
+  off, the run does what a run with no issue does (section 5): it does intake
+  and steps the open job tickets.
+- When the pause is on, the run does nothing. When the pause is Not known, the
+  run steps no job and says so.
+- The run looks only at the pause, not at the kind of event. Another event of
+  the control issue, for example the removed release stop, can also start it.
+  A step that ran before does nothing again (hard rule 3), so this is safe.
+- When the control issue is also the lock issue, its events wake no job,
+  because each lock comment is such an event. The next run with no issue then
+  steps the jobs.
+
 ### 14.3 Each work type has a time limit
 
 Decided 2026-11-29 from SF-ARCH-REVIEW-1; the owner can reverse it.
@@ -9783,7 +9802,8 @@ and its write, the pull request stays on the commit that was read (section
   `workflow_dispatch`; and an hourly schedule only when the owner adds it (No
   schedule by default, above).
 - The issue of a run: the event's issue number, else the dispatch input,
-  else `none`. A comment on a pull request names the pull request there, and
+  else `none`. A run for the control issue wakes the jobs when the pause is
+  off (section 14.2). A comment on a pull request names the pull request there, and
   the run steps only the job of that pull request. A `workflow_run` run gets
   `none` (not verified: SF-INTAKE-SANDBOX-1), so it steps the job tickets
   as the hourly run does, and does intake first (section 4, How intake
