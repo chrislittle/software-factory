@@ -9859,8 +9859,9 @@ and its write, the pull request stays on the commit that was read (section
     the list of accounts of the workflow, or when the author is a bot.
   - An issue that is opened (`issues`, `opened`): the same rule, for the
     author of the issue. Every other issue event starts the job.
-  A pull request of a stranger starts no run by itself. The guard takes no
-  pull request from a fork as the pull request of a job (section 5, Merging).
+  No pull request event starts a run. The finished CI run of a stranger's
+  pull request still does (SF-STRANGER-RUNS-2). The guard takes no pull
+  request from a fork as the pull request of a job (section 5, Merging).
 - **The list of accounts** has each login of `owners` and of
   `trustedSources` in the settings file that is not a bot. The bootstrap
   writes it. Why a list: GitHub hides a private organization membership from
