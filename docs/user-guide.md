@@ -408,7 +408,7 @@ If the paths line or the needs line is missing, the job waits for you.
 
 A job ticket is a GitHub issue. The factory works only on a job ticket.
 The coordinator makes one job ticket for each `**OPEN.**` item file on `main`.
-It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`.
+It does this in the run with no issue: a run after a finished CI run of the target, the hourly run, or a run of the coordinator workflow that you start with the issue `none`. It also does this when you remove the pause.
 The job ticket gets the label `factory:to-sort`, and its text names the item file.
 When GitHub already lists the new job ticket, the coordinator writes the job facts that the risk rules give in the same run. If not, the next run writes them.
 The decider gives the other job facts, and it says if the job is for the factory. When it says yes, the coordinator moves the job to Ready. The decider workflow is not proven yet. Until you set it up and accept it, the job waits for you. The factory's docs/owner-actions.md, action 16, gives the steps.
@@ -545,6 +545,7 @@ The pause stops every merge and every new worker.
 - Start-SfApp adds the label `factory:paused` to the control issue, or removes it.
 - Start-SfApp writes with the GitHub account that `gh` uses. That account must be in `owners` in the settings file.
 - While the pause is on, the guard refuses every merge, and the coordinator starts no worker.
+- When you remove the pause, the jobs that waited for its end go on. A job that waits for you still waits for you.
 - A worker that already runs does not stop. Its result waits until you remove the pause.
 - To cancel before you choose, click **Cancel** or press Escape.
 
