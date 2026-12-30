@@ -55,13 +55,18 @@ function Get-SfWorkerStartRecordRead {
         coordinator that nobody edited.
     .DESCRIPTION
         The one check for each command that a worker runs with the comment id
-        of its start record: Get-SfWorkerJobText and Open-SfJobPullRequest
-        (SF-ACTIONS-HOST-PR-1). The parameters are those of
+        of its start record: Get-SfWorkerJobText, Open-SfJobPullRequest
+        (SF-ACTIONS-HOST-PR-1) and Publish-SfReviewRecord
+        (SF-CLOUD-REVIEWERS-1). The parameters are those of
         Get-SfWorkerJobTextAnswer.
 
         Returns Reason ($null when the start record counts), Worker (as
         Get-SfJobWorkers gives it), Start (the comment) and Sources (the
-        trusted sources in the shape that the record readers take).
+        trusted sources in the shape that the record readers take). An unedited
+        start record that has its end record gives Reason and also Worker,
+        Start and Sources: a second run of Publish-SfReviewRecord then finds
+        the record that the first run posted. Reason still means that the
+        start record does not count.
     #>
     [CmdletBinding()]
     param(
@@ -89,8 +94,8 @@ function Get-SfWorkerStartRecordRead {
     if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) {
         return (& $refuse 'The start record changed after the coordinator wrote it.')
     }
-    if ($mine[0]['state'] -cne 'running') { return (& $refuse 'The start record has its end record.') }
-    [pscustomobject]@{ Reason = $null; Worker = $mine[0]; Start = $start; Sources = $sources }
+    $ended = if ($mine[0]['state'] -cne 'running') { 'The start record has its end record.' } else { $null }
+    [pscustomobject]@{ Reason = $ended; Worker = $mine[0]; Start = $start; Sources = $sources }
 }
 
 function Get-SfWorkerJobTextAnswer {

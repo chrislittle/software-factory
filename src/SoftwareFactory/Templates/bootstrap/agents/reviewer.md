@@ -95,6 +95,9 @@ passes the tests but does not do what a sentence says games the checks.
 3. Every claim in the Done section, against the code.
 4. Each new test: could it pass with the old code? Break one new rule, run its
    test, and put the code back.
+   If your prompt says that you run no code of the branch, run no test and no
+   script of it. Read the code and the tests, and decide from them. Never report
+   that a test passed or failed then.
 5. Every failure branch, as well as the success path.
 6. Every gap that is not fixed has its own item file.
 
@@ -102,6 +105,7 @@ passes the tests but does not do what a sentence says games the checks.
 
 Post the whole report as one comment on the job ticket. That comment is your record.
 Post it yourself, with the account that your session runs as. The coordinator never posts a record for you.
+If your prompt names a command that posts the report, write the report to a file with no record line, and run that command. It adds the record line and posts the comment. Never post the report in another way then.
 
 The first line is exactly `Verdict: SHIP` or `Verdict: FIX FIRST`. The
 factory reads that line as your verdict.

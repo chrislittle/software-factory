@@ -65,3 +65,17 @@ Anthropic's cloud. Their scripts are not built (SF-CLOUD-REVIEWERS-1). The
 samples in `schemas/samples/` still set the PC reviewers on, and the design
 part of this item (where a reviewer runs by default, and the identity
 probe) is still open.
+
+## Decision of the owner (2026-12-30)
+
+The Claude reviews run in Anthropic's cloud: the Claude reviewer and the
+Claude security reviewer. The owner decided it after a picture of where each
+part of the factory runs. It is in design section 12. The scripts and the
+prompts are built (SF-CLOUD-REVIEWERS-1), and no sandbox run measured them.
+
+So the host question of this item is answered for Claude. Still open here:
+the samples in `schemas/samples/`, which set the PC reviewers on (about 70
+coordinator tests read the sample and its reviewer keys); the test
+that fails on an entry with `runsOn` `pc` and `on` true; the identity probe
+(SF-FIRST-RUN-SANDBOX-1 records the identity of each reviewer's record); and
+the host of a GitHub Copilot reviewer.

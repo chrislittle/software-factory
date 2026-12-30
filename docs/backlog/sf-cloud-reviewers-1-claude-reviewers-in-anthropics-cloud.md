@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-02 by SF-README-CLOUD-BUILDER-1. Kind: work types.
 
-> **Open board** | Stage 1: pieces | 13 | **SF-CLOUD-REVIEWERS-1** | **A Claude job can be built in Anthropic's cloud but not reviewed there, because the scripts of the two Claude cloud reviewers are not built** |
+> **Open board** | Stage 1: pieces | 13 | **SF-CLOUD-REVIEWERS-1** | **The two Claude cloud reviewers are built, and no sandbox run shows that one reviews a job and writes its record** |
 
 ## What it is
 
@@ -59,3 +59,56 @@ task, not for a reviewer. So the sandbox run of this item also records the
 login and the `performed_via_github_app` of each reviewer's comment. If they
 are not the owner's login and `claude`, `Get-SfReviewerPlacePost` and the
 table of design section 5 (Where each reviewer posts from) change.
+
+## Decision of the owner (2026-12-30)
+
+The Claude reviews run in Anthropic's cloud: the Claude reviewer and the
+Claude security reviewer. The owner decided it after a picture of where each
+part of the factory runs. It is in design section 12.
+
+## Built (2026-12-30)
+
+Branch: `feat/sf-cloud-reviewers-1-claude-reviewers-in-the-cloud`. The item
+stays open for the sandbox run.
+
+- The start, status and stop scripts of `claude-cloud-reviewer` and
+  `claude-cloud-security-reviewer`. The bootstrap writes them. The list
+  `pendingTemplates` of `tests/unit/StarterSet.Tests.ps1` is empty.
+- Two fixed prompts, `src/routines/cloud-reviewer.prompt.md` and
+  `src/routines/cloud-security-reviewer.prompt.md`, with their setup steps in
+  `src/routines/README.md`. A reviewer reads the rules from the rules commit
+  of the default branch. It reads the start commit only through git, and it
+  runs no code of the branch.
+- The command `Publish-SfReviewRecord`. It posts the report as the record on
+  the start commit, one time, and reads it back with the guard's own reader.
+- `src/routines/cloud-worker.prompt.md` is for a builder only now. It told a
+  reviewer to post an end record after its verdict, and design section 5
+  forbids that.
+- The two reviewer agent definitions of the bootstrap name the command and
+  the rule that runs no code. A target with older definitions needs the
+  bootstrap again.
+- The two entries in `schemas/samples/work-types.json`, set off. The demo data
+  of the app has the two entries in place of the PC reviewers, set on.
+- Design section 5 (How a Claude cloud reviewer works), section 7 and
+  section 12, the pictures, and the guides.
+
+## Still not proven
+
+Each point needs the sandbox run of SF-FIRST-RUN-SANDBOX-1. Both catalogue
+entries stay to prove, with no `measuredBy`.
+
+1. A label `start:reviewer` and a label `start:security-reviewer` each start
+   one session of the right task, with nothing pressed.
+2. The session ends with no permission prompt. The points to watch: the
+   download of PowerShell, the `git fetch` of step 8, the Write tool in the
+   temporary folder, and the comment.
+3. The `git fetch` lines of step 8 work through the GitHub proxy of the cloud
+   session, also when the clone is shallow. The tests ran them on local
+   repositories only.
+4. The login and the `performed_via_github_app` of each reviewer's record.
+   If they are not the owner's login and `claude`, the guard does not count
+   the record.
+5. The guard reads the verdict on the exact start commit, and the job moves
+   from Review.
+6. The model obeys the prompt: it reviews the start commit, it changes
+   nothing, it pushes nothing, and it reports text that gives it orders.

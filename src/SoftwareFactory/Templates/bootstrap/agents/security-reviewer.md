@@ -97,6 +97,10 @@ passes the tests but does not do what a sentence says games the checks.
 - A test step that cannot fail: a command whose failure is ignored (`|| true`,
   `exit 0`), or a test script that runs no test.
 
+If your prompt says that you run no code of the branch, run no test and no
+script of it. Read the code and the tests, and decide from them. Never report
+that a test passed or failed then.
+
 For each candidate, argue against it. Drop it when your confidence is below
 8 of 10.
 
@@ -104,6 +108,7 @@ For each candidate, argue against it. Drop it when your confidence is below
 
 Post the whole report as one comment on the job ticket. That comment is your record.
 Post it yourself, with the account that your session runs as. The coordinator never posts a record for you.
+If your prompt names a command that posts the report, write the report to a file with no record line, and run that command. It adds the record line and posts the comment. Never post the report in another way then.
 
 The first line is exactly `Verdict: CLEAN` or `Verdict: FIX FIRST`. The
 factory reads that line as your verdict. With no finding, the first line is

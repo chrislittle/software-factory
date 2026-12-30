@@ -46,8 +46,9 @@ the owner. The prompt forbids it.
 
 ## The cloud worker task
 
-One cloud scheduled task for each work type that runs in Anthropic's cloud,
-in each target repository (design section 7, How a worker starts).
+One cloud scheduled task for each builder work type that runs in Anthropic's
+cloud, in each target repository (design section 7, How a worker starts).
+The reviewers have their own prompts (The cloud reviewer tasks, below).
 
 - Prompt: the text of `src/routines/cloud-worker.prompt.md`, with
   `<owner>/<repo>` replaced by the target repository and `<work type>`
@@ -100,8 +101,64 @@ branch of the target, at the paths that the work-type registry names. The
 templates for the Claude cloud builder are in
 `src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-builder/`.
 
-The step of the prompt that gets PowerShell is the same in both prompts.
-Change both together.
+The step of the prompt that gets PowerShell is the same in all four prompts.
+Change them together.
+
+## The cloud reviewer tasks
+
+Two cloud scheduled tasks in each target repository: one for the Claude cloud
+reviewer, and one for the Claude cloud security reviewer (design section 5,
+Who writes each record; SF-CLOUD-REVIEWERS-1). No sandbox run has used them
+yet (SF-FIRST-RUN-SANDBOX-1).
+
+| | Reviewer | Security reviewer |
+|---|---|---|
+| Work type | `claude-cloud-reviewer` | `claude-cloud-security-reviewer` |
+| Prompt | `src/routines/cloud-reviewer.prompt.md` | `src/routines/cloud-security-reviewer.prompt.md` |
+| Label of the trigger | `start:reviewer` | `start:security-reviewer` |
+
+Make each task with these values:
+
+1. Prompt: the text of the prompt file, with `<owner>/<repo>` replaced by the
+   target repository. Nothing else changes: the work type is in the text.
+2. Repositories: the software-factory repository and the target repository.
+3. Trigger: the target's issue events, the action `labeled` only, with the
+   filter "issue labels include" and the label of the table. No schedule.
+4. Tools: Bash, Read, Glob, Grep and Write. Write is for the report file, in
+   a new temporary folder. Do not give Edit: a reviewer changes no code.
+5. Connectors: none. Make the task with `clear_mcp_connections: true`, as the
+   coordinator routine.
+6. Environment: the "Default" cloud environment. A reviewer downloads only
+   the pinned PowerShell file.
+
+The start, status and stop scripts must be on the default branch of the
+target. The bootstrap writes them. Their templates are in
+`src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-reviewer/`
+and `src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-security-reviewer/`.
+Update the agent definitions of the target with the bootstrap too: an older
+reviewer definition does not name the command that posts the record.
+
+What the prompt makes sure of:
+
+- The reviewer takes its rules from the default branch. Step 8 checks out the
+  rules commit of the start record, and reads the branch only through git.
+- The reviewer reviews one commit: the start commit. The record line names
+  that commit, and the guard takes the record for no other one.
+- The reviewer runs no code of the branch. The session holds the owner's
+  GitHub access, so a script of the branch could use it. CI runs the tests.
+- The report goes from a file to the job ticket with
+  `Publish-SfReviewRecord`. No text of the branch gets into a shell command.
+  The command posts at most one comment.
+- The reviewer writes no code, and it pushes nothing and merges nothing.
+
+Why no permission prompt is expected: the page of the cloud scheduled tasks
+says that a session "begins in auto mode unless auto mode is unavailable"
+(https://code.claude.com/docs/en/routines.md, read 2026-12-30). In auto mode
+a classifier, not a prompt, checks an action. A prompt can still come from an
+ask rule, or after the classifier blocked 3 actions in a row or 20 in total
+(https://code.claude.com/docs/en/permission-modes.md, read 2026-12-30). So the
+target must have no ask rule in `.claude/settings.json` for `git`, `pwsh` or
+`gh`. That a run ends with no permission prompt is to prove in the sandbox.
 
 ## The pinned PowerShell version
 
@@ -132,14 +189,15 @@ To change the version:
 
 1. Read the new release's `hashes.sha256` file. It is UTF-16 text.
 2. Change the `url=` line and the `sha256=` line together, in one branch,
-   in both prompts.
-3. Run `tests/unit/CoordinatorRoutine.Tests.ps1` and
-   `tests/unit/CloudWorkerRoutine.Tests.ps1`.
-4. After the review, paste the new prompt into the cloud scheduled task.
+   in all four prompts.
+3. Run `tests/unit/CoordinatorRoutine.Tests.ps1`,
+   `tests/unit/CloudWorkerRoutine.Tests.ps1` and
+   `tests/unit/CloudReviewerRoutine.Tests.ps1`.
+4. After the review, paste each new prompt into its cloud scheduled task.
 
 ## The pinned test tools
 
-The cloud worker prompt only. The coordinator runs no tests.
+The cloud worker prompt only. The coordinator and the reviewers run no tests.
 
 The proxy of the "Default" cloud environment refuses
 `www.powershellgallery.com` (HTTP 403) and `www.nuget.org/api/v2`. The
@@ -169,8 +227,8 @@ the last change. If a test fails, the builder tries to fix it. Then the
 builder pushes, also when a test still fails, and its end record says
 `finished`. It never keeps its commits back: CI fails on that head, and the
 step table sends the job back to a builder (design section 7, The test
-tools of a cloud worker). A reviewer and a security reviewer never push.
-The second line of every end record says what the tests did:
+tools of a cloud worker).
+The second line of every end record of a builder says what the tests did:
 `Tests: passed.`, `Tests: failed.` or `Tests: not run.`. The coordinator
 reads only the first line, so the second line is for the owner. CI runs
 the tests again after the push.

@@ -1368,14 +1368,14 @@ window.SF_DEMO_SNAPSHOT = {
               ]
             },
             {
-              "key": "claude-reviewer",
-              "name": "Claude reviewer",
+              "key": "claude-cloud-reviewer",
+              "name": "Claude cloud reviewer",
               "roles": [
                 "reviewer"
               ],
-              "product": "Claude Code, with the target's reviewer agent",
+              "product": "A Claude Code cloud scheduled task, with the target's reviewer agent",
               "model": "Claude Opus 5.5",
-              "runsOn": "pc",
+              "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
               "timeLimitMinutes": 1440,
@@ -1384,9 +1384,9 @@ window.SF_DEMO_SNAPSHOT = {
               "proof": "to-prove",
               "ownerAcceptsUnproven": true,
               "scripts": {
-                "start": ".factory/work-types/claude-reviewer/start.ps1",
-                "status": ".factory/work-types/claude-reviewer/status.ps1",
-                "stop": ".factory/work-types/claude-reviewer/stop.ps1"
+                "start": ".factory/work-types/claude-cloud-reviewer/start.ps1",
+                "status": ".factory/work-types/claude-cloud-reviewer/status.ps1",
+                "stop": ".factory/work-types/claude-cloud-reviewer/stop.ps1"
               },
               "needs": "claude",
               "agentFile": {
@@ -1395,14 +1395,14 @@ window.SF_DEMO_SNAPSHOT = {
               }
             },
             {
-              "key": "claude-security-reviewer",
-              "name": "Claude security reviewer",
+              "key": "claude-cloud-security-reviewer",
+              "name": "Claude cloud security reviewer",
               "roles": [
                 "security-reviewer"
               ],
-              "product": "Claude Code, with the target's security reviewer agent",
+              "product": "A Claude Code cloud scheduled task, with the target's security reviewer agent",
               "model": "Claude Opus 5.5",
-              "runsOn": "pc",
+              "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
               "timeLimitMinutes": 1440,
@@ -1411,9 +1411,9 @@ window.SF_DEMO_SNAPSHOT = {
               "proof": "to-prove",
               "ownerAcceptsUnproven": true,
               "scripts": {
-                "start": ".factory/work-types/claude-security-reviewer/start.ps1",
-                "status": ".factory/work-types/claude-security-reviewer/status.ps1",
-                "stop": ".factory/work-types/claude-security-reviewer/stop.ps1"
+                "start": ".factory/work-types/claude-cloud-security-reviewer/start.ps1",
+                "status": ".factory/work-types/claude-cloud-security-reviewer/status.ps1",
+                "stop": ".factory/work-types/claude-cloud-security-reviewer/stop.ps1"
               },
               "needs": "claude",
               "agentFile": {
