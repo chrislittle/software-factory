@@ -92,7 +92,11 @@ the coordinator at each write of two lives, and the merge command at each
 write after the merge. Two old tests of SF-WORKER-START-CLOUD-1 changed: a
 start with an old label now has one more removal.
 
-**Mutation checks:** MUTATIONS.
+**Mutation checks:** 25 applied, 25 caught. They break the need of a label (the
+claim, the end of the worker, a work type that is not known, the exact names),
+the two places of the removal in the coordinator and their order, the failed
+read, Merged, Stopped, and the removal, its order and its failure in the merge
+command.
 
 **Left, each as its own item:**
 
