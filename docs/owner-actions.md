@@ -316,6 +316,7 @@ and what waits for it.
     23. Click **Add deployment branch or tag rule**. In **Ref type**, keep **Branch**.
         Do not select **Tag**. Type `main`. Click **Add rule**.
     24. Clear **Allow administrators to bypass configured protection rules**.
+        Click **Save protection rules**.
         GitHub says: "Allowing administrators to bypass protection rules is
         only available for public repositories" on GitHub Free, Pro and Team.
     25. Under **Environment secrets**, click **Add environment secret**. In
@@ -487,6 +488,15 @@ and what waits for it.
     14. Click **Install** next to your account.
     15. Select **Only select repositories**. Then select the target repository only.
     16. Click **Install**.
+
+    If the App is already installed on another repository, do these steps
+    in the place of steps 13 to 16 (GitHub, Reviewing and modifying installed
+    GitHub Apps, read 2026-12-30): click your profile picture, then
+    **Settings**. Under **Integrations**, click **Applications**. Click
+    **Installed GitHub Apps**. Next to the App, click **Configure**. Keep
+    **Only select repositories**. In the **Select repositories** list, add
+    the target. Click **Save**.
+
     17. In the build session, give the App name and the App ID. Do not give
         a key: there is none yet.
 
@@ -494,6 +504,9 @@ and what waits for it.
     it only when both conditions above are met (GitHub, Managing private
     keys for GitHub Apps, read 2026-11-29; Deployments and environments,
     read 2026-12-14):
+
+    Do steps 19 to 23 and step 25 first. Then do steps 18, 24 and 26. So the
+    key file is on your PC for a short time only.
 
     18. On the **Edit** page of the App, in the left sidebar, click
         **Credentials**. Then click **Key pairs**. Click **New key**. Your PC
@@ -505,6 +518,7 @@ and what waits for it.
     22. Click **Add deployment branch or tag rule**. In **Ref type**, keep **Branch**.
         Do not select **Tag**. Type `main`. Click **Add rule**.
     23. Clear **Allow administrators to bypass configured protection rules**.
+        Click **Save protection rules**.
     24. Under **Environment secrets**, click **Add environment secret**. In
         the name, type `FACTORY_DECIDER_KEY`. In the value, paste all the
         text of the PEM file. Click **Add secret**.
@@ -520,7 +534,9 @@ and what waits for it.
 
     28. Choose one credential. Do not add both. With both, the workflow uses
         the plan token.
-        - Your Claude plan: in a terminal on your PC, type
+        - Your Claude plan: open a PowerShell window from the Start menu. Do
+          not use the terminal of the Claude app, because the session can read
+          it. In the window, type
           `claude setup-token` and press Enter. Do the steps that it shows.
           Copy the token that it prints. The token lasts one year (Claude
           Code, Authentication, read 2026-12-28).
@@ -553,6 +569,11 @@ and what waits for it.
     - What limits the use: one run for each question, 10 turns of the model,
       and 10 minutes. Nothing counts the use, and nothing stops it at a limit
       for each month (SF-DECIDER-SPEND-1).
+    - To cancel the plan token before its year ends, open
+      https://claude.ai/settings/claude-code (the output of
+      `claude setup-token` gives this address, 2026-12-30). Revoke the token
+      there. Then delete the secret `CLAUDE_CODE_OAUTH_TOKEN` of the
+      environment. Do this when a test target is not used any more.
     - To stop the decider, change `"on"` of that entry to `false`. Then each
       new job waits for you again.
     - When a job shows a fault of the decider, for example after the plan

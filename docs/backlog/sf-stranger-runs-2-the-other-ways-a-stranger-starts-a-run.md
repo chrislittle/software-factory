@@ -46,6 +46,27 @@ no limit on comments, or after the limit ended:
    comment is no proof. Found by the security pass of SF-STRANGER-RUNS-1
    (2026-12-24, Low).
 
+## The owner's question of 2026-12-30
+
+The owner asked if a person on a public repository can open an issue with a
+label that starts the factory. The owner expects public projects that accept
+contributions.
+
+- GitHub's pages, read 2026-12-30: a person needs the triage role to apply a
+  label
+  (https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels).
+  GitHub drops the labels of a new issue made through the REST interface by a
+  person with no push access
+  (https://docs.github.com/en/rest/issues/issues).
+- A template can add its labels to each issue made from it
+  (https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms).
+  The page names no permission for this. So way 5 is the case to close.
+- A proposal for way 5: the readiness check reads the issue templates of the
+  target. It says Missing when one of them sets a label that starts with
+  `factory:` or `start:`.
+- A helper with the triage role can apply each label. The design must say
+  what such a person can start, for a project with helpers.
+
 ## What it must prove
 
 - For way 1: a sandbox payload of a finished CI run from a branch of the

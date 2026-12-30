@@ -66,3 +66,44 @@ session gives him in the conversation.
 - The registry of the install holds the one set of work types of
   SF-FIRST-RUN-LIST-1, and no other work type is on.
 - No real identifier is in the repository (CLAUDE.md hard rule 11).
+
+## Results so far (2026-12-30)
+
+- Steps 1 and 2: done. The practice project is a link checker, with one open
+  item, LC-MISSING-FILE-1.
+- Step 3: the install made 20 labels, the control issue and the bootstrap
+  pull request. The pull request is not merged yet.
+- Step 4 and the credential of step 5: the owner did them before the merge.
+  So the decider is there when the first job comes. The names of the two
+  secrets, the variable, the branch rule and the admin rule were read back
+  through GitHub. Nobody read a value of a secret.
+- Step 5, the work type `decider-workflow`, and step 8, the gaming check: they
+  are in the bootstrap pull request, so the owner merges one time.
+- Step 6: done before. A cloud scheduled task started on a label of this
+  repository on 2026-12-28.
+- Step 7: the three cloud scheduled tasks are made, after the owner's yes. The
+  text of each one was read back and is the same as the reviewed prompt. Each
+  one starts only on its start label, and has no connector. The model is
+  Claude Opus 5.5, as the registry says. No task has run yet.
+- Step 8, the test record check: the owner decided on 2026-12-30 that it is
+  off for the first job. The second flow of SF-FLOWS-1 turns it on.
+- The comment limit waits until the first job is done. Nobody knows if a
+  GitHub App can comment under the limit, and a refused answer of the decider
+  would stop the first job. Until then, the coordinator workflow starts no
+  run for a comment of a stranger.
+- The control issue has the label `factory:paused` before the merge. So the
+  merge can make a job ticket, and it starts no decider and no worker.
+- Step 9: the owner merged the bootstrap pull request (merge commit
+  f975263c). CI on main passed. The first coordinator run after a finished CI
+  run passed too, and it made job ticket 11 for LC-MISSING-FILE-1.
+- GitHub blocked the coordinator run of the pull request event, because the
+  repository is public (SF-ACTIONS-HOST-PRT-POLICY-1). The factory stays
+  paused until that is fixed, so the first job shows no blocked run.
+- The readiness check after the merge: each line that the first job needs is
+  Passed. Missing are Branch protection, Merge identity, Merge environment,
+  Reviewer identity, Comment limit and Worker admin rights. No PC worker is
+  on.
+- Left: the pull request event, the CI run that fails on purpose, and the
+  comment limit after the first job.
+- At the end of the tests, the owner revokes the Claude token of the decider
+  (action 16 of `docs/owner-actions.md`).
