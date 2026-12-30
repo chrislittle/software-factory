@@ -79,9 +79,9 @@ function Test-SfStartLabelName {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter()][AllowNull()][AllowEmptyString()][string]$Name)
-    # IndexOf compares each character. -cin ignores some that nobody sees.
-    $names = [string[]]@('start:builder', 'start:reviewer', 'start:security-reviewer', (Get-SfCopilotAgentStartLabel))
-    [Array]::IndexOf($names, $Name) -ge 0
+    # Contains compares each character. -cin ignores some that nobody sees.
+    $names = [System.Collections.Generic.List[string]]@('start:builder', 'start:reviewer', 'start:security-reviewer', (Get-SfCopilotAgentStartLabel))
+    $names.Contains($Name)
 }
 
 function Get-SfNeededStartLabel {

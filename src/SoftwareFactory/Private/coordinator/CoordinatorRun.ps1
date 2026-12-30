@@ -665,7 +665,7 @@ function Remove-SfSpentStartLabel {
         Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Remove $spent
         $Read.SpentStartLabels = [string[]]@()
     }
-    catch { Write-Verbose "The coordinator could not remove a start label. A later write tries again. $($_.Exception.Message)" }
+    catch { return }
 }
 
 function Invoke-SfCoordinatorAction {
