@@ -109,7 +109,7 @@ Describe 'the prompt of the Claude cloud <Who>' -ForEach $script:roles {
     It 'reads the branch only through git, runs none of its code, and never claims a test result' {
         $step = ConvertTo-SfFlat (Get-SfPromptStep $script:prompt 10)
         foreach ($sentence in @(
-                'Read the branch only with `git diff RULES...START` and `git show START:<path>`, with the two commits of step 8.'
+                'Read the branch only with `git diff RULES...START` and `git show ''START:<path>''`, with the two commits of step 8.'
                 'Run no code of the branch: no test, no script, no build and no install.'
                 'Never report that a test passed or failed.'
             )) { $step.Contains($sentence) | Should -BeTrue -Because $sentence }
