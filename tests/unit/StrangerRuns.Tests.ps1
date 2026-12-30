@@ -1,8 +1,9 @@
 #Requires -Modules @{ ModuleName = 'Pester'; ModuleVersion = '5.0' }
-# SF-STRANGER-RUNS-1 (review finding SR-04): a stranger's comment, new issue
-# or fork pull request event steps no job on a public target (design section
-# 14.5, Who can start a run; section 13, The comment limit). The other ways
-# are open (SF-STRANGER-RUNS-2).
+# SF-STRANGER-RUNS-1 (review finding SR-04): a stranger's comment or new
+# issue steps no job on a public target (design section 14.5, Who can start a
+# run; section 13, The comment limit). No pull request event starts the
+# workflow (SF-ACTIONS-HOST-PRT-POLICY-1; ActionsHost.Tests.ps1). The other
+# ways are open (SF-STRANGER-RUNS-2).
 #
 # The condition of the coordinator workflow is RUN here with event payloads
 # (_GitHubExpression.ps1), from the text the bootstrap writes. The list of
@@ -153,21 +154,6 @@ Describe 'the condition of the coordinator workflow: the other events' {
         @{ Action = 'labeled' }, @{ Action = 'unlabeled' }, @{ Action = 'closed' }
     ) {
         Test-SfJobRuns (New-SfEvent 'issues' @{ action = $Action; issue = (New-SfAuthored 'contoso-stranger' 'NONE') }) | Should -BeTrue
-    }
-
-    It 'skips the job for a pull request from <Where>' -ForEach @(
-        @{ Where = 'a fork'; Repo = @{ full_name = 'contoso-stranger/app' } }
-        @{ Where = 'a fork that is deleted'; Repo = $null }
-    ) {
-        foreach ($action in 'opened', 'synchronize', 'closed') {
-            Test-SfJobRuns (New-SfEvent 'pull_request_target' @{ action = $action; pull_request = @{ head = @{ repo = $Repo } } }) | Should -BeFalse
-        }
-    }
-
-    It 'runs the job for a pull request from a branch of the target, whoever opened it' {
-        # The Copilot cloud agent opens its pull request as a bot.
-        $payload = @{ action = 'opened'; pull_request = @{ head = @{ repo = @{ full_name = 'contoso/app' } }; user = @{ login = 'Copilot'; type = 'Bot' }; author_association = 'NONE' } }
-        Test-SfJobRuns (New-SfEvent 'pull_request_target' $payload) | Should -BeTrue
     }
 
     It 'runs the job for a finished CI run, a dispatch and the schedule' {

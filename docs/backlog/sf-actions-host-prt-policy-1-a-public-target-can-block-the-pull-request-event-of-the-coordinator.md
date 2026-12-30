@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-17 from the GitHub changelog. Kind: probe, then design.
 
-> **Open board** | Stage 1: pieces | 18 | **SF-ACTIONS-HOST-PRT-POLICY-1** | **GitHub can block the pull request event of the coordinator workflow in a public target, such as the public sandbox of the first run** |
+> **Open board** | Stage 1: pieces | 18 | **SF-ACTIONS-HOST-PRT-POLICY-1** | **The coordinator no longer uses the pull request event that GitHub blocks in a public target; no sandbox run shows yet that each job still goes on** |
 
 ## What is wrong
 
@@ -83,14 +83,30 @@ and no blocked run shows as a failure. The events that must carry the job are
 the end record of a worker (a comment), a finished CI run, and the issue
 events. Before the build, trace each pull request event to one of these. One
 case to trace is a pull request with a merge conflict, which can have no CI
-run (not verified). The owner's answer is open.
+run (not verified). The owner's answer is below.
+
+## Built 2026-12-30
+
+The owner chose to remove the trigger, because it is the more secure choice.
+The coordinator workflow starts on issue events, comments, a finished CI run
+and `workflow_dispatch`, on public and private targets. Design section 14.5
+(No pull request event starts it) says what carries each step. The trace of
+the build and an independent review found no step that only this event
+started. A pull request that a person closes with no merge now shows on the
+job ticket at the next event of that job or the next finished CI run.
+
+A target that has the old workflow file keeps it until its owner updates it
+(SF-ACTIONS-WORKFLOW-UPDATE-1). The public sandbox gets the new file by a
+pull request.
 
 ## What it must prove
 
 - A sandbox run in `factory-sandbox-public` with the run id: a pull request
   event starts the coordinator workflow from the default branch, or Policy
   insights records the block.
-- After the fix, a pull request opened, synchronized and closed each start
-  one coordinator run there, with the run ids in the design.
-- A test of the bootstrap or the readiness check for the chosen fix, with a
-  mutation check.
+  Done 2026-12-30: run 52828599942 was blocked.
+- After the fix, a pull request opened, synchronized and closed there starts
+  no coordinator run and shows no failed run. The job goes on from the end
+  record and the finished CI run, with the run ids in the design. Not done.
+- A test of the workflow that the bootstrap writes, with a mutation check.
+  Done: `tests/unit/ActionsHost.Tests.ps1`.

@@ -4,21 +4,20 @@ name: Factory coordinator
 # 14.5 of the factory). It runs the factory's module from the pinned copy in
 # .factory/module/ of the default branch. It runs no model.
 #
-# issues, issue_comment, workflow_run, schedule and pull_request_target each
-# run the workflow file of the default branch, so a job branch cannot change
-# this file for those events. workflow_dispatch takes the branch the caller
-# chooses: the job's condition below skips every run that is not on the
-# default branch. A branch that changes this file can remove that condition;
+# issues, issue_comment, workflow_run and schedule each run the workflow file
+# of the default branch, so a job branch cannot change this file for those
+# events. workflow_dispatch takes the branch the caller chooses: the job's
+# condition below skips every run that is not on the default branch. A branch that changes this file can remove that condition;
 # design section 14.5 and SF-ACTIONS-HOST-IDENTITY-1 hold that risk.
 on:
   issues:
     types: [opened, labeled, unlabeled, closed]
   issue_comment:
     types: [created]
-  # pull_request_target, not pull_request: GitHub runs it from the default
-  # branch. The run checks out only the module copy, never the pull request.
-  pull_request_target:
-    types: [opened, synchronize, closed]
+  # No pull request event (SF-ACTIONS-HOST-PRT-POLICY-1). GitHub blocks
+  # pull_request_target in a public repository. Which workflow file a
+  # pull_request run takes is not verified. A finished CI run and the comment
+  # that ends a worker's round carry the job.
   workflow_run:
     workflows: ['<ci-workflow-name>']
     types: [completed]
@@ -56,14 +55,12 @@ jobs:
     # schedule has no event payload, and GitHub runs it only on the default
     # branch.
     #
-    # A comment, a new issue or a fork's pull request event of a stranger
-    # skips this job (SF-STRANGER-RUNS-1; design section 14.5, Who can start a
-    # run). The finished CI run of a fork's pull request does not skip it
+    # A comment or a new issue of a stranger skips this job
+    # (SF-STRANGER-RUNS-1; design section 14.5, Who can start a run). The finished CI run of a fork's pull request does not skip it
     # (SF-STRANGER-RUNS-2). A comment, and an issue that is opened, count from an
     # account of the repository, from an account in the list (the owners and
     # the trusted sources of the settings file), or from a bot. The run judges
-    # a bot that comments from the settings file (SF_COMMENT_BOT, below). A
-    # pull request counts only from a branch of this repository, not a fork.
+    # a bot that comments from the settings file (SF_COMMENT_BOT, below).
     # The bootstrap writes the list in both places. After a change of the
     # owners or the trusted sources, change both.
     if: >-
@@ -76,9 +73,7 @@ jobs:
       (github.event_name != 'issues' || github.event.action != 'opened' ||
       github.event.issue.user.type == 'Bot' ||
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association) ||
-      contains(fromJSON('["<trusted-login>"]'), github.event.issue.user.login)) &&
-      (github.event_name != 'pull_request_target' ||
-      github.event.pull_request.head.repo.full_name == github.repository))
+      contains(fromJSON('["<trusted-login>"]'), github.event.issue.user.login)))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -95,7 +90,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SF_REPOSITORY: ${{ github.repository }}
-          SF_EVENT_ISSUE: ${{ github.event.issue.number || github.event.pull_request.number || inputs.issue || 'none' }}
+          SF_EVENT_ISSUE: ${{ github.event.issue.number || inputs.issue || 'none' }}
           SF_COMMENT_BOT: ${{ github.event.comment.user.type == 'Bot' && (github.event.comment.user.login || 'not known') || '' }}
         run: |
           $ErrorActionPreference = 'Stop'

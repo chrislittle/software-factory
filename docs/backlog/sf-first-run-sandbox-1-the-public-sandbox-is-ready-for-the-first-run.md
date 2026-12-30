@@ -98,7 +98,8 @@ session gives him in the conversation.
   run passed too, and it made job ticket 11 for LC-MISSING-FILE-1.
 - GitHub blocked the coordinator run of the pull request event, because the
   repository is public (SF-ACTIONS-HOST-PRT-POLICY-1). The factory stays
-  paused until that is fixed, so the first job shows no blocked run.
+  paused until the sandbox has the new workflow file, so the first job shows
+  no blocked run.
 - The readiness check after the merge: each line that the first job needs is
   Passed. Missing are Branch protection, Merge identity, Merge environment,
   Reviewer identity, Comment limit and Worker admin rights. No PC worker is
