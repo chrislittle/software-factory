@@ -41,10 +41,12 @@ tasks, not reviews.
   (https://blog.github.com/changelog/2026-12-15-copilot-code-review-max-adaptive-security-scans-and-holiday-discount/,
   read 2026-12-17). The table records, for each branch and each level, the
   findings and the cost. It also records the level that Adaptive chose, if
-  the review shows it (not verified). If Adaptive passes the same rule as
-  Max, Adaptive becomes the default effort level of the Copilot reviewer,
-  because it costs less. The effort becomes a field of the work type in
-  SF-MODEL-CHOICE-1.
+  the review shows it (GitHub's page says that each review shows the level
+  it used, read 2026-12-30). If Adaptive passes the same rule as Max,
+  Adaptive becomes the default effort level of the Copilot reviewer, because
+  it can cost less. The result sets only the default and the advice. The
+  level is a choice of the owner (decided 2026-12-30, design section 12),
+  and SF-MODEL-CHOICE-1 builds it as a field of the work type.
 - A Copilot CLI reviewer with the security-review skill reviews the risky-path
   branches. If it passes, it is the security reviewer choice for an owner with
   no Claude; until then, a risky-path job of that owner waits for the owner.

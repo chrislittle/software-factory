@@ -37,6 +37,8 @@ to Claude Fable 5.2 changes nothing.
 - The design first: `model` and `effort` are fields of each work type, from
   an allowed list for each product, and complexity (SF-JOB-FACTS-1) can pick
   a different model and effort.
+- The effort of Copilot code review is a choice of the owner (The owner's
+  decision, below).
 - The schema change with a `schemaVersion` bump, samples and a
   docs/schema-changes.md entry.
 - Each start script hands the model and effort to its tool, with a test
@@ -47,6 +49,32 @@ to Claude Fable 5.2 changes nothing.
   screen that the factory does not use the model yet (SF-APP-HONEST-1).
 - A sandbox run with a builder set to a model other than the default, and
   the record shows that model.
+
+## The owner's decision on Copilot review levels (2026-12-30)
+
+The effort level of Copilot code review is a choice of the owner, as the
+model is. The review bake-off informs the choice and never makes it. What
+this item must build for it:
+
+- The choices are Lite, Balanced, Max and Adaptive, GitHub's own names.
+- The catalogue entry is Copilot code review. Its name and its product no
+  longer say Max, because Max is one choice. The samples, the demo data and
+  the table of design section 7 change with it.
+- The app shows GitHub's estimate beside each level. For one review it is
+  about $0.25 at Lite, $1.50 at Balanced and $10 at Max. GitHub gives no
+  estimate for Adaptive, and the app says so.
+- Adaptive can choose Max. So a review at Adaptive counts against the
+  owner's monthly limit of paid reviews (`paidReviewsPerMonth`), whose
+  description names only Max today.
+- The record names the level that the review used, beside the level that the
+  owner chose.
+- How the level reaches GitHub is to prove. GitHub's page describes settings
+  of the repository and the organization. It was not checked for a level in
+  the request for one review. If only a setting exists, the app tells the
+  owner where to set it, and the readiness check reads it if GitHub lets it.
+
+Source: https://docs.github.com/en/copilot/concepts/agents/code-review, read
+2026-12-30.
 
 ## Where the model goes in (2026-11-30, SF-WORKTYPE-SCRIPTS-1)
 
