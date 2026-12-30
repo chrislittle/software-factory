@@ -104,7 +104,9 @@ session gives him in the conversation.
   Passed. Missing are Branch protection, Merge identity, Merge environment,
   Reviewer identity, Comment limit and Worker admin rights. No PC worker is
   on.
-- Left: the pull request event, the CI run that fails on purpose, and the
-  comment limit after the first job.
+- Left: the CI run that fails on purpose, and the comment limit after the
+  first job. Also left: after the next update of the module copy, set and
+  remove the pause, and record the run that steps the open jobs with no other
+  event (SF-PAUSE-WAKE-1).
 - At the end of the tests, the owner revokes the Claude token of the decider
   (action 16 of `docs/owner-actions.md`).

@@ -1,6 +1,7 @@
 # Intake in a coordinator run (design section 4, Intake; section 5;
 # SF-INTAKE-1). The run with no issue does intake before it steps the jobs:
-# the hourly run, a dispatch with the issue none, and on the GitHub Actions
+# the hourly run, a dispatch with the issue none, a run for the control issue
+# with the pause off (SF-PAUSE-WAKE-1), and on the GitHub Actions
 # host a run for a finished CI run (workflow_run), whose event gives the
 # workflow no issue number. That last fact is not verified
 # (SF-INTAKE-SANDBOX-1). No push starts the coordinator workflow

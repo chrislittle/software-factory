@@ -23,7 +23,11 @@ function Invoke-SfCoordinatorRun {
         it cannot read the registry, it does nothing.
 
         -Issue is the number the event names, or none for the hourly run:
-        - the lock issue or the control issue: nothing to do;
+        - the control issue: with the pause off, the same as none, so the end
+          of the pause wakes the jobs (SF-PAUSE-WAKE-1). With the pause on or
+          Not known, nothing to do;
+        - the lock issue: nothing to do, also when it is the control issue
+          and the run uses the comment lock;
         - a closed issue: nothing to do (the hourly run reads open issues
           only, and so does an event);
         - a pull request: the run steps only the job the pull request names,
@@ -137,10 +141,10 @@ function Invoke-SfCoordinatorRun {
     # The end of the pause wakes the jobs (design section 14.2;
     # SF-PAUSE-WAKE-1). The event of the label names the control issue, which
     # is no job: with the pause off, this run steps the open jobs, as a run
-    # with no issue does. An issue that is also the lock issue is left out:
-    # each lock comment is an event of it.
+    # with no issue does. With the comment lock, an issue that is also the
+    # lock issue is left out: each lock comment is an event of it.
     $everyJob = $Issue -ceq 'none'
-    if (-not $everyJob -and $null -ne $settings.controlIssue -and [long]$Issue -eq [long]$settings.controlIssue -and [long]$Issue -ne $context.LockIssue) {
+    if (-not $everyJob -and $null -ne $settings.controlIssue -and [long]$Issue -eq [long]$settings.controlIssue -and ($Lock -ceq 'none' -or [long]$Issue -ne $context.LockIssue)) {
         $pause = Read-SfCoordinatorPause -Context $context
         if ($null -eq $pause.Paused) { return (& $done "Not known: issue $Issue is the control issue, and the coordinator could not tell if the pause is on. It stepped no job.") }
         if ($pause.Paused) { return (& $done "Issue $Issue is the control issue, and the factory is paused. Nothing to do.") }

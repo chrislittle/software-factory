@@ -3186,6 +3186,26 @@ Describe 'Invoke-SfCoordinatorRun -Lock none: the GitHub Actions host (SF-ACTION
         @(Get-SfStarts $gh).Count | Should -Be 1
     }
 
+    It 'the end of the pause wakes the jobs on this host also when the settings file still names the control issue as the lock issue' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh -KeepLockIssue
+        Add-SfFakeLabelEvent -Gh $gh
+        Add-SfFakeLabelEvent -Gh $gh -Kind unlabeled
+        Use-SfFakeGitHub $gh
+        $null = Invoke-SfRunNoLock -Issue '1'
+        @(Get-SfStarts $gh).Count | Should -Be 1
+    }
+
+    It 'the run of the control issue does intake first, as a run with no issue does' {
+        $gh = New-SfFakeGitHub
+        Set-SfFakeActionsHost $gh
+        Use-SfFakeGitHub $gh
+        Mock -ModuleName SoftwareFactory Invoke-SfCoordinatorIntake { 'Intake: the test line.' }
+        (Invoke-SfRunNoLock -Issue '1').Summary | Should -Match 'Intake: the test line'
+        Should -Invoke -ModuleName SoftwareFactory Invoke-SfCoordinatorIntake -Times 1 -Exactly
+        (Invoke-SfRunNoLock -Issue '7').Summary | Should -Not -Match 'Intake'
+    }
+
     It 'an event of the control issue steps no job while the pause is <What>' -ForEach @(
         @{ What = 'on'; Login = $null; Want = '*is the control issue, and the factory is paused. Nothing to do.' }
         @{ What = 'Not known'; Login = 'contoso-visitor'; Want = 'Not known: *the pause*It stepped no job.' }
@@ -10321,6 +10341,16 @@ Describe 'Invoke-SfCoordinatorRun: the run that makes a job ticket steps it at T
         function Invoke-SfNoIssueRun {
             param([string]$Lock)
             Invoke-SfCoordinatorRun -Repository $script:repo -Issue none -Lock $Lock
+        }
+    }
+
+    It 'a run for the control issue with the pause off makes the job ticket, and the next one makes no second (SF-PAUSE-WAKE-1)' {
+        $gh = New-SfIntakeStepGitHub -Lock none
+        Use-SfFakeGitHub $gh
+        $before = $gh.issues.Count
+        foreach ($i in 1..2) {
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 1 -Lock none
+            $gh.issues.Count | Should -Be ($before + 1)
         }
     }
 

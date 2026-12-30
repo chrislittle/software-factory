@@ -47,3 +47,10 @@ shows it.
 ## Note from SF-ARCH-REVIEW-1 (2026-12-16)
 
 Finding 5 (should fix): a coordinator that stops tells nobody (`Invoke-SfCoordinatorRun.ps1:59-80,118-131`); the GitHub Actions host has no schedule (`factory-coordinator.yml:13-30`).
+
+## Note of 2026-12-30 (SF-PAUSE-WAKE-1)
+
+An event of the control issue now steps every open job when the pause is off.
+On the cloud scheduled task host, a write of the factory to that issue can start
+the next full run. Do not make a loop: write there only when something changed,
+or let the run ignore its own writes.
