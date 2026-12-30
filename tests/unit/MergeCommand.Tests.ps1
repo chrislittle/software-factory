@@ -278,6 +278,67 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
     }
 
+    It 'a start label goes before Merged is added, at a merge and when a later run finishes one (SF-CLOUD-WORKER-NOISE-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('start:reviewer', 'start:date'))
+        # A merge by another hand: the run makes no merge call.
+        $script:world[$script:keys.pull].merged = $true
+        $script:world[$script:keys.pull].state = 'closed'
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object { "$($_.What) $($_.Names)".Trim() }) -join ',' | Should -BeExactly 'remove start:reviewer,add factory:merged,remove factory:ci,status'
+        (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,start:date,worker:pc-claude'
+
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('start:reviewer'))
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object { "$($_.What) $($_.Names)".Trim() }) -join ',' | Should -BeExactly 'merge,remove start:reviewer,add factory:merged,remove factory:ci,status'
+    }
+
+    It 'a run stopped before write <K> after the merge: the next run ends the job at Merged with no start label and one merge call (SF-CLOUD-WORKER-NOISE-1)' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+        # Writes: start label remove, Merged add, CI remove, status.
+        $world = New-SfMcAnswers
+        Use-SfMcWorld -World $world
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('start:builder'))
+        $script:noiseWrites = 0
+        $script:noiseKill = $K
+        # A kill: this write and every later one of the run do not happen.
+        $script:noiseGate = { $script:noiseWrites++; if ($script:noiseKill -and $script:noiseWrites -ge $script:noiseKill) { throw 'The run stopped.' } }
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels {
+            $new = @($Add | Where-Object { $_ })
+            if ($new.Count) { & $script:noiseGate; Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + $new | Sort-Object -Unique) }
+            foreach ($gone in @($Remove | Where-Object { $_ })) { & $script:noiseGate; Set-SfMcLabels $script:world @(Get-SfMcLabels $script:world | Where-Object { $_ -cne $gone }) }
+        }
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorStatusComment {
+            & $script:noiseGate
+            foreach ($page in $script:world[$script:jobKeys.comments]) { foreach ($c in @($page)) { if ($c.id -eq $CommentId) { $c.body = $Body } } }
+        }
+        (Invoke-SfMc).Outcome | Should -BeIn @('stopped', 'not-known')
+        $script:noiseWrites | Should -BeGreaterOrEqual $K
+        $script:noiseKill = 0
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
+        (Get-SfMcStatusDoc).state | Should -BeExactly 'merged'
+        @($script:writes | Where-Object { $_.What -eq 'merge' }).Count | Should -Be 1
+    }
+
+    It 'a start label that is the only thing left on a merged job is removed by a later run, and the run after it changes nothing (SF-CLOUD-WORKER-NOISE-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('start:builder'))
+        $script:writes.Clear()
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object { "$($_.What) $($_.Names)".Trim() }) -join ',' | Should -BeExactly 'remove start:builder'
+        (Invoke-SfMc).Outcome | Should -BeExactly 'nothing-to-do'
+    }
+
+    It 'a start label that GitHub does not remove stops no merge record (SF-CLOUD-WORKER-NOISE-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('start:reviewer'))
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'start:reviewer' }
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,start:reviewer,worker:pc-claude'
+    }
+
     It 'writes with the coordinator''s writers, one call each, on the job ticket of the target (SF-MERGE-COMMAND-WRITERS-1)' {
         Use-SfMcWorld -World (New-SfMcAnswers)
         (Invoke-SfMc).Outcome | Should -BeExactly 'merged'

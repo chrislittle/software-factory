@@ -70,35 +70,98 @@ function Get-SfWorkerStartLabel {
     "start:$Kind"
 }
 
+function Test-SfStartLabelName {
+    <#
+        Whether a label is one that the coordinator writes to start a worker
+        (Get-SfWorkerStartLabel). Any other label that starts with "start:"
+        is the target's own, and the factory never removes it.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][AllowEmptyString()][string]$Name)
+    # IndexOf compares each character. -cin ignores some that nobody sees.
+    $names = [string[]]@('start:builder', 'start:reviewer', 'start:security-reviewer', (Get-SfCopilotAgentStartLabel))
+    [Array]::IndexOf($names, $Name) -ge 0
+}
+
+function Get-SfNeededStartLabel {
+    <#
+        The start labels that a job ticket needs now: one for each running
+        worker that Get-SfWorkerStartLabel gives a label and that no run
+        claimed yet. After the claim the label has done its work
+        (SF-CLOUD-WORKER-NOISE-1). The repair (Get-SfStartLabelRepair) and
+        the removal (Get-SfSpentStartLabel) both read this one answer, so one
+        never undoes the other.
+
+        -ClaimsOf from Get-SfWorkerClaims: only a claim that it counts takes
+        the need away, so the comment of a stranger does not. With $null, no
+        worker is claimed.
+
+        Returns Labels, and Known: $false when the label of an unclaimed
+        running worker is not known, because the registry did not come
+        through its reader or has no single entry for the work type.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers, [Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][hashtable]$ClaimsOf)
+    $known = $true
+    $registryRead = ($null -ne $Registry -and (Test-SfWorkTypeRegistryMark -Registry $Registry))
+    $needed = [System.Collections.Generic.List[string]]::new()
+    foreach ($w in @($Workers | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['state'] -ceq 'running' })) {
+        if ($null -ne $ClaimsOf -and $ClaimsOf.ContainsKey([long]$w['id']) -and $ClaimsOf[[long]$w['id']].Count) { continue }
+        $entry = @(if ($registryRead) { $Registry['workTypes'] | Where-Object { $_['key'] -ceq [string]$w['workType'] } })
+        if ($entry.Count -ne 1) { $known = $false; continue }
+        $label = Get-SfWorkerStartLabel -Entry $entry[0] -Kind ([string]$w['kind'])
+        if ($label -and -not $needed.Contains($label)) { $needed.Add($label) }
+    }
+    [pscustomobject]@{ Labels = $needed.ToArray(); Known = $known }
+}
+
 function Get-SfStartLabelRepair {
     <#
-        The start labels that a job ticket lacks: one for each running worker
-        that Get-SfWorkerStartLabel gives a label (a worker in Anthropic's
-        cloud, start:<kind>; the builder of the Copilot cloud agent,
-        start:copilot-cloud-agent) while the job ticket has no such label.
-        The coordinator writes the label after the start record. A run
+        The start labels that a job ticket needs (Get-SfNeededStartLabel) and
+        lacks. The coordinator writes the label after the start record. A run
         that stops between the two leaves a start record that no label event
         follows, and this repair writes the label in the next run
-        (CLAUDE.md hard rule 3).
+        (CLAUDE.md hard rule 3). A worker that a run claimed gets no label
+        again.
 
         -Workers from Get-SfJobWorkers; -Labels of the job ticket; -Registry
-        from its reader. With no registry that the reader accepted, nothing
-        is repaired.
+        from its reader; -ClaimsOf from Get-SfWorkerClaims. With no registry
+        that the reader accepted, nothing is repaired.
     #>
     [CmdletBinding()]
     [OutputType([string[]])]
-    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers, [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Labels, [Parameter()][AllowNull()][object]$Registry)
-    if ($null -eq $Registry -or -not (Test-SfWorkTypeRegistryMark -Registry $Registry)) { return }
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers, [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Labels, [Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][hashtable]$ClaimsOf)
     $have = @($Labels | ForEach-Object { [string]$_ })
-    $missing = [System.Collections.Generic.List[string]]::new()
-    foreach ($w in @($Workers | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['state'] -ceq 'running' })) {
-        $entry = @($Registry['workTypes'] | Where-Object { $_['key'] -ceq [string]$w['workType'] })
-        if ($entry.Count -ne 1) { continue }
-        $label = Get-SfWorkerStartLabel -Entry $entry[0] -Kind ([string]$w['kind'])
-        if ($label -and $have -cnotcontains $label -and -not $missing.Contains($label)) { $missing.Add($label) }
-    }
     # Written out one by one: the caller collects them with @().
-    $missing.ToArray()
+    foreach ($label in (Get-SfNeededStartLabel -Workers $Workers -Registry $Registry -ClaimsOf $ClaimsOf).Labels) {
+        if ($have -cnotcontains $label) { $label }
+    }
+}
+
+function Get-SfSpentStartLabel {
+    <#
+        The start labels on a job ticket that no worker needs any more
+        (Get-SfNeededStartLabel; SF-CLOUD-WORKER-NOISE-1): a run claimed the
+        worker, the worker ended, or it is past its time limit.
+
+        Why they come off: the trigger of a cloud worker task is the event
+        issues.labeled with a filter on the labels that the ISSUE has, not on
+        the label of the event. While start:<kind> is on the job ticket, each
+        label that anybody adds starts one more session (measured in the
+        sandbox, 2026-12-30; design section 7).
+
+        When the label of one running worker is not known, no label is spent:
+        a label that a worker still needs must stay.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Workers, [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Labels, [Parameter()][AllowNull()][object]$Registry, [Parameter()][AllowNull()][hashtable]$ClaimsOf)
+    $need = Get-SfNeededStartLabel -Workers $Workers -Registry $Registry -ClaimsOf $ClaimsOf
+    if (-not $need.Known) { return }
+    foreach ($label in @($Labels | ForEach-Object { [string]$_ })) {
+        if ((Test-SfStartLabelName -Name $label) -and $need.Labels -cnotcontains $label) { $label }
+    }
 }
 
 function New-SfWorkerClaimLine {

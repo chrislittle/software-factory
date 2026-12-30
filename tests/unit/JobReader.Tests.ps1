@@ -628,6 +628,24 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
         @((ConvertTo-SfJobOf $rd).StartLabels).Count | Should -Be 0
     }
 
+    It 'names the start label that no worker needs: after the claim and past the limit, and none when a read is Not known (SF-CLOUD-WORKER-NOISE-1)' {
+        $start = New-SfComment -Id 10 -Body "start worker builder round 1 commit none type claude-cloud-builder`n`nx" -App 'claude'
+        $claim = New-SfComment -Id 11 -Body "claim worker builder round 1 commit none type claude-cloud-builder token $('t' * 32)"
+        $spentOf = { param($comments, $change) $rd = New-SfRead -Comments $comments; $rd.issue.labels = @($rd.issue.labels) + @(@{ name = 'start:builder' }); if ($change) { & $change $rd }; $j = ConvertTo-SfJobOf $rd; "write [$(@($j.StartLabels) -join ',')] remove [$(@($j.SpentStartLabels) -join ',')]" }
+        & $spentOf @($start) | Should -BeExactly 'write [] remove []'
+        & $spentOf @($start, $claim) | Should -BeExactly 'write [] remove [start:builder]'
+        & $spentOf @($start) { param($r) $r.now = [DateTimeOffset]'2026-12-20T12:00:00Z' } | Should -BeExactly 'write [] remove [start:builder]'
+        # An end record that was edited: the state of the workers is Not known.
+        $edited = New-SfComment -Id 12 -Body 'end worker builder round 1 commit none result finished'
+        $edited.updated_at = '2026-12-19T12:00:00Z'
+        & $spentOf @($start, $claim, $edited) | Should -BeExactly 'write [] remove []'
+        # A stopped job starts no worker, whatever its records say.
+        & $spentOf @($start, $edited) { param($r) $r.issue.labels = @(@{ name = 'factory:stopped' }, @{ name = 'start:builder' }) } | Should -BeExactly 'write [] remove [start:builder]'
+        & $spentOf $null { param($r) $r.comments = $null } | Should -BeExactly 'write [] remove []'
+        & $spentOf @($start, $claim) { param($r) $r.trustedSources = $null } | Should -BeExactly 'write [] remove []'
+        & $spentOf @($start, $claim) { param($r) $r.issue = $null } | Should -BeExactly 'write [] remove []'
+    }
+
     It 'every key of the step table is there, and the step table answers on it' {
         $rd = New-SfRead -State 'building' -Comments @((New-SfStart -Id 10), (New-SfComment -Id 11 -Body 'end worker builder round 1 commit none result finished'))
         $built = ConvertTo-SfJobOf $rd

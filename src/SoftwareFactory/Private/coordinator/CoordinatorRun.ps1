@@ -642,6 +642,32 @@ function Add-SfOpenedPullRequest {
     $Context.Opened[$Job].Add($Number)
 }
 
+function Remove-SfSpentStartLabel {
+    <#
+        Removes the start labels that no worker needs any more
+        (Get-SfSpentStartLabel) from the job ticket, before the coordinator
+        adds a label (design section 7; SF-CLOUD-WORKER-NOISE-1). While one is
+        there, each added label starts one more session of its cloud task.
+
+        A removal that fails never stops the job: the label costs a session
+        and moves nothing. The read keeps the list, so the next label write,
+        or the next run, tries again. After a removal that worked the list of
+        this read is empty.
+
+        -All: every start label of the job ticket goes, for the move to
+        Merged. No worker of a merged job starts any more.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Context, [Parameter(Mandatory)][long]$Job, [Parameter(Mandatory)][object]$Read, [switch]$All)
+    $spent = @(if ($All) { $Read.Job['labels'] | Where-Object { Test-SfStartLabelName -Name $_ } } else { Get-SfReadSpentStartLabel -Read $Read })
+    if (-not $spent.Count) { return }
+    try {
+        Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Remove $spent
+        $Read.SpentStartLabels = [string[]]@()
+    }
+    catch { Write-Verbose "The coordinator could not remove a start label. A later write tries again. $($_.Exception.Message)" }
+}
+
 function Invoke-SfCoordinatorAction {
     <#
         Does one action of the step table through the boundary. Throws when
@@ -653,6 +679,10 @@ function Invoke-SfCoordinatorAction {
     $repo = $Context.Repository
     switch ([string]$Action['do']) {
         'labels' {
+            # Before the add. The run removed them after its read of the job,
+            # except with a failed read and in a stop
+            # (SF-CLOUD-WORKER-NOISE-1).
+            Remove-SfSpentStartLabel -Context $Context -Job $Job -Read $Read -All:(@($Action['add']) -ccontains 'factory:merged')
             Set-SfCoordinatorLabels -Repository $repo -Issue $Job -Add @($Action['add']) -Remove @($Action['remove'])
             # A work type label this run set: each later read of the job in
             # this run must list it (Read-SfCoordinatorJob; SF-ROUTE-1). The
@@ -1382,6 +1412,13 @@ function Invoke-SfCoordinatorJobRound {
 
         $leftRead = $read
         $leftWords = 'All reads of this job work again.'
+
+        # The start labels that no worker needs any more go before any label
+        # is added, and also while the job only waits: then a label that
+        # another account adds starts no session either
+        # (SF-CLOUD-WORKER-NOISE-1). It is no step, and it needs no new read:
+        # no step reads a start label.
+        if (-not @($read.Job['failedReads']).Count) { Remove-SfSpentStartLabel -Context $Context -Job $Job -Read $read }
 
         # A run with a failed read repairs no label: its one write is the
         # count of failed reads (design section 14.1; review note b). The

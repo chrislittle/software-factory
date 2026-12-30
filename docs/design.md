@@ -806,7 +806,15 @@ joins them: one merge closes the issue and marks the item DONE.
   job facts `scope:one-job|feature`, `complexity:simple|complex` and
   `risk:risky` (The job facts, below);
   `start:<kind>` for a worker in Anthropic's cloud (section 7, How a worker
-  starts). It only makes a label event, and no part reads it as state.
+  starts), and `start:copilot-cloud-agent` for the Copilot cloud agent. It
+  only makes a label event, and no part reads it as state. It comes off when a
+  run claimed the worker (section 7, When the start label comes off).
+- The labels of a finished job. A job ticket at Merged or Stopped has no start
+  label. All its other labels stay as the history of the job: the state, the
+  round, the work type and the job facts. The app reads them on a closed job
+  ticket: the state label says Merged or Stopped in History, and the details
+  show each label (section 11). The merge command reads the state label when
+  it finishes a merge.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
   the count of runs in a row with a failed read and its times (section
@@ -4505,7 +4513,9 @@ pinned PowerShell file, checks its SHA256 hash, and stops if either fails
 - writes a label change as one call that adds, then one call for each label
   that it removes, because GitHub has no single call that does all of it
   without replacing every label. If a run stops between two calls, the next
-  run repairs the labels (The label repair, above);
+  run repairs the labels (The label repair, above). The start labels that no
+  worker needs go before the first add (section 7, When the start label comes
+  off);
 - makes a job wait for the owner when a step fails, with the reason
   ("The coordinator could not change the labels. The step stopped.");
 - goes on to the next job when one job throws (One job that throws, above).
@@ -4902,7 +4912,8 @@ on a PC. The run is the owner's decision, so nothing asks a question.
 - On the guard's allow, it makes the merge call with that commit id. If a
   commit came after the check, GitHub refuses (HTTP 409) and nothing changes.
   On a refusal of the guard, it prints each reason and merges nothing.
-- After the merge call, it adds `factory:merged`, then removes `factory:ci`,
+- After the merge call, it removes each start label (section 7, When the
+  start label comes off), adds `factory:merged`, then removes `factory:ci`,
   then writes the coordinator's status comment, in that order. Everything it
   writes after the merge is built before the merge call: if the status
   comment cannot be built, it does not merge.
@@ -7271,7 +7282,11 @@ the worst result, so doubt keeps the folder.
   issue action, and no filter on a label name is documented. Measured in
   factory-sandbox on 2026-12-04 (SF-WORKER-START-CLOUD-1): a trigger on the
   event `issues.labeled` with the filter `issue.labels` in `start:builder`
-  was saved with its filter, and one label event started one run.
+  was saved with its filter, and one label event started one run. Measured
+  in `factory-sandbox-public` on 2026-12-30 (SF-CLOUD-WORKER-NOISE-1): this
+  filter reads the labels that the issue has, not the label of the event. So
+  while `start:builder` is on the issue, each label that anybody adds starts
+  one more session. The removal of a label starts none.
 - "Claude Code doesn't reuse sessions across events": each event starts
   its own session.
 - "GitHub webhook events are subject to per-task and per-account hourly
@@ -7364,6 +7379,53 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   beside a new start record would get no label event. The label only makes an
   event. It is never proof: the command reads the start record. Work types
   of other places get no start label.
+- **When the start label comes off** (SF-CLOUD-WORKER-NOISE-1). In two
+  rounds of one job in `factory-sandbox-public` on 2026-12-30, labels that
+  stayed on the job ticket started 4 more builder sessions and 3 more
+  reviewer sessions. Each one ended after about 25 seconds and did no work,
+  but it used the owner's plan. The rules:
+  - A start label is needed only while a worker runs that no run claimed
+    (`Get-SfNeededStartLabel`). It is not needed after the claim comment,
+    after the end of the worker, or past the time limit of the work type.
+    The claim is enough: the session that posted it reads the start record,
+    never the label. Only a claim counts that comes from an account that may
+    end that kind of worker. The comment of a stranger takes no label off.
+  - The first coordinator run that reads the job so removes the label, before
+    it adds any other label. It does this also while the job only waits. So a
+    label that another account adds during the run of a worker starts no
+    session either. The cost: with the comment lock, that run posts one claim
+    and one release on the lock issue for each worker.
+  - The new start label is the last label that a step writes.
+  - The repair of a missing start label reads the same answer. So it writes
+    the label again only for a worker with no claim, and it never undoes a
+    removal. If a read does not list a claim or a start record yet, a label
+    can come off or come back one time too many. The next run corrects it.
+    A session that the label starts then finds the claim and does nothing.
+  - When the state of the workers is Not known, or the registry does not name
+    the work type of a running worker, no label comes off. A run with a
+    failed read removes none: its one write is the count (section 14.1).
+  - A removal that GitHub refuses stops no job. The label costs a session and
+    moves nothing, so the next label write or the next run tries again.
+  - A run that stops after the removal leaves the job in the same state with
+    one label less. The next run does the step again.
+  - A job at Merged or at Stopped needs no start label, whatever its records
+    say. The coordinator and the merge command remove each start label before
+    they add `factory:merged`. No part of the factory writes
+    `factory:stopped`. When an owner adds it, the next coordinator run for
+    the open job ticket removes the start labels.
+  - When a person closes a job ticket by hand, the coordinator steps it no
+    more. A start label of a claimed worker is off already. A start label
+    that is still there stays (SF-CLOSED-START-LABEL-1). A label that
+    somebody adds later then starts one session, and that session finds no
+    open job ticket and does nothing. If the ticket is opened again, the
+    next run removes the label when no worker needs it.
+  - The claim comments stay. They say which run started each worker, and the
+    commands read them: without its claim, a worker could start twice.
+  - What remains: a step that starts the reviewer and the security reviewer
+    writes two start labels. The second one starts one more reviewer session,
+    so one for each such step. A label that is added between a start label and
+    its claim also starts one more session. The count in the sandbox after
+    this change is to measure (SF-CLOUD-WORKER-NOISE-2).
 - **Status and stop.** The status scripts of the Claude cloud builder and
   of the two Claude cloud reviewers answer `not-known`: the end record, or
   the record of the reviewer, on the job ticket says when the worker ended. The stop script answers `failed`, and its reason tells the
@@ -7447,7 +7509,10 @@ SF-COPILOT-AGENT-START-NO-PC-1).** One way for every owner, inside GitHub:
 - The coordinator posts the start record, and then adds the label
   `start:copilot-cloud-agent` to the job ticket. It uses the same order and
   the same repair as the label `start:<kind>` of a worker in Anthropic's
-  cloud (`Get-SfWorkerStartLabel`, `Get-SfStartLabelRepair`).
+  cloud (`Get-SfWorkerStartLabel`, `Get-SfStartLabelRepair`). The label
+  comes off by the same rules (When the start label comes off, above). The
+  workflow reads the label of the event, so another label gives only a run
+  whose job is skipped. No agent starts from it.
 - The factory workflow `.github/workflows/factory-copilot-start.yml` of the
   target runs on `issues: labeled`. Its job runs only for that label. The
   template is `src/SoftwareFactory/Templates/bootstrap/factory-copilot-start.yml`.

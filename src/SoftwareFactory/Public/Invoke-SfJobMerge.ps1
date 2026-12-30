@@ -111,6 +111,16 @@ function Invoke-SfJobMerge {
         foreach ($line in (Get-SfMergeParentLines -Parents $parents -MergeCommit $call.MergeCommit -HeadCommit $plan.Commit -MainHead ([string]$proofRead['mainHeadCommit']))) { $lines.Add($line) }
     }
 
+    # A start label goes before Merged is added: while it is on the job
+    # ticket, each added label starts one more session of its cloud task
+    # (design section 7; SF-CLOUD-WORKER-NOISE-1). A removal that fails stops
+    # nothing: the label moves no job.
+    $startLabels = @($plan.StartLabels | Where-Object { $_ })
+    if ($startLabels.Count) {
+        try { Set-SfCoordinatorLabels -Repository $Repository -Issue $Job -Remove $startLabels }
+        catch { Write-Verbose "The merge command could not remove a start label. $($_.Exception.Message)" }
+    }
+
     # The labels after the merge, never before: add Merged, then remove CI.
     # SF-MERGE-COMMAND-WRITERS-1: with the coordinator's own label writer,
     # which adds first and then removes, so a fix to it reaches both.

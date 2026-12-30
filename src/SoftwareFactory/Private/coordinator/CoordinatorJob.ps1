@@ -154,6 +154,19 @@ function Get-SfReadStartLabel {
     foreach ($label in @($Read.StartLabels)) { if ($label) { [string]$label } }
 }
 
+function Get-SfReadSpentStartLabel {
+    <#
+        The start labels that one read of a job says to remove
+        (SpentStartLabels of ConvertTo-SfCoordinatorJob). A read with no such
+        list names none: $null is never a label.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([Parameter()][AllowNull()][object]$Read)
+    if ($null -eq $Read) { return }
+    foreach ($label in @($Read.SpentStartLabels)) { if ($label) { [string]$label } }
+}
+
 function Get-SfCoordinatorClaimNeed {
     <#
     .SYNOPSIS
@@ -165,7 +178,7 @@ function Get-SfCoordinatorClaimNeed {
         on), -Counted whether this run counted the job before for that step
         (Test-SfRunCounted: a failed read, or a stale head).
         Act is $true when the run would write something for the job: a label
-        repair, a start label to write, the guard to ask, a step that is not a wait, or a wait with
+        repair, a start label to write or to remove, the guard to ask, a step that is not a wait, or a wait with
         an action (a status write, the needs-owner label). The run then
         claims, and decides again on a fresh read after the claim. Act is
         $false, with Line, when the run would write nothing: GitHub did not
@@ -182,7 +195,7 @@ function Get-SfCoordinatorClaimNeed {
         return (& $skip 'Not known: the coordinator could not read the comments of the job ticket. It cannot read the count of failed reads, so it wrote nothing for the job. It posted no claim.')
     }
     # A run with a failed read repairs no label (design section 14.1).
-    if ((@($Read.Repair).Count -or @(Get-SfReadStartLabel -Read $Read).Count) -and -not @($Read.Job['failedReads']).Count) { return $act }
+    if ((@($Read.Repair).Count -or @(Get-SfReadStartLabel -Read $Read).Count -or @(Get-SfReadSpentStartLabel -Read $Read).Count) -and -not @($Read.Job['failedReads']).Count) { return $act }
     if ($null -eq $Next) { return $act }
     if (@($Next.Actions | Where-Object { $_['do'] -ceq 'ask-guard' }).Count) { return $act }
     if ($Next.Step -cin 'read-wait', 'stale-head' -and $Counted) {
@@ -982,7 +995,8 @@ function ConvertTo-SfCoordinatorJob {
         Returns Job (every key Get-SfNextStep reads), Repair (the labels
         Get-SfLabelRepair names and the label rules let through,
         Get-SfTrustedLabelRepair), StartLabels (the labels
-        Get-SfStartLabelRepair names), StatusCommentId, CommentsRead ($false when
+        Get-SfStartLabelRepair names), SpentStartLabels (the labels
+        Get-SfSpentStartLabel names), StatusCommentId, CommentsRead ($false when
         the comment list was not read: the count of failed reads cannot be
         read), StatusKnown ($false when the one status comment is not
         known: no comment list, or two status comments) and Title (the job
@@ -1007,6 +1021,8 @@ function ConvertTo-SfCoordinatorJob {
     $statusId = $null
     $statusKnown = $false
     $workers = @()
+    $workersKnown = $false
+    $claimsOf = $null
     $verdictComments = $null
     if ($null -eq $Read['comments']) { $failedReads.Add('the comments of the job ticket') }
     else {
@@ -1027,7 +1043,15 @@ function ConvertTo-SfCoordinatorJob {
             # A worker with no end record that is past the time limit of its
             # work type reads as failed (design section 14.3;
             # SF-WORKER-TIME-LIMIT-1).
-            if ($workerRead.Known) { $workers = @(Add-SfWorkerTimeLimit -Workers $workerRead.Workers -Registry $Read['registry'] -Now $Read['now']) } else { $readErrors.Add('the state of the workers') }
+            if ($workerRead.Known) {
+                $workers = @(Add-SfWorkerTimeLimit -Workers $workerRead.Workers -Registry $Read['registry'] -Now $Read['now'])
+                $workersKnown = $true
+                # The claims of the workers that run, for their start labels
+                # (Get-SfNeededStartLabel; SF-CLOUD-WORKER-NOISE-1). The step
+                # table reads no claim.
+                $claimsOf = Get-SfWorkerClaims -Comments @($Read['comments']) -Workers @($workers | Where-Object { $_['state'] -ceq 'running' }) -TrustedSources @($Read['trustedSources']) -Owners $owners
+            }
+            else { $readErrors.Add('the state of the workers') }
             $verdictComments = @($Read['comments'])
         }
     }
@@ -1245,12 +1269,23 @@ function ConvertTo-SfCoordinatorJob {
     # Title: the job ticket's title, for the pull request the coordinator
     # opens (New-SfJobPullRequestText; SF-COORDINATOR-2).
     # StartLabels: the start label that a running worker in Anthropic's cloud
-    # lacks (Get-SfStartLabelRepair; SF-WORKER-START-CLOUD-1). Only with the
+    # needs and lacks (Get-SfStartLabelRepair; SF-WORKER-START-CLOUD-1).
+    # SpentStartLabels: the start labels that no worker needs any more
+    # (Get-SfSpentStartLabel; SF-CLOUD-WORKER-NOISE-1), and none when the
+    # state of the workers is Not known and the job goes on. Both only with the
     # job ticket read: a failed read of it gives no labels, which is never
     # "the label is not there".
     # A plain assignment: an if expression turns an empty list into $null,
     # and @($null) counts 1.
     [string[]]$startLabels = @()
-    if ($issue -is [System.Collections.IDictionary]) { $startLabels = @(Get-SfStartLabelRepair -Workers $workers -Labels $labels -Registry $Read['registry']) }
-    [pscustomobject]@{ Job = $job; Repair = $repair; StartLabels = $startLabels; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown; Title = $title }
+    [string[]]$spentLabels = @()
+    if ($issue -is [System.Collections.IDictionary]) {
+        # A merged or a stopped job starts no worker, so it needs no start
+        # label, whatever its records say.
+        $jobEnded = ($state -cin 'merged', 'stopped')
+        $startWorkers = @(if (-not $jobEnded) { $workers })
+        $startLabels = @(Get-SfStartLabelRepair -Workers $startWorkers -Labels $labels -Registry $Read['registry'] -ClaimsOf $claimsOf)
+        if ($workersKnown -or $jobEnded) { $spentLabels = @(Get-SfSpentStartLabel -Workers $startWorkers -Labels $labels -Registry $Read['registry'] -ClaimsOf $claimsOf) }
+    }
+    [pscustomobject]@{ Job = $job; Repair = $repair; StartLabels = $startLabels; SpentStartLabels = $spentLabels; StatusCommentId = $statusId; CommentsRead = ($null -ne $Read['comments']); StatusKnown = $statusKnown; Title = $title }
 }

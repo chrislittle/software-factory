@@ -72,6 +72,14 @@ Why the task starts on a label: the coordinator writes the label
 label event finds the start record on the job ticket. A run of an earlier
 event can find no start record, and it starts nothing.
 
+The filter reads the labels that the issue has, not the label of the event
+(measured in `factory-sandbox-public` on 2026-12-30,
+SF-CLOUD-WORKER-NOISE-1). While a start label is on the job ticket, each added
+label starts one more session, which does no work. So the coordinator removes
+the start label when it reads the claim comment of the run, and before it adds
+another label. Do not add a start label by hand: the coordinator removes it
+when no worker needs it. The claim comments stay.
+
 Why the prompt holds no job detail: the command `Invoke-SfCloudWorkerStart`
 reads the job ticket and decides the start. The session works only when the
 first line that the command prints is `Start: yes`.
