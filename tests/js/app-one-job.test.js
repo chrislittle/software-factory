@@ -208,8 +208,9 @@ test('a worker with no end has one row: when it started, and if a session took t
   const type = app.workTypeName(entryOf({}), 'claude-cloud-builder') + '.';
   eq(titles([run, claim]), ['The builder started round 1. ' + type + ' A session took the work at 3:59 PM.'], 'with a claim');
   eq(titles([run]), ['The builder started round 1. ' + type + ' No session took the work yet.'], 'with no claim');
-  const pc = Object.assign({}, run, { workType: 'claude-code-pc-builder' });
-  ok(!/session/.test(titles([pc])[0]), 'a worker on the PC writes no claim: ' + titles([pc])[0]);
+  const on = key => titles([Object.assign({}, run, { workType: key })])[0];
+  ok(on('claude-code-pc-builder').endsWith('No session took the work yet.'), 'the command on the PC writes a claim too: ' + on('claude-code-pc-builder'));
+  for (const key of ['copilot-coding-agent', 'copilot-cli-reviewer', 'not-in-the-registry']) { ok(!/session/.test(on(key)), 'no claim is no answer for ' + key + ': ' + on(key)); }
   ok(!/session/.test(titles([Object.assign({}, run, { state: 'past-limit' })])[0]), 'only a worker that runs can wait for its session');
 });
 
@@ -300,6 +301,54 @@ for (const [name, o] of [
     const html = app.workerNowHTML(app.jobView(e.jobs[0], e.pullRequests), e, false, NOW);
     ok(!html.includes('Nothing waits'), text(html));
     ok(text(html).includes('Not known The app does not know if this job waits for you.'), text(html));
+  });
+}
+
+/* What each stage may say with no worker that runs and nothing that waits for
+ * the owner: the next step, and if it may say "Nothing waits for you". A
+ * stage with no entry here fails the first test. */
+const CALM = {
+  'to-sort': ['Next, the decider sorts the job.', true], ready: ['Next, the coordinator starts a builder.', true],
+  building: ['The coordinator does the next step when it runs.', true], review: ['The coordinator does the next step when it runs.', true],
+  ci: ['The job waits for its CI result and for the checks of the merge.', true],
+  merged: null, stopped: null, // the job ended: no part "The worker now"
+  'not-known': ['Open the Problems tab.', false],
+};
+const LABELS_NOT_KNOWN = [
+  ['two state labels', ['factory:ci', 'factory:review', 'round:1']], ['no state label', ['round:1']],
+  ['a state label that nobody knows', ['factory:example', 'round:1']], ['no round label', ['factory:building']],
+  ['two round labels', ['factory:building', 'round:1', 'round:2']], ['a round label that nobody knows', ['factory:building', 'round:9']],
+  ['two work type labels', ['factory:building', 'round:1', 'worker:a', 'worker:b']], ['labels that nobody could read', null],
+];
+
+test('every stage has its own words in The worker now', () => {
+  eq(Object.keys(CALM).sort(), global.STAGE_ORDER.concat('not-known').sort(), 'every stage of the step table, and Not known');
+  for (const stage of global.STAGE_ORDER) {
+    const o = { labels: ['factory:' + stage, 'round:1'], doc: status({ state: stage, round: 1, ownerMerge: null }) };
+    eq(viewOf(o)[0].stage, stage, 'the stage');
+    const words = nowPart(panel(o));
+    if (CALM[stage] === null) { eq(words, '', stage); continue; }
+    ok(words.includes(CALM[stage][0]), stage + ': ' + words);
+    eq(words.includes('Nothing waits for you.'), CALM[stage][1], stage + ': ' + words);
+  }
+});
+
+for (const [name, labels] of LABELS_NOT_KNOWN) {
+  test('a job whose stage is Not known promises nothing, and says where to look: ' + name, () => {
+    for (const [what, more] of [
+      ['no status comment', {}], ['a status comment', { doc: status({ state: 'building', ownerMerge: null }) }],
+      ['a worker that runs', { events: running('builder') }], ['a worker past its time limit', { events: running('builder', { state: 'past-limit' }) }], ['records that are not known', { events: null }],
+    ]) {
+      const [v] = viewOf(Object.assign({ labels }, more));
+      eq(v.stage, 'not-known', 'the stage');
+      const words = nowPart(panel(Object.assign({ labels }, more)));
+      ok(words.includes(v.stageWhy + ' ' + CALM['not-known'][0] + (labels ? ' Correct the labels on GitHub.' : ' Not known')), what + ': ' + words);
+      ok(words.includes('The app does not know if this job waits for you.'), what + ': ' + words);
+      ok(!/Nothing waits|next step|Next,|When the builder ends/.test(words), what + ': ' + words);
+    }
+    if (!labels) { return; }
+    const words = nowPart(panel({ labels: labels.concat('factory:needs-owner') }));
+    ok(words.includes(CALM['not-known'][0]) && words.includes('The job waits for you.'), 'with the owner label: ' + words);
   });
 }
 

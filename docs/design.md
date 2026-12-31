@@ -8190,7 +8190,10 @@ follow a job. The top of its Overview has these parts, in this order:
 - **Your action**, when the job waits for the owner.
 - **The worker now:** which worker runs, since when, its session link, and
   what happens next. When nothing waits for the owner, it says so. It says so
-  only when the app read the labels and the status comment. At CI it also
+  only when the labels give one state and the app read the status comment. A
+  job whose state is Not known (two state labels, or no round label) has no
+  next step there: the page says what is wrong with the labels, and names the
+  Problems tab. At CI it also
   needs the field `ownerMerge` of the status comment, which says if the merge
   waits. If not, it says Not known. A worker whose state is Not known shows
   Not known.

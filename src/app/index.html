@@ -2428,11 +2428,11 @@ function mergeWaits(v) {
   return !!m && typeof m === 'object' && v.open !== false && v.stage === 'ci' && v.doc.state === 'ci';
 }
 
-/* True when the app read what says if this job waits for the owner: the labels
- * and the status comment. At CI, only the field ownerMerge of the status
+/* True when the app read what says if this job waits for the owner: labels that
+ * give one stage (stageOf), and the status comment. At CI, only the field ownerMerge of the status
  * comment says that the merge waits, and an older one does not have it. */
 function ownerWaitKnown(v) {
-  if (!v.labels || (!v.statusKnown && v.statusResult !== 'none') || (v.doc && v.doc.needsOwner === true && !v.needsOwner)) { return false; }
+  if (v.stage === 'not-known' || (!v.statusKnown && v.statusResult !== 'none') || (v.doc && v.doc.needsOwner === true && !v.needsOwner)) { return false; }
   return v.stage !== 'ci' || (!!v.doc && v.doc.state === 'ci' && v.doc.ownerMerge !== undefined);
 }
 
@@ -2456,8 +2456,10 @@ function stepsHTML(v) {
     esc(x.label) + (s.why ? '' : '<span class="sr">: ' + esc(STEP_WORDS[x.state]) + '</span>') + '</li>').join('') + '</ol>' + (s.why ? '<p class="note">' + (v.stage === 'not-known' ? pill('unk', 'Not known') + ' ' : '') + esc(s.why) + '</p>' : '') + '</div>';
 }
 
-/* What comes after a worker, or after a stage with no worker. */
+/* What comes after a worker, or after a stage with no worker. A stage that is
+ * Not known has no next step: the owner corrects the labels first. */
 function nextWords(v, worker) {
+  if (v.stage === 'not-known') { return v.stageWhy + ' Open the Problems tab.' + (v.labels ? ' Correct the labels on GitHub.' : ''); }
   if (worker === 'builder') { return 'When the builder ends, the reviewer checks the change.'; }
   if (worker) { return 'If each review passes, the job goes to CI. If not, ' + (v.round === 3 ? 'the job waits for you.' : 'the builder gets the findings.'); }
   if (v.stage === 'to-sort') { return 'Next, the decider sorts the job.'; }
@@ -2484,7 +2486,7 @@ function workerNowHTML(v, entry, demo, now) {
   if (v.events === null) { lines.push('<p>' + pill('unk', 'Not known') + ' The app does not know if a worker runs.</p>'); }
   else if (!active.length) { lines.push('<p><b>No worker runs now.</b></p>'); }
   const running = active.filter(e => e.state === 'running');
-  const next = waits || (active.length && !running.length) || v.events === null ? '' : nextWords(v, running.length ? running[running.length - 1].worker : null) + ' ';
+  const next = v.stage !== 'not-known' && (waits || (active.length && !running.length) || v.events === null) ? '' : nextWords(v, running.length ? running[running.length - 1].worker : null) + ' ';
   return '<div class="blk wnow"><h3>The worker now</h3>' + lines.join('') + '<p>' + esc(next) +
     (waits || ownerWaitKnown(v) ? esc(waits || 'Nothing waits for you.') : pill('unk', 'Not known') + ' The app does not know if this job waits for you.') + '</p></div>';
 }
@@ -2513,13 +2515,14 @@ function rowEvents(events) {
   });
 }
 
-/* Whether a session took the work of a worker with no end. Only a work type
- * in the Claude cloud writes a claim, so for each other one the app says
- * nothing. */
+/* Whether a session took the work of a worker with no end. In the Claude cloud
+ * and on the PC, the factory writes a claim before each start, so a worker that
+ * runs with no claim waits for its session. For each other place the registry
+ * does not say if the start writes a claim, so the app says nothing. */
 function claimLine(e, entry, now) {
   if (e.claimedAt) { return ['A session took the work at ' + localTime(e.claimedAt, now) + '.']; }
   const type = registryOf(entry).types.find(t => t.key === e.workType);
-  return e.state === 'running' && type && type.runsOn === 'anthropic-cloud' ? ['No session took the work yet.'] : [];
+  return e.state === 'running' && type && ['anthropic-cloud', 'pc'].includes(type.runsOn) ? ['No session took the work yet.'] : [];
 }
 
 /* One event of the snapshot as { kind, title, lines }. The page builds every

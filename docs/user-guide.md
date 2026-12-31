@@ -369,7 +369,7 @@ The panel has three tabs:
 1. **Overview.**
    - **The steps** are Sort, Build, Review, CI and Merge. The page marks the step where the job is now. The step has the warn colour when it waits for you.
    - **Your action** shows when the job waits for you, with the reason.
-   - **The worker now** shows which worker runs, since when, and what happens next. It says so when nothing waits for you.
+   - **The worker now** shows which worker runs, since when, and what happens next. It says so when nothing waits for you. If the labels of the job ticket are wrong, it says what is wrong.
    - **What happened to this job** shows each event, the newest first, with the time of your PC. A worker that ended has one line, with its duration. It shows each verdict with its findings, the CI result and the merge. It shows the CI result of the newest commit only.
    - **Open the session** opens the session of a worker in Anthropic's cloud. You must sign in to Claude. A job from an older factory has no such link.
    - **An extra session** is a session that no worker needs. It stops by itself, and you do nothing.
