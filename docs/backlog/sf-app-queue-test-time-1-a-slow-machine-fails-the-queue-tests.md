@@ -30,4 +30,5 @@ content passed on its pull request. The test ran the request loop of
 - The review also found two assertions that could not fail: they counted in the
   scope of the module and read the count of the test. Both now use a list that
   the test owns.
-- Mutation checks: MUT
+- Mutation checks: 6 applied, 6 caught. The independent review applied 8 more, and
+  all 8 were caught.
