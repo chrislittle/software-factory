@@ -23,7 +23,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { lift, liftAll, liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { lift, liftAll, liftConst, liftPage, modelOf, test, eq, ok, run, REPO } = require('./_harness');
 
 const DATA = 'src/app/external/data.js';
 const PAGE = 'src/app/index.html';
@@ -301,15 +301,14 @@ test('no answer to an owner action is Not known, and says GitHub may have the wr
 
 // ---- the page --------------------------------------------------------------------
 
-test('the status bar names the source, and offers Pause only when Start-SfApp serves the page', () => {
-  const server = app.barHTML({ repository: 'contoso/target', actions: 0, problems: 0, readAt: null, sourceKind: 'server' });
-  ok(server.includes('Source: Start-SfApp on this PC'), 'the server source');
-  ok(/data-open="pause"/.test(server), 'the Pause button');
-  const file = app.barHTML({ repository: 'contoso/target', actions: 0, problems: 0, readAt: null, sourceKind: 'snapshot' });
-  ok(file.includes('Source: Snapshot file'), 'the snapshot source');
-  eq(/data-open="pause"/.test(file), false, 'no Pause button');
-  const none = app.barHTML({ repository: null, actions: 0, problems: 0, readAt: null, sourceKind: 'live' });
-  eq(/data-open="pause"/.test(none), false, 'no Pause button for the live source');
+test('the foot of the list names the source, and the top bar offers Pause only when Start-SfApp serves the page', () => {
+  for (const [sourceKind, words, pause] of [['server', 'Source: Start-SfApp on this PC.', true], ['snapshot', 'Source: Snapshot file.', false], ['live', 'Source: ', false]]) {
+    const m = modelOf(app, JSON.parse(SAMPLE_TEXT).repositories[0], { sourceKind });
+    ok(app.footHTML(m).includes(words), sourceKind + ': the source');
+    eq(/data-open="pause"/.test(app.toolsHTML(m)), pause, sourceKind + ': the Pause button');
+    // A pause that is on: the band says it, and removes it only where the page can write.
+    eq(/data-open="pause"/.test(app.bandsHTML(Object.assign(m, { paused: true }))), pause, sourceKind + ': Remove the pause');
+  }
 });
 
 test('Connections names the server source', () => {

@@ -3,10 +3,10 @@
  *
  * The text is the page's own text nodes and the words a person reads in an
  * attribute (aria-label, title, placeholder), from the static page AND from
- * every screen the app paints, painted with the app-snapshot sample, a failed
+ * every page the app paints, painted with the app-snapshot sample, a failed
  * read and the live source. A second pass reads EVERY string literal of the
  * page's script and of src/app/external/data.js (tests/js/_literals.js), so a
- * sentence that no painted screen shows is read too. The checks:
+ * sentence that no painted page shows is read too. The checks:
  * - no rejected word and no target product word, from the one list in
  *   tests/fixtures/factory-words.json that tests/unit/FactoryWords.Tests.ps1
  *   reads too (one rule, one fixture);
@@ -24,7 +24,7 @@
  * must" or "Please", or that starts with a name of the fixture ("Open issues
  * ..."); a passive with a contraction ("It's refused.") or with a participle
  * after a dash ("self-approved"); a sentence that the page joins from parts that are not one sum
- * of strings and that no painted screen shows; and an invented word that is
+ * of strings and that no painted page shows; and an invented word that is
  * not in the list. The title of an issue or a pull request is the target's
  * text, so only the refused words are checked in it. The reasons that the module writes have their own gate,
  * tests/unit/ModuleWords.Tests.ps1. No gate reads the words of GitHub's own
@@ -34,7 +34,7 @@
 const fs = require('fs');
 const path = require('path');
 const { literalTexts, VALUE } = require('./_literals');
-const { liftPage, liftConst, source, test, eq, ok, run, REPO } = Object.assign({}, require('./_harness'), {
+const { liftPage, liftConst, modelOf, source, test, eq, ok, run, REPO } = Object.assign({}, require('./_harness'), {
   source: file => fs.readFileSync(path.join(REPO, file), 'utf8').replace(/\r\n/g, '\n'),
 });
 
@@ -138,43 +138,46 @@ function pageScript() {
 }
 
 /* The sample entries, plus the first one with the registry and settings
- * samples in it, so the Set up screens paint their tables too. */
+ * samples in it, so Settings paints its parts too. */
 function entries() {
   const full = JSON.parse(JSON.stringify(SAMPLE.repositories[0]));
   full.reads.registry = { result: 'ok', readAt: '2026-11-28T12:00:07Z', reason: null };
   full.registry = { result: 'ok', document: REGISTRY, reason: null };
   full.settings = { result: 'ok', document: SETTINGS, reason: null };
-  // A closed issue that kept live labels: its History row and panel words.
+  // A closed issue that kept live labels: its History row and its job view.
   full.jobs.push({ issue: 90, title: 'A closed job ticket', link: 'https://github.com/contoso/target/issues/90', open: false,
     labels: ['factory:building', 'factory:needs-owner', 'worker:claude-code-pc-builder', 'round:2'], updatedAt: '2026-11-28T06:00:00Z',
     status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
   return SAMPLE.repositories.concat([full]);
 }
 
-/* Every screen of the app, painted (SF-APP-MOCKUP-1: each screen of the rail,
- * both arrangements of the Live view, the narrow tabs, the job and work type
- * panels and the search). */
+/* One page as the browser shows it: the top bar, the bands, the list with its
+ * foot, and what is selected. */
+function pageOf(place, sel, m) {
+  return app.bandsHTML(m) + app.navHTML(place, m.lists.known ? m.lists.actions.length : null) + app.toolsHTML(m) + app.listHTML(app.groupsOf(place, m), sel, 3) + app.footHTML(m) + app.detailHTML(place, sel, m);
+}
+
+/* Every page of the app, painted (SF-APP-DESIGN-A-1): each row of the five
+ * pages, with and without its details, each line of What happened open, each
+ * work type open, a pause that is on, a newest read that failed, and the
+ * search. */
 function paintedHTML() {
   const html = [source(PAGE)];
-  const now = Date.parse('2026-11-28T12:30:00Z');
   for (const entry of entries()) {
-    const board = app.boardOf(entry);
-    const lists = { known: board.known, actions: board.known ? app.actionsOf(board) : [], problems: app.problemsOf(board, entry), activity: board.known ? app.activityOf(entry) : [] };
-    html.push(app.liveHTML(board));
-    for (const tab of ['actions', 'problems', 'activity']) { html.push(app.panelHTML(lists, tab)); }
-    html.push(app.barHTML({ repository: entry.repository, actions: lists.actions.length, problems: lists.problems.length, readAt: entry.readAt, inWork: app.versionFacts(entry).inWork, coordinator: 'Not known' }));
-    html.push(app.navHTML('live', app.navCounts(board, entry)));
-    for (const s of global.SCREENS.filter(x => x.key)) {
-      for (const [arrange, wide, tab] of [['stage', true, 'actions'], ['place', true, 'problems'], ['stage', false, 'flow'], ['stage', false, 'activity']]) {
-        if (s.key !== 'live' && arrange === 'place') { continue; }
-        html.push(app.screenHTML(s.key, { entry, board, lists, sourceKind: 'server', list: null, now, filter: { workType: 'all', show: 'all', q: '' }, arrange, tab, wide,
-          tables: { backlog: { tab: 'all', sort: 'issue', dir: -1, page: 0, per: 25, q: '' }, history: { sort: 'issue', dir: -1, page: 0, per: 25, q: '' } } }));
+    const board = app.boardOf(entry), base = { sourceKind: 'server', readsAgain: true };
+    for (const details of [false, true]) {
+      const m = modelOf(app, entry, Object.assign({ details }, base));
+      for (const p of global.PLACES) {
+        html.push(pageOf(p.key, null, m));
+        for (const r of app.groupsOf(p.key, m).flatMap(g => g.rows)) { html.push(app.detailHTML(p.key, r.id, m)); }
       }
     }
     for (const v of board.jobs) {
-      for (const tab of ['overview', 'issue', 'file']) { html.push(app.drawerHTML('job', v.title, 'Job ticket #' + v.issue, app.jobDrawerBody(v, entry, tab))); }
+      for (const e of app.historyOf(v, entry, 0)) { html.push(app.jobPage(v, modelOf(app, entry, Object.assign({ event: app.eventKey(e) }, base)))); }
+      html.push(app.jobPage(v, modelOf(app, entry, Object.assign({ copyFailed: String(v.issue) }, base))));
     }
-    for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { html.push(app.drawerHTML('type', r.name, 'Work type', app.typeDrawerBody(r))); } }
+    for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { html.push(app.detailHTML('settings', 'work-types', modelOf(app, entry, Object.assign({ type: r.key }, base)))); } }
+    html.push(pageOf('jobs', null, modelOf(app, entry, Object.assign({ paused: true, pausedAt: entry.readAt, failed: 'GitHub answered HTTP 502.' }, base))));
     html.push(app.searchHTML(app.searchJobs(board, 'the'), 'the'));
     html.push(app.searchHTML([], 'zzz'));
     // SF-APP-SEARCH-NOT-KNOWN-1: with the reads that failed, and with a pull request only.
@@ -184,21 +187,17 @@ function paintedHTML() {
     }
   }
   html.push(app.toastHTML('The pause: Not known.'));
-  const empty = { actions: [], problems: [], activity: [] };
-  for (const tab of ['actions', 'problems', 'activity']) { html.push(app.panelHTML(empty, tab)); }
-  html.push(app.barHTML({ repository: null, actions: 0, problems: 0, readAt: null }));
   const live = { result: 'not-known', reason: global.LIVE.reason, repositories: [] };
-  html.push(app.connectionsBody(app.connectionsOf('live', live, null, Date.now())));
-  html.push(app.liveHTML(app.boardOf(null)));
+  const connections = (sourceKind, list, entry) => html.push(app.detailHTML('settings', 'connections', modelOf(app, entry, { sourceKind, list })));
+  connections('live', live, null);
+  for (const p of global.PLACES) { html.push(pageOf(p.key, null, modelOf(app, null))); }
   const list = { result: 'ok', reason: null, repositories: SAMPLE.repositories.map(r => r.repository) };
   html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target' })));
   html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'live', list: live, chosen: null })));
   // The page that Start-SfApp serves (SF-APP-LOCAL-1).
-  const entry = SAMPLE.repositories[0];
-  html.push(app.barHTML({ repository: entry.repository, actions: 0, problems: 0, readAt: entry.readAt, sourceKind: 'server' }));
-  html.push(app.connectionsBody(app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z'))));
+  connections('server', null, SAMPLE.repositories[0]);
   for (const why of [global.SERVER.noAnswer, global.SERVER.noSession, global.SERVER.launchRefused, global.SERVER.noStore]) {
-    html.push(app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: why, repositories: [] }, null, Date.now())));
+    connections('server', { result: 'not-known', reason: why, repositories: [] }, null);
   }
   html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'server', list, chosen: null, serverOffered: true })));
   html.push(app.partHTML('pause', app.pauseBody({ state: 'choose', answer: null }), false));
@@ -211,7 +210,7 @@ function paintedHTML() {
   html.push(app.nkYet('Not known', global.FIRST_VIEW.stopped));
   html.push(app.searchHTML([], 'build', false, true));
   for (const why of [global.READ_LIMIT.server, global.READ_LIMIT.file]) {
-    html.push(app.connectionsBody(app.connectionsOf('server', { result: 'not-known', reason: why, repositories: [] }, null, Date.now())));
+    connections('server', { result: 'not-known', reason: why, repositories: [] }, null);
   }
   return html;
 }
@@ -268,7 +267,7 @@ test('each sentence of a button and of a link is an instruction', () => {
   }
 });
 
-test('the scan of the literals finds a planted sentence that no screen paints', () => {
+test('the scan of the literals finds a planted sentence that no page paints', () => {
   const bad = 'The label was removed.';
   const planted = [
     [`const x = '${bad}';`, 'single quotes'],
@@ -323,19 +322,19 @@ test('the app\'s visible text follows the word rules', () => {
   // there writes it, and the page shows it as it is. The sentence rules do not
   // hold for it; the refused words do.
   const titles = new Set(SAMPLE.repositories.flatMap(r => (r.jobs || []).concat(r.pullRequests || [])).map(x => x.title));
-  ok(titles.size > 5 && all.some(s => titles.has(s)), 'the painted screens show titles');
+  ok(titles.size > 5 && all.some(s => titles.has(s)), 'the painted pages show titles');
   eq([...titles].flatMap(t => banned.filter(b => b.re.test(t))), [], 'no refused word in a title');
   const segs = all.filter(s => !titles.has(s));
   const controls = html.flatMap(controlSegments).filter(s => !titles.has(s));
   ok(segs.length > 100, `the gate read the page (${segs.length} segments)`);
-  ok(segs.includes('Waits for the owner'), 'the painted screens are in the text');
-  ok(segs.includes('Claude Code builder on the PC'), 'the Set up screens painted the registry');
-  ok(segs.includes('Checks before the merge'), 'the job panel is in the text');
+  ok(segs.includes('Your actions'), 'the painted pages are in the text');
+  ok(segs.includes('Claude Code builder on the PC'), 'Settings painted the registry');
+  ok(segs.includes('Checks before the merge'), 'the details of a job are in the text');
   ok(segs.includes('Start-SfApp reads GitHub'), 'the first view is in the text');
   ok(segs.includes(global.SEARCH_WORDS.reading), 'the search while the first read runs is in the text');
   ok(segs.includes('Job tickets: Not known'), 'the search after a failed read is in the text');
   ok(segs.some(s => s.includes(global.READ_LIMIT.file)), 'the reasons of a read past its time limit are in the text');
-  ok(controls.length > 100 && controls.includes('Open Version rules'), `the gate read the buttons and the links (${controls.length} segments)`);
+  ok(controls.length > 100 && controls.includes('Show details'), `the gate read the buttons and the links (${controls.length} segments)`);
   eq([...new Set(wordProblems(segs))], [], 'problems');
   eq([...new Set(wordProblems(controls, true))], [], 'problems on a button or a link');
 });

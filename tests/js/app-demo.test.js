@@ -11,8 +11,8 @@
  *   or opened as a local file;
  * - the session with Start-SfApp keeps ?demo in the address when it removes
  *   the launch token, so a reload stays in the demo;
- * - every screen shows the notice in the demo, and no screen shows it outside
- *   the demo;
+ * - every page shows the notice in the demo, and no page shows it outside the
+ *   demo;
  * - the pause in the demo changes only the page: the click handler of the
  *   page sends nothing, and the same click outside the demo sends one
  *   action to api/action;
@@ -22,7 +22,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { lift, liftAll, liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { lift, liftAll, liftConst, liftPage, modelOf: fullModel, test, eq, ok, run, REPO } = require('./_harness');
 
 const DATA = 'src/app/external/data.js';
 const PAGE = 'src/app/index.html';
@@ -75,20 +75,15 @@ function fakeDoc(win, mode) {
 }
 
 function demoEntry() { return JSON.parse(JSON.stringify(DEMO_JSON.repositories[0])); }
-function modelOf(entry, extra) {
-  const board = app.boardOf(entry);
-  const lists = { known: board.known, actions: board.known ? app.actionsOf(board) : [], problems: app.problemsOf(board, entry),
-    activity: board.known ? app.activityOf(entry) : [] };
-  return Object.assign({
-    entry, board, lists, sourceKind: 'demo', demo: true, list: null, now: Date.parse('2026-11-28T12:30:00Z'),
-    filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', tab: 'actions', wide: true,
-    tables: { backlog: { tab: 'all', sort: 'issue', dir: -1, page: 0, per: 25, q: '' }, history: { sort: 'issue', dir: -1, page: 0, per: 25, q: '' } },
-  }, extra || {});
+const modelOf = (entry, extra) => fullModel(app, entry, Object.assign({ sourceKind: 'demo', demo: true, paused: false }, extra));
+/* One page as the browser shows it: the top bar, the bands, the list with its
+ * foot, and what is selected. */
+function pageHTML(place, sel, m) {
+  const groups = app.groupsOf(place, m), first = sel || (groups.flatMap(g => g.rows)[0] || { id: null }).id;
+  return app.bandsHTML(m) + app.navHTML(place, m.lists.actions.length) + app.toolsHTML(m) + app.listHTML(groups, first, 50) + app.footHTML(m) + app.detailHTML(place, first, m);
 }
-function stationOf(stages, key) {
-  for (const s of stages) { for (const st of s.stations) { if (st.key === key) { return st; } } }
-  return null;
-}
+/* Each page with each of its rows: [place, sel]. */
+const allPages = m => global.PLACES.flatMap(p => app.groupsOf(p.key, m).flatMap(g => g.rows).map(r => [p.key, r.id]));
 
 // ---- the example data ---------------------------------------------------------------
 
@@ -109,16 +104,14 @@ test('the example data names one contoso repository, and the app reads it', () =
 test('the example data has a job at every stage the owner must see, and several work types', () => {
   const entry = demoEntry();
   const board = app.boardOf(entry);
-  const stages = app.liveStages(board, entry, { workType: 'all', show: 'all', q: '' });
-  for (const key of ['to-sort', 'ready', 'review', 'ci', 'merged', 'stopped', 'not-known']) {
-    ok(stationOf(stages, key) && stationOf(stages, key).jobs.length > 0, 'a job at ' + key);
-  }
-  const builders = stages.find(s => s.key === 'build').stations.filter(st => st.key.startsWith('building:') && st.jobs.length);
-  ok(builders.length >= 3, 'building jobs of 3 work types or more: ' + builders.length);
-  ok(stages.some(s => s.stations.some(st => st.you && st.jobs.length)), 'a job waits for you');
-  ok(app.returnCounts(board).sentBack >= 2, 'jobs sent back: ' + app.returnCounts(board).sentBack);
+  const of = stage => board.jobs.filter(v => v.stage === stage);
+  for (const key of ['to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped', 'not-known']) { ok(of(key).length > 0, 'a job at ' + key); }
+  const types = new Set(of('building').map(v => v.workType).filter(Boolean));
+  ok(types.size >= 3, 'building jobs of 3 work types or more: ' + types.size);
+  ok(board.jobs.some(app.waitsForYou), 'a job waits for you');
+  ok(board.jobs.filter(v => v.open && v.round > 1).length >= 2, 'jobs in round 2 or 3');
   ok(board.jobs.some(v => v.ciResult === 'Failed' && v.open), 'an open job with a failed CI result');
-  ok(app.problemsOf(board, entry).length >= 2, 'the Problems tab has rows');
+  ok(app.problemsOf(board, entry).length >= 2, 'there are problems');
   const results = app.historyRows(board).map(v => v.result);
   for (const r of ['Merged', 'Stopped', 'Closed']) { ok(results.includes(r), 'History has ' + r); }
   ok(app.workTypeRows(entry, board).known && app.settingsRows(entry).known, 'the registry and the settings file are there');
@@ -203,39 +196,34 @@ test('the session keeps ?demo in the address when it removes the launch token', 
   eq(log, ['/'], 'with no query, the path alone');
 });
 
-// ---- the notice on every screen ---------------------------------------------------------
+// ---- the notice on every page ---------------------------------------------------------
 
 test('the notice is the one sentence of the demo, from the page table', () => {
   eq(global.DEMO.notice, NOTICE, 'the notice');
   eq(global.SOURCE_WORDS.demo, 'Demo, example data', 'the source name');
 });
 
-test('every screen shows the notice in the demo, and no screen shows it outside the demo', () => {
-  const keys = global.SCREENS.filter(s => s.key).map(s => s.key);
-  eq(keys.length, 13, 'the screens');
+test('every page shows the notice in the demo, and no page shows it outside the demo', () => {
   let counted = 0;
-  for (const key of keys) {
-    for (const wide of [true, false]) {
-      const html = app.screenHTML(key, modelOf(demoEntry(), { wide, tab: wide ? 'actions' : 'flow' }));
-      ok(html.includes(NOTICE), key + (wide ? ' (wide)' : ' (narrow)') + ' shows the notice');
-      ok(html.indexOf(NOTICE) < 400, key + ': the notice is at the top of the screen');
+  for (const details of [false, true]) {
+    const m = modelOf(demoEntry(), { details }), real = modelOf(demoEntry(), { details, demo: false, sourceKind: 'snapshot', paused: null });
+    for (const [place, sel] of allPages(m)) {
+      const html = pageHTML(place, sel, m);
+      ok(html.indexOf(NOTICE) >= 0 && html.indexOf(NOTICE) < 100, place + ' ' + sel + ': the notice is at the top');
+      const old = pageHTML(place, sel, real);
+      eq(old.includes(NOTICE) || /example (?:data|link)/i.test(old), false, place + ' ' + sel + ': no notice and no example words outside the demo');
       counted++;
-      const real = app.screenHTML(key, modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot', wide }));
-      eq(real.includes(NOTICE) || /example data/i.test(real), false, key + ': no notice and no example data outside the demo');
     }
   }
-  eq(counted, 26, 'screens checked');
+  ok(counted > 60, 'pages checked: ' + counted);
 });
 
-test('the status bar names the demo as the source, says no GitHub read, and offers the pause', () => {
-  const bar = app.barHTML({ repository: 'contoso/example-app', actions: 3, problems: 2, readAt: '2026-11-28T12:00:00Z', sourceKind: 'demo', inWork: '1.1.2',
-    coordinator: 'Wrote in the last hour', notKnownReads: 0, paused: false });
-  ok(bar.includes('Source: Demo, example data'), 'the source');
-  ok(!/read of GitHub was/.test(bar), 'no GitHub read is claimed');
-  ok(bar.includes('data-open="pause"'), 'the Pause button');
-  const real = app.barHTML({ repository: 'contoso/example-app', actions: 3, problems: 2, readAt: '2026-11-28T12:00:00Z', sourceKind: 'snapshot', inWork: '1.1.2',
-    coordinator: 'Wrote in the last hour', notKnownReads: 0, paused: null });
-  ok(!real.includes('data-open="pause"'), 'no Pause button on a snapshot file');
+test('the foot of the list names the demo as the source and says no GitHub read, and the top bar offers the pause', () => {
+  const m = modelOf(demoEntry()), foot = app.footHTML(m);
+  ok(foot.includes('Source: Demo, example data. Pause: Off.'), 'the source: ' + foot);
+  ok(!/read of GitHub/.test(foot) && !foot.includes('Read again'), 'no GitHub read is claimed or offered');
+  ok(app.toolsHTML(m).includes('data-open="pause"'), 'the Pause button');
+  ok(!app.toolsHTML(modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('data-open="pause"'), 'no Pause button on a snapshot file');
 });
 
 test('Connections in the demo says that the app read nothing from GitHub', () => {
@@ -243,18 +231,18 @@ test('Connections in the demo says that the app read nothing from GitHub', () =>
   eq(rows[0].name, 'Demo, example data', 'the source row');
   ok(!rows.some(r => /read of GitHub was|^Read at/.test(r.detail)), 'no row says that the app read GitHub');
   ok(rows.slice(1, 6).every(r => r.state === 'Example data'), 'each read is example data');
-  const screen = app.screenHTML('connections', modelOf(demoEntry()));
-  ok(!/Read or written/.test(screen), 'the Connections screen counts no read');
-  eq(CLAIMS_GITHUB.filter(re => re.test(screen)).map(String), [], 'the Connections screen claims no GitHub read');
+  const screen = app.detailHTML('settings', 'connections', modelOf(demoEntry()));
+  ok(!/Read or written/.test(screen), 'the page Connections counts no read');
+  eq(CLAIMS_GITHUB.filter(re => re.test(screen)).map(String), [], 'the page Connections claims no GitHub read');
   ok(screen.includes(global.DEMO.connectionsNote), 'the demo note of Connections');
   const real = app.connectionsOf('snapshot', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
   ok(/^The read of GitHub started at/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
-  ok(app.screenHTML('connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read the file again.'), 'outside the demo, the old note');
+  ok(app.detailHTML('settings', 'connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read the file again.'), 'outside the demo, the old note');
 });
 
 /* Each sentence shape that says the app read GitHub, or that something
  * writes to it or acts there. SF-APP-DEMO-1 review: none may show in the
- * demo, on a screen or in any part that opens. Each is planted below. */
+ * demo, on a page or in any part that opens. Each is planted below. */
 const CLAIMS_GITHUB = [/read of GitHub started/i, /what GitHub said/i, /read again/i, /\bRead at \d/, /Start-SfApp writes/i, /Act on GitHub/i,
   /href="https:/i, /Open (?:it|the [a-z ]+) on GitHub<\/a>/i];
 
@@ -264,38 +252,28 @@ test('every claim shape finds its planted sentence', () => {
   eq(CLAIMS_GITHUB.map((re, i) => re.test(planted[i])), CLAIMS_GITHUB.map(() => true), 'each shape matches its plant');
 });
 
-/* Every part of the demo that a person can see: the 13 screens (wide and
- * narrow, each tab), the job panel of each job (each tab), the work-type
- * panel of each work type, the repository picker, the Pause part in each
- * state, the search results and the message at the bottom. */
+/* Every part of the demo that a person can see: each row of the five pages,
+ * with and without its details, each line of What happened open, each work
+ * type open, the repository picker, the Pause part in each state, the search
+ * results and the message at the bottom. */
 function demoParts(demo) {
-  const entry = demoEntry();
-  const board = app.boardOf(entry);
-  const out = [];
-  for (const s of global.SCREENS.filter(x => x.key)) {
-    for (const [wide, tab] of [[true, 'actions'], [true, 'problems'], [true, 'activity'], [false, 'flow'], [false, 'actions'], [false, 'problems'], [false, 'activity']]) {
-      out.push({ kind: 'screen', name: s.key + ' ' + tab, html: app.screenHTML(s.key, modelOf(entry, { wide, tab, demo, sourceKind: demo ? 'demo' : 'snapshot' })) });
-    }
-  }
-  for (const v of board.jobs) {
-    for (const tab of ['overview', 'issue', 'file']) {
-      out.push({ kind: 'panel', name: 'job ' + v.issue + ' ' + tab, html: app.drawerHTML('job', v.title, 'Job ticket #' + v.issue, app.jobDrawerBody(v, entry, tab, demo), app.stagePill(v), demo) });
-    }
-  }
-  for (const g of app.workTypeRows(entry, board).groups) {
-    for (const r of g.rows) { out.push({ kind: 'panel', name: 'type ' + r.key, html: app.drawerHTML('type', r.name, 'Work type', app.typeDrawerBody(r), null, demo) }); }
-  }
+  const entry = demoEntry(), board = app.boardOf(entry), out = [];
+  const model = extra => modelOf(entry, Object.assign({ demo, sourceKind: demo ? 'demo' : 'snapshot' }, extra));
+  const add = (place, sel, extra, name) => out.push({ kind: 'page', name: place + ' ' + sel + (name || ''), html: pageHTML(place, sel, model(extra)) });
+  for (const details of [false, true]) { for (const [place, sel] of allPages(model())) { add(place, sel, { details }, details ? ', details' : ''); } }
+  for (const v of board.jobs) { for (const x of app.historyOf(v, entry, 0)) { add('jobs', String(v.issue), { event: app.eventKey(x) }, ', ' + x.title); } }
+  for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { add('settings', 'work-types', { type: r.key }, ', ' + r.key); } }
   const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
   out.push({ kind: 'dialog', name: 'picker', html: app.partHTML('picker', app.pickerBody({ sourceKind: 'demo', list, chosen: 'contoso/example-app', serverOffered: false, demo }), false, demo) });
   for (const p of [{ state: 'choose', answer: null }, { state: 'sending', answer: null }, { state: 'answer', answer: app.demoOwnerAction('pause', false) }]) {
-    out.push({ kind: 'dialog', name: 'pause ' + p.state, html: app.partHTML('pause', app.pauseBody(p, demo), p.state !== 'choose', demo) });
+    out.push({ kind: 'dialog', name: 'pause ' + p.state, html: app.partHTML('pause', app.pauseBody(p, demo, false), p.state !== 'choose', demo) });
   }
-  out.push({ kind: 'popover', name: 'search', html: app.searchHTML(app.searchJobs(board, 'the'), 'the', demo) });
+  out.push({ kind: 'search', name: 'search', html: app.searchHTML(app.searchJobs(board, 'the', entry), 'the', demo, false, app.searchFacts(board, entry, 'the'), model(), null, 50) });
   out.push({ kind: 'message', name: 'pause message', html: app.toastHTML(app.pauseToastText(true, demo)) });
   return out;
 }
 
-test('no screen and no part that opens claims a GitHub read, a write or a real link in the demo', () => {
+test('no page and no part that opens claims a GitHub read, a write or a real link in the demo', () => {
   const parts = demoParts(true);
   ok(parts.length > 150, 'parts checked: ' + parts.length);
   const found = [];
@@ -303,48 +281,39 @@ test('no screen and no part that opens claims a GitHub read, a write or a real l
   eq(found, [], 'claims in the demo');
 });
 
-test('every panel, dialog and popover of the demo shows the notice, at any width', () => {
-  const parts = demoParts(true).filter(p => p.kind !== 'screen' && p.kind !== 'message');
-  ok(parts.length > 40, 'parts checked: ' + parts.length);
+test('each dialog of the demo shows the notice: it covers the band of the page', () => {
+  const parts = demoParts(true).filter(p => p.kind === 'dialog');
+  eq(parts.length, 4, 'parts checked');
   eq(parts.filter(p => !p.html.includes(NOTICE)).map(p => p.name), [], 'parts with no notice');
-  // The panel holds the notice under its own header, so a narrow window,
-  // where the panel covers the screen, still shows it.
-  const job = parts.find(p => p.name === 'job 109 overview').html;
-  ok(job.indexOf(NOTICE) > job.indexOf('<header>') && job.indexOf(NOTICE) < job.indexOf('class="scroll"'), 'the notice is under the panel header');
   ok(app.pauseToastText(true, true).includes('demo'), 'the message names the demo');
 });
 
-test('the page paints each part that opens with the demo notice and no link, through paintParts', () => {
+test('the page paints the demo notice, and no claim and no link, through paint', () => {
   const els = setupPage();
   const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
   const cases = [
-    ['job', { drawer: { issue: '109', tab: 'overview' } }],
-    ['job', { drawer: { issue: '109', tab: 'issue' } }],
-    ['type', { drawer: { key: 'claude-code-pc-builder' } }],
-    ['picker', { pending: { source: { kind: 'demo' }, list, chosen: 'contoso/example-app' } }],
-    ['pause', { pause: { state: 'sending', answer: null } }],
+    ['a job', [], {}], ['the details of a job', ['details'], {}], ['the search', ['search'], { search: 'the' }], ['a work type', ['type'], { place: 'settings', type: 'claude-code-pc-builder' }],
+    ['picker', ['picker'], { pending: { source: { kind: 'demo' }, list, chosen: 'contoso/example-app' } }], ['pause', ['pause'], { pause: { state: 'sending', answer: null } }],
   ];
-  for (const [id, extra] of cases) {
-    Object.assign(global.ui, { demo: true, entry: demoEntry(), open: [id], openers: [null], search: '' }, extra);
-    app.paintParts();
-    const html = els.parts.innerHTML;
-    ok(html.includes(NOTICE), id + ': the notice');
-    eq(CLAIMS_GITHUB.filter(re => re.test(html)).map(String), [], id + ': no claim and no link');
+  for (const [name, open, extra] of cases) {
+    global.ui = Object.assign(liftConst(PAGE, 'ui'), { demo: true, source: { kind: 'demo' }, entry: demoEntry(), paused: false, open, openers: open.map(() => null) }, extra);
+    global.ui.sel.jobs = '109';
+    app.paint();
+    ok(els.bands.innerHTML.includes(NOTICE), name + ': the notice');
+    const html = Object.values(els).map(e => e.innerHTML).join('');
+    eq(CLAIMS_GITHUB.filter(re => re.test(html)).map(String), [], name + ': no claim and no link');
+    if (name === 'picker' || name === 'pause') { ok(els.parts.innerHTML.includes(NOTICE), name + ': the notice in the dialog'); }
   }
-  Object.assign(global.ui, { demo: true, entry: demoEntry(), open: ['search'], openers: [null], search: 'the' });
-  app.paintParts();
-  ok(els.gres.innerHTML.includes(NOTICE), 'search: the notice');
 });
 
 test('in the demo, links of the example data are words that say example link; outside, they are links', () => {
-  const v = app.boardOf(demoEntry()).jobs.find(j => j.issue === 109);
-  const demoHtml = app.jobDrawerBody(v, demoEntry(), 'overview', true);
+  const demoHtml = app.detailHTML('jobs', '109', modelOf(demoEntry(), { details: true }));
   ok(!/href="https:/.test(demoHtml), 'no link in the demo');
   ok(demoHtml.includes(global.DEMO.exampleLink), 'the words say example link');
-  const real = app.jobDrawerBody(v, demoEntry(), 'overview', false);
+  const real = app.detailHTML('jobs', '109', modelOf(demoEntry(), { details: true, demo: false, sourceKind: 'snapshot' }));
   ok(real.includes('href="https://github.com/contoso/example-app/issues/109"'), 'outside the demo, the link');
   const parts = demoParts(false);
-  ok(parts.some(p => /href="https:/.test(p.html)), 'outside the demo, the screens and panels have links');
+  ok(parts.some(p => /href="https:/.test(p.html)), 'outside the demo, the pages have links');
   ok(parts.every(p => !p.html.includes(NOTICE)), 'outside the demo, no notice anywhere');
 });
 
@@ -355,8 +324,7 @@ test('in the demo, links of the example data are words that say example link; ou
 function setupPage() {
   const els = {};
   global.document = {
-    // The return paths are drawn only on a real layout: no drawing here.
-    getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
+    getElementById: id => (els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
     querySelector: () => null, contains: () => false, activeElement: null, title: '',
   };
   global.window = { matchMedia: () => ({ matches: true }), location: { hash: '' }, history: { replaceState() { } } };
@@ -379,13 +347,13 @@ test('the pause in the demo changes only the page, and sends nothing', async () 
   eq(global.ui.pause.answer.result, 'done', 'the answer');
   ok(global.ui.pause.answer.lines.join(' ').includes('Nothing went to GitHub'), 'the answer says nothing went to GitHub');
   ok(els.parts.innerHTML.includes('The pause: On'), 'the part shows the pause on');
-  ok(els.topdyn.innerHTML.includes('Pause: On'), 'the status bar follows at once');
-  ok(els.main.innerHTML.includes(NOTICE), 'the screen painted again keeps the notice');
+  ok(els.foot.innerHTML.includes('Pause: On') && els.bands.innerHTML.includes('The factory is paused.'), 'the foot and the band follow at once');
+  ok(els.bands.innerHTML.includes(NOTICE), 'the page painted again keeps the notice');
   global.ui.pause = { state: 'choose', answer: null };
   await app.onClick(clickOn('resume'));
   eq(fetched, [], 'fetches after resume');
   eq(global.ui.paused, false, 'the pause is off again');
-  ok(els.topdyn.innerHTML.includes('Pause: Off'), 'the status bar shows the pause off');
+  ok(els.foot.innerHTML.includes('Pause: Off') && !els.bands.innerHTML.includes('is paused'), 'the page shows the pause off');
 });
 
 test('the same click outside the demo sends one action to api/action', async () => {
@@ -401,13 +369,13 @@ test('the same click outside the demo sends one action to api/action', async () 
   eq(global.ui.paused, true, 'the pause Start-SfApp read back');
 });
 
-test('the Pause part and the Settings screen of the demo say that the pause changes only the page', () => {
+test('the Pause part and the page Settings of the demo say that the pause changes only the page', () => {
   const body = app.pauseBody({ state: 'choose', answer: null }, true);
   ok(body.includes(global.DEMO.pauseChoose), 'the demo words');
   ok(!/Start-SfApp/.test(body), 'no word of Start-SfApp in the demo part');
   ok(app.pauseBody({ state: 'choose', answer: null }, false).includes('Start-SfApp adds the pause label'), 'outside the demo, the old words');
-  const settings = app.screenHTML('settings', modelOf(demoEntry()));
-  ok(settings.includes('data-open="pause"') && settings.includes(global.DEMO.pauseChoose), 'the Settings screen offers the demo pause');
+  const settings = app.detailHTML('settings', 'pause', modelOf(demoEntry()));
+  ok(settings.includes('data-open="pause"') && settings.includes(global.DEMO.pauseChoose), 'the page Settings offers the demo pause');
 });
 
 // ---- the repository picker of the demo --------------------------------------------------

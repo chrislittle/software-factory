@@ -1,8 +1,8 @@
-/* SF-JOB-FACTS-1: the Routing rules screen shows each complexity of a job
+/* SF-JOB-FACTS-1: Settings, Rules shows each complexity of a job
  * (design section 4, The job facts; section 7, How the coordinator routes a
  * job): its definition and where a builder of it may run, from the setting
  * complexity of the settings file. A settings file of version 4 has no such
- * setting: the defaults of the schema apply, and the screen says so. A value
+ * setting: the defaults of the schema apply, and the page says so. A value
  * the app cannot read is Not known, never a default (CLAUDE.md hard rule 13).
  *
  * The page's own functions run with the settings and registry samples, as
@@ -14,7 +14,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { liftPage, modelOf, test, eq, ok, run, REPO } = require('./_harness');
 
 const PAGE = 'src/app/index.html';
 const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8'));
@@ -38,6 +38,7 @@ function repo(settings, registry) {
   e.registry = { result: 'ok', document: JSON.parse(JSON.stringify(registry || REGISTRY)), reason: null };
   return e;
 }
+const rules = entry => app.detailHTML('settings', 'rules', modelOf(app, entry));
 const byKey = rows => Object.fromEntries(rows.map(r => [r.key, r]));
 const SCHEMA_RULES = SCHEMA.properties.complexity.properties;
 
@@ -80,7 +81,7 @@ test('a settings file with values that disagree with the defaults shows the file
   eq(by.complex.places, ['Your PC', 'A GitHub-hosted runner'], 'complex places');
 });
 
-test('a settings file of version 4 has no setting complexity: the defaults apply, and the screen says so', () => {
+test('a settings file of version 4 has no setting complexity: the defaults apply, and the page says so', () => {
   const s = JSON.parse(JSON.stringify(SETTINGS));
   s.schemaVersion = 4;
   delete s.complexity;
@@ -108,8 +109,8 @@ test('a value the app cannot read is Not known, never the default', () => {
   odd.complexity = 'simple';
   const r = app.complexityRows(repo(odd));
   eq(r.rows.map(x => [x.definition, x.places]), [[null, null], [null, null]], 'a setting that is not an object');
-  const html = app.sRouting({ entry: repo(s) });
-  ok(html.includes('Not known'), 'the screen says Not known');
+  const html = rules(repo(s));
+  ok(html.includes('Not known'), 'the page says Not known');
 });
 
 test('a settings file the app could not read: the complexities are Not known, with why', () => {
@@ -121,10 +122,10 @@ test('a settings file the app could not read: the complexities are Not known, wi
   eq(r.rows, [], 'no row');
 });
 
-test('the Routing rules screen shows each definition and its places, escaped, and says a feature waits for you', () => {
+test('Settings, Rules shows each definition and its places, escaped, and says a feature waits for you', () => {
   const s = JSON.parse(JSON.stringify(SETTINGS));
   s.complexity.simple.definition = 'Use <b>one</b> file & one test.';
-  const html = app.sRouting({ entry: repo(s) });
+  const html = rules(repo(s));
   ok(html.includes('Use &lt;b&gt;one&lt;/b&gt; file &amp; one test.'), 'the definition, escaped');
   ok(!html.includes('<b>one</b>'), 'no raw markup from the file');
   ok(html.includes(app.esc(SETTINGS.complexity.complex.definition)), 'the complex definition');
@@ -139,29 +140,29 @@ test('the Routing rules screen shows each definition and its places, escaped, an
  * now driven on its own cell: the definition and the places can each be set
  * or not, and the note follows exactly the value that takes the default. */
 test('"Not set" follows a definition that takes the default, and only that value', () => {
-  const NOTE = '<br><span class="note">Not set. The default applies.</span>';
+  const NOTE = 'Not set. The default applies.';
   const count = html => html.split(NOTE).length - 1;
   const defOnly = JSON.parse(JSON.stringify(SETTINGS));
   defOnly.complexity = {
     simple: { runsOn: ['pc'] },
     complex: { definition: 'Anything else.', runsOn: ['pc'] }
   };
-  let html = app.sRouting({ entry: repo(defOnly) });
-  ok(html.includes(app.esc(global.COMPLEXITY_DEFAULTS.simple.definition) + NOTE), 'the default definition, then the note');
+  let html = rules(repo(defOnly));
+  ok(html.includes(app.esc(global.COMPLEXITY_DEFAULTS.simple.definition) + ' ' + NOTE), 'the default definition, then the note');
   eq(count(html), 1, 'one note: only the simple definition takes the default');
-  ok(!html.includes('Anything else.' + NOTE), 'no note after a definition that the file sets');
+  ok(!html.includes('Anything else. ' + NOTE), 'no note after a definition that the file sets');
   const placesOnly = JSON.parse(JSON.stringify(SETTINGS));
   placesOnly.complexity = {
     simple: { definition: 'A one-line fix.' },
     complex: { definition: 'Anything else.', runsOn: ['pc'] }
   };
-  html = app.sRouting({ entry: repo(placesOnly) });
-  ok(!html.includes('A one-line fix.' + NOTE), 'no note after a definition that the file sets');
-  ok(html.includes('<span class="tag">' + app.esc('Anthropic\'s cloud') + '</span>' + NOTE), 'the default places, then the note');
+  html = rules(repo(placesOnly));
+  ok(!html.includes('A one-line fix. ' + NOTE), 'no note after a definition that the file sets');
+  ok(html.includes(app.esc('Anthropic\'s cloud') + '<br>' + NOTE), 'the default places, then the note');
   eq(count(html), 1, 'one note: only the simple places take the default');
   const both = JSON.parse(JSON.stringify(SETTINGS));
   both.complexity = { simple: { definition: 'A one-line fix.', runsOn: ['pc'] }, complex: { definition: 'Anything else.', runsOn: ['pc'] } };
-  eq(count(app.sRouting({ entry: repo(both) })), 0, 'no note when the file sets every value');
+  eq(count(rules(repo(both))), 0, 'no note when the file sets every value');
 });
 
 test('canDo shows no size: an old registry that lists one shows only what the factory still reads', () => {
@@ -188,23 +189,24 @@ test('an empty canDo says the builder takes any job with no special need, never 
   eq(agent.canDo, [WORDS], 'routing rules: the words for an empty list');
   const pc = app.routingRows(e).rows.find(x => x.key === 'claude-code-pc-builder');
   ok(!pc.canDo.includes(WORDS), 'a builder with special needs lists them, not the words');
-  const html = app.sRouting({ entry: e });
-  const at = html.indexOf('<b>GitHub Copilot coding agent</b>');
-  ok(at > 0, 'the row of the agent is on the screen');
-  const row = html.slice(at, html.indexOf('</tr>', at));
-  ok(row.includes(app.esc(WORDS)), 'the row shows the words');
-  ok(!row.includes('>None<'), 'the row does not say None');
+  const html = rules(e);
+  const at = html.indexOf('. GitHub Copilot coding agent</b>');
+  ok(at > 0, 'the row of the agent is on the page');
+  const row = html.slice(at, html.indexOf('</div></div>', at));
+  ok(row.includes('It can take: any job with no special need.'), 'the row shows the words');
+  ok(!/none/i.test(row), 'the row does not say None');
   const types = app.workTypeRows(e, app.boardOf(e));
   const t = types.groups.flatMap(g => g.rows).find(x => x.key === 'copilot-coding-agent');
   eq(t.canDo, [WORDS], 'work types: the words for an empty list');
-  const panel = app.typeDrawerBody(t);
-  ok(panel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd><span class="tag">' + app.esc(WORDS) + '</span></dd>'), 'the work type panel shows the words');
+  const typeOf = r => app.typeHTML(r, modelOf(app, e));
+  const panel = typeOf(t);
+  ok(panel.includes('<dt>Can take</dt><dd>' + app.esc(WORDS) + '</dd>'), 'the opened work type shows the words');
   // Routing gives no job to a reviewer: its empty list never reads as "any job".
   const rev = types.groups.flatMap(g => g.rows).find(x => x.key === 'claude-reviewer');
   eq(rev.canDo, [], 'a reviewer keeps an empty list');
-  const revPanel = app.typeDrawerBody(rev);
-  ok(revPanel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the reviewer panel says it is not a builder');
-  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take<br><span class="fld">canDo</span></dt><dd>None</dd>'), 'the reviewer panel shows neither the words nor None');
+  const revPanel = typeOf(rev);
+  ok(revPanel.includes('<dt>Can take</dt><dd>Not a builder. Routing gives it no job.</dd>'), 'the opened reviewer says it is not a builder');
+  ok(!revPanel.includes(WORDS) && !revPanel.includes('<dt>Can take</dt><dd>None</dd>'), 'the opened reviewer shows neither the words nor None');
   // An old registry whose list held only sizes reads as empty too.
   const old = JSON.parse(JSON.stringify(REGISTRY));
   old.schemaVersion = 2;
@@ -216,7 +218,7 @@ test('an empty canDo says the builder takes any job with no special need, never 
  * SF-RISKY-PC-ONLY-1: routing gives a risky job only to a builder on the PC
  * or in Anthropic's cloud, whatever canDo says. The module holds the rule in
  * Get-SfRiskyJobPlace; one fixture holds the module and the page to it. The
- * Routing rules screen must not say that a builder at another place takes a
+ * page must not say that a builder at another place takes a
  * risky job. */
 const RISKY = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/risky-job-places.json'), 'utf8'));
 
@@ -253,8 +255,8 @@ test('Can take says "A risky job" only for a builder on the PC or in Anthropic\'
   }
 });
 
-test('the Routing rules screen says where a risky job may go', () => {
-  const html = app.sRouting({ entry: repo(SETTINGS) });
+test('Settings, Rules says where a risky job may go', () => {
+  const html = rules(repo(SETTINGS));
   // The head is fixed text of the page, not data, so it is not escaped.
   ok(html.includes('A risky job goes only to a builder on your PC or in Anthropic\'s cloud.'), 'the rule, in words');
 });
@@ -299,7 +301,7 @@ test('a settings file of a version the page does not know: the default places of
   delete s.complexity;
   const by = byKey(app.complexityRows(repo(s)).rows);
   eq(by.complex.places, null, 'Not known, never a guess');
-  ok(app.sRouting({ entry: repo(s) }).includes('Not known'), 'the screen says Not known');
+  ok(rules(repo(s)).includes('Not known'), 'the page says Not known');
 });
 
 /* SF-RISK-LABEL-CASE-1: a risk label counts in any case. The module's

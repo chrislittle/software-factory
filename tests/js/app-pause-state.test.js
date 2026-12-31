@@ -1,14 +1,14 @@
-/* The status bar never shows an old pause as the present one
+/* The foot of the list and the band never show an old pause as the present one
  * (SF-APP-PAUSE-STATE-1, CLAUDE.md hard rule 13).
  *
  * Every test drives the page's own handlers (onClick, closePart,
- * showRepository) with a stand-in document, and reads the status bar that the
+ * showRepository) with a stand-in document, and reads the foot and the band that the
  * page paints. Start-SfApp is a stand-in fetch: each write waits until the
  * test gives its answer, so the test sets the order of the answers.
  *
  * What it holds:
- * - from the click to the answer, the bar says Not known, not the old pause;
- * - an answer that comes after the part closed leaves the bar Not known;
+ * - from the click to the answer, the page says Not known, not the old pause;
+ * - an answer that comes after the part closed leaves it Not known;
  * - two writes that ran at the same time never leave On or Off, in any order,
  *   and the next write that runs alone shows its answer again;
  * - a write that never answers counts for a fixed time only, and that time
@@ -41,7 +41,7 @@ function openPage(paused, demo) {
   const els = {};
   const page = { els, writes: [], toasts: [] };
   global.document = {
-    getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
+    getElementById: id => (els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
     querySelector: () => null, contains: () => false, activeElement: null, title: '',
   };
   global.window = { matchMedia: () => ({ matches: true }), location: { hash: '' }, history: { replaceState() { } } };
@@ -58,8 +58,10 @@ function openPage(paused, demo) {
   return page;
 }
 const bar = page => {
-  const m = page.els.topdyn.innerHTML.match(/Pause: (On|Off|Not known)</);
-  if (!m) { throw new Error('the status bar shows no pause'); }
+  const m = page.els.foot.innerHTML.match(/Pause: (On|Off|Not known)[ .]/);
+  if (!m) { throw new Error('the foot of the list shows no pause'); }
+  // SF-APP-DESIGN-A-1: the band shows the pause too, and only a pause that is On.
+  if (page.els.bands.innerHTML.includes('The factory is paused.') !== (m[1] === 'On')) { throw new Error('the band and the foot do not agree'); }
   return m[1];
 };
 /* The owner opens the Pause part and clicks one action. */

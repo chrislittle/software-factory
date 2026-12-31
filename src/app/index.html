@@ -642,7 +642,7 @@ const STANDARD_RUNNERS = [
 /* The words of a label of a job ticket that has one fixed meaning. */
 const LABEL_WORDS = {
   'factory:needs-owner': 'Waits for you', 'ready-to-merge': 'Ready to merge', 'scope:one-job': 'One job', 'scope:feature': 'A feature',
-  'complexity:simple': 'Simple', 'complexity:complex': 'Complex', 'risk:risky': 'Risky path'
+  'complexity:simple': 'Simple', 'complexity:complex': 'Complex'
 };
 
 /* The drawings of the icons, one path each (16 by 16). */
@@ -1485,7 +1485,7 @@ function searchFacts(board, entry, q) {
     whole: !entry,
     jobsWhy: board.known ? null : board.why,
     pullsWhy,
-    pulls: alone ? entry.pullRequests.filter(p => p && ('#' + p.number).includes(text)).slice(0, LIMITS.searchResults) : [],
+    pulls: alone ? entry.pullRequests.filter(p => p && ('#' + p.number).includes(text)) : [],
     itemsNotKnown: board.jobs.filter(v => !v.statusKnown).length
   };
 }
@@ -1493,15 +1493,15 @@ function searchFacts(board, entry, q) {
 /* ---- The screens. Each takes one model and gives HTML; nothing here reads
  * the page or GitHub. ---- */
 
-/* The notice of the demo mode, at the top of every screen (SF-APP-DEMO-1). */
+/* The notice of the demo mode, in the band on every page and in each dialog (SF-APP-DEMO-1). */
 function demoNoticeHTML() {
   return '<div class="demo-note" role="note">' + esc(DEMO.notice) + '</div>';
 }
 
 /* The first view of one source kind (SF-APP-FIRST-LOAD-1): what the app
- * reads, in a box with no hatch. A kind the page does not know is the
- * snapshot file, the source openFirstSource reads then. The demo view starts
- * with the notice of the demo, as every screen of the demo does. */
+ * reads. A kind the page does not know is the
+ * snapshot file, the source openFirstSource reads then. The band of
+ * the demo is above it. */
 function firstViewHTML(kind) {
   const words = kind === 'server' || kind === 'demo' ? FIRST_VIEW[kind] : FIRST_VIEW.snapshot;
   return '<div class="readbox" role="status"><b>' + esc(words[0]) + '</b><p>' + esc(words[1]) + '</p></div>';
@@ -2069,7 +2069,7 @@ function jobsGroups(m) {
   const at = m.entry ? Date.parse(m.entry.readAt) : NaN;
   const problems = { key: 'problem', title: 'Problems', rows: problemRows(m) };
   if (!m.board.known) {
-    return [{ key: 'unknown', title: 'Jobs', count: false, note: 'Not known. ' + m.board.why, rows: [] }].concat(problems.rows.length ? [problems] : []);
+    return [{ key: 'unknown', title: 'Jobs', count: false, note: 'Not known. ' + m.board.why, rows: [] }].concat(problems.rows.filter(r => !r.text.includes(m.board.why)).length ? [problems] : []);
   }
   const live = m.board.jobs.filter(isLive), yours = m.board.jobs.filter(waitsForYou), rest = live.filter(v => !waitsForYou(v));
   const rows = (list, more) => list.map(v => jobRow(v, m.entry, at, more));
@@ -2350,7 +2350,7 @@ function labelWords(label, entry) {
   const m = /^(factory|worker|round|risk):(.+)$/.exec(label);
   if (!m) { return label; }
   if (m[1] === 'factory') { return Object.prototype.hasOwnProperty.call(STATE_WORDS, m[2]) ? STATE_WORDS[m[2]] : label; }
-  return m[1] === 'worker' ? workTypeName(entry, m[2]) : m[1] === 'round' ? 'Round ' + m[2] : 'Risky path: ' + m[2];
+  return m[1] === 'worker' ? workTypeName(entry, m[2]) : m[1] === 'round' ? 'Round ' + m[2] : m[2].toLowerCase() === 'risky' ? 'Risky path' : 'Risky path: ' + m[2];
 }
 
 /* The reason of a status comment where the place is small: each commit with
@@ -2634,7 +2634,8 @@ function modelNow() {
 function selectionOf(place, m) {
   const kept = ui.sel[place], rows = [].concat(...groupsOf(place, m).map(g => g.rows));
   if (kept && (/^[0-9]+$/.test(kept) || rows.some(r => r.id === kept))) { return kept; }
-  ui.sel[place] = rows.length ? rows[0].id : null;
+  // With no job ticket read, the page itself says Not known and why.
+  ui.sel[place] = rows.length && (m.board.known || !PLACES.find(p => p.key === place).find) ? rows[0].id : null;
   return ui.sel[place];
 }
 
