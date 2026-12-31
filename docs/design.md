@@ -8329,7 +8329,7 @@ left. What the owner selects in the list is open on the right.
 | Backlog | The job tickets at To sort and at Ready | The job view |
 | Releases | The version in work, and the released versions | The checks and the steps of the release |
 | History | Activity, then the ended jobs by day | The job view, or the activity with the counts |
-| Settings | Work types, Rules, Merge, Safety, Spend limits, CI runners, Repository, Connections, Pause | The values of that part |
+| Settings | Work types, Rules, Merge, Safety, Spend limits, CI runners, Repository, Connections, Pause, Appearance | The values of that part |
 
 - **Simple first.** What is open starts in a simple view. One control, Show
   details, opens the rest. Hide details and Escape close it.
@@ -8564,12 +8564,23 @@ source Start-SfApp only. A snapshot file and the demo do not change.
   focus and the typed text.
 
 **The look (SF-APP-DESIGN-A-1).** The page follows design A: two quiet
-surfaces, one type size for text, thin lines between rows, and a dark and a
-light theme that follow the browser. One colour, amber, marks what waits for
+surfaces, one type size for text, and thin lines between rows. One colour, amber, marks what waits for
 the owner or is wrong. Green marks a check that passed. Blue marks what is
 selected, a link and the one main button. There are no pill markers, no
 drawings of the flow and no decoration.
 
+- **Light, dark, or match this PC.** Decided 2026-12-31: Settings, Appearance has
+  the three choices. The start is Dark, the look that the owner approved,
+  whatever the browser says. Match this PC follows the browser, also when that
+  changes while the page is open.
+- The choice lasts to the next start. `Start-SfApp` has another port at each
+  start, and `localStorage` is kept apart by port. A cookie is not (RFC 6265,
+  section 8.5). So one cookie of the page, `sf-theme`, holds one word: `light`,
+  `dark` or `pc`. Any other text counts as no choice. It has `SameSite=Strict`
+  and lasts one year. The server does not read it and sets none. It holds no
+  token (The local server, below).
+- When the browser refuses the cookie, the choice works for the open page, and
+  the page says that the next start is Dark.
 - Every number and state on screen comes from the app snapshot. A part that
   the snapshot cannot fill yet shows "Not known yet" and says what is
   missing. The page never shows example data. The one exception is the demo

@@ -236,6 +236,18 @@ test('a first read of the repository that stops with an error says so, and the e
   eq(errors.length, 1, 'the error goes to the browser console');
 });
 
+test('start() takes the look that the browser keeps, so Settings shows the choice of an earlier start', async () => {
+  for (const [cookie, look] of [['sf-theme=light', 'light'], ['', 'dark']]) {
+    stillClock();
+    setupPage(SERVED());
+    global.document.cookie = cookie;
+    global.ui.theme = 'pc';
+    global.openFirstSource = async () => data.failedSource('no read', 'server');
+    await app.start();
+    eq(global.ui.theme, look, 'the look of the cookie "' + cookie + '"');
+  }
+});
+
 test('an error after start() painted what it read keeps that page', async () => {
   stillClock();
   const els = setupPage(SERVED());

@@ -342,6 +342,12 @@ Connections shows the source that the page reads, each read with its time, and t
 Pause shows the pause, and has its button. Section 7 tells you [how to use it](#pause-the-factory-and-remove-the-pause).
 On a snapshot file, there is no button.
 
+### Appearance
+
+Appearance has three choices: **Light**, **Dark** and **Match this PC**.
+The app starts in Dark. Match this PC uses the light or dark setting that your browser gives.
+The browser keeps your choice for the next start. If it does not keep it, the page says so.
+
 ---
 
 ## 6. One job

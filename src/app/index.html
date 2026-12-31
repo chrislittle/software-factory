@@ -39,21 +39,20 @@
   Every part that opens has Close or Cancel, and Escape (hard rule 10).
 -->
 <style>
+/* The colours: each is light, then dark. color-scheme says which one counts. It
+   is dark until the owner chooses in Settings, Appearance. "pc" follows the
+   browser, also when that changes while the page is open. */
 :root {
   color-scheme: dark;
-  --base: #171a1f; --raised: #22262e; --well: #2c313b; --line: #3a404c; --control: #6d7685;
-  --text: #eef0f3; --soft: #b0b7c3; --accent: #8ab4ff; --button: #2a65d6; --button-hover: #3a73de;
-  --amber: #f0b653; --amber-well: #38301f; --amber-line: #7d6230; --green: #74c99b;
+  --base: light-dark(#f2f4f7, #171a1f); --raised: light-dark(#ffffff, #22262e); --well: light-dark(#eef1f5, #2c313b);
+  --line: light-dark(#d5dae2, #3a404c); --control: light-dark(#7b8494, #6d7685); --text: light-dark(#1a1e26, #eef0f3);
+  --soft: light-dark(#525b69, #b0b7c3); --accent: light-dark(#1c56c2, #8ab4ff); --button: light-dark(#1f5bcc, #2a65d6);
+  --button-hover: light-dark(#184ca9, #3a73de); --amber: light-dark(#855000, #f0b653); --amber-well: light-dark(#fdf4e3, #38301f);
+  --amber-line: light-dark(#d9b06a, #7d6230); --green: light-dark(#1a7549, #74c99b);
   --list: clamp(26.5rem, 31vw, 31rem);
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --base: #f2f4f7; --raised: #ffffff; --well: #eef1f5; --line: #d5dae2; --control: #7b8494;
-    --text: #1a1e26; --soft: #525b69; --accent: #1c56c2; --button: #1f5bcc; --button-hover: #184ca9;
-    --amber: #855000; --amber-well: #fdf4e3; --amber-line: #d9b06a; --green: #1a7549;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="pc"] { color-scheme: light dark; }
 * { box-sizing: border-box; }
 html { font-size: 16px; }
 body { margin: 0; height: 100vh; height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: var(--base); color: var(--text);
@@ -176,6 +175,7 @@ th:nth-child(1) { width: 44%; } th:nth-child(2) { width: 28%; } th:nth-child(3) 
 .sets + .sets > .set:first-child { border-top: 0; } dl + .quiet { margin-top: .75rem; }
 .titles + .sets, .one-col > .part + .sets { margin-top: 1.5rem; }
 .set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .375rem 2rem; align-items: center; border-top: 1px solid var(--line); padding: .8125rem 0; }
+.look { border: 0; margin: 0; padding: 0; display: grid; justify-items: start; gap: .75rem; } .look label { cursor: pointer; } .look input { margin: 0 .5rem 0 0; accent-color: var(--accent); } .titles + .look { margin-top: 1.25rem; } .look + .quiet { margin-top: 1rem; }
 .set b { font-weight: 600; } .set p { color: var(--soft); max-width: none; } .ctl { text-align: right; max-width: 24rem; overflow-wrap: anywhere; }
 .set.long { grid-template-columns: minmax(0, 1fr); } .long .ctl { text-align: left; max-width: none; }
 .file { margin-top: .875rem; color: var(--soft); font-size: 1rem; }
@@ -223,6 +223,29 @@ fieldset input[type=radio] { accent-color: var(--accent); width: 1.0625rem; heig
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+<script>
+/* The look of the page, before the browser paints it: a choice of an earlier
+ * start shows at once. Start-SfApp has another port at each start, and
+ * localStorage is kept apart by port. A cookie is not (RFC 6265, section 8.5),
+ * so one cookie holds the choice, and only one word: light, dark or pc. Any
+ * other text in it is no choice. It never holds a token. */
+function themeOf(cookies) {
+  const m = /(?:^|; )sf-theme=(light|dark|pc)(?:;|$)/.exec(String(cookies || ''));
+  return m ? m[1] : null;
+}
+
+/* The choice that the browser keeps, or null. An artifact or a file can refuse
+ * the cookie: then the start is dark. */
+function keptTheme() {
+  try { return themeOf(document.cookie); } catch (e) { return null; }
+}
+
+function showTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme || 'dark');
+}
+
+showTheme(keptTheme());
+</script>
 </head>
 <body>
 <header class="top">
@@ -599,7 +622,13 @@ const SETTING_PARTS = [
   { key: 'ci-runners', label: 'CI runners', file: 'settings' },
   { key: 'repository', label: 'Repository', file: null },
   { key: 'connections', label: 'Connections', file: null },
-  { key: 'pause', label: 'Pause', file: null }
+  { key: 'pause', label: 'Pause', file: null },
+  { key: 'appearance', label: 'Appearance', file: null }
+];
+
+/* The three choices of Settings, Appearance. Dark is the start. */
+const THEMES = [
+  ['light', 'Light'], ['dark', 'Dark'], ['pc', 'Match this PC']
 ];
 
 /* The part of Settings that shows each field of the settings file, and one
@@ -2159,6 +2188,7 @@ function settingSummary(key, m) {
     return unknown ? unknown + ' of ' + rows.length + ' limits are Not known' : zero === rows.length ? 'All spend limits are 0' : (rows.length - zero) + ' of ' + rows.length + ' limits are more than 0';
   }
   if (key === 'ci-runners') { return s.known && Array.isArray(s.doc.ciRunners) ? Array.from(new Set(s.doc.ciRunners.map(runnerWords))).join(', ') || 'None' : 'Not known'; }
+  if (key === 'appearance') { return THEMES.find(x => x[0] === (m.theme || 'dark'))[1]; }
   if (key === 'repository') { return m.entry ? m.entry.repository : 'Not known'; }
   if (key === 'connections') {
     const all = connectionsOf(m.sourceKind, m.list, m.entry, m.now), n = all.filter(r => r.state === 'Not known').length;
@@ -2585,12 +2615,20 @@ function pausePart(m) {
     html: canPause(m) ? '<button type="button" class="btn" data-open="pause">' + (m.paused === true ? 'Remove the pause' : 'Pause') + '</button>' : 'Not possible here' }], m.details === true);
 }
 
+/* Settings, Appearance: light, dark, or what the browser of this PC says. */
+function appearancePart(m) {
+  const now = m.theme || 'dark';
+  const kept = m.themeKept === true ? 'The next start has this look too.' : m.themeChosen === true ? 'The browser does not keep this choice. The next start is Dark.' : '';
+  return '<fieldset class="look"><legend class="sr">Appearance</legend>' + THEMES.map(([value, label]) => '<label><input type="radio" name="theme" value="' + value + '"' + (now === value ? ' checked' : '') + '> ' + esc(label) + '</label>').join('') + '</fieldset>' +
+    (kept ? '<p class="quiet">' + kept + '</p>' : '');
+}
+
 /* One part of Settings. */
 function settingsPage(key, m) {
   const p = SETTING_PARTS.find(x => x.key === key), s = docOf(m.entry, 'settings'), details = m.details === true;
   const plain = () => setsHTML(settingSets(m.entry, key), details);
   const body = {
-    'work-types': () => workTypesPart(m), rules: () => rulesPart(m), repository: () => repositoryPart(m), connections: () => connectionsPart(m), pause: () => pausePart(m),
+    'work-types': () => workTypesPart(m), rules: () => rulesPart(m), repository: () => repositoryPart(m), connections: () => connectionsPart(m), pause: () => pausePart(m), appearance: () => appearancePart(m),
     merge: () => plain() + setsHTML([{ name: 'Rounds', what: 'After this round, the factory stops and the job waits for you.', value: '3, fixed' }], details),
     // The factory's own list shows also when the settings are not read.
     safety: () => plain() + setsHTML([{ name: 'The risky paths of the factory', what: 'A change to one of them always needs the security pass. The settings file cannot remove one.', value: RISKY_PATH_FLOOR }], details),
@@ -2598,7 +2636,7 @@ function settingsPage(key, m) {
     'ci-runners': () => plain() + setsHTML([{ name: 'Other kinds of runners', what: 'GitHub also has Larger GitHub-hosted runners and Self-hosted runners.', value: '' }, { name: 'The machines', what: NOT_KNOWN_YET.machines, value: 'Not known yet' }], details)
   }[key]();
   const unread = p.file === 'settings' && !s.known ? nkYet('Not known', s.why) : '';
-  return '<div class="titles"><h1>' + esc(p.label) + '</h1>' + (key === 'pause' ? '' : detailsButton(details)) + '</div>' + unread + body + (p.file && (p.file === 'registry' ? registryOf(m.entry).known : s.known) ? fileHTML(p.file) : '');
+  return '<div class="titles"><h1>' + esc(p.label) + '</h1>' + (key === 'pause' || key === 'appearance' ? '' : detailsButton(details)) + '</div>' + unread + body + (p.file && (p.file === 'registry' ? registryOf(m.entry).known : s.known) ? fileHTML(p.file) : '');
 }
 
 /* What is open at the right: the selection of one page. */
@@ -2626,6 +2664,7 @@ const ui = {
   open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   place: 'jobs', sel: { jobs: null, backlog: null, releases: null, history: null, settings: null }, paused: null,
   event: null, type: null, copyFailed: null, shown: 50, search: '',
+  theme: 'dark', themeChosen: false, // themeChosen: the owner chose while this page is open
   writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
   pausedAt: null, // when the app read ui.paused, in milliseconds
   pauseTried: false, // an owner action ran for this choice of repository
@@ -2652,6 +2691,7 @@ function modelNow() {
   };
   return {
     board, lists, entry: ui.entry, list: ui.list, repository: ui.repository, sourceKind: ui.source ? ui.source.kind : 'snapshot', now: Date.now(), demo: ui.demo, readsAgain: readsAgain(),
+    theme: ui.theme, themeChosen: ui.themeChosen, themeKept: keptTheme() === ui.theme,
     paused: ui.paused, pauseTried: ui.pauseTried, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why,
     details: ui.open.includes('details'), event: ui.open.includes('event') ? ui.event : null, type: ui.open.includes('type') ? ui.type : null, copyFailed: ui.copyFailed
   };
@@ -3065,9 +3105,21 @@ async function pickSource(source) {
   paintParts();
 }
 
+/* The owner chose a look. The page has it at once, and the cookie keeps it for
+ * the next start, for one year. */
+function chooseTheme(theme) {
+  if (!THEMES.some(x => x[0] === theme)) { return; }
+  ui.theme = theme;
+  ui.themeChosen = true;
+  showTheme(theme);
+  try { document.cookie = 'sf-theme=' + theme + '; Max-Age=31536000; Path=/; SameSite=Strict'; } catch (e) { /* the part says that the browser does not keep it */ }
+  repaint();
+}
+
 async function onChange(ev) {
   const t = ev.target;
   if (!t) { return; }
+  if (t.name === 'theme') { chooseTheme(t.value); return; }
   if (!ui.pending) { return; }
   // The demo has one source, and reads no other (SF-APP-DEMO-1).
   if (ui.demo && (t.name === 'source' || (t.hasAttribute && t.hasAttribute('data-snapshot-file')))) { return; }
@@ -3165,6 +3217,7 @@ async function start() {
   // The page comes from the fragment BEFORE the session: openServerSession
   // removes any fragment, and the launch token is no page (placeOf).
   const first = placeOf(window.location.hash);
+  ui.theme = keptTheme() || 'dark';
   ui.place = first.place;
   ui.sel[first.place] = first.sel;
   wireParts(document, ui, closePart);

@@ -42,7 +42,8 @@ function repo(settings, registry) {
 /* A page of the app, or a part of Settings, with Show details open: the
  * simple view leaves out the field names and the end of a long list. */
 const modelOf = (entry, extra) => fullModel(app, entry, Object.assign({ sourceKind: 'server', details: true }, extra));
-const PARTS_OF_SETTINGS = global.SETTING_PARTS.map(p => p.key);
+// Appearance holds a choice of this browser, and no value of a file.
+const PARTS_OF_SETTINGS = global.SETTING_PARTS.map(p => p.key).filter(k => k !== 'appearance');
 const screen = (key, entry, extra) => (PARTS_OF_SETTINGS.includes(key) ? app.detailHTML('settings', key, modelOf(entry || repo(), extra)) : app.detailHTML(key, null, modelOf(entry || repo(), extra)));
 const typeOf = (entry, key) => app.typeHTML(typeRow(entry, key), modelOf(entry));
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
