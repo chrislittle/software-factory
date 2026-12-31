@@ -57,6 +57,10 @@ BeforeAll {
         if ($PullRequest) { $issue['pull_request'] = @{ url = 'https://api.github.com/x' } }
         $issue
     }
+    # The two ends of a pull request in GitHub's shape. -Repository: the
+    # repository of the head branch, $null for a fork that is gone.
+    function New-SfHead { param([string]$Branch, [string]$Sha, [AllowNull()][object]$Repository = 'contoso/target') @{ ref = $Branch; sha = $Sha; repo = $(if ($null -eq $Repository) { $null } else { @{ full_name = $Repository } }) } }
+    function New-SfBase { param([string]$Branch = 'main') @{ ref = $Branch; repo = @{ full_name = 'contoso/target'; default_branch = 'main' } } }
     function New-SfReads {
         $sha = '2222222222222222222222222222222222222222'
         @{
@@ -68,8 +72,8 @@ BeforeAll {
                     (New-SfIssue -Number 50 -Labels 'factory:review' -PullRequest)) }
             comments   = @{ 42 = @{ result = 'ok'; reason = $null; items = @((New-SfComment -Body 'A builder note.' -Id 1000), (New-SfComment -Body (New-SfStatusBody))) } }
             pulls      = @{ result = 'ok'; readAt = '2026-11-28T12:00:02Z'; reason = $null; items = @(
-                    @{ number = 50; title = 'SF-DEMO-1: one line'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $false; merged_at = $null; body = "The fix.`n`nCloses #42"; head = @{ sha = $sha } },
-                    @{ number = 60; title = 'Not a job'; html_url = 'https://github.com/contoso/target/pull/60'; state = 'open'; draft = $false; merged_at = $null; body = 'Closes #7'; head = @{ sha = '6666666666666666666666666666666666666666' } }) }
+                    @{ number = 50; title = 'SF-DEMO-1: one line'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $false; merged_at = $null; body = "The fix.`n`nCloses #42"; head = (New-SfHead 'factory/job-42' $sha); base = (New-SfBase) },
+                    @{ number = 60; title = 'Not a job'; html_url = 'https://github.com/contoso/target/pull/60'; state = 'open'; draft = $false; merged_at = $null; body = 'Closes #7'; head = (New-SfHead 'fix/other' '6666666666666666666666666666666666666666'); base = (New-SfBase) }) }
             # SF-CI-RESULT-READ-1: the workflow runs of the head commit and
             # the jobs of each run, in GitHub's shape.
             ciResultRuns = @{ readAt = '2026-11-28T12:00:03Z'; bySha = @{ $sha = @{ result = 'ok'; reason = $null
@@ -126,11 +130,20 @@ Describe 'app snapshot: the schema refuses what it must' {
         @{ What = 'a not-known document with no reason'; Change = { param($d) $d.repositories[0].registry.reason = $null } }
         @{ What = 'a none status with a document'; Change = { param($d) $d.repositories[0].jobs[3].status.document = @{ schemaVersion = 1 } } }
         @{ What = 'a field it does not know on a job'; Change = { param($d) $d.repositories[0].jobs[0]['stage'] = 'review' } }
-        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 3 } }
+        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 4 } }
+        @{ What = 'version 2, which has no events'; Change = { param($d) $d.schemaVersion = 2 } }
+        @{ What = 'a job with no events field'; Change = { param($d) $d.repositories[0].jobs[0].Remove('events') } }
+        @{ What = 'an event of a kind that nobody writes'; Change = { param($d) $d.repositories[0].jobs[0].events[0].kind = 'merged' } }
+        @{ What = 'a session link to another host'; Change = { param($d) $d.repositories[0].jobs[0].events[1].session = 'https://example.com/code/session_Example01ABCDEF' } }
+        @{ What = 'a finding with a text that is too long'; Change = { param($d) $d.repositories[0].jobs[0].events[0].findings = @(@{ impact = 'Low'; text = 'x' * 301 }) } }
         @{ What = 'version 1, which has no leftOutIssues'; Change = { param($d) $d.schemaVersion = 1 } }
         @{ What = 'an entry with no leftOutIssues'; Change = { param($d) $d.repositories[0].Remove('leftOutIssues') } }
         @{ What = 'an issue left out with no reason'; Change = { param($d) $d.repositories[0].leftOutIssues = @(@{ issue = 42; link = 'https://github.com/contoso/target/issues/42' }) } }
-        @{ What = 'a pull request that closes no issue'; Change = { param($d) $d.repositories[0].pullRequests[0].closesIssues = @() } }
+        @{ What = 'a pull request that closes issue 0'; Change = { param($d) $d.repositories[0].pullRequests[0].closesIssues = @(0) } }
+        @{ What = 'a job that does not say which pull request is its own (SF-APP-ONE-JOB-1)'; Change = { param($d) $d.repositories[0].jobs[0].Remove('pullRequest') } }
+        @{ What = 'a pull request of the job with no number'; Change = { param($d) $d.repositories[0].jobs[0].pullRequest = @{ result = 'one'; number = $null } } }
+        @{ What = 'a number of a pull request that is not known'; Change = { param($d) $d.repositories[0].jobs[0].pullRequest = @{ result = 'not-known'; number = 50 } } }
+        @{ What = 'a finding that does not say its part'; Change = { param($d) ($d.repositories[0].jobs[0].events | Where-Object kind -EQ 'verdict' | Select-Object -First 1).findings[0].Remove('part') } }
         @{ What = 'a time with an offset'; Change = { param($d) $d.repositories[0].readAt = '2026-11-28T12:00:00+01:00' } }
     ) {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
@@ -230,6 +243,39 @@ Describe 'app snapshot: one repository from the reads' {
         $entry.registry.result | Should -Be 'ok'
         $json = Merge-SfSnapshot $null $entry
         Test-SfSnapshotJson $json | Should -BeTrue
+    }
+
+    It 'the pull request of a job is the one of its own branch in the target itself: <What> (SF-APP-ONE-JOB-1)' -ForEach @(
+        @{ What = 'a stranger''s pull request says Closes too'; Add = { @(New-SfPull 99 -Branch 'patch-1' -From 'contoso-stranger/target'; New-SfPull 98 -Branch 'fix/x') }; Want = 'one 50'; Shown = @(50, 99, 98) }
+        @{ What = 'a fork has a branch of the same name'; Add = { New-SfPull 99 -From 'contoso-stranger/target' }; Want = 'one 50'; Shown = @(50, 99) }
+        @{ What = 'only a fork has the branch'; Only = $true; Add = { New-SfPull 99 -From 'contoso-stranger/target' }; Want = 'none'; Shown = @(99) }
+        @{ What = 'only a fork that is gone has the branch'; Only = $true; Add = { New-SfPull 99 -From $null }; Want = 'none'; Shown = @(99) }
+        @{ What = 'the branch of another job'; Only = $true; Add = { New-SfPull 99 -Branch 'factory/job-420' }; Want = 'none'; Shown = @(99) }
+        @{ What = 'its text closes no issue'; Only = $true; Add = { New-SfPull 50 -Body 'No word.' }; Want = 'one 50'; Shown = @(50) }
+        @{ What = 'the newest merged one when none is open'; Only = $true; Add = { @(New-SfPull 51 -Merged; New-SfPull 52 -Merged) }; Want = 'one 52'; Shown = @(51, 52) }
+        @{ What = 'two are open'; Add = { New-SfPull 51 }; Want = 'not-known'; Shown = @(50, 51) }
+        @{ What = 'one item has no head branch'; Add = { $q = New-SfPull 99; $q.head.Remove('ref'); $q }; Want = 'not-known'; Shown = @(50, 99) }
+        @{ What = 'one item does not say its head repository'; Add = { $q = New-SfPull 99; $q.head.Remove('repo'); $q }; Want = 'not-known'; Shown = @(50, 99) }
+        @{ What = 'one item has a head repository with no name'; Add = { $q = New-SfPull 99; $q.head.repo.Remove('full_name'); $q }; Want = 'not-known'; Shown = @(50, 99) }
+        @{ What = 'there is no pull request'; Only = $true; Add = { }; Want = 'none'; Shown = @() }
+    ) {
+        function New-SfPull {
+            param([int]$Number, [string]$Branch = 'factory/job-42', [AllowNull()][object]$From = 'contoso/target', [string]$Body = 'Closes #42', [switch]$Merged)
+            @{ number = $Number; title = 't'; html_url = "https://github.com/contoso/target/pull/$Number"; state = $(if ($Merged) { 'closed' } else { 'open' }); draft = $false
+                merged_at = $(if ($Merged) { '2026-11-28T11:00:00Z' } else { $null }); body = $Body; head = (New-SfHead $Branch '2222222222222222222222222222222222222222' $From); base = (New-SfBase) }
+        }
+        $reads = New-SfReads
+        $reads.pulls.items = @(@(if (-not $Only) { $reads.pulls.items[0] }) + @(& $Add))
+        $entry = ConvertTo-SfEntry $reads
+        "$($entry.jobs[0].pullRequest.result) $($entry.jobs[0].pullRequest.number)".Trim() | Should -BeExactly $Want
+        @($entry.pullRequests | ForEach-Object number) | Should -Be $Shown
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
+    It 'with no pull requests read, the pull request of the job is Not known, never none (SF-APP-ONE-JOB-1)' {
+        $reads = New-SfReads
+        $reads.pulls = @{ result = 'failed'; readAt = '2026-11-28T12:00:02Z'; reason = 'x'; items = $null }
+        (ConvertTo-SfEntry $reads).jobs[0].pullRequest.result | Should -BeExactly 'not-known'
     }
 
     It 'a title that is only an ISO time, which ConvertFrom-Json gives as a [datetime], names no item (SF-STATUS-NO-ITEM-1)' {
@@ -354,6 +400,33 @@ Describe 'app snapshot: one repository from the reads' {
         $entry.registry.reason | Should -BeLike 'Not known: *schema version 9*'
     }
 
+    It 'the end of a CI result job is GitHub''s completed_at, or null while it runs (SF-APP-ONE-JOB-1)' {
+        $sha = '2222222222222222222222222222222222222222'
+        $run = { param($at) @{ result = 'ok'; reason = $null
+                workflowRuns = @(@{ id = 5; path = '.github/workflows/ci.yml'; event = 'pull_request'; head_sha = $sha; status = 'completed'; conclusion = 'success'; run_attempt = 1 })
+                runJobs = @{ '5' = @(@{ id = 9; run_id = 5; run_attempt = 1; head_sha = $sha; name = 'CI result'; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/contoso/target/actions/runs/5/job/9'; completed_at = $at }) } } }
+        foreach ($at in '2026-11-28T11:58:00Z', $null) {
+            $reads = New-SfReads
+            $reads.ciResultRuns.bySha = @{ $sha = (& $run $at) }
+            $entry = ConvertTo-SfEntry $reads
+            $entry.pullRequests[0].ciResultRuns[0].completedAt | Should -Be $at
+            Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+        }
+    }
+
+    It 'the events come from the comments with the trusted sources and the registry of the target (SF-APP-ONE-JOB-1)' {
+        $reads = New-SfReads
+        $reads.registry.text = $script:registryText
+        $start = New-SfComment -Id 1002 -Body 'start worker builder round 1 commit none type claude-cloud-builder'
+        $start['created_at'] = [DateTime]::UtcNow.AddMinutes(-5)
+        $reads.comments[42].items = @($reads.comments[42].items) + @($start)
+        $entry = ConvertTo-SfEntry $reads
+        @($entry.jobs[0].events).Count | Should -Be 1
+        $entry.jobs[0].events[0].kind | Should -BeExactly 'started'
+        $entry.jobs[0].events[0].state | Should -BeExactly 'running' -Because 'the registry gives the time limit'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
     It 'a failed settings read is a failed read and a Not known document' {
         $reads = New-SfReads
         $reads.settings = @{ result = 'failed'; readAt = '2026-11-28T12:00:04Z'; reason = 'GitHub refused the read: HTTP 500.'; text = $null }
@@ -393,7 +466,7 @@ Describe 'app snapshot: the control issue and the lock issue are no job tickets 
                 (New-SfIssue -Number 8 -Labels 'factory:paused', 'factory:release-stop'),
                 (New-SfIssue -Number 9 -Labels 'factory:ready'))
             foreach ($n in 43, 8, 9) { $reads.comments[$n] = @{ result = 'ok'; reason = $null; items = @() } }
-            $pull = { param($n, $body) @{ number = $n; title = "Pull $n"; html_url = "https://github.com/contoso/target/pull/$n"; state = 'open'; draft = $false; merged_at = $null; body = $body; head = @{ sha = ([string]$n).PadLeft(40, '0') } } }
+            $pull = { param($n, $body) @{ number = $n; title = "Pull $n"; html_url = "https://github.com/contoso/target/pull/$n"; state = 'open'; draft = $false; merged_at = $null; body = $body; head = (New-SfHead "fix/$n" ([string]$n).PadLeft(40, '0')); base = (New-SfBase) } }
             $reads.pulls.items = @($reads.pulls.items) + @((& $pull 70 'Closes #8'), (& $pull 71 "Closes #9`nCloses #43"))
             $reads
         }
@@ -522,6 +595,17 @@ Describe 'app snapshot: the control issue and the lock issue are no job tickets 
         $null = InModuleScope SoftwareFactory { Read-SfAppSnapshotReads -Repository 'contoso/target' }
         & $heads | Should -Be @('2222222222222222222222222222222222222222', '6666666666666666666666666666666666666666', '71')
     }
+
+    It 'the count of requests starts again at each read: Start-SfApp makes many reads in one process (SF-APP-ONE-JOB-1)' {
+        Mock -ModuleName SoftwareFactory Invoke-SfAppSnapshotRead {
+            # The counter is the module's own, as the real read counts.
+            InModuleScope SoftwareFactory { $script:SfAppReadRequests++ }
+            [pscustomobject]@{ Ok = $false; Data = $null; Reason = 'GitHub refused the read: HTTP 403.'; NotFound = $false }
+        }
+        $counts = @(1..2 | ForEach-Object { InModuleScope SoftwareFactory { (Read-SfAppSnapshotReads -Repository 'contoso/target').gitHubRequests } })
+        $counts[0] | Should -BeGreaterThan 2
+        $counts[1] | Should -Be $counts[0]
+    }
 }
 
 Describe 'app snapshot: one file for several repositories' {
@@ -556,10 +640,10 @@ Describe 'app snapshot: one file for several repositories' {
     }
 
     It 'refuses to write over a file of another schema version, by name' {
-        { Merge-SfSnapshot '{ "schemaVersion": 3, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 3. This tool writes version 2*'
+        { Merge-SfSnapshot '{ "schemaVersion": 4, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 4. This tool writes version 3*'
     }
 
-    It 'moves a version 1 file to version 2, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
+    It 'moves a version 1 file to version 3, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
         # The tool that wrote version 1 left no issue out: an empty list where
         # the jobs are known, and null where the issues were not read.
         $old = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
@@ -570,7 +654,7 @@ Describe 'app snapshot: one file for several repositories' {
         $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
         Test-SfSnapshotJson $json | Should -BeTrue
         $doc = $json | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion | Should -Be 2
+        $doc.schemaVersion | Should -Be 3
         @($doc.repositories.repository) | Should -Be @('contoso/target', 'contoso/second-target', 'contoso/third-target')
         @($doc.repositories[0].jobs).Count | Should -Be 8
         $null -eq $doc.repositories[0].leftOutIssues | Should -BeFalse
@@ -578,13 +662,37 @@ Describe 'app snapshot: one file for several repositories' {
         $null -eq $doc.repositories[1].leftOutIssues | Should -BeTrue
     }
 
-    It 'keeps the issues left out of another repository in a version 2 file' {
+    It 'keeps the issues left out of another repository in a file of this version' {
         $first = ConvertTo-SfEntry (New-SfReads)
         $first.leftOutIssues = @([ordered]@{ issue = 9; link = 'https://github.com/contoso/target/issues/9'; reason = 'Why.' })
         $other = ConvertTo-SfEntry (New-SfReads)
         $other.repository = 'contoso/second-target'
         $doc = (Merge-SfSnapshot (Merge-SfSnapshot $null $first) $other) | ConvertFrom-Json -AsHashtable
         @($doc.repositories[0].leftOutIssues.issue) | Should -Be @(9)
+    }
+
+    It 'moves a version 2 file to version 3: what that version did not hold is null, and a version 3 entry keeps it (SF-APP-ONE-JOB-1)' {
+        $sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json'))
+        $old = $sample | ConvertFrom-Json -AsHashtable
+        $old.schemaVersion = 2
+        foreach ($r in $old.repositories) {
+            $r.Remove('gitHubRequests')
+            foreach ($j in @($r.jobs)) { if ($j) { $j.Remove('events'); $j.Remove('pullRequest') } }
+            foreach ($q in @($r.pullRequests)) { if ($q) { foreach ($run in @($q.ciResultRuns)) { if ($run) { $run.Remove('completedAt') } } } }
+        }
+        $entry = ConvertTo-SfEntry (New-SfReads)
+        $entry.repository = 'contoso/third-target'
+        $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
+        Test-SfSnapshotJson $json | Should -BeTrue
+        $doc = $json | ConvertFrom-Json -AsHashtable
+        $doc.repositories[0].Contains('gitHubRequests') | Should -BeTrue
+        $doc.repositories[0].gitHubRequests | Should -BeNullOrEmpty
+        @($doc.repositories[0].jobs | Where-Object { $null -ne $_.events }).Count | Should -Be 0
+        @($doc.repositories[0].jobs.pullRequest.result | Select-Object -Unique) | Should -Be @('not-known')
+        @($doc.repositories[0].pullRequests.ciResultRuns | Where-Object { $null -ne $_.completedAt }).Count | Should -Be 0
+        $kept = (Merge-SfSnapshot $sample $entry) | ConvertFrom-Json -AsHashtable
+        @($kept.repositories[0].jobs[0].events).Count | Should -BeGreaterThan 5
+        $kept.repositories[0].gitHubRequests | Should -Be 27
     }
 
     It 'refuses to write over a file that is not JSON' {
@@ -608,11 +716,12 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $issue43 = New-SfIssue -Number 43 -Labels 'factory:ready'
         # Each answer by the path gh is asked for. A paged list answers with
         # two pages, so a tool that reads one page loses job #43.
+        $script:pullText = 'Closes #42'
         $script:answers = @{
             'repos/contoso/target/issues?state=all&per_page=100'           = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@($issue42), @($issue43))) }
             'repos/contoso/target/issues/42/comments?per_page=100'         = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @((New-SfComment -Body (New-SfStatusBody))))) }
             'repos/contoso/target/issues/43/comments?per_page=100'         = @{ code = 1; err = 'gh: Resource not accessible by integration (HTTP 403)' }
-            'repos/contoso/target/pulls?state=all&per_page=100'            = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @(@{ number = 50; title = 't'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $true; merged_at = $null; body = 'Closes #42'; head = @{ sha = $sha } }))) }
+            'repos/contoso/target/pulls?state=all&per_page=100'            = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(, @(@{ number = 50; title = 't'; html_url = 'https://github.com/contoso/target/pull/50'; state = 'open'; draft = $true; merged_at = $null; body = $script:pullText; head = (New-SfHead 'factory/job-42' $sha); base = (New-SfBase) }))) }
             # SF-CI-RESULT-READ-1: the workflow runs of the head, then the jobs of each run.
             "repos/contoso/target/actions/runs?head_sha=$sha&per_page=100" = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; workflow_runs = @(@{ id = 5; path = '.github/workflows/ci.yml'; event = 'pull_request'; head_sha = $sha; status = 'in_progress'; conclusion = $null; run_attempt = 1 }) })) }
             'repos/contoso/target/actions/runs/5/jobs?filter=latest&per_page=100' = @{ code = 0; out = (ConvertTo-Json -Depth 10 -InputObject @(@{ total_count = 1; jobs = @(@{ id = 9; run_id = 5; run_attempt = 1; head_sha = $sha; name = 'CI result'; status = 'in_progress'; conclusion = $null; html_url = 'https://github.com/contoso/target/actions/runs/5/job/9' }) })) }
@@ -660,6 +769,18 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         @($script:doc.repositories[0].jobs.issue) | Should -Be @(42, 43)
     }
 
+    It 'counts the requests to GitHub, one for each page (SF-APP-ONE-JOB-1)' {
+        # The issues list has two pages, so one request more than gh calls.
+        $script:doc.repositories[0].gitHubRequests | Should -Be 10
+    }
+
+    It 'gives the events of each job, and null when GitHub did not give its comments (SF-APP-ONE-JOB-1)' {
+        $jobs = $script:doc.repositories[0].jobs
+        $null -eq $jobs[0].events | Should -BeFalse
+        @($jobs[0].events).Count | Should -Be 0
+        $null -eq $jobs[1].events | Should -BeTrue
+    }
+
     It 'reads only GitHub: every call is gh api with a GET' {
         # SF-RETRY-1: the reads go through Invoke-SfGitHubCall, which names
         # the method GET and asks for the headers of a read that is not paged.
@@ -686,6 +807,20 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
         $doc.repositories[0].reads.settings.result | Should -Be 'failed'
         $doc.repositories[0].reads.settings.reason | Should -BeLike '*default branch is not known*HTTP 403*'
         $doc.repositories[0].settings.result | Should -Be 'not-known'
+    }
+
+    It 'reads the CI result runs of the pull request of a job also when its text closes no issue (SF-APP-ONE-JOB-1)' {
+        # The answers of this block have the text of pull request 50 in one line.
+        $global:SfFakeGhAnswers = $script:answers.Clone()
+        $page = $global:SfFakeGhAnswers['repos/contoso/target/pulls?state=all&per_page=100'].out
+        $page.Contains($script:pullText) | Should -BeTrue
+        $global:SfFakeGhAnswers['repos/contoso/target/pulls?state=all&per_page=100'] = @{ code = 0; out = $page.Replace($script:pullText, 'No word.') }
+        $other = Join-Path $TestDrive 'no-closes.json'
+        try { & $script:tool -Repository 'contoso/target' -OutFile $other }
+        finally { $global:SfFakeGhAnswers = $script:answers }
+        $doc = [System.IO.File]::ReadAllText($other) | ConvertFrom-Json -AsHashtable
+        $doc.repositories[0].jobs[0].pullRequest.number | Should -Be 50
+        $doc.repositories[0].pullRequests[0].ciResultRuns[0].status | Should -Be 'in_progress'
     }
 
     It 'a failed read of the jobs of one workflow run makes the CI result runs of that pull request a failed read, never a part (SF-CI-RESULT-READ-1)' {

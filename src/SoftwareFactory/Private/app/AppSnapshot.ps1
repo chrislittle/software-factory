@@ -15,7 +15,7 @@
 # section 5).
 #
 # The reads hashtable (what the tool hands over):
-#   repository, readAt
+#   repository, readAt, gitHubRequests (how many GitHub requests the reads made)
 #   issues    = @{ result = 'ok' | 'failed'; readAt; reason; items = <GitHub issues> }
 #   comments  = @{ <issue number> = @{ result; reason; items = <GitHub issue comments> } }
 #   pulls     = @{ result; readAt; reason; items = <GitHub pull requests> }
@@ -276,12 +276,14 @@ function ConvertTo-SfAppDocumentRead {
         Settings gives back the coordinator sources too ($null unless ok), and
         SkipIssues: the numbers of the control issue and the lock issue, which
         are never job tickets (design section 4; the same two that
-        Invoke-SfCoordinatorRun skips). It is empty unless ok.
+        Invoke-SfCoordinatorRun skips). It is empty unless ok. Registry is the
+        registry as its reader gives it, or $null (SF-APP-ONE-JOB-1).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Read, [Parameter(Mandatory)][ValidateSet('settings', 'registry')][string]$Kind)
     $result = [ordered]@{ result = 'none'; document = $null; reason = $null }
     $sources = $null
+    $registryRead = $null
     $skip = [long[]]@()
     if ($Read['result'] -eq 'none') { return [pscustomobject]@{ Document = $result; CoordinatorSources = $null; SkipIssues = $skip } }
     if ($Read['result'] -ne 'ok') {
@@ -310,13 +312,14 @@ function ConvertTo-SfAppDocumentRead {
         if ($registry.Result -eq 'ok') {
             $result.result = 'ok'
             $result.document = $text | ConvertFrom-Json -AsHashtable
+            $registryRead = $registry.Registry
         }
         else {
             $result.result = 'not-known'
             $result.reason = Get-SfAppShortText -Text $registry.Reason -Max 1000
         }
     }
-    [pscustomobject]@{ Document = $result; CoordinatorSources = $sources; SkipIssues = $skip }
+    [pscustomobject]@{ Document = $result; CoordinatorSources = $sources; SkipIssues = $skip; Registry = $registryRead }
 }
 
 function ConvertTo-SfAppRead {
@@ -328,6 +331,52 @@ function ConvertTo-SfAppRead {
         readAt = Format-SfAppTime $ReadAt
         reason = if ($Ok) { $null } else { Get-SfAppShortText -Text ($Reason ? $Reason : 'GitHub did not answer.') -Max 500 }
     }
+}
+
+function Get-SfAppPullsByBranch {
+    <#
+        The pull requests from a branch of the target itself, by the name of
+        that branch, from GitHub's list of all of them. $null when the list, or
+        one item of it, is not in GitHub's shape: the pull request of a job is
+        then Not known (SF-APP-ONE-JOB-1).
+
+        A fork can have a branch of the same name. The coordinator asks GitHub
+        for the branches of the owner only
+        (Read-SfCoordinatorBranchPullRequests), and the merge command compares
+        the head repository. This list has every pull request, so the head
+        repository is compared here with the base, which is the target. GitHub gives null for a fork that is gone.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Pulls)
+    if ($Pulls -isnot [System.Collections.IList]) { return $null }
+    $byBranch = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+    foreach ($pull in $Pulls) {
+        if ($pull -isnot [System.Collections.IDictionary]) { return $null }
+        $head = $pull['head']
+        if ($head -isnot [System.Collections.IDictionary] -or $head['ref'] -isnot [string] -or -not $head.Contains('repo')) { return $null }
+        if ($null -eq $head['repo']) { continue }
+        $from = Get-SfMergeProofValue -Object $pull -Keys 'head', 'repo', 'full_name'
+        $to = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'full_name'
+        if ($from -isnot [string] -or $to -isnot [string]) { return $null }
+        if ($from -ne $to) { continue }
+        if (-not $byBranch.ContainsKey($head['ref'])) { $byBranch[$head['ref']] = [System.Collections.Generic.List[object]]::new() }
+        $byBranch[$head['ref']].Add($pull)
+    }
+    # The comma keeps an empty dictionary from being nothing.
+    , $byBranch
+}
+
+function Select-SfAppJobPullRequest {
+    <# The pull request of one job for the snapshot, by the coordinator's rule: @{ result; number }. -ByBranch: from Get-SfAppPullsByBranch. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$ByBranch, [Parameter(Mandatory)][int]$Issue)
+    if ($null -eq $ByBranch) { return [ordered]@{ result = 'not-known'; number = $null } }
+    $branch = Get-SfJobBranchName -Issue $Issue
+    # Not an if expression: it gives $null for an empty list.
+    $mine = [System.Collections.Generic.List[object]]::new()
+    if ($ByBranch.ContainsKey($branch)) { $mine = $ByBranch[$branch] }
+    $one = Select-SfJobPullRequest -Pulls $mine -Branch $branch
+    [ordered]@{ result = [string]$one.Result; number = $(if ($one.Result -ceq 'one') { [int]$one.PullRequest['number'] } else { $null }) }
 }
 
 function ConvertTo-SfAppSnapshotEntry {
@@ -344,6 +393,11 @@ function ConvertTo-SfAppSnapshotEntry {
 
     $settings = ConvertTo-SfAppDocumentRead -Read $Reads['settings'] -Kind settings
     $registry = ConvertTo-SfAppDocumentRead -Read $Reads['registry'] -Kind registry
+
+    # The pull request of each job is the one of its own branch. A read that
+    # failed has no list, and that is Not known.
+    $byBranch = Get-SfAppPullsByBranch -Pulls $Reads['pulls']['items']
+    $ownPulls = [System.Collections.Generic.HashSet[int]]::new()
 
     # ---- the job tickets ----
     $issuesRead = $Reads['issues']
@@ -368,6 +422,15 @@ function ConvertTo-SfAppSnapshotEntry {
                     reason = Get-SfAppShortText -Text "Not known: GitHub did not give the comments of issue #$number.$why" -Max 1000
                 }
             }
+            # What happened to the job (SF-APP-ONE-JOB-1). Not an if
+            # expression: it gives $null for an empty list, and a job with
+            # no event yet is an answer, not Not known.
+            $events = $null
+            if ($commentsRead -is [System.Collections.IDictionary] -and $commentsRead['result'] -eq 'ok') {
+                $events = (Get-SfAppJobEvent -Comments @($commentsRead['items']) -Issue $number -Title ([string]$issue['title']) -Settings $settings.Document.document -Registry $registry.Registry -Now ([DateTimeOffset]::UtcNow)).Events
+            }
+            $own = Select-SfAppJobPullRequest -ByBranch $byBranch -Issue $number
+            if ($own['number']) { $null = $ownPulls.Add($own['number']) }
             $jobs.Add([ordered]@{
                     issue     = $number
                     title     = Get-SfAppShortText -Text ([string]$issue['title']) -Max 300
@@ -376,11 +439,13 @@ function ConvertTo-SfAppSnapshotEntry {
                     labels    = (Get-SfAppLabelName -Issue $issue)
                     updatedAt = Format-SfAppTime $issue['updated_at']
                     status    = $status
+                    events    = $events
+                    pullRequest = $own
                 })
         }
     }
 
-    # ---- the pull requests that close a job ticket, with their CI result runs ----
+    # ---- the pull requests that close a job ticket or are the job's own, with their CI result runs ----
     $pullsRead = $Reads['pulls']
     $pulls = $null
     $runsFailed = [System.Collections.Generic.List[int]]::new()
@@ -390,7 +455,7 @@ function ConvertTo-SfAppSnapshotEntry {
         foreach ($pull in @($pullsRead['items'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
             $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $settings.SkipIssues -notcontains $_ })
             if ($null -ne $jobNumbers) { $closes = @($closes | Where-Object { $jobNumbers.Contains($_) }) }
-            if (-not $closes.Count) { continue }
+            if (-not $closes.Count -and -not $ownPulls.Contains([int]$pull['number'])) { continue }
             $sha = [string]$pull['head']['sha']
             $runsRead = $Reads['ciResultRuns']['bySha'][$sha]
             $runs = $null
@@ -405,7 +470,7 @@ function ConvertTo-SfAppSnapshotEntry {
                 if ($null -ne $list) { $mine = @($list.runs | Where-Object { $_.commit -ceq $sha }) }
                 if ($null -eq $mine -or @($mine | Where-Object { -not $_.link }).Count) { $runsUnreadable.Add([int]$pull['number']) }
                 else {
-                    $runs = @($mine | ForEach-Object { [ordered]@{ status = [string]$_.status; conclusion = $_.conclusion; commit = [string]$_.commit; link = [string]$_.link } })
+                    $runs = @($mine | ForEach-Object { [ordered]@{ status = [string]$_.status; conclusion = $_.conclusion; commit = [string]$_.commit; link = [string]$_.link; completedAt = (Format-SfAppTime $_.completedAt) } })
                 }
             }
             else { $runsFailed.Add([int]$pull['number']) }
@@ -435,6 +500,7 @@ function ConvertTo-SfAppSnapshotEntry {
     [ordered]@{
         repository   = [string]$Reads['repository']
         readAt       = Format-SfAppTime $Reads['readAt']
+        gitHubRequests = $Reads['gitHubRequests']
         reads        = [ordered]@{
             issues       = ConvertTo-SfAppRead -ReadAt $issuesRead['readAt'] -Ok ($issuesRead['result'] -eq 'ok') -Reason $issuesRead['reason']
             pullRequests = ConvertTo-SfAppRead -ReadAt $pullsRead['readAt'] -Ok ($pullsRead['result'] -eq 'ok') -Reason $pullsRead['reason']
@@ -471,6 +537,25 @@ function ConvertTo-SfAppPlainValue {
     $Value
 }
 
+function Update-SfAppSnapshotEntry {
+    <#
+        Moves one entry of a version 1 or 2 snapshot to version 3
+        (SF-APP-ONE-JOB-1). The tool that wrote it did not read the events of
+        a job, the end of a CI result job or the count of requests, so each
+        is null: not known. A part that is no object stays as it is, and the
+        schema refuses it.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Entry)
+    if ($Entry -isnot [System.Collections.IDictionary]) { return }
+    $Entry['gitHubRequests'] = $null
+    foreach ($job in @($Entry['jobs'])) { if ($job -is [System.Collections.IDictionary]) { $job['events'] = $null; $job['pullRequest'] = [ordered]@{ result = 'not-known'; number = $null } } }
+    foreach ($pull in @($Entry['pullRequests'])) {
+        if ($pull -isnot [System.Collections.IDictionary]) { continue }
+        foreach ($run in @($pull['ciResultRuns'])) { if ($run -is [System.Collections.IDictionary]) { $run['completedAt'] = $null } }
+    }
+}
+
 function Merge-SfAppSnapshot {
     <#
     .SYNOPSIS
@@ -479,7 +564,7 @@ function Merge-SfAppSnapshot {
         Gives back the JSON text of the whole document: the entries of the
         existing file, with the entry of the same repository (GitHub names
         ignore case) replaced in its place, or the new entry at the end. A
-        file of version 1 becomes version 2. It
+        file of version 1 or 2 becomes version 3. It
         throws, and the tool writes nothing, when the existing file is not
         JSON or has another schema version, or when the app-snapshot schema
         refuses the document.
@@ -499,7 +584,7 @@ function Merge-SfAppSnapshot {
         catch { throw 'The snapshot file is not valid JSON. The tool does not write over it.' }
         if ($existing -isnot [System.Collections.IDictionary]) { throw 'The snapshot file is not one JSON object. The tool does not write over it.' }
         $version = $existing['schemaVersion']
-        if ($version -notin 1, 2) { throw "The snapshot file has schema version $version. This tool writes version 2, and does not write over it." }
+        if ($version -notin 1, 2, 3) { throw "The snapshot file has schema version $version. This tool writes version 3, and does not write over it." }
         foreach ($old in @($existing['repositories'])) {
             if ($old -is [System.Collections.IDictionary] -and [string]$old['repository'] -eq [string]$Entry['repository']) {
                 if (-not $placed) { $repositories.Add($Entry); $placed = $true }
@@ -510,11 +595,12 @@ function Merge-SfAppSnapshot {
             # none, or not known (null) when it did not read the issues. An
             # entry that is no object stays as it is, and the schema refuses it.
             if ($version -eq 1 -and $kept -is [System.Collections.IDictionary]) { $kept['leftOutIssues'] = if ($null -eq $kept['jobs']) { $null } else { , @() } }
+            if ($version -lt 3) { Update-SfAppSnapshotEntry -Entry $kept }
             $repositories.Add($kept)
         }
     }
     if (-not $placed) { $repositories.Add($Entry) }
-    $document = [ordered]@{ schemaVersion = 2; repositories = @($repositories) }
+    $document = [ordered]@{ schemaVersion = 3; repositories = @($repositories) }
     $json = ConvertTo-Json -InputObject $document -Depth 40
     $problems = @(Test-SfAppSnapshotDocument -Json $json)
     if ($problems.Count) { throw ('The app-snapshot schema refuses the snapshot. The tool writes nothing: ' + ($problems -join ' ')) }

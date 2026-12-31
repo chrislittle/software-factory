@@ -57,7 +57,9 @@ function Get-SfCiResultJobList {
         Gives workflowRuns (every workflow run: commit, workflowPath, status,
         conclusion) and runs (every job named CI result of those runs:
         commit, status, conclusion, the workflow file (path) of its run, the
-        event of its run, and the job's html_url as link, or $null).
+        event of its run, the job's html_url as link, or $null, and
+        completedAt, GitHub's completed_at as it is, which only the app
+        reads: SF-APP-ONE-JOB-1).
 
         Gives $null when either is not readable: a run or a job not in
         GitHub's shape, a run with no jobs list, or a job that does not agree
@@ -105,7 +107,7 @@ function Get-SfCiResultJobList {
             if ($status -isnot [string] -or -not $status) { return $null }
             if ($null -ne $conclusion -and $conclusion -isnot [string]) { return $null }
             $link = if ($job['html_url'] -is [string] -and $job['html_url']) { $job['html_url'] } else { $null }
-            $runs.Add([ordered]@{ commit = $runCommit; status = $status; conclusion = $conclusion; workflowPath = $path; event = $runEvent; link = $link })
+            $runs.Add([ordered]@{ commit = $runCommit; status = $status; conclusion = $conclusion; workflowPath = $path; event = $runEvent; link = $link; completedAt = $job['completed_at'] })
         }
     }
     [ordered]@{ runs = $runs.ToArray(); workflowRuns = $workflowRunList.ToArray() }

@@ -19,3 +19,10 @@ another read when the owner asks for them.
 - With no tag, the closed job tickets of the last 30 days are read; this
   item writes that rule into `docs/design.md` section 11 first.
 - A mutation back to `state=all` fails a test.
+
+## Note (2026-12-31, SF-APP-ONE-JOB-1)
+
+This matters more now. The page of `Start-SfApp` reads again by itself, and it
+chooses the time to the next read from the count of requests. With 200 job
+tickets, one read is about 200 requests, and the page then waits about 5
+minutes.

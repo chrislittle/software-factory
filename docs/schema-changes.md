@@ -9,6 +9,35 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## app-snapshot v2 -> v3 (2026-12-31, SF-APP-ONE-JOB-1)
+
+**Change.** `schemaVersion` is 3. Each job has `events`: what happened to it,
+from the records on the job ticket, oldest first. It is null when GitHub did
+not give the comments or when the settings file is not known. Each CI result
+run has `completedAt`: when that job ended, or null. Each repository has
+`gitHubRequests`: how many GitHub requests the read made. Each job has
+`pullRequest`: the pull request of its own branch in the target
+(`Select-SfJobPullRequest`), with `result` (one, none or not-known) and
+`number`. That pull request is in `pullRequests` also when its text closes no
+issue, so `closesIssues` can be empty. `Start-SfApp` and
+`tools/Export-SfAppSnapshot.ps1` write them. No other field changed.
+
+**Why.** The owner could not follow one job in one place (design section 11,
+One job from its start to its merge). The page also reads again by itself, and
+it needs the count of requests to choose the time between two reads. Anybody
+can write `Closes #<issue>` in a pull request, so the app cannot take the pull
+request of a job from that text.
+
+**Old documents.** The app reads versions 1, 2 and 3. A job of an older
+snapshot has no `events` and no `pullRequest`, and the page says Not known for
+them.
+`Merge-SfAppSnapshot` moves an older file to version 3: `events`,
+`completedAt` and `gitHubRequests` are null in each entry that it keeps, and
+`pullRequest` is not-known.
+Another version is refused by its number. An app from before this change
+shows Not known for a version 3 snapshot. Tests: `AppSnapshot.Tests.ps1`,
+`AppJobEvents.Tests.ps1` and `tests/js/app-data.test.js`.
+
 ## job-status v5 -> v6 (2026-12-31, SF-READY-TO-MERGE-1)
 
 **Change.** `schemaVersion` is 6. One new required field, `ownerMerge`: null,
