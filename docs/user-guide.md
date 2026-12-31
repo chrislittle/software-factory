@@ -337,7 +337,7 @@ Connections shows the source that the page reads, each read with its time, and t
 
 - Each row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
 - **Not known** is its own state. It does not mean connected, and it does not mean failed.
-- The page shows what GitHub said at the read time. The page of `Start-SfApp` reads again by itself. For a snapshot file, reload the page to read the file again.
+- The page shows what GitHub said at the read time. The page of `Start-SfApp -Repository` reads again by itself. For a snapshot file, reload the page to read the file again.
 - **Not known yet:** the sign-ins, the tokens and the local tools. The page checks only its own reads. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
 
 ### Settings
@@ -569,7 +569,7 @@ Not known is its own answer. It is never a pass, and it is never a failure.
 A job with a proof that is Not known waits for the owner.
 
 1. Open **Connections**. Find each read that is Not known, and read its reason.
-2. If GitHub did not answer, keep the page of `Start-SfApp` open. It reads again by itself, also after a first read that failed. For a snapshot file, make a new file, then reload the page.
+2. If GitHub did not answer, keep the page of `Start-SfApp -Repository` open. It reads again by itself, also after a first read that failed. For a snapshot file, make a new file, then reload the page.
 3. If `gh` is not signed in, run `gh auth login`. Then run `Start-SfApp -Repository <owner>/<repo>` again.
 4. If the settings file or the registry is Not known, check the file in the target. The reason says what is wrong.
 5. If a job is Not known, open the Problems tab. For example, a job ticket can have two state labels. Remove the wrong label on GitHub.
