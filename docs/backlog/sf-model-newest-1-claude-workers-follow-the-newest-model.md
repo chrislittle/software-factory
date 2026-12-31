@@ -1,8 +1,8 @@
 # SF-MODEL-NEWEST-1: a Claude worker follows the newest model of its family by itself
 
-**OPEN.** Filed 2026-12-31 from an owner request. Kind: design, catalogue and code.
+**DONE 2026-12-31.** PR: feat/sf-model-newest-1-claude-workers-follow-the-newest-model. Filed 2026-12-31 from an owner request. Kind: design, catalogue and code.
 
-> **Open board** | Stage 1: pieces | 3 | **SF-MODEL-NEWEST-1** | **A new Claude model needs a change in each target by hand, and no record says which model a worker used** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-MODEL-NEWEST-1** | 2026-12-31. **A Claude cloud worker follows the newest Opus by itself, and the job panel shows the model asked for and the model used** |
 
 ## What is wrong
 
@@ -74,22 +74,50 @@ that the session used at its start.
 
 ## Is the log there at the moment of the claim?
 
-Not proven for a cloud session. What is known on 2026-12-31:
+Not proven for a cloud session. On a PC, the log already held the message that
+called the command. SF-MODEL-CLAIM-PROBE-1 has the facts and the probe. If the
+log is not there, the claim says `Model: Not known`, and the worker starts as
+before.
 
-- Claude Code gives the id of the session to each command in
-  `CLAUDE_CODE_SESSION_ID`
-  (https://code.claude.com/docs/en/env-vars.md, read 2026-12-31).
-- The log is `~/.claude/projects/<project>/<session-id>.jsonl`. The page says
-  that the form of its lines "is internal to Claude Code and changes between
-  versions" (https://code.claude.com/docs/en/sessions.md, read 2026-12-31). So
-  a new version can make the line say Not known. It never stops a start.
-- Measured on a PC with Claude Code 2.1.358: when a command ran, the log
-  already held the message that called it. That session had
-  `CLAUDE_CODE_EAGER_FLUSH` set to 1. No page names that variable, and its value
-  in a cloud session is not known.
-- The prompt of a cloud worker runs the start command in step 4, after the
-  download of PowerShell in step 3. So earlier answers of the model are there.
+## Done (2026-12-31)
 
-The probe for the sandbox: in a cloud scheduled task with the model `opus`, run
-one command that prints if the file for `CLAUDE_CODE_SESSION_ID` is there and
-the last model that it names. It must not print the log or another variable.
+**What changed.**
+
+- The catalogue, the samples and the demo data ask for "Newest Claude Opus" for
+  each of the five work types that a Claude cloud scheduled task runs. The model
+  family rule reads "Newest Claude <Family>" and an exact id. The schema
+  `work-types` did not change: its field `model` is free text.
+- The claim comment of a cloud worker has a last line `Model: <id>` or
+  `Model: Not known`. The code reads the id from the log of the session
+  (`Read-SfSessionModel`). The line decides nothing.
+- The app snapshot is version 4. Each event of a worker has `model`.
+- The job panel has **Models**: asked for and used, for the newest worker of
+  each kind. One line says that the model changed since the job before. The
+  line of each worker in What happened to this job names its model.
+- The decider keeps the exact id `claude-opus-5-6`. The newest release of its
+  action installs Claude Code 2.1.345, and `opus` gives Opus 5.6 from 2.1.354
+  (SF-DECIDER-ACTION-VERSION-1).
+- The design, the user guide, the architecture, the owner actions and the setup
+  text of the tasks say this.
+
+**Tests.** `SessionModel.Tests.ps1` (new), `ModelFamily.Tests.ps1`,
+`CloudWorkerStart.Tests.ps1`, `CopilotAgentStart.Tests.ps1`,
+`AppJobEvents.Tests.ps1`, `AppSnapshot.Tests.ps1`, `app-one-job.test.js`,
+`app-data.test.js`, `app-server.test.js`, `app-honest.test.js` and
+`app-review-1.test.js`. One fixture, `tests/fixtures/claude-model-ids.json`,
+holds the module, the schema and the page to one form of a model id.
+
+**Mutation checks.** 81 applied, 81 caught. On the first run, five of them survived. Five rules got a missing test, and each of the five was then caught.
+
+**Found on the way.** The first full suite refused a made-up id in the new test
+file. The tests now use the ids that the repository allows.
+
+**Not proven here.**
+
+- That a cloud session has its log at the moment of the claim:
+  SF-MODEL-CLAIM-PROBE-1. So the sandbox sentence of "What it must prove" is
+  open there.
+- A session that Claude Code moves to another model after its start:
+  SF-MODEL-SWITCH-RECORD-1.
+- The words `sonnet`, `haiku` and `fable` in a task, and the day of a real
+  release. The setup text of the tasks says that they are not measured.
