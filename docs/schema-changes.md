@@ -9,6 +9,28 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## app-snapshot v3 -> v4 (2026-12-31, SF-MODEL-NEWEST-1)
+
+**Change.** `schemaVersion` is 4. Each event of a job has `model`: the Claude
+model that the session of that worker used at its start, or null. It comes from
+the line `Model:` of the claim comment, which only a worker in Anthropic's cloud
+writes. It is `claude-` and then lower-case letters, digits and dashes, at most
+64 characters. `Start-SfApp` and `tools/Export-SfAppSnapshot.ps1` write it. No
+other field changed.
+
+**Why.** A cloud worker follows the newest model of its family by itself
+(design section 7, The newest Claude model). So the registry does not say which
+version did the work, and the control panel must show it (section 11, The model
+of each worker).
+
+**Old documents.** The app reads versions 1 to 4. An event of an older snapshot
+has no `model`, and the page says Not known. `Merge-SfAppSnapshot` moves an
+older file to version 4, with `model` null in each event that it keeps. Another
+version is refused by its number. An app from before this change shows Not known
+for a version 4 snapshot. Tests: `AppSnapshot.Tests.ps1`,
+`AppJobEvents.Tests.ps1`, `SessionModel.Tests.ps1` and
+`tests/js/app-data.test.js`.
+
 ## app-snapshot v2 -> v3 (2026-12-31, SF-APP-ONE-JOB-1)
 
 **Change.** `schemaVersion` is 3. Each job has `events`: what happened to it,

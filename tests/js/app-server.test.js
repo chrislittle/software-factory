@@ -218,9 +218,9 @@ test('a snapshot from Start-SfApp that is not JSON, or of another version, is No
   let src = await data.openServerSource(SESSION, async () => answer(200, '{ not json'));
   eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp is not valid JSON.', 'not JSON');
   const doc = JSON.parse(SAMPLE_TEXT);
-  doc.schemaVersion = 4;
+  doc.schemaVersion = 5;
   src = await data.openServerSource(SESSION, async () => answer(200, JSON.stringify(doc)));
-  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 4. This app reads versions 1, 2 and 3.', 'version');
+  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 5. This app reads versions 1, 2, 3 and 4.', 'version');
   // SF-APP-ONE-JOB-1: Start-SfApp stopped the read for an owner action.
   src = await data.openServerSource(SESSION, async () => answer(503, 'Not known: stopped'));
   eq((await src.listRepositories()).reason, 'Start-SfApp stopped the read, because an owner action came first.', 'stopped for an action');

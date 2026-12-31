@@ -3,7 +3,7 @@
  * from demo-snapshot.json: change that file, then run the tool.
  * tests/unit/AppDemo.Tests.ps1 fails when the two differ. */
 window.SF_DEMO_SNAPSHOT = {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "repositories": [
     {
       "repository": "contoso/example-app",
@@ -110,6 +110,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -131,6 +132,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -147,6 +149,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -163,6 +166,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -179,6 +183,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "1010101010101010101010101010101010101010",
               "tests": null,
               "session": "https://claude.ai/code/session_Example113R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -195,6 +200,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example113R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -211,6 +217,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "1010101010101010101010101010101010101010",
               "tests": null,
               "session": "https://claude.ai/code/session_Example113R1",
+              "model": "claude-opus-5-6",
               "findings": [
                 {
                   "impact": "Low",
@@ -294,6 +301,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -342,6 +350,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -363,6 +372,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -379,6 +389,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             }
@@ -457,6 +468,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -478,6 +490,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -494,6 +507,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -510,6 +524,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -526,6 +541,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "4444444444444444444444444444444444444444",
               "tests": null,
               "session": "https://claude.ai/code/session_Example110R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -542,6 +558,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example110R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             }
@@ -620,6 +637,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -641,6 +659,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -657,6 +676,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -673,6 +693,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -689,6 +710,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "1111111111111111111111111111111111111111",
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -705,6 +727,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -721,6 +744,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "1111111111111111111111111111111111111111",
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R1",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Medium",
@@ -748,6 +772,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "1111111111111111111111111111111111111111",
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -764,6 +789,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -780,6 +806,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 46 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -796,6 +823,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "2222222222222222222222222222222222222222",
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -812,6 +840,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -828,6 +857,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "2222222222222222222222222222222222222222",
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R2",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Medium",
@@ -855,6 +885,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "2222222222222222222222222222222222222222",
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -871,6 +902,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -887,6 +919,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 49 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -903,6 +936,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "9999999999999999999999999999999999999999",
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R3",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -919,6 +953,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R3",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -935,6 +970,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "9999999999999999999999999999999999999999",
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R3",
+              "model": "claude-opus-5-6",
               "findings": [
                 {
                   "impact": "Low",
@@ -1020,6 +1056,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -1041,6 +1078,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1057,6 +1095,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1073,6 +1112,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1089,6 +1129,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "8888888888888888888888888888888888888888",
               "tests": null,
               "session": "https://claude.ai/code/session_Example108R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1105,6 +1146,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example108R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1121,6 +1163,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "8888888888888888888888888888888888888888",
               "tests": null,
               "session": "https://claude.ai/code/session_Example108R1",
+              "model": "claude-opus-5-6",
               "findings": [
                 {
                   "impact": "Low",
@@ -1143,6 +1186,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "8888888888888888888888888888888888888888",
               "tests": null,
               "session": "https://claude.ai/code/session_Example108S1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1159,6 +1203,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example108S1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1175,6 +1220,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "8888888888888888888888888888888888888888",
               "tests": null,
               "session": "https://claude.ai/code/session_Example108S1",
+              "model": "claude-opus-5-6",
               "findings": [],
               "facts": null
             }
@@ -1252,6 +1298,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -1273,6 +1320,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1289,6 +1337,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1305,6 +1354,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": "https://claude.ai/code/session_Example107B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1321,6 +1371,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "3333333333333333333333333333333333333333",
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1337,6 +1388,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1353,6 +1405,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "3333333333333333333333333333333333333333",
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R1",
+              "model": "claude-opus-5-6",
               "findings": [
                 {
                   "impact": "Medium",
@@ -1380,6 +1433,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "3333333333333333333333333333333333333333",
               "tests": null,
               "session": "https://claude.ai/code/session_Example107B2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1396,6 +1450,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107B2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1412,6 +1467,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 46 tests.",
               "session": "https://claude.ai/code/session_Example107B2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1428,6 +1484,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "7777777777777777777777777777777777777777",
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1444,6 +1501,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1460,6 +1518,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "7777777777777777777777777777777777777777",
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R2",
+              "model": "claude-opus-5-6",
               "findings": [
                 {
                   "impact": "Low",
@@ -1544,6 +1603,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -1565,6 +1625,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1581,6 +1642,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1597,6 +1659,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1613,6 +1676,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "6666666666666666666666666666666666666666",
               "tests": null,
               "session": "https://claude.ai/code/session_Example106R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1629,6 +1693,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example106R1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1645,6 +1710,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "6666666666666666666666666666666666666666",
               "tests": null,
               "session": "https://claude.ai/code/session_Example106R1",
+              "model": "claude-opus-5-6",
               "findings": [
                 {
                   "impact": "Low",
@@ -1667,6 +1733,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "6666666666666666666666666666666666666666",
               "tests": null,
               "session": "https://claude.ai/code/session_Example106S1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1683,6 +1750,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example106S1",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             }
@@ -1760,6 +1828,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -1781,6 +1850,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1797,6 +1867,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1813,6 +1884,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105X1",
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -1829,6 +1901,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": "https://claude.ai/code/session_Example105B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1845,6 +1918,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "5555555555555555555555555555555555555555",
               "tests": null,
               "session": "https://claude.ai/code/session_Example105R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1861,6 +1935,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -1877,6 +1952,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "5555555555555555555555555555555555555555",
               "tests": null,
               "session": "https://claude.ai/code/session_Example105R1",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Medium",
@@ -1904,6 +1980,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "5555555555555555555555555555555555555555",
               "tests": null,
               "session": "https://claude.ai/code/session_Example105B2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1920,6 +1997,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105B2",
+              "model": "claude-opus-5-6",
               "findings": null,
               "facts": null
             },
@@ -1936,6 +2014,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105X2",
+              "model": null,
               "findings": null,
               "facts": null
             }
@@ -2013,6 +2092,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -2034,6 +2114,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2050,6 +2131,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             }
@@ -2129,6 +2211,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -2150,6 +2233,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2166,6 +2250,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             }
@@ -2243,6 +2328,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -2347,6 +2433,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -2368,6 +2455,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2384,6 +2472,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2400,6 +2489,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2416,6 +2506,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
               "tests": null,
               "session": "https://claude.ai/code/session_Example99R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2432,6 +2523,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example99R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             }
@@ -2513,6 +2605,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -2534,6 +2627,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2550,6 +2644,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2566,6 +2661,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": "https://claude.ai/code/session_Example98B1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2582,6 +2678,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2598,6 +2695,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2614,6 +2712,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R1",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Medium",
@@ -2641,6 +2740,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "tests": null,
               "session": "https://claude.ai/code/session_Example98B2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2657,6 +2757,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98B2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2673,6 +2774,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 46 tests.",
               "session": "https://claude.ai/code/session_Example98B2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2689,6 +2791,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2705,6 +2808,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R2",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2721,6 +2825,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R2",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Low",
@@ -2866,6 +2971,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -2887,6 +2993,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2903,6 +3010,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2919,6 +3027,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -2935,6 +3044,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "cccccccccccccccccccccccccccccccccccccccc",
               "tests": null,
               "session": "https://claude.ai/code/session_Example96R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2951,6 +3061,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example96R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -2967,6 +3078,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "cccccccccccccccccccccccccccccccccccccccc",
               "tests": null,
               "session": "https://claude.ai/code/session_Example96R1",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Low",
@@ -3055,6 +3167,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": {
                 "intake": "eligible",
@@ -3076,6 +3189,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -3092,6 +3206,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -3108,6 +3223,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": "passed. The test command of the repository ran 43 tests.",
               "session": null,
+              "model": null,
               "findings": null,
               "facts": null
             },
@@ -3124,6 +3240,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "dddddddddddddddddddddddddddddddddddddddd",
               "tests": null,
               "session": "https://claude.ai/code/session_Example95R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -3140,6 +3257,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example95R1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -3156,6 +3274,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "dddddddddddddddddddddddddddddddddddddddd",
               "tests": null,
               "session": "https://claude.ai/code/session_Example95R1",
+              "model": "claude-opus-5-5",
               "findings": [
                 {
                   "impact": "Low",
@@ -3178,6 +3297,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "dddddddddddddddddddddddddddddddddddddddd",
               "tests": null,
               "session": "https://claude.ai/code/session_Example95S1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -3194,6 +3314,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example95S1",
+              "model": "claude-opus-5-5",
               "findings": null,
               "facts": null
             },
@@ -3210,6 +3331,7 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "dddddddddddddddddddddddddddddddddddddddd",
               "tests": null,
               "session": "https://claude.ai/code/session_Example95S1",
+              "model": "claude-opus-5-5",
               "findings": [],
               "facts": null
             }
@@ -3681,7 +3803,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "builder"
               ],
               "product": "A Claude Code cloud scheduled task or Claude Managed Agents",
-              "model": "Claude Opus 5.6",
+              "model": "Newest Claude Opus",
               "runsOn": "anthropic-cloud",
               "canDo": [
                 "risky-path"
@@ -3720,7 +3842,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reviewer"
               ],
               "product": "A Claude Code cloud scheduled task, with the target's reviewer agent",
-              "model": "Claude Opus 5.6",
+              "model": "Newest Claude Opus",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3747,7 +3869,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "security-reviewer"
               ],
               "product": "A Claude Code cloud scheduled task, with the target's security reviewer agent",
-              "model": "Claude Opus 5.6",
+              "model": "Newest Claude Opus",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3851,7 +3973,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "coordinator"
               ],
               "product": "Claude Code cloud scheduled tasks",
-              "model": "Claude Opus 5.6",
+              "model": "Newest Claude Opus",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3920,7 +4042,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "decider"
               ],
               "product": "A Claude Code cloud scheduled task",
-              "model": "Claude Opus 5.6",
+              "model": "Newest Claude Opus",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],

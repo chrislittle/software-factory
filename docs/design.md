@@ -5485,9 +5485,12 @@ and never from what a model says about itself.
 - The record names the model at the start of the session. Claude Code can move a
   session to another model later, and no record says so yet
   (SF-MODEL-SWITCH-RECORD-1).
-- Not built yet: the line in the claim comment, and the model in the control
-  panel (SF-MODEL-NEWEST-1). That the log is there at the moment of the claim is
-  not measured in a cloud session.
+- The claim comment of a cloud worker holds the model (The model line, in this
+  section), and the control panel shows it (section 11, The model of each
+  worker).
+- That the log is there at the moment of the claim is not measured in a cloud
+  session (SF-MODEL-CLAIM-PROBE-1). If it is not there, the record says Not
+  known.
 
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
@@ -7489,7 +7492,8 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   comment on the job ticket. Its first line is `claim worker <kind> round
   <n> commit <commit or none> type <work type> token <token>`. In
   Anthropic's cloud, a second line can be `Session: <address>`, the page of
-  the session on claude.ai (The session line, below). The run
+  the session on claude.ai (The session line, below). The line after it is
+  `Model: <id>` (The model line, below). The run
   waits 10 seconds (the claim wait of the coordinator) and reads the job
   ticket again. Only the run whose claim has the lowest comment id starts
   the worker. A claim counts only when it comes after the start record,
@@ -7516,6 +7520,13 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
     2026-12-31). If the owner shares a session, a person with the address can
     read all of it. That the sandbox session of another account stays closed
     is not measured.
+- **The model line** (SF-MODEL-NEWEST-1). In Anthropic's cloud, the command
+  writes `Model: <id>` after the session line, or on the second line when there
+  is no session line. The id comes from the log of the session (The newest
+  Claude model, above). When the model is not known, the line is
+  `Model: Not known`. The line decides nothing: no reader of a claim uses it to
+  start a worker. No other place writes this line. The command on the PC and
+  the factory workflow of the Copilot cloud agent do not name a model.
 - **The start script** comes from the default branch: the command reads
   its text with the GitHub REST interface, and runs it in a new process
   with a time limit of 120 seconds. With `started`, the session is the
@@ -8421,6 +8432,23 @@ session (section 7, Claude Code cloud scheduled tasks). The reader takes only
 `https://claude.ai/code/session_<letters and digits>`, on the second line of a
 claim that counts and that nobody changed. A job from before this change has
 no such line, and the page then shows no link.
+
+**The model of each worker (SF-MODEL-NEWEST-1).** The claim comment of a cloud
+worker names the model that the session used at its start (section 7, The model
+line). The reader takes it from a claim that counts and that nobody changed, in
+the one form that the writer uses. The snapshot holds it as `model` in each
+event of that worker.
+
+- The job panel shows two facts for the newest worker of each kind: the model
+  asked for, and the model used. The model asked for is the field `model` of
+  its work type in the registry, as it is now. The model used is Not known when
+  the claim names none.
+- **A change of model has one line.** The page looks at the job before: the
+  newest earlier worker of the same work type, on another job ticket, whose
+  model is known. When that model is another one, one line says which model
+  that job used. The page compares only what the snapshot holds.
+- The line of each worker in What happened to this job also names its model,
+  when it is known. So the page shows the model of each round.
 
 **The page reads again by itself (SF-APP-ONE-JOB-1).** This is true for the
 source Start-SfApp only. A snapshot file and the demo do not change.

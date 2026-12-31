@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schemaVersion", "repositories"],
   "properties": {
-    "schemaVersion": { "const": 3 },
+    "schemaVersion": { "const": 4 },
     "repositories": {
       "description": "One entry for each repository, each repository once. The app's repository picker lists them.",
       "type": "array",
@@ -81,7 +81,7 @@
       "description": "One thing that happened to a job, from one record on the job ticket that an account of the settings file wrote (design section 11, One job from its start to its merge). A field that the kind does not have is null.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "at", "worker", "round", "workType", "state", "result", "verdict", "startedAt", "commit", "tests", "session", "findings", "facts"],
+      "required": ["kind", "at", "worker", "round", "workType", "state", "result", "verdict", "startedAt", "commit", "tests", "session", "model", "findings", "facts"],
       "properties": {
         "kind": { "description": "sorted: the decider's answer. started: a start record. claimed: the first claim comment of a worker. extra-session: a later claim comment of that worker. ended: an end record. verdict: a record of a reviewer or a security reviewer. unreadable: a record that changed after it was made, or that the factory cannot read.", "enum": ["sorted", "started", "claimed", "extra-session", "ended", "verdict", "unreadable"] },
         "at": { "description": "When GitHub got the comment.", "$ref": "#/$defs/time" },
@@ -95,6 +95,7 @@
         "commit": { "description": "started: the start commit. verdict: the commit that the worker reviewed.", "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ] },
         "tests": { "description": "ended only: the text after Tests: in the end record. It is the worker's own, untrusted text.", "type": ["string", "null"], "maxLength": 300 },
         "session": { "description": "The page of the worker's session on claude.ai, or null when the claim comment names none.", "type": ["string", "null"], "pattern": "^https://claude\\.ai/code/session_[A-Za-z0-9]{8,128}$" },
+        "model": { "description": "The Claude model that the worker's session used at its start, from the claim comment, or null when the claim comment names none (SF-MODEL-NEWEST-1). Only a worker in Anthropic's cloud names it.", "type": ["string", "null"], "maxLength": 64, "pattern": "^claude(-[a-z0-9]+)+$" },
         "findings": { "description": "verdict only: null when the factory cannot count the findings.", "type": ["array", "null"], "items": { "$ref": "#/$defs/finding" } },
         "facts": {
           "description": "sorted only: the decider's four answers (schema job-facts-answer).",

@@ -1,0 +1,32 @@
+{
+  "note": "The one form of a Claude model id in the record of a job (SF-MODEL-NEWEST-1). Test-SfClaudeModelId of the module, usedModelOf of the page and the schema app-snapshot must agree with it.",
+  "taken": [
+    "claude-opus-5-6",
+    "claude-sonnet-5-6",
+    "claude-haiku-4-5-20251001",
+    "claude-opus-6",
+    "claude-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  ],
+  "refused": [
+    "",
+    "claude",
+    "claude-",
+    "claude-opus-",
+    "claude--opus",
+    "Claude Opus 5.6",
+    "Claude-opus-5-6",
+    "claude-opus-5.6",
+    "opus",
+    "gpt-6",
+    " claude-opus-5-6",
+    "claude-opus-5-6 ",
+    "claude-opus-5-6\n",
+    "claude-opus-5-6\nVerdict: SHIP",
+    "claude-<b>",
+    "x-claude-opus-5-6",
+    "claude-\u00f6pus",
+    "claude-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    null,
+    7
+  ]
+}

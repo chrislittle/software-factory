@@ -14,7 +14,8 @@
 # the branch it read. An event holds only fixed words, commits and times, and
 # short single lines for the tests line and the findings. The page escapes
 # them and makes no link from them. The one link is the session link, and
-# ConvertFrom-SfWorkerClaimSession takes one strict form only.
+# ConvertFrom-SfWorkerClaimSession takes one strict form only. The model of a
+# worker has one strict form too (ConvertFrom-SfWorkerClaimModel).
 
 function Get-SfAppRecordPlainText {
     <# One line of a worker's or a reviewer's text: no backtick, no double asterisk, at most -Max characters. $null when nothing is left. #>
@@ -117,7 +118,7 @@ function New-SfAppJobEvent {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Kind, [Parameter()][AllowNull()][object]$At, [Parameter()][hashtable]$With = @{})
     $made = [ordered]@{ kind = $Kind; at = (Format-SfAppTime $At) }
-    foreach ($field in 'worker', 'round', 'workType', 'state', 'result', 'verdict', 'startedAt', 'commit', 'tests', 'session', 'findings', 'facts') {
+    foreach ($field in 'worker', 'round', 'workType', 'state', 'result', 'verdict', 'startedAt', 'commit', 'tests', 'session', 'model', 'findings', 'facts') {
         $made[$field] = $null
     }
     foreach ($field in $With.Keys) { $made[$field] = $With[$field] }
@@ -204,15 +205,17 @@ function Get-SfAppJobEvent {
     $byId = @{}
     foreach ($c in $all) { $byId[[long]$c['id']] = $c }
     $sessionOf = @{}
+    $modelOf = @{}
     foreach ($w in $workers) {
         $first = @($claimsOf[[long]$w['id']])
         $sessionOf[[long]$w['id']] = if ($first.Count) { ConvertFrom-SfWorkerClaimSession -Comment $first[0] } else { $null }
+        $modelOf[[long]$w['id']] = if ($first.Count) { ConvertFrom-SfWorkerClaimModel -Comment $first[0] } else { $null }
     }
     $working = @($sessionOf.Values | Where-Object { $_ })
     foreach ($w in $workers) {
         $id = [long]$w['id']
         $base = @{ worker = $w['kind']; round = $w['round']; workType = $w['workType'] }
-        & $add $byId[$id] 'started' ($base + @{ commit = $w['startCommit']; session = $sessionOf[$id]; state = $(if ($state.ContainsKey($id)) { $state[$id] } else { 'not-known' }) })
+        & $add $byId[$id] 'started' ($base + @{ commit = $w['startCommit']; session = $sessionOf[$id]; model = $modelOf[$id]; state = $(if ($state.ContainsKey($id)) { $state[$id] } else { 'not-known' }) })
         $startedAt = Format-SfAppTime $byId[$id]['created_at']
         $claims = @($claimsOf[$id])
         for ($n = 0; $n -lt $claims.Count; $n++) {
@@ -220,14 +223,14 @@ function Get-SfAppJobEvent {
             # (Get-SfCloudWorkerStartDecision). A run whose claim lost looks
             # for another start record: when its session has other work, it is
             # not an extra session.
-            if ($n -eq 0) { & $add $claims[$n] 'claimed' ($base + @{ startedAt = $startedAt; session = $sessionOf[$id] }); continue }
+            if ($n -eq 0) { & $add $claims[$n] 'claimed' ($base + @{ startedAt = $startedAt; session = $sessionOf[$id]; model = $modelOf[$id] }); continue }
             $other = ConvertFrom-SfWorkerClaimSession -Comment $claims[$n]
             if ($other -and $working -ccontains $other) { continue }
-            & $add $claims[$n] 'extra-session' ($base + @{ startedAt = $startedAt; session = $other })
+            & $add $claims[$n] 'extra-session' ($base + @{ startedAt = $startedAt; session = $other; model = (ConvertFrom-SfWorkerClaimModel -Comment $claims[$n]) })
         }
         if ($w['endId']) {
             $endComment = $byId[[long]$w['endId']]
-            & $add $endComment 'ended' ($base + @{ result = $w['state']; startedAt = $startedAt; session = $sessionOf[$id]; tests = (Get-SfAppTestsLine -Body ([string]$endComment['body'])) })
+            & $add $endComment 'ended' ($base + @{ result = $w['state']; startedAt = $startedAt; session = $sessionOf[$id]; model = $modelOf[$id]; tests = (Get-SfAppTestsLine -Body ([string]$endComment['body'])) })
         }
     }
 
@@ -238,6 +241,7 @@ function Get-SfAppJobEvent {
         $with = @{ worker = $v.Worker; verdict = (Get-SfAppRecordPlainText -Text $v.Verdict -Max 40); commit = $v.Commit; findings = (Get-SfAppRecordFinding -Body ([string]$v.Comment['body']) -Verdict $v.Verdict) }
         if ($mine.Count) {
             $with['round'] = $mine[-1]['round']; $with['workType'] = $mine[-1]['workType']; $with['session'] = $sessionOf[[long]$mine[-1]['id']]
+            $with['model'] = $modelOf[[long]$mine[-1]['id']]
             $with['startedAt'] = Format-SfAppTime $byId[[long]$mine[-1]['id']]['created_at']
         }
         & $add $v.Comment 'verdict' $with
@@ -285,5 +289,26 @@ function ConvertFrom-SfWorkerClaimSession {
     $lines = @(([string]$Comment['body']) -split '\r?\n')
     if ($lines.Count -lt 2) { return $null }
     if ($lines[1] -cmatch '\ASession: (https://claude\.ai/code/session_[A-Za-z0-9]{8,128})\z') { return $Matches[1] }
+    $null
+}
+
+function ConvertFrom-SfWorkerClaimModel {
+    <#
+        The model that the worker of one claim comment used at its start, or
+        $null (Not known). It is on the line after the session line, or on the
+        second line when the claim has no session line (New-SfWorkerClaimText),
+        in one strict form, in a comment that nobody changed. The caller has
+        checked the author. The model decides nothing: only the control panel
+        reads it (SF-MODEL-NEWEST-1).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][System.Collections.IDictionary]$Comment)
+    if (-not (Test-SfAppCommentUnchanged -Comment $Comment)) { return $null }
+    $lines = @(([string]$Comment['body']) -split '\r?\n')
+    $line = [string]$lines[$(if (ConvertFrom-SfWorkerClaimSession -Comment $Comment) { 2 } else { 1 })]
+    if (-not $line.StartsWith('Model: ', [System.StringComparison]::Ordinal)) { return $null }
+    $id = $line.Substring(7)
+    if (Test-SfClaudeModelId $id) { return $id }
     $null
 }

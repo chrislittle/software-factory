@@ -283,6 +283,87 @@ Describe 'the session of a worker' {
     }
 }
 
+Describe 'the model of a worker (SF-MODEL-NEWEST-1)' {
+
+    BeforeAll {
+        function Get-SfModelFixture {
+            <# The real job, whose claims have more lines: -Rest[n] is the text after the first line of claim n. #>
+            param([string[]]$Rest)
+            $f = Get-SfFixture
+            $n = 0
+            foreach ($c in $f.comments) {
+                if (-not $c.body.StartsWith('claim worker ')) { continue }
+                if ($n -lt $Rest.Count -and $Rest[$n]) { $c.body = $c.body.Split("`n")[0] + "`n" + $Rest[$n] + "`n`n---`nA footer." }
+                $n++
+            }
+            $f
+        }
+    }
+
+    It 'comes from its first claim, and every event of that worker has it: <What>' -ForEach @(
+        @{ What = 'after the session line'; Rest = "Session: https://claude.ai/code/session_Example01ABCDEF`nModel: claude-opus-5-6" }
+        @{ What = 'with no session line'; Rest = 'Model: claude-opus-5-6' }
+    ) {
+        $events = Get-SfEvents (Get-SfModelFixture -Rest $Rest)
+        @($events | Where-Object { $_.model -ceq 'claude-opus-5-6' } | ForEach-Object kind) | Should -Be @('started', 'claimed', 'ended')
+        @($events | Where-Object { $_.model }).Count | Should -Be 3
+    }
+
+    It 'the verdict of a reviewer has the model of the reviewer, and each worker has its own' {
+        $events = Get-SfEvents (Get-SfModelFixture -Rest 'Model: claude-opus-5-5', 'Model: claude-opus-5-6')
+        ($events | Where-Object kind -EQ 'verdict' | Select-Object -First 1).model | Should -BeExactly 'claude-opus-5-6'
+        ($events | Where-Object kind -EQ 'ended' | Select-Object -First 1).model | Should -BeExactly 'claude-opus-5-5'
+        ($events | Where-Object kind -EQ 'verdict' | Select-Object -Last 1).model | Should -BeNullOrEmpty
+    }
+
+    It 'an extra session has its own model, and never the model of the worker' {
+        $events = Get-SfEvents (Get-SfModelFixture -Rest '', '', 'Model: claude-opus-5-6', 'Model: claude-opus-5-5')
+        ($events | Where-Object kind -EQ 'extra-session').model | Should -BeExactly 'claude-opus-5-5'
+        ($events | Where-Object kind -EQ 'ended' | Select-Object -Last 1).model | Should -BeExactly 'claude-opus-5-6'
+    }
+
+    It 'takes no model from <What>' -ForEach @(
+        @{ What = 'Not known'; Rest = 'Model: Not known' }
+        @{ What = 'another maker'; Rest = 'Model: gpt-6' }
+        @{ What = 'capital letters'; Rest = 'Model: Claude Opus 5.6' }
+        @{ What = 'words after it'; Rest = 'Model: claude-opus-5-6 and more' }
+        @{ What = 'words before it'; Rest = 'The Model: claude-opus-5-6' }
+        @{ What = 'markup'; Rest = 'Model: claude-opus-5-6<b>' }
+        @{ What = 'two dashes'; Rest = 'Model: claude--opus' }
+        @{ What = 'an id that is too long'; Rest = 'Model: claude-' + 'a' * 58 }
+        @{ What = 'the third line after another text'; Rest = "x`nModel: claude-opus-5-6" }
+        @{ What = 'the third line after a bad session line'; Rest = "Session: https://claude.example.com/x`nModel: claude-opus-5-6" }
+        @{ What = 'the fourth line'; Rest = "Session: https://claude.ai/code/session_Example01ABCDEF`n`nModel: claude-opus-5-6" }
+    ) {
+        @(Get-SfEvents (Get-SfModelFixture -Rest $Rest) | Where-Object { $_.model }).Count | Should -Be 0
+    }
+
+    It 'takes no model from a claim that changed after it was made' {
+        $f = Get-SfModelFixture -Rest 'Model: claude-opus-5-6'
+        $f.comments[5].updated_at = ([datetime]'2026-12-30T21:40:00Z').ToUniversalTime()
+        @(Get-SfEvents $f | Where-Object { $_.model }).Count | Should -Be 0
+    }
+
+    It 'the reader takes what the writer writes, with a session line and with none' -ForEach @(@{ Id = 'cse_Example01ABCDEF' }, @{ Id = $null }) {
+        $f = Get-SfFixture
+        $f.comments[5].body = InModuleScope SoftwareFactory -Parameters @{ i = $Id } { param($i) New-SfWorkerClaimText -Worker @{ kind = 'builder'; round = 1; startCommit = $null; workType = 'claude-cloud-builder' } -Token ('5' * 32) -SessionId $i -Model 'claude-opus-5-6' }
+        $claimed = Get-SfEvents $f | Where-Object kind -EQ 'claimed' | Select-Object -First 1
+        $claimed.model | Should -BeExactly 'claude-opus-5-6'
+        [bool]$claimed.session | Should -Be ([bool]$Id)
+    }
+
+    It 'goes into the snapshot, and the schema takes no other form' {
+        $entry = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
+        $entry.repositories[0].jobs[0].events = @(Get-SfEvents (Get-SfModelFixture -Rest 'Model: claude-opus-5-6'))
+        $merge = { InModuleScope SoftwareFactory -Parameters @{ e = $entry.repositories[0] } { param($e) Merge-SfAppSnapshot -ExistingJson $null -Entry (ConvertTo-SfAppPlainValue $e) } }
+        & $merge | Should -BeLike '*"model": "claude-opus-5-6"*'
+        foreach ($bad in 'Claude Opus 5.6', 'claude', 'claude-<b>', ('claude-' + 'a' * 58)) {
+            $entry.repositories[0].jobs[0].events[1].model = $bad
+            $merge | Should -Throw '*app-snapshot schema refuses*' -Because $bad
+        }
+    }
+}
+
 Describe 'the findings of a verdict record' {
 
     It '<What>' -ForEach @(

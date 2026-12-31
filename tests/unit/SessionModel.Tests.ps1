@@ -46,6 +46,32 @@ AfterAll {
     Unblock-SfExternalCalls
 }
 
+Describe 'the one form of a model id' {
+
+    BeforeAll {
+        $script:ids = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/claude-model-ids.json')) | ConvertFrom-Json -AsHashtable -NoEnumerate
+        $schema = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json')) | ConvertFrom-Json -AsHashtable
+        $script:modelSchema = $schema['$defs']['event']['properties']['model'] | ConvertTo-Json -Depth 10
+        function Test-SfModelForm {
+            param([AllowNull()][object]$Id)
+            $code = InModuleScope SoftwareFactory -Parameters @{ i = $Id } { param($i) Test-SfClaudeModelId $i }
+            $json = ConvertTo-Json -InputObject $Id
+            "code $code, schema $(Test-Json -Json $json -Schema $script:modelSchema -ErrorAction SilentlyContinue)"
+        }
+    }
+
+    It 'the code and the schema take each id of the fixture that is one' {
+        @($script:ids.taken).Count | Should -BeGreaterThan 3
+        foreach ($id in $script:ids.taken) { Test-SfModelForm $id | Should -BeExactly 'code True, schema True' -Because $id }
+    }
+
+    It 'the code and the schema refuse each other value of the fixture' {
+        @($script:ids.refused).Count | Should -BeGreaterThan 15
+        # The schema takes null: it is Not known.
+        foreach ($id in $script:ids.refused) { Test-SfModelForm $id | Should -BeExactly "code False, schema $($null -eq $id)" -Because "<$id>" }
+    }
+}
+
 Describe 'the model of a session, from the text of its log' {
 
     It 'gives the model of the last answer of the main session' {

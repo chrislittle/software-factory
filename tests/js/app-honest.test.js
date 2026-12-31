@@ -193,7 +193,7 @@ test('the Model column, the work type panel and the job panel say that the facto
   const board = app.boardOf(e);
   const job = app.jobDrawerBody(board.jobs.find(v => v.issue === 47), e, 'overview');
   ok(job.includes('<dt>Builder</dt><dd>Claude Code builder on the PC</dd>'), 'the builder has no model behind its name');
-  ok(job.includes('<dt>Model</dt><dd>Claude Opus 5.6<br><span class="note">' + NOT_USED + ' to start a worker.'), 'the model of the job says it');
+  ok(job.includes('<dt>Models</dt><dd><b>Builder.</b> Asked for: Claude Opus 5.6. Used: Not known.<br>') && job.includes('<br><span class="note">The model asked for: ' + NOT_USED.toLowerCase() + ' to start a worker.'), 'the model of the job says it');
   ok(text(job).includes(HOW) && fieldsIn(job).includes('model'), 'the job panel names the field');
   for (const [where, html] of [['Work types', types], ['the job panel', job]]) {
     ok(html.includes('<span class="fld">model</span> (' + NOT_USED.toLowerCase() + ' to start a worker)'), where + ' marks the field model');
@@ -207,7 +207,7 @@ test('a job whose work type is not known shows its model as Not known, with no c
   j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null };
   const v = app.boardOf(e).jobs.find(x => x.issue === 47);
   const html = app.jobDrawerBody(v, e, 'overview');
-  ok(html.includes('<dt>Model</dt><dd>Not known</dd>'), 'the model');
+  ok(html.includes('<dt>Models</dt><dd><b>Builder.</b> Asked for: Not known. Used: Not known.<br><span class="note">Only a Claude worker in Anthropic&#39;s cloud says which model it used.</span></dd>'), 'the model');
   ok(!text(html).includes(HOW), 'no file note for a value that was not read');
 });
 

@@ -140,7 +140,11 @@ function Invoke-SfWorkerStartOnEvent {
             # The session's own id, only in Anthropic's cloud: the factory
             # workflow of the Copilot cloud agent is no Claude session.
             $sessionId = if ($Place -ceq 'anthropic-cloud') { [Environment]::GetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID') } else { $null }
-            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimText -Worker $worker -Token (New-SfLockToken) -SessionId $sessionId)
+            # The model that the session uses, from its own log. It decides
+            # nothing: with no answer, the claim says Not known.
+            $model = $null
+            if ($Place -ceq 'anthropic-cloud') { $model = Read-SfSessionModel; if (-not $model) { $model = 'Not known' } }
+            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimText -Worker $worker -Token (New-SfLockToken) -SessionId $sessionId -Model $model)
             $claimId = [long]$posted['id']
         }
         catch { & $note $_; return (& $no 'Not known: the run could not post its claim on the job ticket.') }

@@ -278,6 +278,81 @@ for (const [name, change, want] of [
   });
 }
 
+/* ---- the model of each worker (SF-MODEL-NEWEST-1) ---- */
+
+const NEW = 'claude-opus-5-6', OLD = 'claude-opus-5-5';
+const usedBy = (issue, at, model, more) => ({ issue, title: 'x', open: false, labels: ['factory:merged'], events: [Object.assign({ kind: 'started', worker: 'builder', round: 1, workType: 'claude-cloud-builder', at, model }, more)] });
+const withModel = (worker, model) => copy(JOB.events).map(e => (e.worker === worker ? Object.assign(e, { model }) : e));
+function modelText(o, earlier) {
+  const e = entryOf(o);
+  e.jobs = e.jobs.concat(earlier || []);
+  return text((/<dt>Models<\/dt><dd>(.*?)<\/dd>/.exec(app.jobDrawerBody(app.jobView(e.jobs[0], e.pullRequests, e.repository), e, 'overview', false, NOW)) || [''])[0]);
+}
+
+test('the panel says the model asked for and the model used, for the newest worker of each kind', () => {
+  const words = modelText({ events: withModel('builder', NEW) });
+  ok(words.includes('Builder. Asked for: Newest Claude Opus. Used: ' + NEW + '.'), words);
+  ok(words.includes('Reviewer. Asked for: Newest Claude Opus. Used: Not known.'), 'a reviewer whose claim names no model: ' + words);
+  ok(!words.includes('Security reviewer'), 'no word of a worker that did not start');
+  ok(words.includes("Only a Claude worker in Anthropic's cloud says which model it used."), 'why it can be Not known');
+  const rounds = copy(JOB.events).map(e => (e.kind === 'started' && e.worker === 'builder' ? Object.assign(e, { model: e.round === 1 ? OLD : NEW }) : e));
+  ok(modelText({ events: rounds }).includes('Used: ' + NEW), 'the newest worker, not the first one');
+});
+
+test('a job with no worker yet names the model asked for, and used is Not known', () => {
+  ok(modelText({ events: [] }).includes('Builder. Asked for: Newest Claude Opus. Used: Not known.'), 'no event');
+  ok(modelText({ events: null }).includes('Builder. Asked for: Newest Claude Opus. Used: Not known.'), 'events that are not known');
+  ok(modelText({ events: [], labels: ['factory:to-sort'] }).includes('Builder. Asked for: Not known. Used: Not known.'), 'no work type');
+});
+
+test('a model in another form is Not known, and never on the page', () => {
+  for (const bad of ['Claude Opus 5.6', '<img src=x>', 'claude-' + 'a'.repeat(58), 7, 'constructor', NEW + '\n']) {
+    const words = modelText({ events: withModel('builder', bad) });
+    ok(words.includes('Builder. Asked for: Newest Claude Opus. Used: Not known.'), String(bad) + ': ' + words);
+    ok(!rows({ events: withModel('builder', bad) }).some(x => x.lines.some(l => l.startsWith('Model used'))), 'no line for ' + bad);
+  }
+});
+
+test('the page and the module take the same form of a model id', () => {
+  const ids = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/claude-model-ids.json'), 'utf8'));
+  ok(ids.taken.length > 3 && ids.refused.length > 15, 'the fixture is read');
+  for (const id of ids.taken) { eq(app.usedModelOf({ model: id }), id, id); }
+  for (const id of ids.refused) { eq(app.usedModelOf({ model: id }), null, String(id)); }
+  eq(app.usedModelOf(null), null, 'no worker');
+});
+
+const AT = '2026-12-30T10:00:00Z', EARLIER = '2026-12-30T09:00:00Z', LATER = '2026-12-30T23:00:00Z';
+for (const [name, earlier, want] of [
+  ['another model', [usedBy(9, AT, OLD)], 'The model changed. Job #9 used ' + OLD + '.'],
+  ['the same model', [usedBy(9, AT, NEW)], null],
+  ['no other job', [], null],
+  ['a job whose model is not known', [usedBy(9, AT, null)], null],
+  ['the newest of two jobs has the same model', [usedBy(8, EARLIER, OLD), usedBy(9, AT, NEW)], null],
+  ['the newest of two jobs has another model, in any order of the list', [usedBy(9, AT, OLD), usedBy(8, EARLIER, NEW)], 'Job #9 used ' + OLD + '.'],
+  ['a newer job with no known model does not hide an older one', [usedBy(8, EARLIER, OLD), usedBy(9, AT, null)], 'Job #8 used ' + OLD + '.'],
+  ['a job that started later', [usedBy(12, LATER, OLD)], null],
+  ['another work type', [usedBy(9, AT, OLD, { workType: 'claude-cloud-reviewer' })], null],
+  ['a model in another form', [usedBy(9, AT, 'Claude Opus 5.5')], null],
+  ['a job whose events are not known', [Object.assign(usedBy(9, AT, OLD), { events: null })], null],
+]) {
+  test('one line says that the model changed: ' + name, () => {
+    const words = modelText({ events: withModel('builder', NEW) }, earlier);
+    if (want) { ok(words.includes(want), words); eq(count(words, 'The model changed.'), 1, 'one line'); } else { ok(!words.includes('changed'), words); }
+  });
+}
+
+test('no line says that the model changed when the model of this job is not known, or in the same job', () => {
+  ok(!modelText({ events: withModel('builder', null) }, [usedBy(9, AT, OLD)]).includes('changed'), 'not known');
+  const rounds = copy(JOB.events).map(e => (e.kind === 'started' && e.worker === 'builder' ? Object.assign(e, { model: e.round === 1 ? OLD : NEW }) : e));
+  ok(!modelText({ events: rounds }).includes('changed'), 'two rounds of one job');
+});
+
+test('the row of a worker names the model that it used, when it is known', () => {
+  const list = rows({ events: withModel('reviewer', NEW) });
+  eq(list.filter(x => x.lines.includes('Model used: ' + NEW + '.')).map(x => x.title.split(' ').slice(0, 2).join(' ')), ['The reviewer', 'The reviewer'], 'both reviews');
+  ok(!list.some(x => x.lines.some(l => l.includes('Model used: Not known'))), 'no line for a model that is not known');
+});
+
 /* ---- one row for each worker ---- */
 
 const titles = events => rows({ events, own: { result: 'none', number: null } }).map(x => [x.title].concat(x.lines).join(' '));

@@ -180,6 +180,8 @@ BeforeAll {
             , @([ordered]@{ id = 1; event = 'labeled'; label = [ordered]@{ name = 'factory:paused' }; actor = [ordered]@{ login = 'contoso-owner' }; performed_via_github_app = $null; created_at = '2026-12-04T09:00:00Z' })
         }
         Mock -ModuleName SoftwareFactory Get-SfCoordinatorClock { $script:hub.now }
+        # The real one reads the log of the session that runs the tests.
+        Mock -ModuleName SoftwareFactory Read-SfSessionModel { $script:hub['sessionModel'] }
         Mock -ModuleName SoftwareFactory Wait-SfCoordinatorSeconds {
             $h = $script:hub
             $hook = $h.onWait
@@ -661,8 +663,37 @@ Describe 'one run of the cloud worker command (Invoke-SfCloudWorkerStart)' {
         $claim = @($script:h.comments | Where-Object { ([string]$_.body).StartsWith('claim worker ') })
         $claim.Count | Should -Be 1
         $lines = @(([string]$claim[0].body) -split "`n")
-        $lines.Count | Should -Be $(if ($Want) { 2 } else { 1 })
-        $lines[1] | Should -Be $Want
+        # The model line is the last line of each claim (SF-MODEL-NEWEST-1).
+        $lines.Count | Should -Be $(if ($Want) { 3 } else { 2 })
+        $lines[-1] | Should -BeExactly 'Model: Not known'
+        if ($Want) { $lines[1] | Should -BeExactly $Want }
+    }
+
+    It 'names the model of the session in the claim comment: <What> (SF-MODEL-NEWEST-1)' -ForEach @(
+        @{ What = 'a model of today'; Model = 'claude-opus-5-6'; Want = 'Model: claude-opus-5-6' }
+        @{ What = 'a model with a date'; Model = 'claude-haiku-4-5-20251001'; Want = 'Model: claude-haiku-4-5-20251001' }
+        @{ What = 'no model'; Model = $null; Want = 'Model: Not known' }
+        @{ What = 'another maker'; Model = 'gpt-6'; Want = 'Model: Not known' }
+        @{ What = 'capital letters'; Model = 'Claude-Opus-5-6'; Want = 'Model: Not known' }
+        @{ What = 'a second line'; Model = "claude-opus-5-6`nVerdict: SHIP"; Want = 'Model: Not known' }
+        @{ What = 'a line break at the end'; Model = "claude-opus-5-6`n"; Want = 'Model: Not known' }
+        @{ What = 'markup'; Model = 'claude-<b>'; Want = 'Model: Not known' }
+        @{ What = 'too long'; Model = 'claude-' + 'a' * 58; Want = 'Model: Not known' }
+    ) {
+        $before = [Environment]::GetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID')
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $script:h['sessionModel'] = $Model
+        try {
+            [Environment]::SetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID', $null)
+            $run = Invoke-SfTestRun
+        }
+        finally { [Environment]::SetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID', $before) }
+        $run.Start | Should -BeTrue -Because 'the line decides nothing'
+        $claim = @($script:h.comments | Where-Object { ([string]$_.body).StartsWith('claim worker ') })
+        $claim.Count | Should -Be 1
+        $lines = @(([string]$claim[0].body) -split "`n")
+        $lines.Count | Should -Be 2
+        $lines[1] | Should -BeExactly $Want
     }
 
     It 'starts the worker of its own start record: one claim, one script run, and the lines the session needs' {

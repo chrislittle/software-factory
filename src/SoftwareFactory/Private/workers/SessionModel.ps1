@@ -13,6 +13,21 @@
 #
 # No call leaves the process: it reads one local file.
 
+function Test-SfClaudeModelId {
+    <#
+        Whether a text has the one form of a model id that the record of a job
+        holds: claude-, then lower-case letters and digits in parts joined by
+        one dash, at most 64 characters. The claim comment is public and its
+        reader fills the control panel, so the writer and the reader both ask
+        here. The page has the same rule (usedModelOf), and one fixture holds
+        both (tests/fixtures/claude-model-ids.json).
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter()][AllowNull()][object]$Id)
+    $Id -is [string] -and $Id.Length -le 64 -and $Id -cmatch '\Aclaude(-[a-z0-9]+)+\z'
+}
+
 function Get-SfSessionLogModel {
     <#
         The model id of the last answer of the main session, from the text of
@@ -28,10 +43,9 @@ function Get-SfSessionLogModel {
         Any other line that does not parse gives Not known: the form of the log
         is then not the one that this function knows.
 
-        The id goes into a public comment, so only one form passes: claude-,
-        then lower-case letters and digits in parts joined by one dash, at most
-        64 characters. When the last answer has another form, the answer is Not
-        known, never the model of an older answer.
+        The id goes into a public comment, so only one form passes
+        (Test-SfClaudeModelId). When the last answer has another form, the
+        answer is Not known, never the model of an older answer.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -55,8 +69,8 @@ function Get-SfSessionLogModel {
             if ($message['model'] -cmatch '\A<synthetic>\z') { $model } else { $message['model'] }
         }
     }
-    if ($model -isnot [string] -or $model.Length -gt 64 -or $model -cnotmatch '\Aclaude(-[a-z0-9]+)+\z') { return $null }
-    $model
+    if (Test-SfClaudeModelId $model) { return $model }
+    $null
 }
 
 function Get-SfClaudeConfigFolder {

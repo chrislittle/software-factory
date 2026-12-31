@@ -278,10 +278,10 @@ Describe 'the documents name the models of SF-MODELS-5-6-1 and SF-MODEL-NEWEST-1
     # version: the decider workflow (SF-DECIDER-ACTION-VERSION-1), and the PC,
     # the Claude API and Claude Security (SF-MODEL-CHOICE-1).
     It '<File> asks for the newest Claude Opus for each work type of a Claude cloud scheduled task, names a version for the others, and says that GitHub chooses the models of Copilot code review' -ForEach @(
-        @{ File = 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json'; Cloud = 'Newest Claude Opus' }
-        @{ File = 'schemas/samples/work-types.json'; Cloud = 'Newest Claude Opus' }
-        @{ File = 'schemas/samples/work-types.copilot-only.json'; Cloud = 'Newest Claude Opus' }
-        @{ File = 'src/app/demo/demo-snapshot.json'; Cloud = 'Claude Opus 5.6' }
+        @{ File = 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json' }
+        @{ File = 'schemas/samples/work-types.json' }
+        @{ File = 'schemas/samples/work-types.copilot-only.json' }
+        @{ File = 'src/app/demo/demo-snapshot.json' }
     ) {
         $taskKeys = 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer', 'routines-coordinator', 'routine-decider'
         $entries = @(Get-SfDocumentEntry $File)
@@ -292,7 +292,7 @@ Describe 'the documents name the models of SF-MODELS-5-6-1 and SF-MODEL-NEWEST-1
         $others.Count | Should -BeGreaterThan 0
         foreach ($e in $tasks) {
             $e.runsOn | Should -BeExactly 'anthropic-cloud' -Because $e.key
-            $e.model | Should -BeExactly $Cloud -Because $e.key
+            $e.model | Should -BeExactly 'Newest Claude Opus' -Because $e.key
             Get-SfFamily $e | Should -BeExactly 'Claude' -Because $e.key
         }
         foreach ($e in $others) { $e.model | Should -BeExactly 'Claude Opus 5.6' -Because $e.key }
