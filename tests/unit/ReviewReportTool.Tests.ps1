@@ -79,8 +79,11 @@ Describe 'the check of a report of this repository (tools/Test-SfReviewReport.ps
         (Invoke-SfTestTool $again.Replace('full', 'part') -Range 'work~1..work' -With @{ Recheck = $true }).Out[0] | Should -BeExactly 'Report: refused'
     }
 
-    It 'a range that git does not know, or with no change, is an error and never complete: <_>' -ForEach @('main...none', 'main...main') {
-        { Invoke-SfTestTool (New-SfTestTables -Files $script:all) -Range $_ } | Should -Throw
+    It 'a range that git does not know, or with no change, is an error that says why, and never complete: <Range>' -ForEach @(
+        @{ Range = 'main...none'; Why = 'git could not list the changed files of main...none *' }
+        @{ Range = 'main...main'; Why = 'Not known: *' }
+    ) {
+        { Invoke-SfTestTool (New-SfTestTables -Files $script:all) -Range $Range } | Should -Throw -ExpectedMessage $Why
         Block-SfExternalCalls
     }
 }

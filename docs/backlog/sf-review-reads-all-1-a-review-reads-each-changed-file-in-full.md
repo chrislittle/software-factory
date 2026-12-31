@@ -1,8 +1,8 @@
 # SF-REVIEW-READS-ALL-1: a builder and a reviewer read each changed file in full, and the review shows it
 
-**OPEN.** Filed 2026-12-31, asked for by the owner. Kind: design, agent rules and product code.
+**DONE 2026-12-31.** PR: feat/sf-review-reads-all-1-a-review-reads-each-changed-file-in-full. Filed 2026-12-31, asked for by the owner. Kind: design, agent rules and product code.
 
-> **Open board** | Open work | 2 | **SF-REVIEW-READS-ALL-1** | **No rule makes a builder or a reviewer read each changed file in full, and no review report shows what the reviewer read** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-REVIEW-READS-ALL-1** | 2026-12-31. **A review report names each changed file that the reviewer read, and the factory posts no record when a file is missing** |
 
 ## What is wrong
 
@@ -58,3 +58,52 @@ This holds here and in each target.
   of a target have the same rules. A test holds them together.
 - The table proves what the reviewer says that it read. It does not prove that
   the reviewer understood it. The design and the guide say so.
+
+## Done (2026-12-31)
+
+**What changed.**
+
+- A report of the reviewer or of the security reviewer has a table
+  `files-read` with one row for each changed file. The report of the reviewer
+  also has a table `claims`. The form is in design section 5, "What a reviewer
+  read".
+- `Publish-SfReviewRecord` checks the tables against GitHub's list of changed
+  files before it posts the record. A wrong table is refused with each problem
+  and the form, and nothing is posted. Thus it never counts as SHIP or CLEAN.
+- A list that GitHub did not give, or that can be cut (300 files or more), is
+  Not known. Nothing is posted, and the job waits for the owner.
+- `part` and `not-proved` are refused with a passing verdict only.
+- `tools/Test-SfReviewReport.ps1` applies the same rules to a report in this
+  repository, with the list of Git.
+- The builder, the reviewer and the security reviewer of this repository and
+  of a target have the same reading rule. The two cloud reviewer prompts have
+  the form of the tables.
+- The app removes the tables before it reads the findings of a report.
+- The reason for a change of 300 files or more now tells the owner to split
+  the item. A risk label did not help there.
+
+No refusal of the guard, no permission, no token and no key path changed.
+
+**Tests.** New: `ReviewTable`, `ReviewReportTool`, `ReadingRule`. Changed:
+`ReviewRecord`, `AppJobEvents`, `BranchRisk`, `CloudReviewerRoutine`,
+`Coordinator`.
+
+**Mutation checks.** 56 applied, 56 caught. Three survived at first: names that
+differ only in case, and the two errors of the tool (Git gave an error, and the
+list is Not known). A new test and an exact message in a test catch them now.
+
+**Not proven, and not covered.**
+
+- The table is what the reviewer says that it read. No rule can check that it
+  read the file, or that it left out no claim.
+- Nothing ran in the sandbox. The read of the changed files from a cloud
+  reviewer session, and a table that a real model writes, are not measured.
+- A record that is posted in another way has no check of its tables
+  (SF-REVIEW-READS-RECORD-1, new).
+- Copilot code review has no record yet (SF-PR-REVIEW-RECORD-1).
+- No rule checks what the builder read.
+
+**Older targets.** The check starts for each target when this change is
+merged. A reviewer with older agent files gets one refusal that prints the form
+and the missing files. A second refusal makes the job wait for the owner. The
+steps of the owner are in action 23 of `docs/owner-actions.md`.
