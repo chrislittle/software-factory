@@ -112,7 +112,11 @@ window.SF_DEMO_SNAPSHOT = {
                 "risk": "normal"
               }
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 111,
@@ -181,14 +185,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:34:10Z",
               "commit": null,
               "tests": null,
               "session": null,
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 110,
@@ -291,7 +299,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:20:15Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -339,14 +347,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:29:10Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example110R1",
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 125
+          }
         },
         {
           "issue": 109,
@@ -449,7 +461,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T10:36:15Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -497,7 +509,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T10:45:10Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R1",
@@ -520,11 +532,13 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder does not exist."
+                  "text": "The new switch has no effect when the output folder does not exist.",
+                  "part": "must-fix"
                 },
                 {
                   "impact": "Low",
-                  "text": "The help text does not name the default value."
+                  "text": "The help text does not name the default value.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -554,7 +568,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T10:50:25Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -602,7 +616,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:00:20Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R2",
@@ -625,11 +639,13 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder does not exist."
+                  "text": "The new switch has no effect when the output folder does not exist.",
+                  "part": "must-fix"
                 },
                 {
                   "impact": "Low",
-                  "text": "The help text does not name the default value."
+                  "text": "The help text does not name the default value.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -659,7 +675,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:05:35Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -707,7 +723,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:16:30Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example109R3",
@@ -730,12 +746,17 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 130
+          }
         },
         {
           "issue": 108,
@@ -839,7 +860,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:21:50Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -887,7 +908,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:30:45Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example108R1",
@@ -910,7 +931,8 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -940,7 +962,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:36:00Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example108S1",
@@ -963,7 +985,11 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [],
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 129
+          }
         },
         {
           "issue": 107,
@@ -1065,7 +1091,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:07:25Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107B1",
@@ -1113,7 +1139,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:16:20Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R1",
@@ -1136,11 +1162,13 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder does not exist."
+                  "text": "The new switch has no effect when the output folder does not exist.",
+                  "part": "must-fix"
                 },
                 {
                   "impact": "Low",
-                  "text": "The help text does not name the default value."
+                  "text": "The help text does not name the default value.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -1170,7 +1198,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:21:35Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107B2",
@@ -1218,7 +1246,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:31:30Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example107R2",
@@ -1241,12 +1269,17 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 128
+          }
         },
         {
           "issue": 106,
@@ -1349,7 +1382,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:05:00Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -1397,7 +1430,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:13:55Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example106R1",
@@ -1420,7 +1453,8 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -1450,14 +1484,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:19:10Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example106S1",
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 127
+          }
         },
         {
           "issue": 105,
@@ -1559,7 +1597,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T10:59:58Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105B1",
@@ -1575,7 +1613,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T10:59:58Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105X1",
@@ -1623,7 +1661,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:08:54Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105R1",
@@ -1646,11 +1684,13 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder does not exist."
+                  "text": "The new switch has no effect when the output folder does not exist.",
+                  "part": "must-fix"
                 },
                 {
                   "impact": "Low",
-                  "text": "The help text does not name the default value."
+                  "text": "The help text does not name the default value.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -1680,7 +1720,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:14:09Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105B2",
@@ -1696,14 +1736,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:14:09Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example105X2",
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 126
+          }
         },
         {
           "issue": 104,
@@ -1805,14 +1849,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:04:10Z",
               "commit": null,
               "tests": null,
               "session": null,
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 103,
@@ -1916,14 +1964,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T11:49:10Z",
               "commit": null,
               "tests": null,
               "session": null,
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 102,
@@ -2000,7 +2052,11 @@ window.SF_DEMO_SNAPSHOT = {
                 "risk": "normal"
               }
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 101,
@@ -2018,7 +2074,11 @@ window.SF_DEMO_SNAPSHOT = {
             "commentLink": null,
             "updatedAt": null
           },
-          "events": []
+          "events": [],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 99,
@@ -2120,7 +2180,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-27T14:50:15Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -2168,14 +2228,18 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-27T14:59:10Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example99R1",
               "findings": null,
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 98,
@@ -2281,7 +2345,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T08:56:25Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98B1",
@@ -2329,7 +2393,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T09:05:20Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R1",
@@ -2352,11 +2416,13 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder does not exist."
+                  "text": "The new switch has no effect when the output folder does not exist.",
+                  "part": "must-fix"
                 },
                 {
                   "impact": "Low",
-                  "text": "The help text does not name the default value."
+                  "text": "The help text does not name the default value.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -2386,7 +2452,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T09:10:35Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98B2",
@@ -2434,7 +2500,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T09:20:30Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example98R2",
@@ -2457,12 +2523,17 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 124
+          }
         },
         {
           "issue": 97,
@@ -2515,7 +2586,11 @@ window.SF_DEMO_SNAPSHOT = {
             "commentLink": "https://github.com/contoso/example-app/issues/97#issuecomment-9700",
             "updatedAt": "2026-11-27T16:00:00Z"
           },
-          "events": []
+          "events": [],
+          "pullRequest": {
+            "result": "none",
+            "number": null
+          }
         },
         {
           "issue": 96,
@@ -2621,7 +2696,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T07:51:35Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -2669,7 +2744,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-28T08:00:30Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example96R1",
@@ -2692,12 +2767,17 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 123
+          }
         },
         {
           "issue": 95,
@@ -2804,7 +2884,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-27T16:55:50Z",
               "commit": null,
               "tests": null,
               "session": null,
@@ -2852,7 +2932,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-27T17:04:45Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example95R1",
@@ -2875,7 +2955,8 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Low",
-                  "text": "One comment in the test file is not correct any more."
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
                 }
               ],
               "facts": null
@@ -2905,7 +2986,7 @@ window.SF_DEMO_SNAPSHOT = {
               "state": null,
               "result": null,
               "verdict": null,
-              "startedAt": null,
+              "startedAt": "2026-11-27T17:10:00Z",
               "commit": null,
               "tests": null,
               "session": "https://claude.ai/code/session_Example95S1",
@@ -2928,7 +3009,11 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [],
               "facts": null
             }
-          ]
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 122
+          }
         }
       ],
       "leftOutIssues": [],

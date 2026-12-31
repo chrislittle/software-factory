@@ -397,6 +397,20 @@ test('the search after the page stopped with an error says Not known, not that t
   ok(!NO_MATCH.test(got.text), 'it does not say that nothing matches');
 });
 
+test('a first read of Start-SfApp that failed opens no picker, and the page reads again (SF-APP-ONE-JOB-1)', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  global.fetch = async () => answer(502, 'Bad gateway');
+  await app.start();
+  eq(global.ui.open, [], 'the picker would stop the next read');
+  ok(global.ui.fresh.dueAt > 0 && global.ui.fresh.fails === 1, 'the next read has its time');
+  ok(els.topdyn.innerHTML.includes('The page reads again by itself.'), 'the bar says so');
+  // A snapshot file does not read again: there the owner chooses.
+  setupPage(FILE());
+  await app.start();
+  eq(global.ui.open, ['picker'], 'a snapshot file');
+});
+
 test('Repository says why the pull requests are Not known when their read failed', async () => {
   stillClock();
   const els = setupPage(at('http:', '127.0.0.1', '50123', '', '#repository'));
@@ -409,7 +423,7 @@ test('Repository says why the pull requests are Not known when their read failed
 test('History says Not known, not None, for the pull requests and the merge time when the read of the pull requests failed', async () => {
   const cells = async (failed) => {
     const entry = searched(failed);
-    entry.jobs.push(Object.assign({}, entry.jobs[0], { issue: 90, open: false, labels: ['factory:stopped'], status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } }));
+    entry.jobs.push(Object.assign({}, entry.jobs[0], { issue: 90, open: false, labels: ['factory:stopped'], status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }, pullRequest: { result: 'none', number: null } }));
     stillClock();
     const els = setupPage(at('http:', '127.0.0.1', '50123', '', '#history'));
     global.fetch = async () => answer(200, JSON.stringify({ schemaVersion: 1, repositories: [entry] }));
@@ -420,7 +434,7 @@ test('History says Not known, not None, for the pull requests and the merge time
     return [tds[2], tds[6]];
   };
   eq(await cells(['pulls']), ['Not known', 'Not known'], 'the read failed');
-  eq(await cells([]), ['None', 'None'], 'the read worked, and no pull request closes the job');
+  eq(await cells([]), ['None', 'None'], 'the read worked, and the job has no pull request');
 });
 
 // ---- the time limit of every read in data.js -------------------------------------------

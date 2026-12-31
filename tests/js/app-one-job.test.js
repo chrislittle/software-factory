@@ -40,16 +40,16 @@ function entryOf(o) {
   for (const k of ['issues', 'pullRequests', 'settings', 'registry', 'ciResultRuns']) { reads[k] = { result: 'ok', reason: null }; }
   return {
     repository: 'contoso/target', readAt: p.readAt || '2026-12-30T21:19:55Z', gitHubRequests: 'requests' in p ? p.requests : 40, reads,
-    jobs: [{ issue: 11, title: JOB.title, link: 'https://github.com/contoso/target/issues/11', open: p.open, labels: p.labels, updatedAt: '2026-12-30T21:12:19Z', events: p.events,
+    jobs: [{ issue: 11, pullRequest: 'own' in p ? p.own : { result: 'one', number: 12 }, title: JOB.title, link: 'https://github.com/contoso/target/issues/11', open: p.open, labels: p.labels, updatedAt: '2026-12-30T21:12:19Z', events: p.events,
       status: p.doc ? { result: 'ok', reason: null, document: p.doc, commentLink: null, updatedAt: null } : { result: 'none', reason: null, document: null, commentLink: null, updatedAt: null } }],
-    leftOutIssues: [], pullRequests: [{ number: 12, title: 'x', link: 'https://github.com/contoso/target/pull/12', state: p.merged ? 'merged' : 'open', draft: false, headCommit: HEAD, closesIssues: [11], mergedAt: p.merged, ciResultRuns: p.ci }],
+    leftOutIssues: [], pullRequests: [{ number: 12, title: 'x', link: 'https://github.com/contoso/target/pull/12', state: p.merged ? 'merged' : 'open', draft: false, headCommit: HEAD, closesIssues: [11], mergedAt: p.merged, ciResultRuns: p.ci }].concat(p.more || []),
     settings: { result: 'ok', reason: null, document: null }, registry: { result: 'ok', reason: null, document: REGISTRY },
   };
 }
 const viewOf = o => { const e = entryOf(o); return [app.jobView(e.jobs[0], e.pullRequests), e]; };
 const panel = (o, demo) => { const [v, e] = viewOf(o); return app.jobDrawerBody(v, e, 'overview', demo === true, NOW); };
 const steps = o => app.stepsOf(viewOf(o)[0]).steps.map(s => s.label + ' ' + s.state);
-const rows = o => { const [v, e] = viewOf(o); return app.historyOf(v, e); };
+const rows = o => { const [v, e] = viewOf(o); return app.historyOf(v, e, NOW); };
 const status = more => Object.assign({ schemaVersion: 5, issue: 11, item: 'LC-1', state: 'ci', round: 2, workType: null, needsOwner: false, reason: 'x' }, more);
 
 /* ---- the step bar ---- */
@@ -114,7 +114,7 @@ for (const [name, o, want, not] of [
   ['past its time limit', { labels: ['factory:building', 'round:1'], events: running('builder', { state: 'past-limit' }) }, 'The builder started at 3:59 PM. Its time limit is over.', 'works since'],
   ['with a state that is not known', { labels: ['factory:building', 'round:1'], events: running('builder', { state: 'not-known' }) }, 'Its state is Not known.', 'works since'],
   ['with records that are not known', { labels: ['factory:building', 'round:1'], events: null }, 'Not known The app does not know if a worker runs.', 'No worker runs now'],
-  ['none', {}, 'No worker runs now. The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'works since'],
+  ['none', { doc: status({ ownerMerge: null }) }, 'No worker runs now. The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'works since'],
   ['none, and the job waits for the owner', { labels: ['factory:ci', 'round:2', 'factory:needs-owner'] }, 'The job waits for you.', 'Nothing waits'],
   ['none, and the merge waits for the owner', { doc: status({ ownerMerge: { commit: HEAD } }) }, 'The merge waits for you.', 'Nothing waits'],
 ]) {
@@ -137,15 +137,15 @@ test('the real job, newest first: every question of the owner has its line', () 
   const list = rows({ labels: ['factory:merged'], merged: '2026-12-30T21:16:02Z', ci: CI });
   eq(list.map(x => x.title), [
     'Pull request #12 merged.', 'CI result passed on commit 73e8a08.',
-    'The reviewer says SHIP on commit 73e8a08.', 'A session took the work of the reviewer.', 'The reviewer started round 2.',
-    'The builder finished round 2 in 4 minutes.', 'An extra session opened.', 'A session took the work of the builder.', 'The builder started round 2.',
-    'The reviewer sent it back with 2 findings.', 'A session took the work of the reviewer.', 'The reviewer started round 1.',
-    'The builder finished round 1 in 3 minutes.', 'A session took the work of the builder.', 'The builder started round 1.',
+    'The reviewer says SHIP on commit 73e8a08, after 2 minutes.',
+    'The builder finished round 2 in 4 minutes.', 'An extra session opened.',
+    'The reviewer sent it back with 2 findings, after 2 minutes.',
+    'The builder finished round 1 in 3 minutes.',
     'The decider sorted the job: simple, one job.'], 'the lines');
   eq(list[2].lines[0], '2 small notes. Nothing must change.', 'the notes');
-  ok(/^Medium: /.test(list[9].lines[1]) && /^Low: /.test(list[9].lines[2]), 'each finding with its impact');
-  ok(list[5].lines[0].includes('117 Pester tests'), 'the tests line');
-  eq(list[6].lines, ['The job does not need it. It stops by itself.'], 'the extra session');
+  ok(/^Medium: /.test(list[5].lines[1]) && /^Low: /.test(list[5].lines[2]), 'each finding with its impact');
+  ok(list[3].lines[0].includes('117 Pester tests'), 'the tests line');
+  eq(list[4].lines, ['The job does not need it. It stops by itself.'], 'the extra session');
   eq(list.filter(x => x.kind === 'warn').length, 1, 'one line in the warn colour');
   const html = panel({ labels: ['factory:merged'], merged: '2026-12-30T21:16:02Z', ci: CI });
   ok(html.includes('<time datetime="2026-12-30T21:12:19Z">4:12 PM</time>'), 'the time of the PC');
@@ -176,6 +176,14 @@ for (const [name, change, want] of [
   ['a SHIP with a note that is not small', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: [{ impact: 'Medium', text: 'A.' }] }, ['ok', 'The reviewer says SHIP.', ['1 note. Nothing must change.', 'Medium: A.']]],
   ['a SHIP whose notes nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: null }, ['ok', 'The reviewer says SHIP.', ['The count of notes is Not known.']]],
   ['findings that nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: null }, ['warn', 'The reviewer sent it back with findings.', ['The count of findings is Not known.']]],
+  ['a report that says what must change', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: [{ impact: 'High', text: 'A.', part: 'must-fix' }, { impact: 'Low', text: 'B.', part: 'note' }, { impact: 'Low', text: 'C.', part: 'already-there' }] },
+    ['warn', 'The reviewer sent it back with 1 finding.', ['High: A.', '2 notes:', 'Low: B.', 'Low: C.']]],
+  ['a report that says it for some items only', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: [{ impact: 'High', text: 'A.', part: 'must-fix' }, { impact: 'Low', text: 'B.', part: null }] },
+    ['warn', 'The reviewer sent it back with 2 findings.', ['High: A.', 'Low: B.']]],
+  ['a report that sends it back with notes only', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: [{ impact: 'Low', text: 'B.', part: 'note' }] },
+    ['warn', 'The reviewer sent it back with findings.', ['The count of findings is Not known.', '1 note:', 'Low: B.']]],
+  ['a SHIP whose report says that something must change', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: [{ impact: 'High', text: 'A.', part: 'must-fix' }] },
+    ['ok', 'The reviewer says SHIP.', ['The report also says that something must change.', 'High: A.']]],
   ['a verdict word that the app does not know', { kind: 'verdict', worker: 'reviewer', verdict: 'MAYBE', findings: [] }, ['unk', 'The reviewer gave a verdict that the app does not know.', []]],
   ['a builder that failed', { kind: 'ended', worker: 'builder', round: 2, result: 'failed', startedAt: '2026-12-30T19:00:00Z' }, ['bad', 'The builder failed in round 2, after 2 hours 12 minutes.', []]],
   ['an end with no start', { kind: 'ended', worker: 'builder', round: 2, result: 'finished' }, ['ok', 'The builder finished round 2.', []]],
@@ -187,6 +195,110 @@ for (const [name, change, want] of [
     const e = Object.assign({ at: '2026-12-30T21:12:19Z', round: null, workType: null }, change);
     const w = app.eventWords(e, entryOf({}));
     eq([w.kind, w.title, w.lines], want, 'the words');
+  });
+}
+
+/* ---- one row for each worker ---- */
+
+const titles = events => rows({ events, own: { result: 'none', number: null } }).map(x => [x.title].concat(x.lines).join(' '));
+
+test('a worker with no end has one row: when it started, and if a session took the work', () => {
+  const start = JOB.events[1], claim = JOB.events[2];
+  const run = Object.assign({}, start, { state: 'running', workType: 'claude-cloud-builder' });
+  const type = app.workTypeName(entryOf({}), 'claude-cloud-builder') + '.';
+  eq(titles([run, claim]), ['The builder started round 1. ' + type + ' A session took the work at 3:59 PM.'], 'with a claim');
+  eq(titles([run]), ['The builder started round 1. ' + type + ' No session took the work yet.'], 'with no claim');
+  const pc = Object.assign({}, run, { workType: 'claude-code-pc-builder' });
+  ok(!/session/.test(titles([pc])[0]), 'a worker on the PC writes no claim: ' + titles([pc])[0]);
+  ok(!/session/.test(titles([Object.assign({}, run, { state: 'past-limit' })])[0]), 'only a worker that runs can wait for its session');
+});
+
+test('a second worker of the same round keeps its own row, and never takes the end of the first one', () => {
+  const [start, claim, end] = JOB.events.slice(1, 4);
+  const failed = Object.assign({}, end, { result: 'failed', tests: null });
+  const again = Object.assign({}, start, { at: '2026-12-30T21:10:00Z', state: 'running' });
+  const claim2 = Object.assign({}, claim, { at: '2026-12-30T21:10:30Z', startedAt: again.at });
+  const list = titles([start, claim, failed, again, claim2]);
+  eq(list.length, 2, JSON.stringify(list));
+  ok(list[0].startsWith('The builder started round 1.') && list[0].endsWith('A session took the work at 4:10 PM.'), list[0]);
+  ok(list[1].startsWith('The builder failed in round 1, after 3 minutes.'), list[1]);
+});
+
+test('a reviewer with a verdict and an end record has one row, except when the end says failed', () => {
+  const verdict = JOB.events[6], start = JOB.events[4];
+  const end = Object.assign({}, JOB.events[3], { worker: 'reviewer', at: '2026-12-30T21:07:00Z', startedAt: start.at });
+  eq(titles([start, verdict, end]).length, 1, 'finished');
+  eq(titles([start, verdict, Object.assign({}, end, { result: 'failed' })]).length, 2, 'failed');
+  eq(titles([start, verdict, Object.assign({}, end, { worker: 'security-reviewer' })]).length, 2, 'the end of another worker');
+  const loose = Object.assign({}, end, { startedAt: null });
+  eq(titles([Object.assign({}, verdict, { startedAt: null }), loose]).length, 2, 'two ends with no start are not one worker');
+});
+
+test('the one row of a worker that ended has its session', () => {
+  const events = copy(JOB.events).slice(1, 4).map(e => Object.assign(e, { session: LINK }));
+  eq(rows({ events, own: { result: 'none', number: null } }).map(x => x.session), [LINK], 'on the end row');
+});
+
+test('a claim whose start nobody knows keeps its row', () => {
+  eq(titles([Object.assign({}, JOB.events[2], { startedAt: null })]), ['A session took the work of the builder.'], 'the claim');
+});
+
+/* ---- the pull request of the job ---- */
+
+const STRANGER = { number: 99, title: 'x', link: 'https://github.com/contoso/target/pull/99', state: 'merged', draft: false, headCommit: HEAD, closesIssues: [11], mergedAt: '2026-12-30T21:18:00Z',
+  ciResultRuns: [{ status: 'completed', conclusion: 'success', commit: HEAD, link: 'https://github.com/contoso/target/actions/runs/9/job/9', completedAt: '2026-12-30T21:17:00Z' }] };
+
+test('the pull request of a stranger puts nothing in the history, in a table or in a merge time', () => {
+  for (const own of [{ result: 'one', number: 12 }, { result: 'none', number: null }, { result: 'not-known', number: null }, undefined]) {
+    const o = { own, more: [STRANGER], labels: ['factory:merged'] };
+    const [v, e] = viewOf(o);
+    ok(!rows(o).some(x => /CI result|merged/.test(x.title)), 'the history: ' + JSON.stringify(own));
+    ok(!v.pulls.some(p => p.number === 99), 'the pull requests of the job');
+    eq(app.historyRows(app.boardOf(e))[0].mergedAt, null, 'the merge time');
+  }
+});
+
+test('On GitHub names a pull request that is not the factory\'s as such', () => {
+  const part = o => text(panel(o).split('<h3>On GitHub</h3>')[1]);
+  const words = part({ more: [STRANGER] });
+  ok(words.includes('Pull request #12 CI result runs: None yet'), words);
+  ok(words.includes('Pull request #99 This is not the pull request of the factory. Its text says that it closes this job ticket.'), words);
+  const unknown = part({ own: { result: 'not-known', number: null } });
+  ok(unknown.includes('Pull request #12 Its text says that it closes this job ticket. The app does not know if the factory made it.'), unknown);
+  ok(part({ own: { result: 'none', number: null } }).includes('No pull request comes from the branch of this job.'), 'none');
+});
+
+test('a pull request that is not known is said in the history, and also when its CI result runs are not known', () => {
+  const said = o => text(panel(o).split('<h3>What happened to this job</h3>')[1].split('<h3>Now</h3>')[0]);
+  const lost = 'Not known The app does not know the pull request of this job. This list shows no CI result and no merge.';
+  ok(said({ own: { result: 'not-known', number: null } }).includes(lost), 'not known');
+  ok(said({ own: { result: 'one', number: 77 } }).includes(lost), 'the snapshot does not hold it');
+  ok(!said({}).includes(lost) && !said({ own: { result: 'none', number: null } }).includes(lost), 'known');
+  ok(said({ ci: null }).includes('Not known The app could not read the CI result runs.'), 'the runs');
+  ok(!said({}).includes('could not read the CI result runs'), 'the runs are known');
+});
+
+test('a search finds a job by any pull request that names it', () => {
+  const [v] = viewOf({ more: [STRANGER] });
+  for (const q of ['#12', '#99']) { ok(app.matchJob(v, { workType: 'all', show: 'all', q }), q); }
+});
+
+/* ---- does anything wait for the owner? ---- */
+
+for (const [name, o] of [
+  ['the status that nobody could read', { labels: ['factory:building', 'round:1'], status: { result: 'not-known', reason: 'x', document: null } }],
+  ['labels that nobody could read', { labels: null }],
+  ['a status that says that the owner must act, and labels that do not', { labels: ['factory:building', 'round:1'], doc: status({ state: 'building', needsOwner: true }) }],
+  ['CI and no status comment', {}],
+  ['CI and a status comment from before the field of the merge', { doc: status({}) }],
+  ['CI and a status comment of another state', { doc: status({ state: 'review', ownerMerge: null }) }],
+]) {
+  test('never "Nothing waits for you", with ' + name, () => {
+    const e = entryOf(o);
+    if (o.status) { Object.assign(e.jobs[0].status, o.status); }
+    const html = app.workerNowHTML(app.jobView(e.jobs[0], e.pullRequests), e, false, NOW);
+    ok(!html.includes('Nothing waits'), text(html));
+    ok(text(html).includes('Not known The app does not know if this job waits for you.'), text(html));
   });
 }
 
@@ -231,6 +343,7 @@ test('the wait comes from the count of requests, and is longer with no open job 
   eq([1, 2, 3].map(n => wait({ requests: 5 }, n)), [60, 120, 240], 'twice as long after each failed read');
   eq(wait({ requests: 5 }, 50), 900, 'at most 15 minutes');
   eq(wait({ requests: 1000 }, 50), 1440, 'and never less than the count asks');
+  eq([1, 2, 3, 50].map(n => app.refreshWait(null, n) / 1000), [60, 120, 240, 900], 'after a first read that failed');
 });
 
 /* The page on Start-SfApp with one view. reads holds one entry for each read
@@ -340,6 +453,47 @@ for (const [name, less] of [
     }
   });
 }
+
+/* The page of Start-SfApp when its first read failed: no list, no view. */
+async function openFailed(session) {
+  const page = openPage();
+  Object.assign(global.ui, { repository: null, entry: null, drawer: null, open: [] });
+  global.ui.session = session || global.ui.session;
+  await app.showRepository({ kind: 'server' }, { result: 'not-known', reason: 'GitHub did not answer.', repositories: [] }, null);
+  return page;
+}
+
+test('after a first read that failed, the page reads again by itself, says so, and then shows the job', async () => {
+  const page = await openFailed();
+  eq(global.ui.fresh.dueAt, page.now + 60000, 'soon');
+  ok(barWords(page).includes('GitHub read: Not known. The page reads again by itself.'), barWords(page));
+  app.refreshTick(); eq(page.reads.length, 0, 'not before its time');
+  page.now += 60000; app.refreshTick();
+  eq(page.reads.length, 1, 'the second read');
+  page.reads[0].fail('GitHub is slow.'); await settle();
+  eq(global.ui.fresh.dueAt, page.now + 120000, 'later');
+  ok(text(page.els.main.innerHTML).includes('GitHub is slow.'), 'the newest reason');
+  page.now += 120000; app.refreshTick();
+  page.reads[1].answer(entryOf({ readAt: new Date(page.now).toISOString() })); await settle();
+  eq(global.ui.repository, 'contoso/target', 'the repository that Start-SfApp serves');
+  ok(barWords(page).includes('contoso/target') && !barWords(page).includes('GitHub read: Not known'), barWords(page));
+  eq(global.ui.fresh.fails, 0, 'a good read');
+});
+
+test('a page with no session does not read again, and does not say so', async () => {
+  const page = await openFailed({ ok: false, reason: 'No session.' });
+  page.now += 1e7; app.refreshTick();
+  eq(page.reads.length, 0, 'no read');
+  ok(!barWords(page).includes('reads again by itself'), barWords(page));
+});
+
+test('Connections says how to read again', () => {
+  openPage();
+  const words = () => text(app.screenHTML('connections', app.modelNow()));
+  ok(words().includes('The page reads again by itself.') && !words().includes('Reload the page'), 'Start-SfApp');
+  global.ui.source = { kind: 'snapshot' };
+  ok(words().includes('Reload the page to read the file again.') && !words().includes('by itself'), 'a file');
+});
 
 test('an answer that ran beside an owner action, or for another choice, changes nothing', async () => {
   let page = openPage();

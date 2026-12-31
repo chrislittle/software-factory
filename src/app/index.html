@@ -522,7 +522,8 @@ const REFRESH = {
   minMs: 30 * 1000, noOpenMs: 300 * 1000, maxMs: 900 * 1000, perHour: 2500, noOpenTimes: 4, showLessAt: 3,
   failed: 'The newest read failed.',
   stopped: 'The page stopped the read with an error.',
-  less: 'It did not get each part that the page shows.'
+  less: 'It did not get each part that the page shows.',
+  again: 'The page reads again by itself.'
 };
 
 /* The five steps of one job, and the state labels of each (SF-APP-ONE-JOB-1). */
@@ -1023,14 +1024,26 @@ function readWaitOf(job, st, doc) {
   return job.open !== false && st.stage !== 'merged' && st.stage !== 'stopped' ? doc.reason : null;
 }
 
+/* The pull request of one job, as the snapshot names it by the coordinator's
+ * rule: the branch of the job in the target itself (SF-APP-ONE-JOB-1).
+ * Anybody can write "Closes #<issue>" in a pull request, so that text never
+ * makes one the job's. A snapshot that does not name it is Not known. */
+function ownPullOf(job, pulls) {
+  const own = job.pullRequest && typeof job.pullRequest === 'object' ? job.pullRequest : {};
+  if (!Array.isArray(pulls)) { return { known: false, pull: null }; }
+  if (own.result === 'none') { return { known: true, pull: null }; }
+  const pull = own.result === 'one' ? pulls.find(p => p && p.number === own.number) : null;
+  return { known: !!pull, pull: pull || null };
+}
+
 /* What the app shows for one job ticket. */
 function jobView(job, pulls) {
   const labels = Array.isArray(job.labels) ? job.labels : null;
   const st = stageOf(labels);
   const status = statusOf(job.status);
   const doc = status.doc;
-  const pullsKnown = Array.isArray(pulls);
-  const mine = (pullsKnown ? pulls : []).filter(p => p && Array.isArray(p.closesIssues) && p.closesIssues.includes(job.issue));
+  const own = ownPullOf(job, pulls);
+  const others = (Array.isArray(pulls) ? pulls : []).filter(p => p && p !== own.pull && Array.isArray(p.closesIssues) && p.closesIssues.includes(job.issue));
   const sec = doc && doc.security && typeof doc.security === 'object' ? doc.security : null;
   return {
     issue: job.issue,
@@ -1064,8 +1077,11 @@ function jobView(job, pulls) {
     disagree: doc && st.stage !== 'not-known' && doc.state !== st.stage
       ? 'The status comment says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
       : null,
-    pullsKnown,
-    pulls: mine.map(p => ({
+    // pulls holds the job's own pull request only. otherPulls holds each other
+    // one whose text says that it closes this job ticket, from anybody.
+    pullsKnown: own.known,
+    otherPulls: others.map(p => ({ number: p.number, link: p.link })),
+    pulls: (own.pull ? [own.pull] : []).map(p => ({
       number: p.number, link: p.link, state: p.state, draft: !!p.draft,
       mergedAt: typeof p.mergedAt === 'string' ? p.mergedAt : null,
       runs: Array.isArray(p.ciResultRuns) ? p.ciResultRuns.map(runWords) : null,
@@ -1304,7 +1320,7 @@ function matchJob(v, filter) {
   if (f.show === 'risk' && !v.risky) { return false; }
   const q = typeof f.q === 'string' ? f.q.trim().toLowerCase() : '';
   if (q) {
-    const hay = [v.title, v.item || '', '#' + v.issue].concat((v.pulls || []).map(p => '#' + p.number)).join(' ').toLowerCase();
+    const hay = [v.title, v.item || '', '#' + v.issue].concat((v.pulls || []).concat(v.otherPulls || []).map(p => '#' + p.number)).join(' ').toLowerCase();
     if (!hay.includes(q)) { return false; }
   }
   return true;
@@ -1761,7 +1777,7 @@ function pageRows(rows, page, per) {
 
 /* History: each job that ended, newest job ticket first: merged, stopped, or
  * a closed issue with other labels (Closed, with its last labels as history).
- * The merge time comes from the merged pull request that closes it. */
+ * The merge time comes from the job's own pull request. */
 function historyRows(board) {
   if (!board.known) { return []; }
   return board.jobs.filter(v => !isLive(v)).map(v => {
@@ -2024,7 +2040,7 @@ function barHTML(model) {
     '<span class="tchip" title="Where the app reads">Source: ' + esc(source) + '</span>' +
     '<span class="tgrp">' + (model.sourceKind === 'demo' ? (model.readAt ? 'The example data has the date ' + esc(fmtTime(model.readAt)) + '.' : 'The example data has no date.')
       : model.sourceKind === 'server' && model.readAt ? (model.failed ? '<span class="tchip bad" title="' + esc(model.failed) + '">' + ic('bad') + esc(REFRESH.failed) + '</span>' : '') + '<span data-age="' + esc(model.readAt) + '" title="The read of GitHub started at ' + esc(fmtTime(model.readAt)) + '">' + esc(lastReadWords(model.readAt, model.now)) + '</span>'
-      : model.readAt ? 'The read of GitHub started at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
+      : model.readAt ? 'The read of GitHub started at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.' + (model.readsAgain === true ? ' ' + REFRESH.again : '')) + '</span>';
 }
 
 /* The navigation rail, with a count where the mock-up has one. */
@@ -2276,7 +2292,7 @@ function sConnections(m) {
   return '<div class="sh"><h1>Connections</h1><p>The source the app reads, each read with its time, and the coordinator. Not known is its own state. It does not mean connected.</p></div>' +
     '<div style="margin:12px 0">' + facts([[String(rows.length), 'All'], [String(nk), 'Not known', nk > 0], [String(rows.length - nk), m.demo === true ? 'Example data' : 'Read or written']]) + '</div>' +
     '<h2 class="sec">Reads</h2><div class="tscroll">' + connectionsBody(rows) + '</div>' +
-    '<p class="note">' + (m.demo === true ? esc(DEMO.connectionsNote) : 'The app shows what GitHub said at the read time. Reload the page to read again.') + '</p>' +
+    '<p class="note">' + (m.demo === true ? esc(DEMO.connectionsNote) : 'The app shows what GitHub said at the read time. ' + (m.readsAgain === true ? REFRESH.again : m.sourceKind === 'server' ? '' : 'Reload the page to read the file again.')) + '</p>' +
     '<h2 class="sec">Sign-ins, tokens and local tools</h2>' + nkYet('Not known yet', NOT_KNOWN_YET.signins);
 }
 
@@ -2412,6 +2428,14 @@ function mergeWaits(v) {
   return !!m && typeof m === 'object' && v.open !== false && v.stage === 'ci' && v.doc.state === 'ci';
 }
 
+/* True when the app read what says if this job waits for the owner: the labels
+ * and the status comment. At CI, only the field ownerMerge of the status
+ * comment says that the merge waits, and an older one does not have it. */
+function ownerWaitKnown(v) {
+  if (!v.labels || (!v.statusKnown && v.statusResult !== 'none') || (v.doc && v.doc.needsOwner === true && !v.needsOwner)) { return false; }
+  return v.stage !== 'ci' || (!!v.doc && v.doc.state === 'ci' && v.doc.ownerMerge !== undefined);
+}
+
 /* The five steps, each done, now, wait or next. With no step known, no step
  * has a mark, and why says so. */
 function stepsOf(v) {
@@ -2461,7 +2485,8 @@ function workerNowHTML(v, entry, demo, now) {
   else if (!active.length) { lines.push('<p><b>No worker runs now.</b></p>'); }
   const running = active.filter(e => e.state === 'running');
   const next = waits || (active.length && !running.length) || v.events === null ? '' : nextWords(v, running.length ? running[running.length - 1].worker : null) + ' ';
-  return '<div class="blk wnow"><h3>The worker now</h3>' + lines.join('') + '<p>' + esc(next + (waits || 'Nothing waits for you.')) + '</p></div>';
+  return '<div class="blk wnow"><h3>The worker now</h3>' + lines.join('') + '<p>' + esc(next) +
+    (waits || ownerWaitKnown(v) ? esc(waits || 'Nothing waits for you.') : pill('unk', 'Not known') + ' The app does not know if this job waits for you.') + '</p></div>';
 }
 
 /* The findings of a verdict, one line each. */
@@ -2469,9 +2494,37 @@ function findingLines(list) {
   return list.map(f => wordOf({ High: 'High', Medium: 'Medium', Low: 'Low' }, f && f.impact) + ': ' + textWord(f && f.text));
 }
 
+/* The events that get a row. A worker whose end or verdict is known has one
+ * row, that one: its start and its claim have none. A worker with no end has
+ * one row, its start, with the time of its claim (claimedAt). */
+function rowEvents(events) {
+  const of = (start, e) => e.worker === start.worker && e.round === start.round && e.startedAt === start.at;
+  const starts = events.filter(e => e.kind === 'started');
+  return events.filter(e => {
+    if (e.kind === 'started') { return !events.some(x => (x.kind === 'ended' || x.kind === 'verdict') && of(e, x)); }
+    if (e.kind === 'claimed') { return !starts.some(s => of(s, e)); }
+    // The verdict is the end of a reviewer. An end record beside it adds
+    // nothing, except when it says something else.
+    if (e.kind === 'ended' && e.result === 'finished') { return !events.some(x => x.kind === 'verdict' && x.startedAt && x.startedAt === e.startedAt && x.worker === e.worker); }
+    return true;
+  }).map(e => {
+    const claim = e.kind === 'started' ? events.find(x => x.kind === 'claimed' && of(e, x)) : null;
+    return claim ? Object.assign({}, e, { claimedAt: claim.at }) : e;
+  });
+}
+
+/* Whether a session took the work of a worker with no end. Only a work type
+ * in the Claude cloud writes a claim, so for each other one the app says
+ * nothing. */
+function claimLine(e, entry, now) {
+  if (e.claimedAt) { return ['A session took the work at ' + localTime(e.claimedAt, now) + '.']; }
+  const type = registryOf(entry).types.find(t => t.key === e.workType);
+  return e.state === 'running' && type && type.runsOn === 'anthropic-cloud' ? ['No session took the work yet.'] : [];
+}
+
 /* One event of the snapshot as { kind, title, lines }. The page builds every
  * word; only the tests line and the findings are the worker's own text. */
-function eventWords(e, entry) {
+function eventWords(e, entry, now) {
   const name = 'The ' + wordOf(WORKER_NAMES, e.worker);
   const round = Number.isInteger(e.round) ? ' round ' + e.round : '';
   const type = e.workType ? [workTypeName(entry, e.workType) + '.'] : [];
@@ -2483,11 +2536,11 @@ function eventWords(e, entry) {
     const unsure = !f || Object.values(f).includes('not-sure') || f.intake !== 'eligible';
     return { kind: unsure ? 'warn' : 'ok', title: 'The decider sorted the job: ' + words.join(', ') + '.', lines: [] };
   }
-  if (e.kind === 'started') { return { kind: 'run', title: name + ' started' + round + '.', lines: type }; }
+  if (e.kind === 'started') { return { kind: 'run', title: name + ' started' + round + '.', lines: type.concat(claimLine(e, entry, now)) }; }
   if (e.kind === 'claimed') { return { kind: 'idle', title: 'A session took the work of the ' + wordOf(WORKER_NAMES, e.worker) + '.', lines: [] }; }
   if (e.kind === 'extra-session') { return { kind: 'idle', title: 'An extra session opened.', lines: ['The job does not need it. It stops by itself.'] }; }
+  const ran = ranWords(e.startedAt, e.at);
   if (e.kind === 'ended') {
-    const ran = ranWords(e.startedAt, e.at);
     const tests = typeof e.tests === 'string' && e.tests ? ['Tests: ' + e.tests] : [];
     return e.result === 'finished' ? { kind: 'ok', title: name + ' finished' + round + (ran ? ' in ' + ran : '') + '.', lines: tests }
       : e.result === 'failed' ? { kind: 'bad', title: name + ' failed in' + (round || ' its round') + (ran ? ', after ' + ran : '') + '.', lines: tests }
@@ -2496,22 +2549,32 @@ function eventWords(e, entry) {
   if (e.kind === 'verdict') {
     const list = Array.isArray(e.findings) ? e.findings : null;
     const n = list ? list.length : 0;
+    const after = ran ? ', after ' + ran : '';
+    const notesOf = k => k + (k === 1 ? ' note' : ' notes');
+    // The headings of the report say what must change. A report with none does
+    // not say it, and then each item is a finding.
+    const must = (list || []).filter(f => f && f.part === 'must-fix');
     if (e.verdict === 'SHIP' || e.verdict === 'CLEAN') {
       const small = n > 0 && list.every(f => f && f.impact === 'Low') ? 'small ' : '';
-      return { kind: 'ok', title: name + ' says ' + e.verdict + on + '.', lines: (!list ? ['The count of notes is Not known.'] : n ? [n + ' ' + small + (n === 1 ? 'note' : 'notes') + '. Nothing must change.'] : ['No findings.']).concat(findingLines(list || [])) };
+      return { kind: 'ok', title: name + ' says ' + e.verdict + on + after + '.', lines: (!list ? ['The count of notes is Not known.'] : must.length ? ['The report also says that something must change.'] : n ? [n + ' ' + small + (n === 1 ? 'note' : 'notes') + '. Nothing must change.'] : ['No findings.']).concat(findingLines(list || [])) };
     }
     if (e.verdict === 'FIX FIRST') {
-      return { kind: 'warn', title: name + ' sent it back with ' + (list && n ? n + (n === 1 ? ' finding' : ' findings') : 'findings') + '.', lines: (on ? ['The review was' + on + '.'] : []).concat(list && n ? findingLines(list) : ['The count of findings is Not known.']) };
+      const split = n > 0 && list.every(f => f && f.part);
+      const back = split ? must : list || [], notes = split ? list.filter(f => f.part !== 'must-fix') : [];
+      return {
+        kind: 'warn', title: name + ' sent it back with ' + (back.length ? back.length + (back.length === 1 ? ' finding' : ' findings') : 'findings') + after + '.',
+        lines: (on ? ['The review was' + on + '.'] : []).concat(back.length ? findingLines(back) : ['The count of findings is Not known.'], notes.length ? [notesOf(notes.length) + ':'] : [], findingLines(notes))
+      };
     }
     return { kind: 'unk', title: name + ' gave a verdict that the app does not know.', lines: [] };
   }
   return { kind: 'unk', title: 'A record of the ' + wordOf(WORKER_NAMES, e.worker) + ' is Not known.', lines: ['It changed after its first write, or the factory cannot read it.'] };
 }
 
-/* Everything that happened to a job, newest first: its records, the end of
- * each CI result run, and the merge. */
-function historyOf(v, entry) {
-  const out = (v.events || []).map(e => Object.assign({ at: e.at, session: e.session, link: null }, eventWords(e, entry)));
+/* Everything that happened to a job, newest first: its records, and the end
+ * of each CI result run and the merge of its own pull request. */
+function historyOf(v, entry, now) {
+  const out = rowEvents(v.events || []).map(e => Object.assign({ at: e.at, session: e.session, link: null }, eventWords(e, entry, now)));
   for (const p of v.pulls) {
     for (const r of p.ciRuns) {
       if (r.status !== 'completed' || typeof r.completedAt !== 'string') { continue; }
@@ -2528,11 +2591,13 @@ function historyOf(v, entry) {
 
 function historyHTML(v, entry, demo, now) {
   const icons = { ok: 'ok', warn: 'bad', bad: 'bad', unk: 'unk', run: 'run', idle: 'dot' };
-  const rows = historyOf(v, entry).map(x => '<div class="ev e-' + x.kind + '"><time datetime="' + esc(x.at) + '">' + esc(localTime(x.at, now)) + '</time>' + ic(icons[x.kind], x.kind === 'run' ? 'f' : '') +
+  const rows = historyOf(v, entry, now).map(x => '<div class="ev e-' + x.kind + '"><time datetime="' + esc(x.at) + '">' + esc(localTime(x.at, now)) + '</time>' + ic(icons[x.kind], x.kind === 'run' ? 'f' : '') +
     '<div><p><b>' + esc(x.title) + '</b></p>' + x.lines.map(l => '<p class="note">' + esc(l) + '</p>').join('') + '</div>' +
     '<span>' + (sessionLinkHTML(x.session, demo) || (x.link ? linkHTML(x.link, 'Open on GitHub', demo) || '' : '')) + '</span></div>').join('');
   return '<div class="blk"><h3>What happened to this job</h3>' +
     (v.events === null ? nkYet('The records of this job: Not known', 'The read did not give them, or the settings file is Not known.') : '') +
+    (!v.pullsKnown ? '<p class="note">' + pill('unk', 'Not known') + ' The app does not know the pull request of this job. This list shows no CI result and no merge.</p>'
+      : v.pulls.some(p => p.runs === null) ? '<p class="note">' + pill('unk', 'Not known') + ' The app could not read the CI result runs. This list shows no CI result.</p>' : '') +
     (rows ? '<div class="evs">' + rows + '</div>' : v.events === null ? '' : '<p class="note">The job ticket has no record yet.</p>') + '</div>';
 }
 
@@ -2555,7 +2620,9 @@ function jobDrawerBody(v, entry, tab, demo, now) {
     const gates = gatesOf(v).map(([n, w]) => '<div class="gate"><span>' + esc(n) + '</span>' + (w === 'Not known' ? pill('unk', w) : w === 'SHIP' || w === 'PASS' || w === 'Passed' || w === 'Merged' ? pill('ok', w)
       : w === 'Failed' || w === 'Fix' ? pill('bad', w) : w === 'Running' ? pill('run', w) : w === 'Not needed' ? '<span class="note">Not needed</span>' : pill('idle', w)) + '</div>').join('');
     const pulls = !v.pullsKnown ? pill('unk', 'Not known') : v.pulls.length ? v.pulls.map(p => '<div class="gate"><span>' + link(p.link, 'Pull request #' + p.number) + (p.draft ? ' <span class="tag">Draft</span>' : '') + '</span><span class="note">CI result runs: ' +
-      (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></div>').join('') : '<span class="note">Not known: no pull request read for this job ticket.</span>';
+      (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></div>').join('') : '<span class="note">No pull request comes from the branch of this job.</span>';
+    const others = v.otherPulls.map(p => '<div class="gate"><span>' + link(p.link, 'Pull request #' + p.number) + '</span><span class="note">' +
+      (v.pullsKnown ? 'This is not the pull request of the factory. Its text says that it closes this job ticket.' : 'Its text says that it closes this job ticket. The app does not know if the factory made it.') + '</span></div>').join('');
     body = (v.open === false && isOpenStage(v.stage) ? '<div class="nkbox"><b>Closed</b><p>The issue is closed. Its labels are from before it closed. ' + esc(lastLabelsWords(v)) + '.</p></div>' : '') +
       stepsHTML(v) +
       (v.needsOwner && v.open !== false ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
@@ -2572,7 +2639,7 @@ function jobDrawerBody(v, entry, tab, demo, now) {
       '<dt>Reason</dt><dd>' + esc(v.statusKnown ? v.reason : v.statusWhy) + '</dd>' + (v.disagree ? '<dt>Labels and status</dt><dd>' + esc(v.disagree) + '</dd>' : '') + '</dl>' +
       (v.workType && registryOf(entry).types.some(x => x.key === v.workType) ? holdsHTML('registry', [['Builder', 'name'], ['Model', 'model']].concat(ciRunnersOfType(v) ? [['CI runners', 'ciRunners']] : [])) : '') + '</div>' +
       '<div class="blk"><h3>Checks before the merge</h3>' + gates + '</div>' +
-      '<div class="blk"><h3>On GitHub</h3><div class="gate"><span>' + link(v.link, 'Job ticket #' + v.issue) + '</span><span class="note">' + (v.labels ? v.labels.length + ' labels' : 'Labels: Not known') + '</span></div>' + pulls + '</div>';
+      '<div class="blk"><h3>On GitHub</h3><div class="gate"><span>' + link(v.link, 'Job ticket #' + v.issue) + '</span><span class="note">' + (v.labels ? v.labels.length + ' labels' : 'Labels: Not known') + '</span></div>' + pulls + others + '</div>';
   }
   return tabs + '<div class="scroll" role="tabpanel">' + body + '</div>';
 }
@@ -2803,7 +2870,7 @@ function modelNow() {
   };
   return {
     board, lists, entry: ui.entry, list: ui.list, sourceKind: ui.source ? ui.source.kind : 'snapshot', now: Date.now(),
-    filter: ui.filter, arrange: ui.arrange, tab: ui.tab, wide: isWide(), tables: ui.tables, demo: ui.demo
+    filter: ui.filter, arrange: ui.arrange, tab: ui.tab, wide: isWide(), tables: ui.tables, demo: ui.demo, readsAgain: readsAgain()
   };
 }
 
@@ -2833,7 +2900,7 @@ function paint(keep) {
     inWork: versionFacts(ui.entry).inWork,
     coordinator: coord ? coord.state : 'Not known',
     notKnownReads: ui.entry ? connectionsOf(m.sourceKind, ui.list, ui.entry, m.now).filter(r => r.state === 'Not known').length : null,
-    paused: ui.paused, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why, now: m.now
+    paused: ui.paused, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why, now: m.now, readsAgain: m.readsAgain
   }));
   put(document.getElementById('nav'), navHTML(ui.screen, navCounts(m.board, ui.entry)));
   const main = document.getElementById('main');
@@ -2915,8 +2982,11 @@ function paintParts(keep) {
 
 /* How long the page waits before the next read, in milliseconds. */
 function refreshWait(entry, fails) {
-  const n = entry && Number.isInteger(entry.gitHubRequests) ? entry.gitHubRequests : null;
-  const open = !!entry && Array.isArray(entry.jobs) && entry.jobs.some(j => j && j.open !== false && isOpenStage(stageOf(j.labels).stage));
+  // No view yet: the first read failed. The owner waits, so the page tries
+  // again soon, and then after a longer time.
+  if (!entry) { return Math.min(REFRESH.maxMs, REFRESH.minMs * Math.pow(2, fails)); }
+  const n = Number.isInteger(entry.gitHubRequests) ? entry.gitHubRequests : null;
+  const open = Array.isArray(entry.jobs) && entry.jobs.some(j => j && j.open !== false && isOpenStage(stageOf(j.labels).stage));
   let ms = n === null ? REFRESH.noOpenMs : Math.max(REFRESH.minMs, Math.ceil(n * 3600000 / REFRESH.perHour));
   if (!open) { ms = Math.max(REFRESH.noOpenMs, ms * REFRESH.noOpenTimes); }
   return Math.max(ms, Math.min(REFRESH.maxMs, ms * Math.pow(2, fails)));
@@ -2946,9 +3016,15 @@ function readServer() {
 /* True when the page can start a read now: only for Start-SfApp, only while
  * the browser shows the page, and never beside an owner action or an open
  * choice. */
+function readsAgain() {
+  // With no repository, the first read failed: the next one can give it. With
+  // no session, Start-SfApp refuses each read.
+  return !!ui.source && ui.source.kind === 'server' && !ui.demo && !!ui.session && ui.session.ok === true &&
+    (!!ui.repository || (!!ui.list && ui.list.result !== 'ok'));
+}
 function canRefresh() {
   const busy = ui.writes.some(w => Date.now() - w.sentAt < PAUSE_WRITE.ms);
-  return !!ui.source && ui.source.kind === 'server' && !ui.demo && !!ui.repository && !ui.reading && !ui.fresh.running && !busy &&
+  return readsAgain() && !ui.reading && !ui.fresh.running && !busy &&
     !ui.open.includes('pause') && !ui.open.includes('picker') && document.visibilityState !== 'hidden';
 }
 
@@ -2956,12 +3032,14 @@ function canRefresh() {
  * as good as the view; else the view stays, with its age and why. */
 async function refreshNow() {
   const f = ui.fresh, before = ui.source, name = ui.repository, actions = ui.actions;
-  let source = null, list = null, read;
+  let source = null, list = null, read, found = name;
   f.running = true;
   try {
     source = await readServer();
     list = await source.listRepositories();
-    read = await source.readRepository(name);
+    // With no repository yet, the list gives it: Start-SfApp serves one.
+    if (!name) { found = list.result === 'ok' && list.repositories.length === 1 ? list.repositories[0] : null; }
+    read = found ? await source.readRepository(found) : { result: 'not-known', reason: list.reason };
   } catch (e) {
     read = { result: 'not-known', reason: REFRESH.stopped };
   }
@@ -2976,9 +3054,11 @@ async function refreshNow() {
   if (!got || (less && f.less < REFRESH.showLessAt)) {
     f.fails++;
     f.why = got ? REFRESH.less : read.reason;
+    if (!ui.entry) { ui.readWhy = read.reason; }
   } else {
     ui.source = source;
     ui.list = list;
+    ui.repository = found;
     ui.entry = got;
     ui.readWhy = null;
     Object.assign(f, { fails: 0, less: 0, why: null });
@@ -3085,7 +3165,10 @@ async function showRepository(source, list, name) {
   }
   // The read ended: from here paint() shows what it gave (SF-APP-FIRST-LOAD-1).
   ui.reading = false;
-  if (ui.fresh === fresh) { fresh.dueAt = Date.now() + refreshWait(ui.entry, 0); }
+  if (ui.fresh === fresh) {
+    fresh.fails = ui.entry ? 0 : 1;
+    fresh.dueAt = Date.now() + refreshWait(ui.entry, fresh.fails);
+  }
   paint();
 }
 
@@ -3311,7 +3394,9 @@ async function start() {
     await showRepository(ui.snapshot, list, list.repositories[0]);
   } else {
     await showRepository(ui.snapshot, list, null);
-    openPart('picker');
+    // The page of Start-SfApp has one repository, and reads again by itself:
+    // the picker would only stop that read.
+    if (!readsAgain()) { openPart('picker'); }
   }
 }
 

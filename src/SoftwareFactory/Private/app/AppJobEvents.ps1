@@ -47,27 +47,44 @@ function Get-SfAppRecordFinding {
         finding: one list item that starts with <file>:<line> and names its
         impact (High, Medium or Low). Measured in the first real job: "-
         <file>:<line> - <text> Impact: Medium." and "- <file>:<line>: <text>
-        Impact: Low." A list item with no impact word is no finding.
+        Impact: Low."
 
-        Returns a list of @{ impact; text }, empty when the record names no
-        finding, or $null when the count is not known: a FIX FIRST with no
-        finding that this reader can read, or an impact outside a list item.
-        A count that is not known is never written as a lower count (CLAUDE.md
-        hard rule 13).
+        The report of the review-rules skill has a heading for each part. part
+        says which one: must-fix, note or already-there. It is $null when the
+        report has no such heading (the first real job had none). The parts
+        that hold no finding (CHECKED, CLEAN and the others) are left out.
+
+        Returns a list of @{ impact; text; part }, empty when the record names
+        no finding, or $null when the count is not known: a FIX FIRST with no
+        finding that this reader can read, an impact outside a list item, or
+        a finding with no impact (it starts with <file>:<line> or with the
+        number of a sentence that is not met, or it is an item of a part that
+        holds findings). A count that is not known is never written as a lower
+        count (CLAUDE.md hard rule 13).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Body, [Parameter(Mandatory)][string]$Verdict)
+    $headings = @{ 'MUST FIX' = 'must-fix'; 'NOTE' = 'note'; 'NOTES' = 'note'; 'ALREADY THERE BEFORE' = 'already-there'
+        'CHECKED, CLEAN' = 'no-finding'; 'NEW TRAP KINDS' = 'no-finding'; 'DROPPED' = 'no-finding'; 'PERMISSIONS' = 'no-finding' }
+    $part = $null
     # One block for each list item, with the lines that go on after it.
     $blocks = [System.Collections.Generic.List[object]]::new()
     $open = $null
     foreach ($line in @($Body -split '\r?\n')) {
         if (-not $line.Trim() -or $line.TrimStart().StartsWith('<!--', [System.StringComparison]::Ordinal)) { $open = $null; continue }
+        # A heading: one of the names above alone on its line, or any other
+        # heading, which ends the part before it.
+        $head = ([regex]::Replace($line, '[#*_`]', '').Trim() -replace '\s*\([^)]*\)\s*(?=:?$)', '').TrimEnd(':').Trim()
+        if ($headings.ContainsKey($head)) { $part = $headings[$head]; $open = $null; continue }
+        if ($line -match '^\s{0,3}#{1,6}\s' -or $head -eq 'Findings') { $part = $null; $open = $null; continue }
         $item = [regex]::Match($line, '^\s{0,3}(?:[-*]|[0-9]{1,3}[.)])\s+(?<text>\S.*)$')
-        if ($item.Success) { $open = [pscustomobject]@{ Item = $true; Text = $item.Groups['text'].Value }; $blocks.Add($open) }
+        # A heading with text after it on the same line is a block of its own.
+        if ($head -cmatch '^(?:MUST FIX|NOTES?|ALREADY THERE BEFORE)\s*:') { $open = $null }
+        if ($item.Success) { $open = [pscustomobject]@{ Item = $true; Part = $part; Text = $item.Groups['text'].Value }; $blocks.Add($open) }
         elseif ($null -ne $open) { $open.Text += ' ' + $line.Trim() }
-        else { $open = [pscustomobject]@{ Item = $false; Text = $line.Trim() }; $blocks.Add($open) }
+        else { $open = [pscustomobject]@{ Item = $false; Part = $part; Text = $line.Trim() }; $blocks.Add($open) }
     }
-    $where = '^\S+?:[0-9]+(?:[-,][0-9]+)*(?:\s+-\s+|:\s+|\s+)'
+    $where = '^\S+?:[0-9]+(?:(?:-|,\s*)[0-9]+)*(?:\s+-\s+|:\s+|\s+)'
     $found = [System.Collections.Generic.List[object]]::new()
     foreach ($block in $blocks) {
         $text = $block.Text.Replace('`', '').Replace('**', '')
@@ -75,14 +92,21 @@ function Get-SfAppRecordFinding {
         $rest = [regex]::Replace($text, $where, '')
         # "- <file>:<line> - High - <text>", the short form of the skills.
         $first = [regex]::Match($rest, '(?i)^(?<word>High|Medium|Low)(?:\s+impact)?\s*(?:-|:)\s+')
-        if (-not $named.Count -and -not ($first.Success -and $rest -cne $text)) { continue }
-        if (-not $block.Item) { return $null }
+        if (-not $named.Count -and -not ($first.Success -and $rest -cne $text)) {
+            # No impact. It is still a finding when it names a place or a
+            # sentence, or when its part holds only findings.
+            if ($block.Part -ceq 'no-finding' -or $text -match '^(?:MUST FIX|NOTES?|ALREADY THERE BEFORE)\s*:\s*none\b') { continue }
+            if ($text -match '^[\[(]?[^\s:]+:[0-9]+(?![0-9A-Za-z])' -or $text -match '^Sentence\s+[0-9]+:(?!\s*met\b)' -or
+                $text -cmatch '^(?:MUST FIX|NOTES?|ALREADY THERE BEFORE)\s*:' -or ($block.Item -and $block.Part -and $text -notmatch '^none\b')) { return $null }
+            continue
+        }
+        if (-not $block.Item -or $block.Part -ceq 'no-finding') { return $null }
         $word = if ($named.Count) { $named[$named.Count - 1].Groups['word'].Value } else { $first.Groups['word'].Value }
         if ($first.Success) { $rest = $rest.Substring($first.Length) }
         $sentence = [regex]::Match($rest, '^.*?[.!?](?=\s|$)')
         $short = Get-SfAppRecordPlainText -Text $(if ($sentence.Success) { $sentence.Value } else { $rest })
         if (-not $short) { return $null }
-        $found.Add([ordered]@{ impact = $word.Substring(0, 1).ToUpperInvariant() + $word.Substring(1).ToLowerInvariant(); text = $short })
+        $found.Add([ordered]@{ impact = $word.Substring(0, 1).ToUpperInvariant() + $word.Substring(1).ToLowerInvariant(); text = $short; part = $block.Part })
     }
     if (-not $found.Count -and $Verdict -ceq (Get-SfRecordVerdictText).FixFirst) { return $null }
     , $found.ToArray()
@@ -189,20 +213,21 @@ function Get-SfAppJobEvent {
         $id = [long]$w['id']
         $base = @{ worker = $w['kind']; round = $w['round']; workType = $w['workType'] }
         & $add $byId[$id] 'started' ($base + @{ commit = $w['startCommit']; session = $sessionOf[$id]; state = $(if ($state.ContainsKey($id)) { $state[$id] } else { 'not-known' }) })
+        $startedAt = Format-SfAppTime $byId[$id]['created_at']
         $claims = @($claimsOf[$id])
         for ($n = 0; $n -lt $claims.Count; $n++) {
             # Only the lowest claim starts the worker
             # (Get-SfCloudWorkerStartDecision). A run whose claim lost looks
             # for another start record: when its session has other work, it is
             # not an extra session.
-            if ($n -eq 0) { & $add $claims[$n] 'claimed' ($base + @{ session = $sessionOf[$id] }); continue }
+            if ($n -eq 0) { & $add $claims[$n] 'claimed' ($base + @{ startedAt = $startedAt; session = $sessionOf[$id] }); continue }
             $other = ConvertFrom-SfWorkerClaimSession -Comment $claims[$n]
             if ($other -and $working -ccontains $other) { continue }
-            & $add $claims[$n] 'extra-session' ($base + @{ session = $other })
+            & $add $claims[$n] 'extra-session' ($base + @{ startedAt = $startedAt; session = $other })
         }
         if ($w['endId']) {
             $endComment = $byId[[long]$w['endId']]
-            & $add $endComment 'ended' ($base + @{ result = $w['state']; startedAt = (Format-SfAppTime $byId[$id]['created_at']); session = $sessionOf[$id]; tests = (Get-SfAppTestsLine -Body ([string]$endComment['body'])) })
+            & $add $endComment 'ended' ($base + @{ result = $w['state']; startedAt = $startedAt; session = $sessionOf[$id]; tests = (Get-SfAppTestsLine -Body ([string]$endComment['body'])) })
         }
     }
 

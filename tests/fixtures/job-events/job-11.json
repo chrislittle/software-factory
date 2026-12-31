@@ -312,7 +312,7 @@
       "state": null,
       "result": null,
       "verdict": null,
-      "startedAt": null,
+      "startedAt": "2026-12-30T20:59:04Z",
       "commit": null,
       "tests": null,
       "session": null,
@@ -360,7 +360,7 @@
       "state": null,
       "result": null,
       "verdict": null,
-      "startedAt": null,
+      "startedAt": "2026-12-30T21:03:05Z",
       "commit": null,
       "tests": null,
       "session": null,
@@ -383,11 +383,13 @@
       "findings": [
         {
           "impact": "Medium",
-          "text": "On Windows, a target such as \\\\host\\share\\a.md makes the tool make a network call."
+          "text": "On Windows, a target such as \\\\host\\share\\a.md makes the tool make a network call.",
+          "part": null
         },
         {
           "impact": "Low",
-          "text": "On Windows, a target such as C:/x.md or \\x.md is read from outside the folder that the person gave, not from the folder of the document."
+          "text": "On Windows, a target such as C:/x.md or \\x.md is read from outside the folder that the person gave, not from the folder of the document.",
+          "part": null
         }
       ],
       "facts": null
@@ -417,7 +419,7 @@
       "state": null,
       "result": null,
       "verdict": null,
-      "startedAt": null,
+      "startedAt": "2026-12-30T21:05:39Z",
       "commit": null,
       "tests": null,
       "session": null,
@@ -433,7 +435,7 @@
       "state": null,
       "result": null,
       "verdict": null,
-      "startedAt": null,
+      "startedAt": "2026-12-30T21:05:39Z",
       "commit": null,
       "tests": null,
       "session": null,
@@ -481,7 +483,7 @@
       "state": null,
       "result": null,
       "verdict": null,
-      "startedAt": null,
+      "startedAt": "2026-12-30T21:10:13Z",
       "commit": null,
       "tests": null,
       "session": null,
@@ -504,11 +506,13 @@
       "findings": [
         {
           "impact": "Low",
-          "text": "the section The change still says \"The reason is missing-file\", but round 2 adds a second reason, outside-folder."
+          "text": "the section The change still says \"The reason is missing-file\", but round 2 adds a second reason, outside-folder.",
+          "part": null
         },
         {
           "impact": "Low",
-          "text": "a relative target that climbs above the folder, such as ../../x.md, is still checked with the file system and gets missing-file or no result, never outside-folder."
+          "text": "a relative target that climbs above the folder, such as ../../x.md, is still checked with the file system and gets missing-file or no result, never outside-folder.",
+          "part": null
         }
       ],
       "facts": null

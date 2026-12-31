@@ -153,8 +153,9 @@ test('the job panel says only what was read about pull requests', () => {
   entry.pullRequests = entry.pullRequests.filter(p => p.number !== 51);
   const v = app.boardOf(entry).jobs.find(x => x.issue === 43);
   const body = app.jobDrawerBody(v, entry, 'overview');
-  ok(body.includes('Not known: no pull request read for this job ticket.'), 'Not known');
-  eq(body.includes('No pull request closes this job ticket yet.'), false, 'never a claim that no pull request exists');
+  // The snapshot names pull request 51 as the job's, and does not hold it.
+  ok(body.includes('The app does not know the pull request of this job.'), 'Not known');
+  eq(body.includes('No pull request comes from the branch of this job.'), false, 'never a claim that no pull request exists');
 });
 
 test('a Build station says how many run now, and its limit from the registry', () => {

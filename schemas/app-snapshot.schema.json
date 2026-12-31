@@ -70,10 +70,11 @@
       "description": "One finding of a verdict record: its impact, and the first sentence of its text in one short line. The text is untrusted: the app escapes it and makes no link from it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["impact", "text"],
+      "required": ["impact", "text", "part"],
       "properties": {
         "impact": { "enum": ["High", "Medium", "Low"] },
-        "text": { "type": "string", "minLength": 1, "maxLength": 300 }
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "part": { "description": "The part of the report that holds the finding: what must change, a note, or a defect from before the branch. Null when the report has no such headings.", "enum": ["must-fix", "note", "already-there", null] }
       }
     },
     "event": {
@@ -90,7 +91,7 @@
         "state": { "description": "started only: the state of the worker at the read, with the time limit of its work type.", "enum": ["running", "finished", "failed", "past-limit", "not-known", null] },
         "result": { "description": "ended only.", "enum": ["finished", "failed", null] },
         "verdict": { "description": "verdict only: the word of the record.", "type": ["string", "null"], "maxLength": 40 },
-        "startedAt": { "description": "ended and verdict: when the start record of that worker was made, or null when the job ticket has none.", "$ref": "#/$defs/timeOrNull" },
+        "startedAt": { "description": "claimed, extra-session, ended and verdict: when the start record of that worker was made, or null when the job ticket has none.", "$ref": "#/$defs/timeOrNull" },
         "commit": { "description": "started: the start commit. verdict: the commit that the worker reviewed.", "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ] },
         "tests": { "description": "ended only: the text after Tests: in the end record. It is the worker's own, untrusted text.", "type": ["string", "null"], "maxLength": 300 },
         "session": { "description": "The page of the worker's session on claude.ai, or null when the claim comment names none.", "type": ["string", "null"], "pattern": "^https://claude\\.ai/code/session_[A-Za-z0-9]{8,128}$" },
@@ -113,7 +114,7 @@
       "description": "One job ticket: an issue with at least one factory: label that the settings file does not name as the control issue or the lock issue. When the settings file is not known, no issue is left out, so one of these can be the control issue or the lock issue.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["issue", "title", "link", "open", "labels", "updatedAt", "status", "events"],
+      "required": ["issue", "title", "link", "open", "labels", "updatedAt", "status", "events", "pullRequest"],
       "properties": {
         "issue": { "type": "integer", "minimum": 1 },
         "title": { "type": "string", "maxLength": 300 },
@@ -135,7 +136,20 @@
           },
           "allOf": [ { "$ref": "#/$defs/documentRules" } ]
         },
-        "events": { "description": "What happened to the job, oldest first. Null when GitHub did not give the comments, or when the settings file is not known.", "type": ["array", "null"], "items": { "$ref": "#/$defs/event" } }
+        "events": { "description": "What happened to the job, oldest first. Null when GitHub did not give the comments, or when the settings file is not known.", "type": ["array", "null"], "items": { "$ref": "#/$defs/event" } },
+        "pullRequest": {
+          "description": "The pull request of the job, by the coordinator's own rule (Select-SfJobPullRequest): from the branch factory/job-<issue> of this repository to its default branch. Anybody can write Closes #<issue> in a pull request, so closesIssues does not say which one is the job's. not-known: GitHub did not give the pull requests, or they do not say which one it is.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result", "number"],
+          "properties": {
+            "result": { "enum": ["one", "none", "not-known"] },
+            "number": { "type": ["integer", "null"], "minimum": 1 }
+          },
+          "if": { "properties": { "result": { "const": "one" } } },
+          "then": { "properties": { "number": { "type": "integer" } } },
+          "else": { "properties": { "number": { "type": "null" } } }
+        }
       }
     },
     "leftOutIssue": {
@@ -163,7 +177,7 @@
       }
     },
     "pullRequest": {
-      "description": "One pull request whose text says Closes #<issue> for a job ticket.",
+      "description": "One pull request whose text says Closes #<issue> for a job ticket, or the pull request of a job (job, pullRequest). Anybody can write that text.",
       "type": "object",
       "additionalProperties": false,
       "required": ["number", "title", "link", "state", "draft", "headCommit", "closesIssues", "mergedAt", "ciResultRuns"],
@@ -174,7 +188,7 @@
         "state": { "enum": ["open", "closed", "merged"] },
         "draft": { "type": "boolean" },
         "headCommit": { "$ref": "#/$defs/commit" },
-        "closesIssues": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 1 },
+        "closesIssues": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
         "mergedAt": { "$ref": "#/$defs/timeOrNull" },
         "ciResultRuns": {
           "description": "The CI result runs on headCommit, or null when that read failed.",

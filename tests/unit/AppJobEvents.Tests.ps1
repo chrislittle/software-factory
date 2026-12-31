@@ -51,7 +51,7 @@ BeforeAll {
         param([string]$Body, [string]$Verdict = 'FIX FIRST')
         $out = InModuleScope SoftwareFactory -Parameters @{ b = $Body; v = $Verdict } { param($b, $v) @{ List = (Get-SfAppRecordFinding -Body $b -Verdict $v) } }
         if ($null -eq $out.List) { return 'not known' }
-        (@($out.List | ForEach-Object { "$($_.impact)=$($_.text)" }) -join '|')
+        (@($out.List | ForEach-Object { "$(if ($_.part) { "$($_.part) " })$($_.impact)=$($_.text)" }) -join '|')
     }
 }
 
@@ -79,6 +79,10 @@ Describe 'the events of the first real job' {
         $events[0].facts.complexity | Should -BeExactly 'simple'
         $events[3].startedAt | Should -BeExactly '2026-12-30T20:59:04Z'
         $events[3].at | Should -BeExactly '2026-12-30T21:02:30Z'
+        # The page puts the claims and the end of one worker in one row by this
+        # time: a second worker of the same round has another one.
+        $events[2].startedAt | Should -BeExactly $events[1].at
+        $events[9].startedAt | Should -BeExactly $events[7].at
         $events[3].tests | Should -BeLike 'passed.*110 tests passed*'
         $events[6].verdict | Should -BeExactly 'FIX FIRST'
         @($events[6].findings.impact) | Should -Be @('Medium', 'Low')
@@ -289,8 +293,30 @@ Describe 'the findings of a verdict record' {
         @{ What = 'a list item with no impact is no finding'; Body = "- One is checked.`n- src/a.ps1:3 - It breaks. Impact: Low."; Want = 'Low=It breaks.' }
         @{ What = 'a FIX FIRST with no finding that the reader can read'; Body = 'Something is wrong.'; Want = 'not known' }
         @{ What = 'an impact outside a list item'; Body = "- src/a.ps1:3 - It breaks. Impact: Low.`n`nThe other one. Impact: High."; Want = 'not known' }
+        # A finding with no impact makes the count not known, never lower.
+        @{ What = 'one of two findings with no impact'; Body = "- src/a.ps1:3 - It breaks. Impact: Low.`n- src/b.ps1:9 - It breaks too."; Want = 'not known' }
+        @{ What = 'a finding with two places and no impact'; Body = "- src/a.ps1:3 - It breaks. Impact: Low.`n- src/b.ps1:78, 87-88: it breaks too."; Want = 'not known' }
+        @{ What = 'a place in brackets and no impact'; Body = "- src/a.ps1:3 - It breaks. Impact: Low.`n- [src/b.ps1:9](https://example.com/x) It breaks too."; Want = 'not known' }
+        @{ What = 'a finding with no impact that is no list item'; Body = "- src/a.ps1:3 - It breaks. Impact: Low.`n`nsrc/b.ps1:9 - It breaks too."; Want = 'not known' }
+        @{ What = 'a sentence that is not met, with no impact'; Body = "- src/a.ps1:3 - It breaks. Impact: Low.`n- Sentence 2: no test proves it."; Want = 'not known' }
+        @{ What = 'a sentence that is met is no finding'; Body = "- Sentence 1: met. The test proves it.`n- src/a.ps1:3 - It breaks. Impact: Low."; Want = 'Low=It breaks.' }
+        @{ What = 'two places, and the text after them'; Body = '- src/a.ps1:78, 87-88: It breaks. Impact: Low.'; Want = 'Low=It breaks.' }
+        # The headings of the review-rules skill say what must change.
+        @{ What = 'the headings of the report'; Body = "MUST FIX`n- a.ps1:1 - One. Impact: High.`n`n## Note`n`n- b.ps1:2 - Two. Impact: Low.`n`n**ALREADY THERE BEFORE (1):**`n- c.ps1:3 - Three. Impact: Medium.`n`nCHECKED, CLEAN`n- d.ps1:4 is correct.`n`nNEW TRAP KINDS`n- e.ps1:5 is one kind."; Want = 'must-fix High=One.|note Low=Two.|already-there Medium=Three.' }
+        @{ What = 'the other headings of the security pass'; Body = "MUST FIX`n- a.ps1:1 - One. Impact: High.`nDROPPED`n- b.ps1:2 is not a defect.`nPERMISSIONS`n- c.yml:3 reads only."; Want = 'must-fix High=One.' }
+        @{ What = 'a heading that the reader does not know ends the part'; Body = "MUST FIX`n- a.ps1:1 - One. Impact: High.`n`n## More`n- b.ps1:2 - Two. Impact: Low."; Want = 'must-fix High=One.|Low=Two.' }
+        @{ What = 'Findings: ends the part'; Body = "CHECKED, CLEAN`n- a.ps1:1 is correct.`n`nFindings:`n- b.ps1:2 - Two. Impact: Low."; Want = 'Low=Two.' }
+        @{ What = 'an item with no place and no impact under MUST FIX'; Body = "MUST FIX`n- a.ps1:1 - One. Impact: High.`n- The page stops."; Want = 'not known' }
+        @{ What = 'None under a heading'; Body = "MUST FIX`n- a.ps1:1 - One. Impact: High.`nNOTE`n- None."; Want = 'must-fix High=One.' }
+        @{ What = 'a finding on the line of its heading'; Body = "- a.ps1:1 - One. Impact: High.`nMUST FIX: the page stops."; Want = 'not known' }
+        @{ What = 'none on the line of its heading'; Body = "MUST FIX`n- a.ps1:1 - One. Impact: High.`n`nNOTE: none."; Want = 'must-fix High=One.' }
+        @{ What = 'an impact in a part that holds no finding'; Body = "- a.ps1:1 - One. Impact: High.`nCHECKED, CLEAN`n- b.ps1:2 - Two. Impact: Low."; Want = 'not known' }
     ) {
         Get-SfFindings -Body $Body | Should -BeExactly $Want
+    }
+
+    It 'a SHIP with two notes that name no impact is not known, never "no findings"' {
+        Get-SfFindings -Body "Verdict: SHIP`n0 to fix, 2 notes.`n`nNOTE`n- src/a.ps1:3 - One.`n- src/b.ps1:4 - Two." -Verdict 'SHIP' | Should -BeExactly 'not known'
     }
 
     It 'a SHIP with no finding has an empty list, and not a list that is not known' {

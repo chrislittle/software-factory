@@ -40,6 +40,7 @@
       { "word": "morning", "whole": false, "reason": "A noun, not a form of a verb." },
       { "word": "evening", "whole": false, "reason": "A noun, not a form of a verb." },
       { "word": "bring", "whole": false, "reason": "The verb itself, not its -ing form." },
+      { "word": "finding", "whole": false, "reason": "A noun: one defect that a review found." },
       { "word": "warning", "whole": false, "reason": "A noun: the name of a level of a message." },
       { "word": "pending", "whole": false, "reason": "An adjective: the name of a state of a check." },
       { "word": "during", "whole": false, "reason": "A preposition, not a form of a verb." },

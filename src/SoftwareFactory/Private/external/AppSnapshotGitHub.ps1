@@ -165,7 +165,8 @@ function Read-SfAppSnapshotReads {
         - every issue (all pages), and the comments of each job ticket (never
           the control issue or the lock issue that the settings file names);
         - every pull request (all pages), and the CI result runs on the head
-          commit of each one that says "Closes #<issue>" for a job ticket:
+          commit of each one that says "Closes #<issue>" for a job ticket, and
+          of the pull request of each job (Select-SfAppJobPullRequest):
           the workflow runs of that commit, and the jobs of each run, all
           pages (SF-CI-RESULT-READ-1; design section 5, How the factory
           reads CI result). A page with no list of runs or jobs is a failed
@@ -212,10 +213,13 @@ function Read-SfAppSnapshotReads {
     $reads.ciResultRuns = @{ readAt = (Get-SfAppNowText); bySha = @{} }
     if ($reads.pulls.result -eq 'ok') {
         $jobNumbers = @($reads.comments.Keys)
+        # The pull request of a job counts also when its text closes no issue.
+        $byBranch = Get-SfAppPullsByBranch -Pulls @($reads.pulls.items)
+        $own = @(foreach ($n in $jobNumbers) { (Select-SfAppJobPullRequest -ByBranch $byBranch -Issue $n)['number'] })
         foreach ($pull in @($reads.pulls.items)) {
             $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $skip -notcontains $_ })
             if ($reads.issues.result -eq 'ok') { $closes = @($closes | Where-Object { $jobNumbers -contains $_ }) }
-            if (-not $closes.Count) { continue }
+            if (-not $closes.Count -and $own -notcontains $pull['number']) { continue }
             $sha = [string]$pull['head']['sha']
             if ($sha -notmatch '^[0-9a-f]{40}$' -or $reads.ciResultRuns.bySha.ContainsKey($sha)) { continue }
             $reads.ciResultRuns.bySha[$sha] = Read-SfAppCiResultRuns -Repository $Repository -Commit $sha

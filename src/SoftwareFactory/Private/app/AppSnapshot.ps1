@@ -333,6 +333,52 @@ function ConvertTo-SfAppRead {
     }
 }
 
+function Get-SfAppPullsByBranch {
+    <#
+        The pull requests from a branch of the target itself, by the name of
+        that branch, from GitHub's list of all of them. $null when the list, or
+        one item of it, is not in GitHub's shape: the pull request of a job is
+        then Not known (SF-APP-ONE-JOB-1).
+
+        A fork can have a branch of the same name. The coordinator asks GitHub
+        for the branches of the owner only
+        (Read-SfCoordinatorBranchPullRequests), and the merge command compares
+        the head repository. This list has every pull request, so the head
+        repository is compared here with the base, which is the target. GitHub gives null for a fork that is gone.
+    #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$Pulls)
+    if ($Pulls -isnot [System.Collections.IList]) { return $null }
+    $byBranch = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::Ordinal)
+    foreach ($pull in $Pulls) {
+        if ($pull -isnot [System.Collections.IDictionary]) { return $null }
+        $head = $pull['head']
+        if ($head -isnot [System.Collections.IDictionary] -or $head['ref'] -isnot [string] -or -not $head.Contains('repo')) { return $null }
+        if ($null -eq $head['repo']) { continue }
+        $from = Get-SfMergeProofValue -Object $pull -Keys 'head', 'repo', 'full_name'
+        $to = Get-SfMergeProofValue -Object $pull -Keys 'base', 'repo', 'full_name'
+        if ($from -isnot [string] -or $to -isnot [string]) { return $null }
+        if ($from -ne $to) { continue }
+        if (-not $byBranch.ContainsKey($head['ref'])) { $byBranch[$head['ref']] = [System.Collections.Generic.List[object]]::new() }
+        $byBranch[$head['ref']].Add($pull)
+    }
+    # The comma keeps an empty dictionary from being nothing.
+    , $byBranch
+}
+
+function Select-SfAppJobPullRequest {
+    <# The pull request of one job for the snapshot, by the coordinator's rule: @{ result; number }. -ByBranch: from Get-SfAppPullsByBranch. #>
+    [CmdletBinding()]
+    param([Parameter()][AllowNull()][object]$ByBranch, [Parameter(Mandatory)][int]$Issue)
+    if ($null -eq $ByBranch) { return [ordered]@{ result = 'not-known'; number = $null } }
+    $branch = Get-SfJobBranchName -Issue $Issue
+    # Not an if expression: it gives $null for an empty list.
+    $mine = [System.Collections.Generic.List[object]]::new()
+    if ($ByBranch.ContainsKey($branch)) { $mine = $ByBranch[$branch] }
+    $one = Select-SfJobPullRequest -Pulls $mine -Branch $branch
+    [ordered]@{ result = [string]$one.Result; number = $(if ($one.Result -ceq 'one') { [int]$one.PullRequest['number'] } else { $null }) }
+}
+
 function ConvertTo-SfAppSnapshotEntry {
     <#
     .SYNOPSIS
@@ -347,6 +393,10 @@ function ConvertTo-SfAppSnapshotEntry {
 
     $settings = ConvertTo-SfAppDocumentRead -Read $Reads['settings'] -Kind settings
     $registry = ConvertTo-SfAppDocumentRead -Read $Reads['registry'] -Kind registry
+
+    # The pull request of each job is the one of its own branch.
+    $byBranch = if ($Reads['pulls']['result'] -eq 'ok') { Get-SfAppPullsByBranch -Pulls @($Reads['pulls']['items']) } else { $null }
+    $ownPulls = [System.Collections.Generic.HashSet[int]]::new()
 
     # ---- the job tickets ----
     $issuesRead = $Reads['issues']
@@ -378,6 +428,8 @@ function ConvertTo-SfAppSnapshotEntry {
             if ($commentsRead -is [System.Collections.IDictionary] -and $commentsRead['result'] -eq 'ok') {
                 $events = (Get-SfAppJobEvent -Comments @($commentsRead['items']) -Issue $number -Title ([string]$issue['title']) -Settings $settings.Document.document -Registry $registry.Registry -Now ([DateTimeOffset]::UtcNow)).Events
             }
+            $own = Select-SfAppJobPullRequest -ByBranch $byBranch -Issue $number
+            if ($own['number']) { $null = $ownPulls.Add($own['number']) }
             $jobs.Add([ordered]@{
                     issue     = $number
                     title     = Get-SfAppShortText -Text ([string]$issue['title']) -Max 300
@@ -387,11 +439,12 @@ function ConvertTo-SfAppSnapshotEntry {
                     updatedAt = Format-SfAppTime $issue['updated_at']
                     status    = $status
                     events    = $events
+                    pullRequest = $own
                 })
         }
     }
 
-    # ---- the pull requests that close a job ticket, with their CI result runs ----
+    # ---- the pull requests that close a job ticket or are the job's own, with their CI result runs ----
     $pullsRead = $Reads['pulls']
     $pulls = $null
     $runsFailed = [System.Collections.Generic.List[int]]::new()
@@ -401,7 +454,7 @@ function ConvertTo-SfAppSnapshotEntry {
         foreach ($pull in @($pullsRead['items'] | Where-Object { $_ -is [System.Collections.IDictionary] })) {
             $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $settings.SkipIssues -notcontains $_ })
             if ($null -ne $jobNumbers) { $closes = @($closes | Where-Object { $jobNumbers.Contains($_) }) }
-            if (-not $closes.Count) { continue }
+            if (-not $closes.Count -and -not $ownPulls.Contains([int]$pull['number'])) { continue }
             $sha = [string]$pull['head']['sha']
             $runsRead = $Reads['ciResultRuns']['bySha'][$sha]
             $runs = $null
@@ -495,7 +548,7 @@ function Update-SfAppSnapshotEntry {
     param([Parameter()][AllowNull()][object]$Entry)
     if ($Entry -isnot [System.Collections.IDictionary]) { return }
     $Entry['gitHubRequests'] = $null
-    foreach ($job in @($Entry['jobs'])) { if ($job -is [System.Collections.IDictionary]) { $job['events'] = $null } }
+    foreach ($job in @($Entry['jobs'])) { if ($job -is [System.Collections.IDictionary]) { $job['events'] = $null; $job['pullRequest'] = [ordered]@{ result = 'not-known'; number = $null } } }
     foreach ($pull in @($Entry['pullRequests'])) {
         if ($pull -isnot [System.Collections.IDictionary]) { continue }
         foreach ($run in @($pull['ciResultRuns'])) { if ($run -is [System.Collections.IDictionary]) { $run['completedAt'] = $null } }

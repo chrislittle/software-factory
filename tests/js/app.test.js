@@ -199,9 +199,11 @@ test('a job view shows the job-status merged sample', () => {
   eq(v.review, 'SHIP', 'review in words');
   eq(v.disagree, null, 'labels and status agree');
   eq(v.ciResult, 'Passed', 'CI result in words');
-  eq(v.pulls.map(p => p.number), [50, 51], 'each pull request that closes the issue');
-  eq(v.pulls[1].runs, ['Success'], 'its CI result runs in words');
-  eq(v.pulls[0].runs, ['In progress'], 'and the other one');
+  // Pull request 50 also says that it closes this issue. It is not the job's
+  // (SF-APP-ONE-JOB-1).
+  eq(v.pulls.map(p => p.number), [51], 'the pull request of the job');
+  eq(v.pulls[0].runs, ['Success'], 'its CI result runs in words');
+  eq(v.otherPulls.map(p => p.number), [50], 'the other one that closes the issue');
 });
 
 test('a job with no status comment shows Not known for every status field', () => {

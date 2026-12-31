@@ -8189,10 +8189,15 @@ follow a job. The top of its Overview has these parts, in this order:
   the bar says Not known.
 - **Your action**, when the job waits for the owner.
 - **The worker now:** which worker runs, since when, its session link, and
-  what happens next. When nothing waits for the owner, it says so. A worker
-  whose state is Not known shows Not known.
+  what happens next. When nothing waits for the owner, it says so. It says so
+  only when the app read the labels and the status comment. At CI it also
+  needs the field `ownerMerge` of the status comment, which says if the merge
+  waits. If not, it says Not known. A worker whose state is Not known shows
+  Not known.
 - **What happened to this job:** one line for each event, newest first, with
-  the local time of the PC.
+  the local time of the PC. A worker whose end or verdict is known has one
+  line: its end, with its duration and its session link. A worker with no end
+  has one line: its start, and if a session took the work.
 
 The parts Now, Checks before the merge and On GitHub stay below them.
 
@@ -8212,9 +8217,19 @@ already. The snapshot holds them as `events` (`Get-SfAppJobEvent`):
 - The factory's own readers read each record. So one rule says what counts,
   for the coordinator and for the app. A comment of any other account is
   never an event.
-- The end of `CI result` and the merge come from the pull request, not from
-  a comment. The app reads the `CI result` of the head commit only. So the
-  list does not show the `CI result` of an older commit.
+- The end of `CI result` and the merge come from the pull request of the job,
+  not from a comment. Anybody can write `Closes #<issue>` in a pull request,
+  so that text does not make it the job's. The snapshot names the pull request
+  of each job by the coordinator's own rule (`Select-SfJobPullRequest`): from
+  the branch `factory/job-<issue>` of the target itself, never of a fork, to
+  the default branch. The history, the tables and the merge time use only that
+  one. When it is Not known, the history says so. On GitHub also lists each
+  other pull request with that text, and says that it is not the factory's.
+- The app counts the findings of a verdict. When the report has the headings
+  of the review-rules skill, it counts what must change, and shows the rest as
+  notes. A finding with no impact makes the count Not known, never lower.
+- The app reads the `CI result` of the head commit only. So the list does not
+  show the `CI result` of an older commit.
 - An extra session is not needed. Only the lowest claim starts the worker. A
   run whose claim lost does no work for that worker (section 7).
 - Any text that a worker or a reviewer wrote is untrusted. The snapshot holds
@@ -8238,9 +8253,19 @@ source Start-SfApp only. A snapshot file and the demo do not change.
   read 2026-12-31). The page uses at most half: it waits
   `gitHubRequests` x 3600 / 2500 seconds between two reads, and at least 30
   seconds. For 40 requests, that is 58 seconds.
+- **The scope of that half:** one open page of one `Start-SfApp`, which serves
+  one target. No part counts the requests of the account. Two pages use at most
+  twice as much, and so do two targets. Together with the other programs of
+  the account, they can then reach the limit of GitHub. The read then fails,
+  and the page waits longer after each failed read.
 - When no job is open, it waits 4 times as long, and at least 5 minutes.
 - After a failed read, each wait is twice as long as the one before, up to 15
   minutes.
+- The first read can fail too. There is then no view and no count. The page
+  shows Not known with the reason, and it tries again after 1 minute, then
+  after 2 and 4 minutes, up to 15 minutes. It does not open the repository
+  picker, which would stop that read. A page with no session does not try
+  again: Start-SfApp refuses each of its reads.
 - It reads only while the browser shows the page. When the page shows again
   and a read is due, it reads at once.
 - One read runs at a time. No read starts while an owner action runs, or while

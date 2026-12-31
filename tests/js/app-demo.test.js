@@ -249,7 +249,7 @@ test('Connections in the demo says that the app read nothing from GitHub', () =>
   ok(screen.includes(global.DEMO.connectionsNote), 'the demo note of Connections');
   const real = app.connectionsOf('snapshot', null, demoEntry(), Date.parse('2026-11-28T12:30:00Z'));
   ok(/^The read of GitHub started at/.test(real[0].detail) && real[1].state === 'Read', 'outside the demo, the old rows');
-  ok(app.screenHTML('connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read again'), 'outside the demo, the old note');
+  ok(app.screenHTML('connections', modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('Reload the page to read the file again.'), 'outside the demo, the old note');
 });
 
 /* Each sentence shape that says the app read GitHub, or that something

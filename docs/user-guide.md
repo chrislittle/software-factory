@@ -337,7 +337,7 @@ Connections shows the source that the page reads, each read with its time, and t
 
 - Each row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
 - **Not known** is its own state. It does not mean connected, and it does not mean failed.
-- The page shows what GitHub said at the read time. Reload the page to read again.
+- The page shows what GitHub said at the read time. The page of `Start-SfApp` reads again by itself. For a snapshot file, reload the page to read the file again.
 - **Not known yet:** the sign-ins, the tokens and the local tools. The page checks only its own reads. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
 
 ### Settings
@@ -370,13 +370,13 @@ The panel has three tabs:
    - **The steps** are Sort, Build, Review, CI and Merge. The page marks the step where the job is now. The step has the warn colour when it waits for you.
    - **Your action** shows when the job waits for you, with the reason.
    - **The worker now** shows which worker runs, since when, and what happens next. It says so when nothing waits for you.
-   - **What happened to this job** shows each event, the newest first, with the time of your PC. It shows each worker, each verdict with its findings, the CI result and the merge. It shows the CI result of the newest commit only.
+   - **What happened to this job** shows each event, the newest first, with the time of your PC. A worker that ended has one line, with its duration. It shows each verdict with its findings, the CI result and the merge. It shows the CI result of the newest commit only.
    - **Open the session** opens the session of a worker in Anthropic's cloud. You must sign in to Claude. A job from an older factory has no such link.
    - **An extra session** is a session that no worker needs. It stops by itself, and you do nothing.
    - **Now** shows the stage, where the job is, the round, the builder, the model, the CI runners, the item, the risky path and the reason.
    - The model is the label of the work type. It is not a record of the model that ran.
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
-   - **On GitHub** shows the job ticket and its pull requests.
+   - **On GitHub** shows the job ticket and its pull request. Anybody can write in a pull request that it closes a job ticket. The page lists such a pull request too, and says that it is not the factory's.
 2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.
 3. **Backlog file.** The item ID. The item file itself is Not known yet: the status comment holds the item ID only, not the file name.
 
@@ -569,7 +569,7 @@ Not known is its own answer. It is never a pass, and it is never a failure.
 A job with a proof that is Not known waits for the owner.
 
 1. Open **Connections**. Find each read that is Not known, and read its reason.
-2. If GitHub did not answer, reload the page later.
+2. If GitHub did not answer, keep the page of `Start-SfApp` open. It reads again by itself, also after a first read that failed. For a snapshot file, make a new file, then reload the page.
 3. If `gh` is not signed in, run `gh auth login`. Then run `Start-SfApp -Repository <owner>/<repo>` again.
 4. If the settings file or the registry is Not known, check the file in the target. The reason says what is wrong.
 5. If a job is Not known, open the Problems tab. For example, a job ticket can have two state labels. Remove the wrong label on GitHub.
