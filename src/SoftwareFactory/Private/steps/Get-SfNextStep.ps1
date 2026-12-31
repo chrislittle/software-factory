@@ -576,9 +576,10 @@ function Get-SfNextStep {
                          @{ ownerWait; round; workType }. Read at To sort,
                          Ready, Building, Review and CI; missing there, it is
                          Not known.
-        One key is read only with failedReads or staleHeadStays: now, the time
-        of this run (DateTimeOffset). Without it the read wait writes nothing,
-        and a stale head is Not known.
+        One key is read only with failedReads, with staleHeadStays, and at
+        Review with no pull request: now, the time of this run
+        (DateTimeOffset). Without it the read wait writes nothing, and a
+        stale head is Not known.
         One more optional key, read only beside a guardDecision for another
         commit than the branch head: staleHeadStays, $true when the
         coordinator read the branch again and it did not move
@@ -607,6 +608,13 @@ function Get-SfNextStep {
         SF-ACTIONS-HOST-PR-1). With $false the job waits for the owner, and
         the reason says what to do. Missing there, it is Not known: no pull
         request opens, and the job waits for the owner.
+        At Review with $false the job first waits for the session of the last
+        reviewer, which opens the pull request after its record
+        (Get-SfPullRequestOpenerState; SF-CI-AFTER-REVIEW-1). That reads the
+        key now, the time (at) of each needed verdict, and one optional key:
+        pullRequestNotes, the kind and the time (at) of each reviewer's
+        session that wrote on the job ticket that it could not open one for
+        the head commit.
         One more optional key: testRecord, the test record of the job as
         Get-SfJobRecord gives it, or $null when the coordinator could not
         read it (SF-TEST-RECORD-WRITER-1). The test record step reads it at
@@ -1139,18 +1147,34 @@ function Get-SfNextStep {
     $verdictHelp = 'The job can go on only after that verdict, or after a new commit on the branch. After one of them, remove the label "Waits for the owner" (factory:needs-owner) from the job ticket.'
     # A job that needs its pull request and has none, on a host whose
     # coordinator opens none (design section 14.5, Who opens the job's pull
-    # request; SF-ACTIONS-HOST-PR-1): the owner opens it. No label of the state
-    # moves. Only $true opens one; a missing answer is Not known. The line
+    # request; SF-ACTIONS-HOST-PR-1). At Review the session of the last
+    # reviewer opens it (SF-CI-AFTER-REVIEW-1): its record starts a run of the
+    # coordinator before the session gets to the pull request, so the job
+    # waits a short time first. After that, and at CI, the owner opens it: no
+    # session starts again for it, so no loop can use sessions. No label of the
+    # state moves. Only $true opens one; a missing answer is Not known. The line
     # "Closes #<issue>" is what the app finds the pull request by, and what
     # makes GitHub close the job ticket at the merge.
     $noPullRequestStop = {
-        param([string]$Lead)
+        param([string]$Lead, [switch]$AfterReview)
         $opens = $Job['opensPullRequest']
         if ($opens -is [bool] -and $opens) { return $null }
         if ($opens -isnot [bool]) { return (& $notKnown 'Not known: the coordinator did not read if it opens the pull request on its host.') }
         $jobBranch = Get-SfJobBranchName -Issue ([long]$ctx.issue)
+        $byHand = "pull request from the branch $jobBranch to the default branch. Write the line ""Closes #$($ctx.issue)"" in its text. "
+        if ($AfterReview) {
+            $made = @($ctx.verdicts | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['commit'] -ceq $branchHead -and $_['kind'] -cin $neededKinds })
+            $opener = Get-SfPullRequestOpenerState -Verdicts $made -Now $Job['now'] -Notes @($Job['pullRequestNotes'])
+            if ($opener.State -ceq 'waits') {
+                # The reason holds the steps too: on a host with no schedule
+                # no run can come after the limit (SF-LATE-WORKER-NO-RUN-1).
+                return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ("$Lead The session of the last reviewer opens the pull request. " +
+                        "If the branch $jobBranch has no pull request $($opener.Minutes) minutes after the review, do these steps. Open a $($byHand)Do not merge the pull request by hand."))
+            }
+            if ($opener.State -ceq 'not-opened') { $Lead = "$Lead The session of the reviewer could not open the pull request." }
+        }
         Build-SfNextStepResult -Context $ctx -Step 'wait-for-owner' -Reason ("$Lead The branch $jobBranch has no pull request. The coordinator on GitHub Actions does not open one. " +
-            "Open a pull request from the branch $jobBranch to the default branch. Write the line ""Closes #$($ctx.issue)"" in its text. " +
+            "Open a $byHand" +
             'Then remove the label "Waits for the owner" (factory:needs-owner) from the job ticket. Do not merge the pull request by hand.')
     }
     $kindWords = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'security reviewer' }
@@ -1358,7 +1382,7 @@ function Get-SfNextStep {
             }
             $toCi = @([ordered]@{ do = 'labels'; add = @('factory:ci'); remove = @('factory:review') })
             if ($null -eq $Job['pullRequest']) {
-                $openStop = & $noPullRequestStop 'The review said SHIP.'
+                $openStop = & $noPullRequestStop 'The review said SHIP.' -AfterReview
                 if ($null -ne $openStop) { return $openStop }
                 return (Build-SfNextStepResult -Context $ctx -Step 'open-pull-request' -State 'ci' -Reason 'The review said SHIP. The coordinator opened the pull request.' `
                         -Actions ($toCi + @([ordered]@{ do = 'open-pull-request' })))

@@ -2369,7 +2369,7 @@ function jobSideHTML(v, entry, demo) {
   const fact = (name, html) => '<dt>' + esc(name) + '</dt><dd>' + html + '</dd>';
   const typeKnown = v.workType && registryOf(entry).types.some(x => x.key === v.workType);
   const pulls = !v.pullsKnown ? '<p>Pull request: Not known</p>' : v.pulls.length ? v.pulls.map(p => '<p>' + link(p.link, 'Pull request ' + p.number) + (p.draft ? ', draft' : '') + '<br><span class="quiet">CI result runs: ' +
-    (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></p>').join('') : '<p class="quiet">No pull request comes from the branch of this job.</p>';
+    (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></p>').join('') : '<p class="quiet">' + (v.open !== false && ['to-sort', 'ready', 'building', 'review'].includes(v.stage) ? 'No pull request yet. The factory opens one after the review.' : 'No pull request comes from the branch of this job.') + '</p>';
   const others = v.otherPulls.map(p => '<p>' + link(p.link, 'Pull request ' + p.number) + '<br><span class="quiet">' +
     (v.pullsKnown ? 'This is not the pull request of the factory. Its text says that it closes this job ticket.' : 'Its text says that it closes this job ticket. The app does not know if the factory made it.') + '</span></p>').join('');
   return '<aside class="side-col" aria-label="Details of this job">' +

@@ -19,9 +19,10 @@ measured. If it refuses, a job whose review says SHIP and that has no pull
 request waits for the owner at CI with "The coordinator could not open the
 pull request."
 
-Since 2026-12-28 a Claude cloud builder opens the pull request itself after
-its push (SF-ACTIONS-HOST-PR-1; design section 14.5). So this item is about a
-job whose builder opened none, for example a PC builder.
+Since 2026-12-31 the session of the last reviewer opens the pull request
+(SF-CI-AFTER-REVIEW-1; design section 14.5). On this host the coordinator opens
+it when that session did not, and it can also come first: both use one rule, and
+GitHub refuses a second pull request.
 
 The sandbox coordinator copy in `factory-sandbox-new` was old on
 2026-11-29, so SF-COORDINATOR-2 did not run it there. The copy must be

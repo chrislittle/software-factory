@@ -800,7 +800,7 @@ function Invoke-SfCoordinatorAction {
             # merged or closed one makes the job wait for the owner and is
             # never reopened.
             # The POST and the read after an error are one function with the
-            # command of a cloud builder (SF-ACTIONS-HOST-PR-1). A failed
+            # command of a reviewer (SF-CI-AFTER-REVIEW-1). A failed
             # read of the default branch throws here: nothing was posted. A
             # later run reads the job fresh before any second try.
             $title = if ($Read.PSObject.Properties['Title']) { [string]$Read.Title } else { $null }

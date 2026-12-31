@@ -129,9 +129,9 @@ means that the owner chooses before the item is built.
 14. SF-REVIEWER-SOURCE-MATCH-1: a verdict counts only when the place of the
     reviewer and its trusted source match. A test proves it for the cloud
     reviewers of rank 13. Done 2026-12-28.
-15. SF-ACTIONS-HOST-PR-SANDBOX-1: the Claude cloud builder opens the pull
-    request, because the coordinator workflow cannot (SF-ACTIONS-HOST-PR-1,
-    done 2026-12-28). No run in the public sandbox shows that its CI starts
+15. SF-ACTIONS-HOST-PR-SANDBOX-1: the session of the last reviewer opens the
+    pull request, because the coordinator workflow cannot (SF-CI-AFTER-REVIEW-1,
+    done 2026-12-31). No run in the public sandbox shows that its CI starts
     with no approval. Owner's decision: a yes to the probe, which uses his
     Claude plan.
 16. SF-ACTIONS-HOST-EVENTS-1: no run shows that a finished CI run or a pull

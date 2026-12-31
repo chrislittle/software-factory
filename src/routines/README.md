@@ -130,15 +130,12 @@ Paste a prompt with this command into each cloud worker task before the
 target gets agent definitions that name the command. A worker with an older
 prompt and the new definitions posts the end record with `failed`.
 
-Why a builder runs `Open-SfJobPullRequest` after its push: the coordinator in
-GitHub Actions opens no pull request (design section 14.5, Who opens the job's
-pull request; SF-ACTIONS-HOST-PR-1). The command checks the start record,
-opens at most one pull request, and never merges. Paste the new prompt into
-each cloud worker task. With an older prompt the builder opens none: the
-coordinator cloud scheduled task then opens it, and on the GitHub Actions host
-the job waits for the owner. Replace an older builder definition of the target
-too: it says to open no pull request. The bootstrap does not do that (An older
-agent definition, below).
+A builder opens no pull request (design section 14.5, Who opens the job's pull
+request; SF-CI-AFTER-REVIEW-1). Paste the new prompt into each cloud worker
+task. An older prompt names `Open-SfJobPullRequest`. The command now refuses a
+builder, so nothing opens before the review. Replace an older builder
+definition of the target too. The bootstrap does not do that (An older agent
+definition, below).
 
 Why two events start one worker: each run posts a claim comment on the job
 ticket, waits, and reads the job ticket again. Only the lowest claim starts
@@ -204,6 +201,24 @@ Replace an older reviewer definition of the target too: it tells the reviewer
 to run a test and to copy the record line, and it does not name the command
 that posts the record.
 
+Why a reviewer runs `Open-SfJobPullRequest` after its record: the pull request
+opens only after the review, so the CI does not run on code that the review
+sends back. The coordinator in GitHub Actions opens none (design section 14.5,
+Who opens the job's pull request; SF-CI-AFTER-REVIEW-1). The command reads the
+job ticket fresh and decides. It opens nothing after `FIX FIRST`, while a
+second reviewer still works, while the factory is paused, or on another commit.
+It opens at most one pull request, writes one note on the job ticket, and never
+merges.
+
+**After an update of the factory, paste the new text into all three tasks:**
+the builder, the reviewer and the security reviewer. If the target has a copy of
+the module (`.factory/module/`), merge the pull request with the new copy first.
+An older copy gives each job to the owner at the SHIP, and then the command
+opens nothing (design section 14.5, An update of the factory). With an older reviewer
+prompt nobody runs the command. The coordinator cloud scheduled task then opens
+the pull request. On the GitHub Actions host the job waits for the owner, 15
+minutes after the review.
+
 **An older agent definition.** The bootstrap writes an agent definition only
 when the target has no file at that path. It never changes one that is there,
 and no part of the factory updates one yet (SF-FACTORY-UPDATE-JOB-1). So
@@ -223,6 +238,7 @@ What the prompt makes sure of:
 - The report goes from a file to the job ticket with
   `Publish-SfReviewRecord`. No text of the branch gets into a shell command.
   The command posts at most one comment.
+- The code decides if the pull request opens, never the reviewer.
 - The reviewer writes no code, and it pushes nothing and merges nothing.
 
 Why no permission prompt is expected: the page of the cloud scheduled tasks

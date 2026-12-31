@@ -329,7 +329,7 @@
       "the work type: the coordinator sets it once, and only an owner replaces it": 0.1
     },
     "JobPullRequest.Tests.ps1": {
-      "Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1)": 20.1
+      "Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)": 20.1
     },
     "JsonListRead.Tests.ps1": {
       "a list of one: the app snapshot": 2.1,
