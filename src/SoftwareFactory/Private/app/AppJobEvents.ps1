@@ -71,7 +71,9 @@ function Get-SfAppRecordFinding {
     # One block for each list item, with the lines that go on after it.
     $blocks = [System.Collections.Generic.List[object]]::new()
     $open = $null
-    foreach ($line in @($Body -split '\r?\n')) {
+    # A row of the tables of what the reviewer read is no finding, and a file
+    # name in it can hold the words of one (SF-REVIEW-READS-ALL-1).
+    foreach ($line in @((Remove-SfReviewTable -Report $Body) -split '\r?\n')) {
         if (-not $line.Trim() -or $line.TrimStart().StartsWith('<!--', [System.StringComparison]::Ordinal)) { $open = $null; continue }
         # A heading: one of the names above alone on its line, or any other
         # heading, which ends the part before it.

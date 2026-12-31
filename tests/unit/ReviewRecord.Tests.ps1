@@ -12,7 +12,9 @@
 # - it posts at most one comment: one POST, never retried;
 # - a run that stops before or after the POST, and a second run, end with one
 #   record (CLAUDE.md hard rule 3);
-# - what it cannot read is never "on the job ticket" (hard rule 13).
+# - what it cannot read is never "on the job ticket" (hard rule 13);
+# - a report that leaves out a changed file is never posted
+#   (SF-REVIEW-READS-ALL-1).
 #
 # Every call goes to a small model of GitHub behind Invoke-SfGitHubRest, so
 # the real boundary functions run.
@@ -41,6 +43,14 @@ BeforeAll {
     )
     $script:settingsText = $settings | ConvertTo-Json -Depth 20
 
+    # The tables of what the reviewer read (SF-REVIEW-READS-ALL-1), for the
+    # two changed files of the model. tests/unit/ReviewTable.Tests.ps1 holds
+    # each rule of the tables.
+    $fence = '`' * 3
+    $script:filesTable = "${fence}files-read`nfull src/a.ps1`ndeleted docs/old.md`n$fence"
+    $script:tables = @{ 'reviewer' = "$($script:filesTable)`n${fence}claims`nnone`n$fence"; 'security-reviewer' = $script:filesTable }
+    $script:refusedTables = 'The command posted nothing. First read each file that you did not read in full. Then correct the report file, and keep each finding. Write full only for a file that you read from its start to its end. You can change a verdict that passes to FIX FIRST, and never the other way.'
+
     function New-SfTestComment {
         param([long]$Id, [string]$Body, [string]$Login = 'github-actions[bot]', [AllowNull()][object]$App = $null, [switch]$Edited)
         [ordered]@{
@@ -60,7 +70,7 @@ BeforeAll {
     function New-SfTestReport {
         param([string]$Kind = 'reviewer', [string]$Verdict = '')
         if (-not $Verdict) { $Verdict = @{ 'reviewer' = 'SHIP'; 'security-reviewer' = 'CLEAN' }[$Kind] }
-        "Verdict: $Verdict`nWhat `"done`" means: checked, 2 sentences`nGaming: solves the problem`nTests: not run by this review."
+        "Verdict: $Verdict`nWhat `"done`" means: checked, 2 sentences`nGaming: solves the problem`nTests: not run by this review.`n$($script:tables[$Kind])"
     }
     function New-SfTestRecordBody {
         param([string]$Kind = 'reviewer', [string]$Commit = $script:head1, [string]$Verdict = '')
@@ -72,9 +82,10 @@ BeforeAll {
         $script:gh = @{
             comments = [System.Collections.Generic.List[object]]@((New-SfTestComment 5001 (New-SfTestStart -Kind $Kind -StartCommit $StartCommit)))
             login = $script:logins[$Kind]; app = 'claude'
+            compare = [ordered]@{ files = @([ordered]@{ filename = 'src/a.ps1'; status = 'modified'; changes = 4 }, [ordered]@{ filename = 'docs/old.md'; status = 'removed'; changes = 9 }) }
             calls = [System.Collections.Generic.List[string]]::new(); posts = [System.Collections.Generic.List[object]]::new()
-            # fail: called with the method of each call; a text that it gives
-            # is the error of that call. after: the same, but GitHub takes the
+            # fail: called with the method and the path of each call; a text
+            # that it gives is the error of that call. after: the same, but GitHub takes the
             # POST first, and only the answer is lost.
             fail = $null; after = $null
         }
@@ -83,7 +94,7 @@ BeforeAll {
     function Invoke-SfTestRest {
         param($Gh, [string]$Method, [string]$Path, $Body)
         $Gh.calls.Add("$Method $Path")
-        if ($Gh.fail) { $why = & $Gh.fail $Method; if ($why) { throw $why } }
+        if ($Gh.fail) { $why = & $Gh.fail $Method $Path; if ($why) { throw $why } }
         $answer = switch -CaseSensitive ("$Method $Path") {
             'GET repos/contoso/target/issues/7/comments' { @($Gh.comments) }
             'POST repos/contoso/target/issues/7/comments' {
@@ -93,6 +104,7 @@ BeforeAll {
                 if ($Gh.after) { $why = & $Gh.after; if ($why) { throw $why } }
                 $new
             }
+            "GET repos/contoso/target/compare/$('c' * 40)...$($script:head1)" { $Gh.compare }
             default { throw "The model has no answer for $Method $Path." }
         }
         foreach ($a in @($answer)) { if ($null -ne $a) { $a | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json -AsHashtable } }
@@ -187,7 +199,7 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
             $r.Recorded | Should -BeFalse
             $r.Report[0] | Should -BeExactly 'Review record: report refused'
             $r.Report[1] | Should -Match '^Not known: the report is not a record\. '
-            $r.Report[2] | Should -BeExactly $script:refusedWords
+            $r.Report[2] | Should -BeExactly $script:refusedTables
             ($r.Report -join "`n") | Should -Not -Match 'Report-text'
         }
 
@@ -197,6 +209,37 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
             [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport))
             (Publish-SfTestReview).Report[0] | Should -BeExactly 'Review record: on the job ticket'
             $script:gh.posts.Count | Should -Be 1
+        }
+
+        It 'only the form is wrong, and the tables are correct: the verdict and the findings stay' {
+            [System.IO.File]::WriteAllText($script:reportPath, "Verdict: SHIP`n$($script:tables['reviewer'])")
+            Assert-SfTestReport (Publish-SfTestReview) @('Review record: report refused', 'Not known: the report is not a record. The review has no Gaming line.', $script:refusedWords)
+        }
+
+        It 'a <Kind> whose report leaves out a changed file: refused with its name, and it never counts as a verdict' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {
+            Use-SfTestGitHub -Kind $Kind
+            [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport -Kind $Kind).Replace("`ndeleted docs/old.md", ''))
+            $r = Publish-SfTestReview
+            $r.Report[0..3] | Should -Be @('Review record: report refused', 'Not known: the report is not a record. The tables of what the reviewer read are not correct.', $script:refusedTables, '| No row for this file: docs/old.md')
+            @(Get-SfTestWrites).Count | Should -Be 0
+            (Get-SfTestRecord -Kind $Kind).found | Should -BeFalse
+        }
+
+        It 'a report of an older agent definition, with no table: the answer names each file and the form, and the corrected report is posted' {
+            [System.IO.File]::WriteAllText($script:reportPath, "Verdict: SHIP`nGaming: solves the problem")
+            $r = Publish-SfTestReview
+            $r.Report[0] | Should -BeExactly 'Review record: report refused'
+            foreach ($line in '| No row for this file: src/a.ps1', '| No row for this file: docs/old.md', '```files-read', '```claims') { $r.Report | Should -Contain $line }
+            [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport))
+            (Publish-SfTestReview).Recorded | Should -BeTrue
+            $script:gh.posts.Count | Should -Be 1
+        }
+
+        It 'a wrong form and a wrong table: both in one answer' {
+            [System.IO.File]::WriteAllText($script:reportPath, "Verdict: SHIP`n$($script:tables['reviewer'])".Replace('full src/a.ps1', 'part src/a.ps1'))
+            $r = Publish-SfTestReview
+            $r.Report[1] | Should -BeExactly 'Not known: the report is not a record. The review has no Gaming line. The tables of what the reviewer read are not correct.'
+            $r.Report[3] | Should -BeExactly '| The report passes, and the reviewer read this file in part: src/a.ps1'
         }
 
         It 'a report file that is not there: not posted' {
@@ -217,6 +260,7 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
             @{ Name = 'a reviewer that has its end record'; Case = 'ended'; Why = 'The start record has its end record.' }
             @{ Name = 'a builder'; Case = 'builder'; Why = 'The start record is not for a reviewer or a security reviewer.' }
             @{ Name = 'no start commit'; Case = 'no-commit'; Why = 'The start record names no start commit.' }
+            @{ Name = 'no rules commit'; Case = 'no-rules'; Why = 'The start record names no rules commit.' }
             @{ Name = 'an edited record on the start commit'; Case = 'edited-record'; Why = 'The command could not read the state of the workers of the job ticket.' }
             @{ Name = 'an edited record beside the end record'; Case = 'ended-edited'; Why = 'The command could not read the records of the job ticket.' }
         ) {
@@ -229,6 +273,7 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
                 'edited' { $list.Add((New-SfTestComment 5001 (New-SfTestStart) -Edited)) }
                 'builder' { $list.Add((New-SfTestComment 5001 (New-SfTestStart -Kind 'builder'))) }
                 'no-commit' { $list.Add((New-SfTestComment 5001 (New-SfTestStart -StartCommit ''))) }
+                'no-rules' { $list.Add((New-SfTestComment 5001 ((New-SfTestStart) -replace '(?m)^Rules commit: .*$', 'Rules commit: none'))) }
                 default {
                     $list.Add((New-SfTestComment 5001 (New-SfTestStart)))
                     if ($Case -clike 'ended*') { $list.Add((New-SfTestComment 5002 $end -Login 'contoso-reviewer' -App 'claude')) }
@@ -255,6 +300,18 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
         It 'the comments of the job ticket' {
             $script:gh.fail = { param($m) if ($m -ceq 'GET') { 'GitHub answered HTTP 502 for GET x.' } }
             Assert-SfTestReport (Publish-SfTestReview) @('Review record: not posted', 'The command could not read the comments of the job ticket.', $script:stopWords)
+        }
+    }
+
+    Context 'the list of the changed files is Not known: no write' {
+        It 'GitHub does not answer the compare' {
+            $script:gh.fail = { param($m, $where) if ($where -clike '*/compare/*') { 'GitHub answered HTTP 502 for GET x.' } }
+            Assert-SfTestReport (Publish-SfTestReview) @('Review record: not posted', 'The command could not read the list of the changed files of the branch.', $script:stopWords)
+        }
+
+        It 'the compare lists 300 files' {
+            $script:gh.compare = @{ files = @(1..300 | ForEach-Object { @{ filename = "f$_"; status = 'added'; changes = 1 } }) }
+            Assert-SfTestReport (Publish-SfTestReview) @('Review record: not posted', 'The branch changes 300 files or more, so the command cannot read the whole list. Split the item into smaller items.', $script:stopWords)
         }
     }
 
@@ -340,6 +397,6 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
 
     It 'the command uses the one check of the start record, the one writer of a record comment and the one reader' {
         $code = Get-SfCodeOnly -Language PowerShell -Text ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Public/Publish-SfReviewRecord.ps1')))
-        foreach ($name in 'Get-SfWorkerStartRecordRead', 'ConvertTo-SfRecordComment', 'New-SfRecordLine', 'Get-SfJobRecord') { $code | Should -Match "\b$name\b" }
+        foreach ($name in 'Get-SfWorkerStartRecordRead', 'ConvertTo-SfRecordComment', 'New-SfRecordLine', 'Get-SfJobRecord', 'Test-SfReviewTable') { $code | Should -Match "\b$name\b" }
     }
 }

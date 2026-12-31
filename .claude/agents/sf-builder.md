@@ -28,6 +28,19 @@ Quality is the highest priority. Never trim a step below to save time.
 - Before you build a mechanism (a state read, a label write, a lock, a retry),
   find how the factory already does it, and use that.
 
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+The output of one command can be cut. Read a long file in parts, and go on to
+its last line.
+
 ## Work
 
 1. Tests first (Pester in tests/unit, node in tests/js). Show the new test
@@ -41,18 +54,21 @@ Quality is the highest priority. Never trim a step below to save time.
    and restore the file in a `finally`. Every mutation must make a test fail;
    a survivor means a missing test. Check that each mutation really applied.
    Never leave a file mutated.
-4. Close the item file: change `**OPEN.**` to
+4. Read each file that you changed from its start to its end. Find the line of
+   code that proves each new or changed sentence, label and claim. Correct each
+   one that no line proves.
+5. Close the item file: change `**OPEN.**` to
    `**DONE <date>.** PR: <branch>.`, change its Open board line to
    `> **Open board** | Closed since this list was last checked | 1 | **ID** | <date>. **<what changed, bold, plain>** |`,
    and add a `## Done (<date>)` section: what changed, tests, mutation checks
    (N applied, N caught).
-5. **Anything you do not fix becomes its own new backlog item file in the same
+6. **Anything you do not fix becomes its own new backlog item file in the same
    branch** (the backlog-items skill), with its board line and a "What it must
    prove" section. Name every new item in your report.
-6. Bring main into the branch: `git fetch origin` and `git merge origin/main`.
+7. Bring main into the branch: `git fetch origin` and `git merge origin/main`.
    Then run the full suite once: `./tools/Invoke-SfTests.ps1`. It must be fully
    green.
-7. Before the push, `git fetch origin` again. If main moved, merge it and run
+8. Before the push, `git fetch origin` again. If main moved, merge it and run
    the touched test files again. Commit (the message ends with the
    Co-Authored-By line your task gives you) and push your branch. Do NOT open
    a PR: an independent reviewer looks at it first. Say in your report whether

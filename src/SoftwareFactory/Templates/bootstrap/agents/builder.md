@@ -32,6 +32,19 @@ item, a rule of the repository or this file.
   build to the item file.
 - The code you change, and its tests.
 
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+The output of one command can be cut. Read a long file in parts, and go on to
+its last line.
+
 ## Work
 
 1. Write the tests first. Show that each new test fails for the right reason.
@@ -39,12 +52,15 @@ item, a rule of the repository or this file.
 3. Break each new rule once, and show that a test fails. Then put the code back.
 4. While you work, run the tests of the parts that you change. After your last
    change, run the full test suite of the repository one time. It must pass.
-5. Close the item file: the status line becomes `**DONE <date>.** PR: <branch>.`,
+5. Read each file that you changed from its start to its end. Find the line of
+   code that proves each new or changed sentence, label and claim. Correct each
+   one that no line proves.
+6. Close the item file: the status line becomes `**DONE <date>.** PR: <branch>.`,
    and a `## Done (<date>)` section says what changed and how it was tested.
-6. Write each gap you do not fix as its own new item file.
-7. Commit and push the branch. Open no pull request: the factory opens it
+7. Write each gap you do not fix as its own new item file.
+8. Commit and push the branch. Open no pull request: the factory opens it
    after the review. Never merge.
-8. Post the end record as one comment on the job ticket. The start record
+9. Post the end record as one comment on the job ticket. The start record
    gives its first line, after "End record:". Write `failed` in place of
    `finished` when you could not finish.
 

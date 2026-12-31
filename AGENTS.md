@@ -247,11 +247,20 @@ The builder reviews what it meant; somebody else reviews what it did.
    is still running, a push after the checks); and for anything that can move
    a job or merge, how it could merge an unproven commit, start a worker twice
    or leave a job stuck.
-4. **Every finding is fixed with a test, or filed as its own work item** in the
+4. **The builder and the reviewer read each changed file from its start to its
+   end,** and the code that uses what the change writes. They find the line of
+   code that proves each new or changed sentence, label and claim. The report of
+   the reviewer has the tables `files-read` and `claims` (the review-rules
+   skill). The session saves the report in a file and runs
+   `./tools/Test-SfReviewReport.ps1 -ReportPath <file> -Range main...HEAD`. A
+   report that the tool refuses does not count: it goes back to the reviewer.
+5. **Every finding is fixed with a test, or filed as its own work item** in the
    same pull request. None is dropped in silence.
-5. List the findings and what happened to each in the pull request's Checks.
-6. **A review covers the commit it read.** A commit added after the verdict is
-   checked again by the reviewer, that diff only, before the pull request opens.
+6. List the findings and what happened to each in the pull request's Checks.
+7. **A review covers the commit it read.** A commit added after the verdict is
+   checked again by the reviewer before the pull request opens: that diff, and
+   each file that it changes in full. Its table `files-read` has the files of that
+   diff only (`-Recheck -Range <reviewed commit>..HEAD`).
 
 ### A security pass on risky paths
 
@@ -278,6 +287,9 @@ review and before the pull request:
   entry to `.claude/skills/review-traps/SKILL.md` gets the review and the
   security pass. A work item file in `docs/backlog/` is not a rule file;
 - CI: anything under `.github/`.
+
+The pass reads each changed file in full too, tests and documents also. Check its
+table `files-read` in the same way, with `-Kind securityReviewer`.
 
 **Its brief gives the worktree and the diff range, and nothing more:** no
 conclusion, no list of places to look. A brief that names what to look at

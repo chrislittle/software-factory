@@ -31,13 +31,25 @@ range, ignore the rest and say so in your report. Read the diff cold.
   When the diff touches the agent guide or a prompt that the owner copies,
   also section 16.
 - The diff: `git -C <worktree> diff <range>` (`main...HEAD` when the task
-  names no range). Read product code, cloud scheduled task prompts, scripts
-  and workflows. Skip tests, and skip docs other than the rule files of this
-  repository (`CLAUDE.md`, `AGENTS.md` and `.claude/`), the agent guide and the
-  prompts that the owner copies (`docs/agent-guide.md`, `README.md`,
-  `docs/user-guide.md`).
+  names no range).
 - How the factory already guards what the diff touches: the boundary folder,
   the guard's refusals, who can set each label the step table reads.
+
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+The output of one command can be cut. Read a long file in parts, and go on to
+its last line.
+
+The tests and the documents count too. The `security-review` skill says what is
+no finding there.
 
 ## What to check
 
@@ -47,4 +59,6 @@ to report, the method and the report shape.
 ## Report (under 400 words)
 
 Use the report shape of the `security-review` skill, with its impact words
-(High, Medium, Low).
+(High, Medium, Low). Then comes its table `files-read`. The 400 words do not
+count the table. The session checks it with `tools/Test-SfReviewReport.ps1`, and
+a report that leaves out a changed file does not count.

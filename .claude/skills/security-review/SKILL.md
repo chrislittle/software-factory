@@ -11,6 +11,19 @@ CLAUDE.md and `docs/design.md`. A brief that names what to look at anchors you
 on someone else's guesses: if a task holds more than the worktree and the diff
 range, ignore the rest and say so.
 
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+Read the tests and the documents too: Do not report, below, says what is no
+finding, not what to skip.
+
 ## Report
 
 ```
@@ -32,6 +45,9 @@ PERMISSIONS
   or widens, its scope, and whether it is the narrowest that works
 ```
 
+- After these parts comes the table `files-read` of the review-rules skill (How
+  to report), with one row for each changed file. A security pass has no
+  `claims` table. A pass that leaves out a changed file does not count.
 - The first line is `Verdict: CLEAN` when nothing is to fix, and
   `Verdict: FIX FIRST` when a must-fix is open. These are the guard's words
   for a security pass (design section 5, Who writes each record), the same

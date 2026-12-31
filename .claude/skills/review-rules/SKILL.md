@@ -12,6 +12,19 @@ area the diff touches). Read the work item in `docs/backlog/` that the change
 closes, and its Done section. The review-traps skill lists the defect kinds
 earlier reviews found; apply it too.
 
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+The report shows it in two tables (How to report). A review that leaves out a
+changed file does not count.
+
 ## Always check
 
 1. Every claim in the Done section, against the code. A claim the code does
@@ -102,6 +115,35 @@ CHECKED, CLEAN
 NEW TRAP KINDS
 - a kind of defect this review found that review-traps does not list yet.
 ```
+
+After these parts come two tables, in this form:
+
+```files-read
+full src/example.ps1
+deleted docs/old page.md
+generated package-lock.json
+```
+
+```claims
+proved docs/guide.md:12 <- src/example.ps1:40
+proved docs/guide.md:20-26 <- https://docs.github.com/en/rest
+```
+
+- `files-read` has one row for each changed file, with the name that
+  `git -c core.quotePath=false diff --name-only <range>` prints. `full`: you read
+  the file from its start to its end. `deleted`: you read the deleted lines, and
+  looked for code that still uses them. `binary`: the file has no text.
+  `generated`: a tool wrote the file, you found the tool or its input, and you
+  read each changed line. `part`: you did not read the whole file, and then the
+  report cannot pass. A renamed file has one row, with its new name.
+- `claims` has one row for each new or changed sentence, label or claim, or for
+  the lines that one place proves. After the arrow comes the line of code that
+  proves it, or the https address of the documentation page. A claim with no
+  proof is `not-proved <file>:<line>`, and it is a finding. With no new claim,
+  the one row is `none`.
+- `tools/Test-SfReviewReport.ps1` checks the tables against the diff. The tables
+  say what you read. Never write `full` for a file that you did not read to its
+  end.
 
 - A **must-fix** is anything that can merge an unproven commit, move a job
   the wrong way, say something false to the owner, break a hard rule, leave a

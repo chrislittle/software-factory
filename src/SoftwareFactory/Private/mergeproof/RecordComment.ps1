@@ -92,6 +92,10 @@ function ConvertTo-SfRecordComment {
           New-SfRecordLine writes.
         A refused report gives no record: the reviewer posts the end record
         with failed.
+
+        This function does not read the tables of what the reviewer read
+        (Test-SfReviewTable). They need the list of the changed files, so
+        Publish-SfReviewRecord checks them.
     #>
     [CmdletBinding()]
     param(

@@ -6079,7 +6079,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $null = Invoke-SfRun
             Get-SfLabelsSorted $gh | Should -BeExactly "factory:building,factory:needs-owner,round:1,worker:$script:pcBuilder"
             Get-SfStartKinds $gh | Should -Be @('builder')
-            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the branch changes 300 files or more. The factory reads at most 300 changed files, so it cannot see the whole list. Add the risk label to the job ticket. Then the security reviewer reads the branch.'
+            (Get-SfStatusDoc $gh).reason | Should -BeExactly 'Not known: the branch changes 300 files or more. The factory reads at most 300 changed files, so it cannot see the whole list. Split the item into smaller items.'
         }
 
         It 'a risk label that GitHub lists late: the run stops, writes the label once, and starts no reviewer on a read without it' {

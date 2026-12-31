@@ -406,6 +406,15 @@ Describe 'the findings of a verdict record' {
         Get-SfFindings -Body "Verdict: SHIP`nAll good." -Verdict 'SHIP' | Should -BeExactly ''
     }
 
+    It 'the tables of what the reviewer read are no findings, also with a file name that holds the words of one' {
+        # SF-REVIEW-READS-ALL-1. No empty line before the tables: a row must
+        # not become text of the last finding.
+        $fence = '`' * 3
+        $tables = "${fence}files-read`nfull docs/Impact: High. MUST FIX: x.md`n$fence`n${fence}claims`nproved src/a.ps1:3 <- src/b.ps1:4`n$fence"
+        Get-SfFindings -Body "Verdict: SHIP`nAll good.`n$tables" -Verdict 'SHIP' | Should -BeExactly ''
+        Get-SfFindings -Body "- a.ps1:1 - One. Impact: Low.`n$tables" | Should -BeExactly 'Low=One.'
+    }
+
     It 'a text is one short line with no control character' {
         $long = Get-SfFindings -Body ('- a.ps1:1 - ' + ('word' + [char]27 + ' ') * 200 + 'Impact: Low.')
         $long.Length | Should -BeLessOrEqual 304

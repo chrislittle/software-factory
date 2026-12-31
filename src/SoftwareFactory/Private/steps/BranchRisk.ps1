@@ -34,8 +34,8 @@ function Test-SfBranchRiskNeed {
 
 function Get-SfBranchRiskOwnerStep {
     <#
-        The owner's step after each Not known of the branch risk step (review
-        of SF-ROUTE-RISK-LABEL-1). With any risk: label the step reads
+        The owner's step after a Not known of the branch risk step (review
+        of SF-ROUTE-RISK-LABEL-1), except for a branch with too many files. With any risk: label the step reads
         nothing more (Test-SfBranchRiskNeed), and the security reviewer
         starts. So the label is the one way on, and it is always safe.
     #>
@@ -74,6 +74,19 @@ function Get-SfRiskyBuilderPlaceWords {
     "The job is risky, and the builder of its work type runs $(Get-SfPlaceText -Places @($Place)). A risky job runs only $where. Replace the work type label of the job ticket with one of a builder there."
 }
 
+function Get-SfCompareFileLimit {
+    <#
+        The count of changed files at which GitHub can cut the list of a
+        compare short (the documentation is in Get-SfBranchRisk). A list of
+        this length or longer is Not known for each reader of a compare: this
+        step, and the tables of a review report (ConvertTo-SfReviewChangedFile).
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+    300
+}
+
 function Get-SfBranchRisk {
     <#
     .SYNOPSIS
@@ -97,7 +110,7 @@ function Get-SfBranchRisk {
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$Compare, [Parameter()][AllowNull()][object]$Settings)
-    # Each Not known names the owner's step (Get-SfBranchRiskOwnerStep).
+    # Each Not known names the owner's step.
     $notKnown = { param($why) [ordered]@{ result = 'not-known'; reason = $why } }
     $ownerStep = Get-SfBranchRiskOwnerStep
     if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
@@ -107,12 +120,14 @@ function Get-SfBranchRisk {
     if ($Compare -isnot [System.Collections.IDictionary] -or -not $Compare.Contains('files')) { return (& $notKnown $unread) }
     $files = $Compare['files']
     if ($files -isnot [System.Collections.IList]) { return (& $notKnown $unread) }
-    $limit = 300
+    $limit = Get-SfCompareFileLimit
     # An empty list is more likely a failed read than a branch with no
     # change, as for the guard (Get-SfChangedPath). Its reason says so.
     if ($files.Count -eq 0) { return (& $notKnown ('Not known: GitHub listed no changed file for the branch.' + $ownerStep)) }
     if ($files.Count -ge $limit) {
-        return (& $notKnown ("Not known: the branch changes $limit files or more. The factory reads at most $limit changed files, so it cannot see the whole list." + $ownerStep))
+        # The risk label is no way on here: the record of a review needs the
+        # whole list too (SF-REVIEW-READS-ALL-1).
+        return (& $notKnown "Not known: the branch changes $limit files or more. The factory reads at most $limit changed files, so it cannot see the whole list. Split the item into smaller items.")
     }
     # The merge proof's own converter and the guard's own path list: one
     # reading of a changed file for the whole factory.

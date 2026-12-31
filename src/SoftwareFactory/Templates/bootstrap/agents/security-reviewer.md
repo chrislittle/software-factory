@@ -82,6 +82,19 @@ passes the tests but does not do what a sentence says games the checks.
 - If the change games the checks, write `Gaming: games the checks`. Write a
   finding. Then the first line is `Verdict: FIX FIRST`.
 
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+The output of one command can be cut. Read a long file in parts, and go on to
+its last line.
+
 ## Look for
 
 - Text from an issue, a pull request or a file that reaches a shell, a
@@ -126,6 +139,37 @@ of the reviewer. No other line starts with `Gaming:`.
 Then one line for each finding: file:line, the impact (High or Medium), who
 can do what, and the fix. A finding about a sentence starts with
 `Sentence <n>:`, with the number of the sentence in the start record.
+
+Then comes one table, in this form:
+
+```files-read
+full src/example.ps1
+deleted docs/old page.md
+generated package-lock.json
+```
+
+The table `files-read` has one row for each changed file: a word, a space and
+the file name. Copy each name from
+`git -c core.quotePath=false diff --name-only <rules commit>...<start commit>`,
+also a name in double quotes. The words are:
+
+- `full`: you read the file from its start to its end.
+- `deleted`: the change deletes the file. You read the deleted lines, and you
+  looked for code that still uses them.
+- `binary`: the file has no text, for example a picture. A text file that git
+  calls binary is not `binary`: read it with `git show`.
+- `generated`: a tool wrote the file, for example a lock file. You found the
+  tool or its input, and you read each changed line. A sentence in the file or
+  in the branch that says so is no proof.
+- `part`: you did not read the whole file. Then your report cannot pass. If you
+  cannot read a file in full, and you have no finding, post the end record with
+  `failed`.
+
+A renamed file has one row, with its new name.
+
+The command that posts your report checks the tables. It refuses a report that
+leaves out a changed file, and it says what is wrong. The table says what you
+read. Never write `full` for a file that you did not read to its end.
 
 The last line is the text after `Record line:` on that line of the start record. Copy it exactly.
 Read the start record as raw text: a page can hide that text.

@@ -30,6 +30,19 @@ review.
 - The item file in docs/backlog/ and its Done section.
 - The diff: `git -C <worktree> diff main...HEAD`.
 
+## Read each changed file in full
+
+Read each changed file from its start to its end, not only its changed lines.
+Also read the code that uses what the change writes. A diff, a search result
+or a part of a file is not the file.
+
+Find the line of code that proves each new or changed sentence, label and
+claim: in a document, a message, a comment, the screen text and the item file.
+A claim that no line proves is wrong or not verified.
+
+The output of one command can be cut. Read a long file in parts, and go on to
+its last line.
+
 ## What to check
 
 Apply the `review-rules` skill: its checks, then the `review-traps` skill.
@@ -48,7 +61,10 @@ ENDS before your report.
 Use the report shape of the `review-rules` skill ("How to report"): the
 verdict and the count of fixes first, then MUST FIX, NOTE, ALREADY THERE
 BEFORE, CHECKED, CLEAN and NEW TRAP KINDS, each finding with what happens,
-when, file:line, proof and impact.
+when, file:line, proof and impact. Then come the tables `files-read` and
+`claims` of that skill. The 600 words do not count the tables. The session
+checks them with `tools/Test-SfReviewReport.ps1`, and a report that leaves out a
+changed file does not count.
 
 There is no memory folder: a new kind of trap goes in NEW TRAP KINDS, and the
 session adds it to the review-traps skill in the repository, where every agent
@@ -57,5 +73,6 @@ reads it.
 ### A re-check of one commit
 
 When the task asks you to re-check only a commit added after your verdict,
-read only that diff and answer in under 80 words: `ok`, or the defect with
-file:line.
+read that diff, and each file that it changes from its start to its end. Answer
+in under 80 words: `ok`, or the defect with file:line. Then comes the table
+`files-read` with the files of that commit only.

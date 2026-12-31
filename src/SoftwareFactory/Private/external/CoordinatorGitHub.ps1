@@ -151,6 +151,20 @@ function Read-SfCoordinatorMainCompare {
     [pscustomobject]@{ MainBranch = $branch; Compare = $compare }
 }
 
+function Read-SfCoordinatorCompare {
+    <#
+        GitHub's compare of two commits, for the changed files that a review
+        report must name (SF-REVIEW-READS-ALL-1). GET
+        /repos/{owner}/{repo}/compare/{base}...{head}
+        (docs.github.com/en/rest/commits/commits, read 2026-11-29), the diff
+        from the merge base, as `git diff <base>...<head>`. A failed read
+        throws. ConvertTo-SfReviewChangedFile says if the list is complete.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Repository, [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Base, [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Head)
+    Invoke-SfGitHubRest -Method GET -Path "repos/$Repository/compare/$Base...$Head"
+}
+
 function Read-SfCoordinatorDefaultBranch {
     <#
         The name of the target's default branch, read fresh from GitHub
