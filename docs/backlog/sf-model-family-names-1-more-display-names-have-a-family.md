@@ -22,6 +22,10 @@ a job on it. But a work type with one of these names cannot show its
 family, and SF-REVIEW-MODE-1 cannot use it. The model ids of these models
 (`gpt-5.3-codex`) already give a family.
 
+**Added 2026-12-31 (SF-MODELS-5-6-1).** The id `claude-opus-5-6` gives no
+family too: its version has a dash, not a dot. The catalogue writes
+"Claude Opus 5.6", which gives Claude.
+
 ## What it must prove
 
 - Each name above gives its family, with the page and the date it was read.

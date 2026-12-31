@@ -24,7 +24,7 @@ function Get-SfWorkTypeModelFamily {
         field is split at each comma and each " and "; every part must be one
         model name as its maker writes it, or one model id as a tool takes
         it:
-        - "Claude <Name> <version>" (Claude Opus 5.5): Claude;
+        - "Claude <Name> <version>" (Claude Opus 5.6): Claude;
         - "GPT-<version>" with an optional name (GPT-6.1 Sol): GPT;
         - "Gemini <version> <Name>", with one or more names, each of which
           can join two words with a dash (Gemini 4 Carbon, Gemini 2.5

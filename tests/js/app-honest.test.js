@@ -189,11 +189,11 @@ test('the Model column, the work type panel and the job panel say that the facto
   ok(head, 'the Model column has a note');
   eq(head[1], NOT_USED + ' to start a worker', 'the note of the column');
   const panel = app.typeDrawerBody(typeRow(e, 'claude-code-pc-builder'));
-  ok(new RegExp('<dd>Claude Opus 5\\.5<br><span class="note">' + NOT_USED + ' to start a worker\\. The tool uses the model that is set in the tool\\.</span></dd>').test(panel), 'the work type panel');
+  ok(new RegExp('<dd>Claude Opus 5\\.6<br><span class="note">' + NOT_USED + ' to start a worker\\. The tool uses the model that is set in the tool\\.</span></dd>').test(panel), 'the work type panel');
   const board = app.boardOf(e);
   const job = app.jobDrawerBody(board.jobs.find(v => v.issue === 47), e, 'overview');
   ok(job.includes('<dt>Builder</dt><dd>Claude Code builder on the PC</dd>'), 'the builder has no model behind its name');
-  ok(job.includes('<dt>Model</dt><dd>Claude Opus 5.5<br><span class="note">' + NOT_USED + ' to start a worker.'), 'the model of the job says it');
+  ok(job.includes('<dt>Model</dt><dd>Claude Opus 5.6<br><span class="note">' + NOT_USED + ' to start a worker.'), 'the model of the job says it');
   ok(text(job).includes(HOW) && fieldsIn(job).includes('model'), 'the job panel names the field');
   for (const [where, html] of [['Work types', types], ['the job panel', job]]) {
     ok(html.includes('<span class="fld">model</span> (' + NOT_USED.toLowerCase() + ' to start a worker)'), where + ' marks the field model');

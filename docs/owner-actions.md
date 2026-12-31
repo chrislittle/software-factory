@@ -608,7 +608,10 @@ and what waits for it.
     34. In the run, click the job **Answer**. Open the step **Run the model**.
         Read why it failed. The job itself shows no failure. Possible causes
         are a plan token that is too old, a limit of your Claude plan or API
-        credit, and a failed install.
+        credit, and a failed install. Claude Opus 5.6 adds two causes. Your
+        organization does not keep data for 30 days, or the Claude Code of
+        the workflow is too old for the model
+        (SF-DECIDER-ACTION-VERSION-1).
     35. Correct the cause. For a new token, do steps 28 to 30 again.
     36. Wait until 30 minutes after the question. The run shows its start
         time.

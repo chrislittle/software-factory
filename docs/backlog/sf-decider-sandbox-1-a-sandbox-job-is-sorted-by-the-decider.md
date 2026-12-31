@@ -54,7 +54,9 @@ starts, re-runs or cancels a run by hand without the owner's yes.
 2. **The two jobs.** Read the log of the run. Measure: each job waits for no
    approval; the token step is in the job `post` only; the log of the job
    `answer` shows no text of the item and no credential.
-3. **The model.** Measure: the action accepts the actor
+3. **The model.** Measure: the log names Claude Opus 5.6
+   (SF-DECIDER-ACTION-VERSION-1: the pinned action installs a Claude Code
+   older than Anthropic names for that model); the action accepts the actor
    `github-actions[bot]`; `--restricted`, `--setting-sources user` and
    `--strict-mcp-config` work together; the model reads `decider-input.json`
    and writes `decider-answer.json` under `--permission-mode dontAsk` with the

@@ -4,7 +4,8 @@
 # entry, and only when that field names models of one maker and nothing that
 # is still to be measured. Review round 1 changed the rule: the product field
 # said "GitHub Copilot", which is a product, never a family, and the model
-# field of copilot-code-review names Claude and GPT models together. The
+# field of copilot-code-review named Claude and GPT models together (since
+# SF-MODELS-5-6-1 it says that GitHub chooses the models). The
 # coordinator gives the step table the families of the job's builder and of
 # the reviewer it starts; the status comment says the fact at Review and at
 # CI. Nothing here moves a job.
@@ -81,6 +82,10 @@ Describe 'the model family of a work type, from its model field' {
         @{ Model = 'Claude Opus 5.5'; Want = 'Claude' }
         @{ Model = 'Claude Opus 5.5, Claude Sonnet 5.5'; Want = 'Claude' }
         @{ Model = 'Claude Opus 5.5 and Claude Sonnet 5.5'; Want = 'Claude' }
+        @{ Model = 'Claude Opus 5.6'; Want = 'Claude' }
+        @{ Model = 'Claude Sonnet 5.6'; Want = 'Claude' }
+        @{ Model = 'Claude Opus 5.6, Claude Sonnet 5.6'; Want = 'Claude' }
+        @{ Model = 'Claude Opus 5.6 and Claude Opus 5.5'; Want = 'Claude' }
         @{ Model = 'GPT-6.1 Sol'; Want = 'GPT' }
         @{ Model = 'GPT-6 Astra, GPT-6.1 Sol'; Want = 'GPT' }
         @{ Model = '  Claude Opus 5.5  '; Want = 'Claude' }
@@ -91,6 +96,8 @@ Describe 'the model family of a work type, from its model field' {
     It 'gives Not known for the model "<Model>": <Why>' -ForEach @(
         @{ Model = 'Several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol)'; Why = 'models of two makers' }
         @{ Model = 'Claude Opus 5.5, GPT-6.1 Sol'; Why = 'models of two makers, as a plain list' }
+        @{ Model = 'Claude Opus 5.6, GPT-6.1 Sol'; Why = 'a 5.6 model and a model of another maker' }
+        @{ Model = 'GitHub chooses the models'; Why = 'the words of Copilot code review, which name no model' }
         @{ Model = 'The model chosen in Copilot CLI (to be measured)'; Why = 'still to be measured' }
         @{ Model = 'The model set in GitHub Copilot CLI, or fixed by an organization setting'; Why = 'words that name no model' }
         @{ Model = 'Claude Opus 5.5 (to be measured)'; Why = 'a Claude model that is still to be measured' }
@@ -211,6 +218,54 @@ Describe 'the model family of a work type, from its model field' {
         $entries = @(($script:catalogText | ConvertFrom-Json -AsHashtable).workTypes | Where-Object { @($_.roles) -contains 'builder' -or @($_.roles) -contains 'reviewer' })
         ((@($entries | ForEach-Object { $_.key }) | Sort-Object) -join ',') | Should -Be ((@($want.Keys) | Sort-Object) -join ',')
         foreach ($e in $entries) { Get-SfFamily $e | Should -Be $want[$e.key] -Because $e.key }
+    }
+}
+
+Describe 'the documents name the models of SF-MODELS-5-6-1' {
+
+    BeforeAll {
+        $script:designText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))
+        function Get-SfDocumentEntry {
+            param([string]$File)
+            $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot $File)) | ConvertFrom-Json -AsHashtable
+            if ($doc.ContainsKey('repositories')) { @($doc.repositories | ForEach-Object { $_.registry.document.workTypes }) }
+            else { @($doc.workTypes) }
+        }
+    }
+
+    It '<File> names Claude Opus 5.6 for each Claude work type, and says that GitHub chooses the models of Copilot code review' -ForEach @(
+        @{ File = 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json' }
+        @{ File = 'schemas/samples/work-types.json' }
+        @{ File = 'schemas/samples/work-types.copilot-only.json' }
+        @{ File = 'src/app/demo/demo-snapshot.json' }
+    ) {
+        $entries = @(Get-SfDocumentEntry $File)
+        $claude = @($entries | Where-Object { $_.model -cmatch 'Claude' })
+        $claude.Count | Should -BeGreaterThan 0
+        foreach ($e in $claude) { $e.model | Should -BeExactly 'Claude Opus 5.6' -Because $e.key }
+        $copilot = @($entries | Where-Object { $_.key -ceq 'copilot-code-review' })
+        $copilot.Count | Should -BeGreaterThan 0
+        foreach ($e in $copilot) {
+            $e.model | Should -BeExactly 'GitHub chooses the models'
+            Get-SfFamily $e | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'the table of design section 7 names the same models as the catalogue' {
+        $rows = @($script:designText -split "`n" | Where-Object { $_ -cmatch '^\| [^|]+\|[^|]+\| Claude [A-Z][a-z]+ [0-9]' })
+        $rows.Count | Should -Be 5
+        foreach ($row in $rows) { ($row -split '\|')[3].Trim() | Should -Match '^Claude Opus 5\.6( \(to be set in the workflow\))?\z' }
+        $review = @($script:designText -split "`n" | Where-Object { $_ -cmatch '^\| Copilot code review at Max' })
+        $review.Count | Should -Be 1
+        ($review[0] -split '\|')[3].Trim() | Should -BeExactly 'GitHub chooses the models, about $10 for each review'
+    }
+
+    It 'design section 5 gives the decider the model of the workflow template' {
+        $yml = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/factory-decider.yml'))
+        $ids = @([regex]::Matches($yml, '--model (\S+)') | ForEach-Object { $_.Groups[1].Value })
+        $ids | Should -Be @('claude-opus-5-6')
+        $said = @([regex]::Matches($script:designText, '`--model (claude-[a-z0-9-]+)`') | ForEach-Object { $_.Groups[1].Value })
+        $said | Should -Be $ids
     }
 }
 
