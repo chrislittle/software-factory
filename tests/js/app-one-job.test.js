@@ -174,6 +174,7 @@ test('records that are not known are not an empty list, and an empty list is not
 for (const [name, change, want] of [
   ['a security pass with no finding', { kind: 'verdict', worker: 'security-reviewer', verdict: 'CLEAN', commit: HEAD, findings: [] }, ['ok', 'The security reviewer says CLEAN on commit 73e8a08.', ['No findings.']]],
   ['a SHIP with a note that is not small', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: [{ impact: 'Medium', text: 'A.' }] }, ['ok', 'The reviewer says SHIP.', ['1 note. Nothing must change.', 'Medium: A.']]],
+  ['a SHIP whose notes nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: null }, ['ok', 'The reviewer says SHIP.', ['The count of notes is Not known.']]],
   ['findings that nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: null }, ['warn', 'The reviewer sent it back with findings.', ['The count of findings is Not known.']]],
   ['a verdict word that the app does not know', { kind: 'verdict', worker: 'reviewer', verdict: 'MAYBE', findings: [] }, ['unk', 'The reviewer gave a verdict that the app does not know.', []]],
   ['a builder that failed', { kind: 'ended', worker: 'builder', round: 2, result: 'failed', startedAt: '2026-12-30T19:00:00Z' }, ['bad', 'The builder failed in round 2, after 2 hours 12 minutes.', []]],
@@ -290,7 +291,8 @@ test('no read starts before its time, beside another read, in a page that nobody
   global.ui.demo = true; none('the demo'); global.ui.demo = false;
   global.ui.repository = null; none('no repository'); global.ui.repository = 'contoso/target';
   global.ui.reading = true; none('the first read'); global.ui.reading = false;
-  app.refreshTick(); app.refreshTick(); page.now += 1e6; app.refreshTick();
+  app.refreshTick(); page.now += 1e6;
+  eq(app.refreshTick(), null, 'a tick beside a read starts nothing');
   eq(page.reads.length, 1, 'one read at a time');
   app.readServer();
   eq(page.reads.length, 1, 'the picker gets the read that runs');
