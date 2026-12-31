@@ -3114,6 +3114,19 @@ Describe 'the step table: a host whose coordinator opens no pull request (SF-ACT
         }
     }
 
+    It 'a newer verdict that the job does not need, or of another commit, does not make the wait longer' {
+        $old = New-SfNoPullJob 'review'
+        $old.verdicts[0]['at'] = $old.now.AddMinutes(-60).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        (Get-SfStep $old).Step | Should -BeExactly 'wait-for-owner'
+        foreach ($more in (New-SfVerdict -Kind 'security-reviewer' -Verdict 'pass' -Commit $script:B -Id 2), (New-SfVerdict -Commit $script:A -Id 3)) {
+            $job = New-SfNoPullJob 'review'
+            $job.verdicts[0]['at'] = $job.now.AddMinutes(-60).ToString('yyyy-MM-ddTHH:mm:ssZ')
+            $more['at'] = $job.now.AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+            $job.verdicts = @($job.verdicts) + $more
+            (Get-SfStep $job).Step | Should -BeExactly 'wait-for-owner' -Because "$($more['kind']) $($more['commit'])"
+        }
+    }
+
     It 'the session says that it could not open one: the owner gets the job at once' {
         $job = New-SfNoPullJob 'review' @{ pullRequestNote = 'not-opened' }
         $job.verdicts[0]['at'] = $job.now.AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
