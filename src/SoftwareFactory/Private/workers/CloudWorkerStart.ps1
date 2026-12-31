@@ -194,17 +194,25 @@ function New-SfWorkerClaimText {
         address has the prefix session_. A value in any other form gives no
         line, and the start goes on: the line decides nothing. The value goes
         into a public comment, so only letters and digits pass.
+
+        -Model is the model of the session (Read-SfSessionModel) for a claim in
+        Anthropic's cloud, and any other text there when nobody knows it. The
+        last line is then "Model: <id>" or "Model: Not known" (design section
+        7, The model line; SF-MODEL-NEWEST-1). With no -Model, the claim has no
+        such line: only a session in Anthropic's cloud names its model.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][System.Collections.IDictionary]$Worker,
         [Parameter(Mandatory)][string]$Token,
-        [Parameter()][AllowNull()][AllowEmptyString()][string]$SessionId
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$SessionId,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$Model
     )
-    $line = New-SfWorkerClaimLine -Worker $Worker -Token $Token
-    if ($SessionId -cnotmatch '\Acse_([A-Za-z0-9]{8,128})\z') { return $line }
-    $line + [char]10 + "Session: https://claude.ai/code/session_$($Matches[1])"
+    $lines = @(New-SfWorkerClaimLine -Worker $Worker -Token $Token)
+    if ($SessionId -cmatch '\Acse_([A-Za-z0-9]{8,128})\z') { $lines += "Session: https://claude.ai/code/session_$($Matches[1])" }
+    if ($Model) { $lines += "Model: $(if (Test-SfClaudeModelId $Model) { $Model } else { 'Not known' })" }
+    $lines -join [char]10
 }
 
 function ConvertFrom-SfWorkerClaimLine {

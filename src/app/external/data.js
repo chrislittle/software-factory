@@ -108,8 +108,9 @@ function checkSnapshot(doc, noun) {
   }
   // Version 1 has no leftOutIssues; the page then has none to name. Versions
   // 1 and 2 have no events of a job; the page then says Not known for them.
-  if (![1, 2, 3].includes(doc.schemaVersion)) {
-    return { ok: false, reason: name + ' has schema version ' + String(doc.schemaVersion) + '. This app reads versions 1, 2 and 3.' };
+  // Version 3 has no model of a worker, which is Not known too.
+  if (![1, 2, 3, 4].includes(doc.schemaVersion)) {
+    return { ok: false, reason: name + ' has schema version ' + String(doc.schemaVersion) + '. This app reads versions 1, 2, 3 and 4.' };
   }
   if (!Array.isArray(doc.repositories)) {
     return { ok: false, reason: name + ' has no list of repositories.' };

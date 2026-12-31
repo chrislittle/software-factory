@@ -116,7 +116,7 @@ The independent review of commit d57c04ac said FIX FIRST. What was done:
 - A session that stopped between the POST and the note left no note, and a
   second run wrote none. Now a second run writes it.
 - Design section 14.5 and both guides give the order of an update: the module
-  copy first, then the prompts. `docs/owner-actions.md` has it as action 22.
+  copy first, then the prompts. `docs/owner-actions.md` has it as action 23.
 - "One more round" after a red CI was wrong. The code keeps the round.
 - SF-FLOWS-1 still named the builder as the part that opens the pull request.
 - The sentence of the job panel is not changed: SF-LATE-WORKER-NO-RUN-1 holds

@@ -539,15 +539,24 @@ function ConvertTo-SfAppPlainValue {
 
 function Update-SfAppSnapshotEntry {
     <#
-        Moves one entry of a version 1 or 2 snapshot to version 3
-        (SF-APP-ONE-JOB-1). The tool that wrote it did not read the events of
-        a job, the end of a CI result job or the count of requests, so each
-        is null: not known. A part that is no object stays as it is, and the
-        schema refuses it.
+        Moves one entry of a version 1, 2 or 3 snapshot to version 4
+        (SF-APP-ONE-JOB-1, SF-MODEL-NEWEST-1). The tool that wrote version 1
+        or 2 did not read the events of a job, the end of a CI result job or
+        the count of requests, so each is null: not known. The tool that wrote
+        version 3 did not read the model of a worker, so it is null in each
+        event. A part that is no object stays as it is, and the schema refuses
+        it.
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][object]$Entry)
+    param([Parameter()][AllowNull()][object]$Entry, [Parameter(Mandatory)][int]$Version)
     if ($Entry -isnot [System.Collections.IDictionary]) { return }
+    if ($Version -eq 3) {
+        foreach ($job in @($Entry['jobs'])) {
+            if ($job -isnot [System.Collections.IDictionary]) { continue }
+            foreach ($happened in @($job['events'])) { if ($happened -is [System.Collections.IDictionary]) { $happened['model'] = $null } }
+        }
+        return
+    }
     $Entry['gitHubRequests'] = $null
     foreach ($job in @($Entry['jobs'])) { if ($job -is [System.Collections.IDictionary]) { $job['events'] = $null; $job['pullRequest'] = [ordered]@{ result = 'not-known'; number = $null } } }
     foreach ($pull in @($Entry['pullRequests'])) {
@@ -564,7 +573,7 @@ function Merge-SfAppSnapshot {
         Gives back the JSON text of the whole document: the entries of the
         existing file, with the entry of the same repository (GitHub names
         ignore case) replaced in its place, or the new entry at the end. A
-        file of version 1 or 2 becomes version 3. It
+        file of version 1, 2 or 3 becomes version 4. It
         throws, and the tool writes nothing, when the existing file is not
         JSON or has another schema version, or when the app-snapshot schema
         refuses the document.
@@ -584,7 +593,7 @@ function Merge-SfAppSnapshot {
         catch { throw 'The snapshot file is not valid JSON. The tool does not write over it.' }
         if ($existing -isnot [System.Collections.IDictionary]) { throw 'The snapshot file is not one JSON object. The tool does not write over it.' }
         $version = $existing['schemaVersion']
-        if ($version -notin 1, 2, 3) { throw "The snapshot file has schema version $version. This tool writes version 3, and does not write over it." }
+        if ($version -notin 1, 2, 3, 4) { throw "The snapshot file has schema version $version. This tool writes version 4, and does not write over it." }
         foreach ($old in @($existing['repositories'])) {
             if ($old -is [System.Collections.IDictionary] -and [string]$old['repository'] -eq [string]$Entry['repository']) {
                 if (-not $placed) { $repositories.Add($Entry); $placed = $true }
@@ -595,12 +604,12 @@ function Merge-SfAppSnapshot {
             # none, or not known (null) when it did not read the issues. An
             # entry that is no object stays as it is, and the schema refuses it.
             if ($version -eq 1 -and $kept -is [System.Collections.IDictionary]) { $kept['leftOutIssues'] = if ($null -eq $kept['jobs']) { $null } else { , @() } }
-            if ($version -lt 3) { Update-SfAppSnapshotEntry -Entry $kept }
+            if ($version -lt 4) { Update-SfAppSnapshotEntry -Entry $kept -Version $version }
             $repositories.Add($kept)
         }
     }
     if (-not $placed) { $repositories.Add($Entry) }
-    $document = [ordered]@{ schemaVersion = 3; repositories = @($repositories) }
+    $document = [ordered]@{ schemaVersion = 4; repositories = @($repositories) }
     $json = ConvertTo-Json -InputObject $document -Depth 40
     $problems = @(Test-SfAppSnapshotDocument -Json $json)
     if ($problems.Count) { throw ('The app-snapshot schema refuses the snapshot. The tool writes nothing: ' + ($problems -join ' ')) }

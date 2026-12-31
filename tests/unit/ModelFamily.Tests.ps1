@@ -139,6 +139,37 @@ Describe 'the model family of a work type, from its model field' {
         Get-SfFamily @{ key = 'x'; product = 'Copilot cloud agent'; model = $Model } | Should -BeExactly $Want
     }
 
+    # SF-MODEL-NEWEST-1 (design section 7, The newest Claude model): the two
+    # forms of the owner's choice for a Claude cloud work type.
+    It 'gives Claude for the choice "<Model>"' -ForEach @(
+        @{ Model = 'Newest Claude Opus' }
+        @{ Model = 'Newest Claude Sonnet' }
+        @{ Model = 'Newest Claude Haiku' }
+        @{ Model = 'Newest Claude Fable' }
+        @{ Model = 'claude-opus-5-6' }
+        @{ Model = 'claude-opus-5' }
+        @{ Model = 'claude-haiku-4-5-20251001' }
+        @{ Model = 'Newest Claude Opus, claude-sonnet-5-6' }
+    ) {
+        Get-SfFamily @{ key = 'x'; product = 'A Claude Code cloud scheduled task'; model = $Model } | Should -BeExactly 'Claude'
+    }
+
+    It 'gives Not known for the near-miss of the choice "<Model>": <Why>' -ForEach @(
+        @{ Model = 'newest Claude Opus'; Why = 'the first word in the wrong case' }
+        @{ Model = 'Newest Claude opus'; Why = 'the family in the wrong case' }
+        @{ Model = 'Newest Claude'; Why = 'no family' }
+        @{ Model = 'Newest Opus'; Why = 'no maker' }
+        @{ Model = 'Newest Claude Opus 5.6'; Why = 'a family and a version' }
+        @{ Model = 'Newest Claude Opus or Sonnet'; Why = 'words after the family' }
+        @{ Model = 'Newest Claude Gpt'; Why = 'a second maker as the family' }
+        @{ Model = 'Newest Claude Or'; Why = 'a joining word as the family' }
+        @{ Model = 'Newest GPT Sol'; Why = 'another maker' }
+        @{ Model = 'Newest Claude Opus (to be measured)'; Why = 'still to be measured' }
+        @{ Model = 'opus'; Why = 'the word of the task, with no maker' }
+    ) {
+        Get-SfFamily @{ key = 'x'; product = 'A Claude Code cloud scheduled task'; model = $Model } | Should -BeNullOrEmpty
+    }
+
     It 'gives Not known for the near-miss "<Model>": <Why>' -ForEach @(
         @{ Model = 'Gemini'; Why = 'a maker with no model' }
         @{ Model = 'Gemini 4'; Why = 'a version with no model name' }
@@ -173,7 +204,16 @@ Describe 'the model family of a work type, from its model field' {
         # Review of SF-MODEL-FAMILY-GEMINI-1: each pins one side rule that
         # keeps one name or id from naming two makers.
         @{ Model = 'gemini-2.5-pro-gpt-5'; Why = 'a digit after the version (two ids joined)' }
-        @{ Model = 'claude-opus-4-6'; Why = 'a version with a dash, not a dot' }
+        # SF-MODEL-NEWEST-1: only Claude writes a version with dashes. Anthropic's
+        # page of the model ids gives the form (read 2026-12-31).
+        @{ Model = 'gpt-5-4'; Why = 'a GPT version with a dash' }
+        @{ Model = 'gemini-3-1-pro'; Why = 'a Gemini version with a dash' }
+        @{ Model = 'claude-opus-5-6-1'; Why = 'a third version part that is no date' }
+        @{ Model = 'claude-gpt-5-6'; Why = 'a second maker in a Claude id' }
+        @{ Model = 'claude-or-5-6'; Why = 'a joining word in a Claude id' }
+        @{ Model = 'Claude-opus-5-6'; Why = 'a Claude id in the wrong case' }
+        @{ Model = 'claude-opus-5-6[1m]'; Why = 'a Claude id with a suffix' }
+        @{ Model = 'claude-opus-5-6-gpt-6'; Why = 'two ids joined' }
         @{ Model = 'gemini-2.5-pro-or-claude'; Why = 'a joining word and a maker after the version' }
         @{ Model = 'gemini-2.5-pro-claude'; Why = 'a maker after the version' }
         @{ Model = 'gpt-claude-5'; Why = 'a maker before the version' }
@@ -221,7 +261,7 @@ Describe 'the model family of a work type, from its model field' {
     }
 }
 
-Describe 'the documents name the models of SF-MODELS-5-6-1' {
+Describe 'the documents name the models of SF-MODELS-5-6-1 and SF-MODEL-NEWEST-1' {
 
     BeforeAll {
         $script:designText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'docs/design.md'))
@@ -233,16 +273,29 @@ Describe 'the documents name the models of SF-MODELS-5-6-1' {
         }
     }
 
-    It '<File> names Claude Opus 5.6 for each Claude work type, and says that GitHub chooses the models of Copilot code review' -ForEach @(
+    # SF-MODEL-NEWEST-1: a work type that a Claude cloud scheduled task runs
+    # asks for the newest Claude Opus. Every other Claude work type names a
+    # version: the decider workflow (SF-DECIDER-ACTION-VERSION-1), and the PC,
+    # the Claude API and Claude Security (SF-MODEL-CHOICE-1).
+    It '<File> asks for the newest Claude Opus for each work type of a Claude cloud scheduled task, names a version for the others, and says that GitHub chooses the models of Copilot code review' -ForEach @(
         @{ File = 'src/SoftwareFactory/Templates/bootstrap/work-types.catalog.json' }
         @{ File = 'schemas/samples/work-types.json' }
         @{ File = 'schemas/samples/work-types.copilot-only.json' }
         @{ File = 'src/app/demo/demo-snapshot.json' }
     ) {
+        $taskKeys = 'claude-cloud-builder', 'claude-cloud-reviewer', 'claude-cloud-security-reviewer', 'routines-coordinator', 'routine-decider'
         $entries = @(Get-SfDocumentEntry $File)
-        $claude = @($entries | Where-Object { $_.model -cmatch 'Claude' })
-        $claude.Count | Should -BeGreaterThan 0
-        foreach ($e in $claude) { $e.model | Should -BeExactly 'Claude Opus 5.6' -Because $e.key }
+        $claude = @($entries | Where-Object { $_.model -cmatch 'Claude|claude' })
+        $tasks = @($claude | Where-Object { $_.key -cin $taskKeys })
+        $others = @($claude | Where-Object { $_.key -cnotin $taskKeys })
+        $tasks.Count | Should -BeGreaterThan 0
+        $others.Count | Should -BeGreaterThan 0
+        foreach ($e in $tasks) {
+            $e.runsOn | Should -BeExactly 'anthropic-cloud' -Because $e.key
+            $e.model | Should -BeExactly 'Newest Claude Opus' -Because $e.key
+            Get-SfFamily $e | Should -BeExactly 'Claude' -Because $e.key
+        }
+        foreach ($e in $others) { $e.model | Should -BeExactly 'Claude Opus 5.6' -Because $e.key }
         $copilot = @($entries | Where-Object { $_.key -ceq 'copilot-code-review' })
         $copilot.Count | Should -BeGreaterThan 0
         foreach ($e in $copilot) {
@@ -251,13 +304,39 @@ Describe 'the documents name the models of SF-MODELS-5-6-1' {
         }
     }
 
+    It 'the catalogue has no other Claude work type that a cloud scheduled task runs' {
+        $doc = $script:catalogText | ConvertFrom-Json -AsHashtable
+        $keys = @($doc.workTypes | Where-Object { $_.runsOn -ceq 'anthropic-cloud' -and $_.model -cmatch '^Newest ' } | ForEach-Object { $_.key } | Sort-Object)
+        $keys -join ',' | Should -BeExactly 'claude-cloud-builder,claude-cloud-reviewer,claude-cloud-security-reviewer,routine-decider,routines-coordinator'
+        # The one Claude entry in Anthropic's cloud that is no scheduled task.
+        @($doc.workTypes | Where-Object { $_.runsOn -ceq 'anthropic-cloud' -and $_.key -cnotin $keys } | ForEach-Object { $_.key }) | Should -Be @('claude-api-decider')
+    }
+
     It 'the table of design section 7 names the same models as the catalogue' {
-        $rows = @($script:designText -split "`n" | Where-Object { $_ -cmatch '^\| [^|]+\|[^|]+\| Claude [A-Z][a-z]+ [0-9]' })
-        $rows.Count | Should -Be 5
-        foreach ($row in $rows) { ($row -split '\|')[3].Trim() | Should -Match '^Claude Opus 5\.6( \(to be set in the workflow\))?\z' }
-        $review = @($script:designText -split "`n" | Where-Object { $_ -cmatch '^\| Copilot code review at Max' })
-        $review.Count | Should -Be 1
-        ($review[0] -split '\|')[3].Trim() | Should -BeExactly 'GitHub chooses the models, about $10 for each review'
+        $rowOf = {
+            param([string]$start)
+            $found = @($script:designText -split "`n" | Where-Object { $_.StartsWith("| $start", [System.StringComparison]::Ordinal) -and ($_ -split '\|').Count -eq 7 })
+            $found.Count | Should -Be 1 -Because $start
+            ($found[0] -split '\|')[3].Trim()
+        }
+        & $rowOf 'Claude Code GitHub Action builder' | Should -BeExactly 'Claude Opus 5.6 (to be set in the workflow)'
+        & $rowOf 'Claude Code builder on the PC' | Should -BeExactly 'Claude Opus 5.6'
+        & $rowOf 'Claude cloud builder' | Should -BeExactly 'Newest Claude Opus'
+        & $rowOf 'Independent reviewer (to be proven)' | Should -BeExactly 'Newest Claude Opus'
+        & $rowOf 'Security reviewer (to be proven)' | Should -BeExactly 'Newest Claude Opus'
+        & $rowOf 'Copilot code review at Max' | Should -BeExactly 'GitHub chooses the models, about $10 for each review'
+    }
+
+    It 'the setup text of the cloud tasks gives the word of each family, and no fixed version as the default' {
+        $setup = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/routines/README.md'))
+        $section = [regex]::Match($setup, '(?ms)^## The model of each task\r?\n(?<text>.*?)(?=^## )').Groups['text'].Value
+        $section | Should -Not -BeNullOrEmpty
+        foreach ($family in 'Opus', 'Sonnet', 'Haiku', 'Fable') {
+            $section | Should -Match "\| Newest Claude $family \| ``$($family.ToLowerInvariant())`` \|" -Because $family
+        }
+        $section | Should -Match '\| `claude-opus-5-6` \| `claude-opus-5-6` \|'
+        # Each task of the file sends the reader to this section.
+        [regex]::Matches($setup, '\(The model of each task, above\)').Count | Should -Be 3
     }
 
     It 'design section 5 gives the decider the model of the workflow template' {

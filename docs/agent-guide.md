@@ -308,6 +308,7 @@ Such an action can itself use `./<path>`, and it then runs a file of the target.
    - A target with the Claude Code cloud scheduled task reads the newest commit of the factory at each run. The plan can change nothing for it.
    - A target with the GitHub Actions coordinator has a copy of the module. The plan names each file of the copy that changes.
    - The plan changes a settings file of version 1 to the newest version.
+   - The plan does not change the work-type registry of a target that has one, `.factory/work-types.json`. If a Claude cloud work type there names one version, for example "Claude Opus 5.6", ask the owner if that lock is wanted. If it is not, give the owner [action 22](owner-actions.md). The owner changes the file and the cloud scheduled tasks.
 5. If the plan changes nothing, do not run the tool again. Go to step 8.
 6. Wait for the owner's yes. Then run the same command with no `-PlanOnly`.
 7. Give the owner the address of the pull request, and the list of files in its description. The factory does not check this pull request. The owner merges it.

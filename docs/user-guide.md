@@ -272,6 +272,11 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 ![The Work types screen of the demo. A table of builders with their product, model, where each runs, the CI runners, the open jobs, the limit and the state.](images/guide/work-types.png)
 
 - Each row shows the product, the model, where it runs, the CI runners, the open jobs now and the limit.
+- **Newest Claude Opus** means that the worker uses the newest version of that family. When Anthropic brings a newer version, the next worker uses it. The factory never changes to another family by itself.
+- To lock one version, write its exact id in the field `model` of the work type, for example `claude-opus-5-6`. Write the same id in the model field of the cloud scheduled task. [The model of each task](../src/routines/README.md#the-model-of-each-task) gives the values.
+- A target from before this change keeps its old model, for example Claude Opus 5.6, in `.factory/work-types.json` and in its cloud scheduled tasks. To use the newest one, write "Newest Claude Opus" in the file with a pull request, and `opus` in each task. Do both between the same two jobs. [Action 22](owner-actions.md) gives the steps.
+- Each worker takes its model when it starts. So one job can have a builder on one version and a reviewer on a newer one.
+- The decider uses one exact version, Claude Opus 5.6, for now. [Coming](backlog/sf-decider-action-version-1-the-pinned-claude-action-is-older-than-opus-5-6-needs.md).
 - The model is a label for now. The column says "Not used by the factory yet to start a worker". The factory does not give the model to the tool yet. Each tool uses the model that is set in the tool itself. [Coming](backlog/sf-model-choice-1-the-owner-model-choice-takes-effect.md).
 - **On** means that the work type is on in the registry.
 - **To prove** means that no probe measured the work type yet.
@@ -373,8 +378,10 @@ The panel has three tabs:
    - **What happened to this job** shows each event, the newest first, with the time of your PC. A worker that ended has one line, with its duration. It shows each verdict with its findings, the CI result and the merge. It shows the CI result of the newest commit only.
    - **Open the session** opens the session of a worker in Anthropic's cloud. You must sign in to Claude. A job from an older factory has no such link.
    - **An extra session** is a session that no worker needs. It stops by itself, and you do nothing.
-   - **Now** shows the stage, where the job is, the round, the builder, the model, the CI runners, the item, the risky path and the reason.
-   - The model is the label of the work type. It is not a record of the model that ran.
+   - **Now** shows the stage, where the job is, the round, the builder, the models, the CI runners, the item, the risky path and the reason.
+   - **Models** shows two facts for the newest worker of each kind. **Asked for** is the model of the work type. **Used** is the model that the worker had when it started. When the model is not the same as in the job before, one line says so.
+   - Only a Claude worker in Anthropic's cloud says which model it used. For each other worker, and for a job from an older factory, the page says Not known.
+   - Claude Code can change the model of a session after its start. The page does not show that. [Coming](backlog/sf-model-switch-record-1-a-session-that-changes-its-model-says-so.md).
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
    - **On GitHub** shows the job ticket and its pull request. Before the review ends, a job has no pull request, and the page says so. Anybody can write in a pull request that it closes a job ticket. The page lists such a pull request too, and says that it is not the factory's.
 2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.

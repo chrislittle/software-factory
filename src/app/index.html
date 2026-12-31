@@ -738,7 +738,8 @@ const VALUE_WORDS = {
  * model family rule reads it for one sentence of the status comment. */
 const MODEL_WORDS = {
   short: 'Not used by the factory yet to start a worker',
-  tool: 'The tool uses the model that is set in the tool.'
+  tool: 'The tool uses the model that is set in the tool.',
+  used: 'Only a Claude worker in Anthropic\'s cloud says which model it used.'
 };
 
 /* The kinds of a trusted source (trustedSources of the settings schema). */
@@ -2399,11 +2400,51 @@ function builderWords(v, entry) {
   return v.workType ? workTypeName(entry, v.workType) : 'Not known';
 }
 
-/* The model of a job's work type, from the registry. It is never the model
- * that ran: no record names that one yet (SF-MODEL-CHOICE-1). */
-function jobModelHTML(v, entry) {
-  const t = v.workType ? registryOf(entry).types.find(x => x.key === v.workType) : null;
-  return t && typeof t.model === 'string' && t.model ? esc(t.model) + modelNoteHTML(['builder']) : 'Not known';
+/* The model that the owner asked for: the model of a work type in the
+ * registry, as it is now, or Not known. */
+function askedModelOf(entry, key) {
+  const t = key ? registryOf(entry).types.find(x => x.key === key) : null;
+  return t && typeof t.model === 'string' && t.model ? t.model : 'Not known';
+}
+
+/* The model that a worker used at its start, from its claim comment, or null
+ * for Not known (SF-MODEL-NEWEST-1). Only the form of an id passes, whatever
+ * the snapshot holds (tests/fixtures/claude-model-ids.json). */
+function usedModelOf(e) {
+  return e && typeof e.model === 'string' && e.model.length <= 64 && /^claude(-[a-z0-9]+)+$/.test(e.model) ? e.model : null;
+}
+
+/* The job before, for the model of one worker: the newest earlier worker of
+ * the same work type, on another job ticket, whose model is known. Or null. */
+function modelBefore(v, entry, start) {
+  let best = null;
+  for (const job of Array.isArray(entry.jobs) ? entry.jobs : []) {
+    if (!job || job.issue === v.issue || !Array.isArray(job.events)) { continue; }
+    for (const e of job.events) {
+      if (!e || e.kind !== 'started' || e.workType !== start.workType || !usedModelOf(e) || !(Date.parse(e.at) < Date.parse(start.at))) { continue; }
+      if (!best || Date.parse(e.at) > Date.parse(best.at)) { best = { issue: job.issue, at: e.at, model: usedModelOf(e) }; }
+    }
+  }
+  return best;
+}
+
+/* For the newest worker of each kind: the model asked for, the model used, and
+ * one line when the model is not the one of the job before. A job with no
+ * builder yet has the builder of its work type. */
+function jobModelsHTML(v, entry) {
+  const lines = [];
+  let known = false;
+  for (const kind of ['builder', 'reviewer', 'security-reviewer']) {
+    const starts = (v.events || []).filter(e => e.kind === 'started' && e.worker === kind);
+    const start = starts[starts.length - 1] || null;
+    if (!start && kind !== 'builder') { continue; }
+    const used = usedModelOf(start), before = used ? modelBefore(v, entry, start) : null;
+    const name = wordOf(WORKER_NAMES, kind), asked = askedModelOf(entry, start ? start.workType : v.workType);
+    known = known || asked !== 'Not known';
+    lines.push('<b>' + esc(name.charAt(0).toUpperCase() + name.slice(1)) + '.</b> Asked for: ' + esc(asked) + '. Used: ' + esc(used || 'Not known') + '.' +
+      (before && before.model !== used ? ' The model changed. Job #' + esc(before.issue) + ' used ' + esc(before.model) + '.' : ''));
+  }
+  return lines.join('<br>') + (known ? '<br><span class="note">The model asked for: ' + esc(MODEL_WORDS.short.toLowerCase() + '. ' + MODEL_WORDS.tool) + '</span>' : '') + '<br><span class="note">' + esc(MODEL_WORDS.used) + '</span>';
 }
 
 /* The CI runners that the status comment of a job names, in words, or null. */
@@ -2571,6 +2612,7 @@ function eventWords(e, entry, now) {
   const name = 'The ' + wordOf(WORKER_NAMES, e.worker);
   const round = Number.isInteger(e.round) ? ' round ' + e.round : '';
   const type = e.workType ? [workTypeName(entry, e.workType) + '.'] : [];
+  const model = usedModelOf(e) ? ['Model used: ' + usedModelOf(e) + '.'] : [];
   const commit = shortCommit(e.commit);
   const on = commit ? ' on commit ' + commit : '';
   if (e.kind === 'sorted') {
@@ -2579,12 +2621,13 @@ function eventWords(e, entry, now) {
     const unsure = !f || Object.values(f).includes('not-sure') || f.intake !== 'eligible';
     return { kind: unsure ? 'warn' : 'ok', title: 'The decider sorted the job: ' + words.join(', ') + '.', lines: [] };
   }
-  if (e.kind === 'started') { return { kind: 'run', title: name + ' started' + round + '.', lines: type.concat(claimLine(e, entry, now)) }; }
+  if (e.kind === 'started') { return { kind: 'run', title: name + ' started' + round + '.', lines: type.concat(claimLine(e, entry, now), model) }; }
   if (e.kind === 'claimed') { return { kind: 'idle', title: 'A session took the work of the ' + wordOf(WORKER_NAMES, e.worker) + '.', lines: [] }; }
   if (e.kind === 'extra-session') { return { kind: 'idle', title: 'An extra session opened.', lines: ['The job does not need it. It stops by itself.'] }; }
   const ran = ranWords(e.startedAt, e.at);
   if (e.kind === 'ended') {
     const tests = typeof e.tests === 'string' && e.tests ? ['Tests: ' + e.tests] : [];
+    tests.push(...model);
     return e.result === 'finished' ? { kind: 'ok', title: name + ' finished' + round + (ran ? ' in ' + ran : '') + '.', lines: tests }
       : e.result === 'failed' ? { kind: 'bad', title: name + ' failed in' + (round || ' its round') + (ran ? ', after ' + ran : '') + '.', lines: tests }
         : { kind: 'unk', title: name + ' ended. The result is Not known.', lines: tests };
@@ -2599,14 +2642,14 @@ function eventWords(e, entry, now) {
     const must = (list || []).filter(f => f && f.part === 'must-fix');
     if (e.verdict === 'SHIP' || e.verdict === 'CLEAN') {
       const small = n > 0 && list.every(f => f && f.impact === 'Low') ? 'small ' : '';
-      return { kind: 'ok', title: name + ' says ' + e.verdict + on + after + '.', lines: (!list ? ['The count of notes is Not known.'] : must.length ? ['The report also says that something must change.'] : n ? [n + ' ' + small + (n === 1 ? 'note' : 'notes') + '. Nothing must change.'] : ['No findings.']).concat(findingLines(list || [])) };
+      return { kind: 'ok', title: name + ' says ' + e.verdict + on + after + '.', lines: (!list ? ['The count of notes is Not known.'] : must.length ? ['The report also says that something must change.'] : n ? [n + ' ' + small + (n === 1 ? 'note' : 'notes') + '. Nothing must change.'] : ['No findings.']).concat(findingLines(list || []), model) };
     }
     if (e.verdict === 'FIX FIRST') {
       const split = n > 0 && list.every(f => f && f.part);
       const back = split ? must : list || [], notes = split ? list.filter(f => f.part !== 'must-fix') : [];
       return {
         kind: 'warn', title: name + ' sent it back with ' + (back.length ? back.length + (back.length === 1 ? ' finding' : ' findings') : 'findings') + after + '.',
-        lines: (on ? ['The review was' + on + '.'] : []).concat(back.length ? findingLines(back) : ['The count of findings is Not known.'], notes.length ? [notesOf(notes.length) + ':'] : [], findingLines(notes))
+        lines: (on ? ['The review was' + on + '.'] : []).concat(back.length ? findingLines(back) : ['The count of findings is Not known.'], notes.length ? [notesOf(notes.length) + ':'] : [], findingLines(notes), model)
       };
     }
     return { kind: 'unk', title: name + ' gave a verdict that the app does not know.', lines: [] };
@@ -2687,7 +2730,7 @@ function jobDrawerBody(v, entry, tab, demo, now, copyFailed) {
       (v.readWait ? '<div class="nkbox"><b>The reads of this job fail</b><p>' + esc(v.readWait) + '</p></div>' : '') +
       '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
       '<dt>Where</dt><dd>' + esc(whereWords(v, entry)) + '</dd>' +
-      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Builder</dt><dd>' + esc(builderWords(v, entry)) + '</dd><dt>Model</dt><dd>' + jobModelHTML(v, entry) + '</dd>' +
+      '<dt>Round</dt><dd>' + (v.round ? v.round + ' of 3' : 'Not known') + '</dd><dt>Builder</dt><dd>' + esc(builderWords(v, entry)) + '</dd><dt>Models</dt><dd>' + jobModelsHTML(v, entry) + '</dd>' +
       '<dt>CI runners</dt><dd>' + esc(ciRunnerWords(v, entry)) + '</dd>' +
       '<dt>Item</dt><dd class="mono">' + esc(v.item || 'Not known') + '</dd><dt>Risky path</dt><dd>' + (v.risky ? 'Yes' : 'No') + '</dd>' +
       '<dt>Reason</dt><dd>' + esc(v.statusKnown ? v.reason : v.statusWhy) + '</dd>' + (v.disagree ? '<dt>Labels and status</dt><dd>' + esc(v.disagree) + '</dd>' : '') + '</dl>' +

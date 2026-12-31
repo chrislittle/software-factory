@@ -52,20 +52,24 @@ test('a snapshot file that is not JSON is Not known', async () => {
 
 test('a snapshot of another schema version is Not known, by name', async () => {
   const doc = JSON.parse(SAMPLE_TEXT);
-  doc.schemaVersion = 4;
+  doc.schemaVersion = 5;
   const list = await (await data.snapshotSourceFromText(JSON.stringify(doc))).listRepositories();
-  eq(list.reason, 'The snapshot file has schema version 4. This app reads versions 1, 2 and 3.', 'reason');
+  eq(list.reason, 'The snapshot file has schema version 5. This app reads versions 1, 2, 3 and 4.', 'reason');
   for (const v of [0, '2', null]) { eq(data.checkSnapshot({ schemaVersion: v, repositories: [] }).ok, false, 'version ' + v); }
 });
 
 test('SF-CONTROL-ISSUE-JOBS-1: a version 1 snapshot is still read, as an older tool wrote it', async () => {
   const doc = JSON.parse(SAMPLE_TEXT);
-  eq(doc.schemaVersion, 3, 'the sample is the new version');
+  eq(doc.schemaVersion, 4, 'the sample is the new version');
   doc.schemaVersion = 1;
   for (const r of doc.repositories) { delete r.leftOutIssues; }
   const read = await (await data.snapshotSourceFromText(JSON.stringify(doc))).readRepository('contoso/target');
   eq(read.result, 'ok', 'result');
   eq(read.repository.jobs.length, 8, 'its jobs');
+});
+
+test('SF-MODEL-NEWEST-1: a snapshot of each version that a tool wrote is read', () => {
+  for (const v of [1, 2, 3, 4]) { eq(data.checkSnapshot({ schemaVersion: v, repositories: [] }).ok, true, 'version ' + v); }
 });
 
 test('a snapshot with no repository list, or a bad entry, is Not known', () => {
