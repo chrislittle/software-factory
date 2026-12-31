@@ -504,6 +504,8 @@ test('a value that every object inherits, and an object where a text goes, are N
     ok(!/\[object|function |native code/.test(html), 'no object and no source: ' + (html.match(/.{40}(?:\[object|function |native code)/) || [''])[0]);
   }
   const j = e.jobs.find(x => x.issue === 42);
+  // A run on the head goes before the status: here only the status speaks.
+  e.pullRequests.forEach(x => { x.ciResultRuns = []; });
   Object.assign(j.status.document, { ciRunners: 'constructor' });
   j.status.document.review.verdict = j.status.document.security.verdict = j.status.document.ciResult.result = 'constructor';
   const v = app.boardOf(e).jobs.find(x => x.issue === 42);

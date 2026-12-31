@@ -591,7 +591,7 @@ window.SF_DEMO_SNAPSHOT = {
               "workType": "copilot-coding-agent",
               "ciRunners": "on-demand",
               "review": {
-                "verdict": "fix-first",
+                "verdict": "fix",
                 "commit": "9999999999999999999999999999999999999999",
                 "link": "https://github.com/contoso/example-app/issues/109#issuecomment-10901"
               },
