@@ -1,14 +1,14 @@
 /* SF-REGISTRY-REMOVE-1: a job runs on a work type that is not a builder in
  * the registry (design section 7, A work type taken out of the registry while
  * its jobs run). The free places of a shared limit are then Not known, and
- * the Live view draws no slots for it. One fixture holds builderLimit and the
+ * the opened work type says so, with no count. One fixture holds builderLimit and the
  * module's Get-SfWorkTypeRoom (tests/unit/RegistryRemovedType.Tests.ps1) to
  * one rule: tests/fixtures/shared-limit-room.json.
  */
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { liftPage, modelOf, test, eq, ok, run, REPO } = require('./_harness');
 
 const app = liftPage('src/app/index.html').app;
 const read = f => JSON.parse(fs.readFileSync(path.join(REPO, f), 'utf8'));
@@ -65,13 +65,12 @@ for (const c of CASES) {
   });
 }
 
-test('the Live view shows the words and no slots', () => {
-  const e = entryOf({ running: { 'claude-code-pc-builder': 1, 'old-pc-builder': 1 } });
-  const all = { workType: 'all', show: 'all', q: '' };
-  const st = [].concat(...app.liveStages(app.boardOf(e), e, all).map(s => s.stations)).find(s => s.key === 'building:claude-code-pc-builder');
-  const html = app.stationHTML(st);
-  ok(html.includes(NOT_KNOWN), 'the words');
-  eq(html.includes('class="pips"'), false, 'no slots');
+test('the opened work type says the slots in use, or that they are Not known', () => {
+  const words = running => { const e = entryOf({ running }), m = modelOf(app, e, { type: 'claude-code-pc-builder' }); return app.detailHTML('settings', 'work-types', m).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '); };
+  ok(words({ 'claude-code-pc-builder': 2 }).includes('Slots in use 2 of 4'), 'known');
+  const lost = words({ 'claude-code-pc-builder': 1, 'old-pc-builder': 1 });
+  ok(lost.includes('Slots in use Not known. A job runs on a work type that is not a builder in the registry.'), 'the words: ' + lost);
+  ok(!/Slots in use \d/.test(lost), 'no count');
 });
 
 test('a closed job ticket uses no slot, and a job with no work type label counts by its status', () => {

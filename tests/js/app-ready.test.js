@@ -2,7 +2,7 @@
  *
  * The guard allowed the merge, and the owner makes the merge call. The app
  * reads ownerMerge from the status comment. What is proven here:
- * - Your actions and the job panel show "Ready to merge" and the command,
+ * - Your actions and the job view show "Ready to merge" and the command,
  *   only while the answer is for the head commit of the open pull request;
  * - the command is not trusted: another form, repository, job or pull request
  *   is Not known, and no command shows and none is copied;
@@ -16,7 +16,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { liftConst, liftPage, modelOf, test, eq, ok, run, REPO } = require('./_harness');
 
 const PAGE = 'src/app/index.html';
 const app = liftPage(PAGE).app;
@@ -43,50 +43,46 @@ function ready(change) {
   return entry;
 }
 const viewOf = entry => app.boardOf(entry).jobs[0];
-const panel = (entry, demo) => app.jobDrawerBody(viewOf(entry), entry, 'overview', demo === true);
-const dock = entry => app.dockBody({ known: true, actions: app.actionsOf(app.boardOf(entry)), problems: [], activity: [] }, 'actions', false);
+// Both views of the job, the simple one and Show details, and the list of Jobs.
+const panel = (entry, demo) => [false, true].map(details => app.jobPage(viewOf(entry), modelOf(app, entry, { demo: demo === true, details }))).join('');
+const list = entry => app.listHTML(app.groupsOf('jobs', modelOf(app, entry)), null, 50);
 
-test('Your actions lists the job with "Ready to merge" and the command', () => {
+test('Your actions lists the job with "Ready to merge", and the action has the command', () => {
   const acts = app.actionsOf(app.boardOf(ready()));
-  eq(acts.map(a => [a.issue, a.text, a.command]), [[44, 'Ready to merge. The review and the tests passed on commit 73e8a08.', COMMAND]], 'the action');
-  const html = dock(ready());
-  ok(html.includes('Ready to merge. The review and the tests passed on commit 73e8a08.'), 'the words');
-  ok(html.includes(COMMAND), 'the command');
+  eq(acts.map(a => [a.issue, a.text, a.command]), [[44, 'Ready to merge. The reviewer says SHIP and CI result passed on commit 73e8a08.', COMMAND]], 'the action');
+  const html = list(ready());
+  ok(/Your actions<\/span> <span>1<\/span>[\s\S]*<small>Ready to merge<\/small>/.test(html), 'the row under Your actions');
 });
 
-test('the job panel shows the approved box, its button, and the pill', () => {
+test('the job view shows the action, its button, and the state', () => {
   const html = panel(ready());
-  for (const words of ['<h3>Your action</h3>', 'Waits for you', 'Ready to merge. The review and the tests passed on commit 73e8a08.',
-    'Copy the command. Open PowerShell 7 in your folder of the factory (software-factory). Paste the command and press Enter.']) { ok(html.includes(words), words); }
-  ok(/<button type="button" class="btn pri" data-a="copymerge">Copy the merge command<\/button>/.test(html), 'the button');
-  ok(!html.includes('Act on GitHub'), 'the owner acts in PowerShell, not on GitHub');
-  ok(app.stagePill(viewOf(ready())).includes('Ready to merge'), 'the pill');
-  ok(app.stagePill(viewOf(ready())).includes('p-warn'), 'the pill has the colour of the approved picture');
+  for (const words of ['<h2>Your action</h2>', '<b>Merge</b><span>Waits for you</span>', 'Ready to merge. The reviewer says SHIP and CI result passed on commit 73e8a08.',
+    'Open PowerShell 7 in your folder of the factory (software-factory). Paste the command and press Enter.']) { ok(html.includes(words), words); }
+  ok(/<button type="button" class="btn main" data-a="copymerge">Copy the merge command<\/button>/.test(html), 'the button');
+  ok(!html.includes('Do this on GitHub'), 'the owner acts in PowerShell, not on GitHub');
+  ok(html.includes('<span class="state you">Ready to merge</span>'), 'the state, in the colour of what waits for you');
 });
 
-test('the job is in "Waits for you" of the Live view and in its counts, the same as in Your actions', () => {
+test('the job counts as "Waits for you" at each place that says it, the same as in Your actions', () => {
   const entry = ready();
   const other = JSON.parse(JSON.stringify(entry.jobs[0]));
   Object.assign(other, { issue: 50, labels: ['factory:review', 'factory:needs-owner', 'round:1'], status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
   entry.jobs.push(other);
   const count = e => {
-    const board = app.boardOf(e);
-    const all = { workType: 'all', show: 'all', q: '' };
-    const you = list => list.reduce((n, s) => n + s.stations.filter(x => x.you).reduce((k, x) => k + x.jobs.length, 0), 0);
+    const m = modelOf(app, e), board = m.board;
     return {
-      actions: app.actionsOf(board).length,
-      filter: board.jobs.filter(v => app.matchJob(v, { workType: 'all', show: 'you', q: '' })).length,
+      actions: m.lists.actions.length,
+      search: app.searchJobs(board, 'waits for you', e).length,
       columns: board.columns.reduce((n, c) => n + c.waiting, 0),
-      stages: you(app.liveStages(board, e, all)),
-      places: you(app.placesOf(board, e, all)),
-      marks: board.jobs.filter(v => /data-waits="true"/.test(app.tokHTML(v)) && /ev-you/.test(app.tokHTML(v))).length,
-      trends: Number(/<b>(\d+)<\/b><span>Waits for you now/.exec(app.sTrends({ board }))[1]),
+      steps: board.jobs.filter(v => /s-wait/.test(app.stepsHTML(v))).length,
+      list: (app.groupsOf('jobs', m).find(g => g.key === 'need') || { rows: [] }).rows.length,
+      bar: Number((/title="Your actions">(\d+)/.exec(app.navHTML('jobs', m.lists.actions.length)) || [0, 0])[1]),
+      activity: Number(/<dt>Waits for you<\/dt><dd>(\d+)/.exec(app.activityPage(m))[1]),
     };
   };
-  const want = n => ({ actions: n, filter: n, columns: n, stages: n, places: n, marks: n, trends: n });
+  const want = n => ({ actions: n, search: n, columns: n, steps: n, list: n, bar: n, activity: n });
   eq(count(entry), want(2), 'one job with the label and one job that is ready');
-  ok(app.tokHTML(app.boardOf(entry).jobs[0]).includes('Ready to merge'), 'the mark says ready');
-  ok(app.whereWords(app.boardOf(entry).jobs[0], entry).includes('waits for you'), 'the panel says it too');
+  ok(app.whereWords(app.boardOf(entry).jobs[0], entry).includes('waits for you'), 'the details say it too');
   entry.pullRequests[0].headCommit = 'b'.repeat(40);
   eq(count(entry), want(1), 'a command for an old commit counts nowhere');
 });
@@ -116,9 +112,10 @@ const NOTHING = [
 for (const [name, change] of NOTHING) {
   test('nothing says ready to merge: ' + name, () => {
     const entry = ready(change);
-    const html = panel(entry) + dock(entry) + app.stagePill(viewOf(entry));
+    const html = panel(entry) + list(entry);
     eq(viewOf(entry).ownerMerge, null, 'no command');
-    ok(!/Ready to merge/.test(html), 'no words');
+    // The label itself shows in GitHub issue, Labels: that is not an answer.
+    ok(!/Ready to merge/.test(html.replace(/<h3>Labels<\/h3><p>[^<]*<\/p>/, '')), 'no words');
     ok(!html.includes('copymerge') && !html.includes(COMMAND), 'no button and no command');
   });
 }
@@ -157,11 +154,11 @@ for (const [name, change] of REFUSED) {
     const act = app.actionsOf(app.boardOf(entry))[0];
     ok(/^Ready to merge: Not known\. The app .+\.$/.test(act.text), 'Your actions says why: ' + act.text);
     eq(act.command, null, 'no command');
-    const html = panel(entry) + dock(entry);
-    ok(html.includes('Ready to merge: Not known.'), 'the panel says so');
+    const html = panel(entry) + list(entry);
+    ok(html.includes('Ready to merge: Not known.'), 'the job view says so');
     ok(!html.includes('copymerge'), 'no button');
     ok(!html.includes('Remove-Item') && !html.includes('Merge-SfJob'), 'no command text');
-    ok(!/Ready to merge</.test(app.stagePill(viewOf(entry))), 'the pill does not say ready');
+    ok(!/Ready to merge</.test(html.replace(/<h3>Labels<\/h3><p>[^<]*<\/p>/, '')), 'no place says ready');
   });
 }
 
@@ -179,7 +176,7 @@ test('the repository of the command can have another case: GitHub has one reposi
   eq(viewOf(ready(with1(COMMAND.replace('contoso/target', 'Contoso/Target')))).ownerMerge.known, true, 'known');
 });
 
-test('the demo shows the box with the words of the demo', () => {
+test('the demo shows the action with the words of the demo', () => {
   const html = panel(ready(), true);
   ok(html.includes(global.DEMO.readyToMerge), 'the words of the demo');
   ok(!panel(ready()).includes(global.DEMO.readyToMerge), 'only in the demo');
@@ -187,15 +184,14 @@ test('the demo shows the box with the words of the demo', () => {
 
 // ---- the copy --------------------------------------------------------------------
 
-/* The page with the panel of job 44 open. clipboard is a stand-in. */
+/* The page with job 44 open. clipboard is a stand-in. */
 function openPage(entry, clipboard) {
   const els = {};
   const page = { els, selected: 0, copied: [] };
   const field = { select() { page.selected++; }, focus() { } };
   global.document = {
     getElementById: id => {
-      if (id === 'returns' || id === 'flow') { return null; }
-      if (id === 'mergecommand') { return els.parts && els.parts.innerHTML.includes('id="mergecommand"') ? field : null; }
+      if (id === 'mergecommand') { return els.detail && els.detail.innerHTML.includes('id="mergecommand"') ? field : null; }
       return els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } });
     },
     querySelector: () => null, contains: () => false, activeElement: null, title: '',
@@ -208,7 +204,7 @@ function openPage(entry, clipboard) {
   global.ui = liftConst(PAGE, 'ui');
   Object.assign(global.ui, { source: { kind: 'snapshot' }, list: { result: 'ok', reason: null, repositories: ['contoso/target'] }, repository: 'contoso/target', entry });
   app.paint();
-  app.openDrawer('job', { issue: '44', tab: 'overview' });
+  app.go('jobs', '44');
   return page;
 }
 const press = () => app.onClick({ target: { closest: sel => (sel === '[data-a]' ? { disabled: false, getAttribute: k => (k === 'data-a' ? 'copymerge' : null) } : null) } });
@@ -218,14 +214,14 @@ test('the button copies the exact command, and the page says so', async () => {
   await press();
   eq(page.copied, [COMMAND], 'the clipboard');
   ok(page.els.toasthost.innerHTML.includes('The merge command is in the clipboard.'), 'the message');
-  ok(!page.els.parts.innerHTML.includes('id="mergecommand"'), 'no field');
+  ok(!page.els.detail.innerHTML.includes('id="mergecommand"'), 'no field');
 });
 
 for (const [name, clipboard] of [['the browser refuses the clipboard', async () => { throw new Error('NotAllowedError'); }], ['the browser has no clipboard', undefined]]) {
-  test(name + ': the panel shows the command in a selected field, and nothing says it is copied', async () => {
+  test(name + ': the job view shows the command in a selected field, and nothing says it is copied', async () => {
     const page = openPage(ready(), clipboard);
     await press();
-    const html = page.els.parts.innerHTML;
+    const html = page.els.detail.innerHTML;
     ok(html.includes('id="mergecommand"') && html.includes('readonly') && html.includes('value="' + COMMAND + '"'), 'the field');
     ok(html.includes('The browser did not copy the command. Copy it from this field.'), 'the words');
     eq(page.selected, 1, 'the field is selected');
@@ -249,17 +245,17 @@ test('a command that is Not known after the paint copies nothing', async () => {
   eq(page.copied, [], 'the clipboard');
 });
 
-test('the panel closed before the browser refused: no other panel gets the field', async () => {
+test('the owner opened another page before the browser refused: it does not get the field', async () => {
   let refuse;
   const page = openPage(ready(), () => new Promise((_, no) => { refuse = no; }));
   const done = press();
-  app.closePart('job');
-  page.els.parts.innerHTML = 'what the owner opened next';
+  app.go('settings', 'pause');
+  page.els.detail.innerHTML = 'what the owner opened next';
   refuse(new Error('NotAllowedError'));
   await done;
   eq(page.selected, 0, 'nothing selected');
-  eq(global.ui.drawer, null, 'no panel');
-  eq(page.els.parts.innerHTML, 'what the owner opened next', 'no new paint, which would move the focus');
+  eq(global.ui.copyFailed, null, 'no field waits for later');
+  eq(page.els.detail.innerHTML, 'what the owner opened next', 'no new paint, which would move the focus');
 });
 
 run('app-ready');

@@ -589,7 +589,7 @@ const PLACES = [
 const SETTING_PARTS = [
   { key: 'work-types', label: 'Work types', file: 'registry' },
   { key: 'rules', label: 'Rules', file: null },
-  { key: 'merging', label: 'Merging', file: 'settings' },
+  { key: 'merge', label: 'Merge', file: 'settings' },
   { key: 'safety', label: 'Safety', file: 'settings' },
   { key: 'spend-limits', label: 'Spend limits', file: 'settings' },
   { key: 'ci-runners', label: 'CI runners', file: 'settings' },
@@ -602,8 +602,8 @@ const SETTING_PARTS = [
  * sentence that says what the field does. The part releases is the page
  * Releases. A field with no line here is on no page, and a test fails. */
 const SETTING_PLACES = {
-  factoryMergesByItself: ['merging', 'The guard checks each merge.'],
-  mergeCall: ['merging', 'The part that merges the pull request.'],
+  factoryMergesByItself: ['merge', 'The guard checks each merge.'],
+  mergeCall: ['merge', 'The part that merges the pull request.'],
   owners: ['safety', 'The labels of these GitHub accounts on the control issue count.'],
   trustedSources: ['safety', 'The factory uses the comments of these accounts only.'],
   controlIssue: ['safety', 'The GitHub issue that holds the pause label.'],
@@ -2146,7 +2146,7 @@ function settingSummary(key, m) {
     return on + (on === 1 ? ' work type is On' : ' work types are On');
   }
   if (key === 'rules') { return 'Routing rules, version rules'; }
-  if (key === 'merging') { return s.known ? (s.doc.factoryMergesByItself === false ? 'You merge' : value('factoryMergesByItself')) : 'Not known'; }
+  if (key === 'merge') { return s.known ? (s.doc.factoryMergesByItself === false ? 'You merge' : value('factoryMergesByItself')) : 'Not known'; }
   if (key === 'safety') { return 'Risky paths, owners'; }
   if (key === 'spend-limits') {
     if (!s.known) { return 'Not known'; }
@@ -2233,14 +2233,19 @@ function canPause(m) {
   return m.sourceKind === 'server' || m.demo === true;
 }
 
-/* The bands under the top bar, on every page: the demo, and the pause. */
+/* The bands under the top bar, on every page: the demo, a newest read that
+ * failed (the page then shows the view before it), and the pause. A phone
+ * shows them also while a job is open, when it does not show the list. */
 function bandsHTML(m) {
-  return (m.demo === true ? demoNoticeHTML() : '') + (m.paused === true ? '<div class="paused" role="status"><p><b>The factory is paused.</b> The coordinator starts no worker, and the guard refuses each merge.</p>' +
+  const readAt = m.entry ? m.entry.readAt : null;
+  return (m.demo === true ? demoNoticeHTML() : '') +
+    (m.failed && readAt ? '<div class="paused" role="status"><p><b>' + esc(REFRESH.failed) + '</b> ' + esc(m.failed) + ' This is the view before it. <span data-age="' + esc(readAt) + '">' + esc(lastReadWords(readAt, m.now)) + '</span>.</p></div>' : '') +
+    (m.paused === true ? '<div class="paused" role="status"><p><b>The factory is paused.</b> The coordinator starts no worker, and the guard refuses each merge.</p>' +
     (canPause(m) ? '<button type="button" class="btn" data-open="pause">Remove the pause</button>' : '') + '</div>' : '');
 }
 
-/* The foot of the list, on every page: the source, the age of the read, a
- * newest read that failed with why, and the pause. The pause is Not known
+/* The foot of the list, on every page: the source, the age of the read, and
+ * the pause. The pause is Not known
  * until Start-SfApp answers an action, and again while an action runs or after
  * the owner applies a repository, also the same one (SF-APP-PAUSE-STATE-1). */
 function footHTML(m) {
@@ -2249,8 +2254,7 @@ function footHTML(m) {
     : m.sourceKind === 'server' && readAt ? '<span data-age="' + esc(readAt) + '" title="The read of GitHub started at ' + esc(fmtTime(readAt)) + '">' + esc(lastReadWords(readAt, m.now)) + '</span>'
       : readAt ? 'The read of GitHub started at ' + esc(fmtTime(readAt)) + '.' : 'GitHub read: Not known.' + (m.readsAgain === true ? ' ' + esc(REFRESH.again) : '');
   const pause = m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known';
-  return (m.failed && readAt ? '<p class="amber"><b>' + esc(REFRESH.failed) + '</b> ' + esc(m.failed) + ' This is the view before it.</p>' : '') +
-    '<p>' + read + (m.readsAgain === true ? ' <button type="button" class="link" data-a="read">Read again</button>' : '') + '</p>' +
+  return '<p>' + read + (m.readsAgain === true ? ' <button type="button" class="link" data-a="read">Read again</button>' : '') + '</p>' +
     '<p>Source: ' + esc(source) + '. Pause: ' + pause + (pause !== 'Not known' && m.pausedAt ? ' at ' + esc(localTime(m.pausedAt, m.now)) : '') + '.</p>';
 }
 
@@ -2508,7 +2512,7 @@ function workTypesPart(m) {
   if (!w.known) { return nkYet('Not known', w.why); }
   const row = r => '<tr class="' + (r.state === 'On' ? 'on' : '') + '"><th scope="row"><button type="button" class="link name" data-a="type" data-v="' + esc(r.key) + '" aria-expanded="' + (m.type === r.key) + '">' + esc(r.name) + '</button><small>' + esc(r.runsOn) + '</small></th><td>' + esc(r.model) + '</td><td>' + esc(r.state) + '</td><td>' + esc(r.proof) + '</td></tr>' +
     (m.type === r.key ? '<tr class="opened"><td colspan="4">' + typeHTML(r, m) + '</td></tr>' : '');
-  return '<p class="intro">Select a work type to see each of its values.</p>' + w.groups.map(g => '<div class="crew"><table><thead><tr><th scope="col"><h2>' + esc(g.label) + '</h2></th><th scope="col">Model</th><th scope="col">State</th><th scope="col">Proof</th></tr></thead><tbody>' + g.rows.map(row).join('') + '</tbody></table></div>').join('');
+  return '<p class="intro">Select a work type to see each of its values. The model: ' + esc(MODEL_WORDS.short.charAt(0).toLowerCase() + MODEL_WORDS.short.slice(1)) + '.</p>' + w.groups.map(g => '<div class="crew"><table><thead><tr><th scope="col"><h2>' + esc(g.label) + '</h2></th><th scope="col">Model</th><th scope="col">State</th><th scope="col">Proof</th></tr></thead><tbody>' + g.rows.map(row).join('') + '</tbody></table></div>').join('');
 }
 
 /* Settings, Rules: which builder gets a job, the complexity, the versions. */
@@ -2562,7 +2566,7 @@ function settingsPage(key, m) {
   const plain = () => setsHTML(settingSets(m.entry, key), details);
   const body = {
     'work-types': () => workTypesPart(m), rules: () => rulesPart(m), repository: () => repositoryPart(m), connections: () => connectionsPart(m), pause: () => pausePart(m),
-    merging: () => plain() + setsHTML([{ name: 'Rounds', what: 'After this round, the factory stops and the job waits for you.', value: '3, fixed' }], details),
+    merge: () => plain() + setsHTML([{ name: 'Rounds', what: 'After this round, the factory stops and the job waits for you.', value: '3, fixed' }], details),
     // The factory's own list shows also when the settings are not read.
     safety: () => plain() + setsHTML([{ name: 'The risky paths of the factory', what: 'A change to one of them always needs the security pass. The settings file cannot remove one.', value: RISKY_PATH_FLOOR }], details),
     'spend-limits': plain,

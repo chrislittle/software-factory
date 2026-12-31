@@ -8319,7 +8319,7 @@ left. What the owner selects in the list is open on the right.
 | Backlog | The job tickets at To sort and at Ready | The job view |
 | Releases | The version in work, and the released versions | The checks and the steps of the release |
 | History | Activity, then the ended jobs by day | The job view, or the activity with the counts |
-| Settings | Work types, Rules, Merging, Safety, Spend limits, CI runners, Repository, Connections, Pause | The values of that part |
+| Settings | Work types, Rules, Merge, Safety, Spend limits, CI runners, Repository, Connections, Pause | The values of that part |
 
 - **Simple first.** What is open starts in a simple view. One control, Show
   details, opens the rest. Hide details and Escape close it.

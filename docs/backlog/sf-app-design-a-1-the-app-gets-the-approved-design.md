@@ -68,7 +68,8 @@ bar and of the job panel. "Details" is what Show details opens.
 | Status bar | Count of Your actions | The count beside Jobs in the top bar, on each page; Jobs, group Your actions |
 | Status bar | CI result of main | Releases, first box, Not known yet |
 | Status bar | Count of reads that are Not known | Settings, Connections, in its row and in its table; each one is in Problems too |
-| Status bar | Source, time of the read, a failed newest read with why | Foot of the list, on each page |
+| Status bar | Source, time of the read | Foot of the list, on each page |
+| Status bar | A failed newest read, with why | A band under the top bar, on each page |
 | Status bar | Search over all job tickets and pull requests | The field Find a job, on Jobs, Backlog and History |
 | Navigation | 13 entries, count of open jobs | Five entries; Jobs has a count for each group; History, Activity has the count of open job tickets |
 | Live view | Each job at its stage | Jobs, by group; the job view shows its step |
