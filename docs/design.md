@@ -3721,7 +3721,10 @@ of the action was read at the pinned commit):
   skill of the target.
 - `--max-turns 10`, and `--model claude-opus-5-6`, the model that the
   catalogue names. The id names one fixed version of the model, not an alias
-  (section 7, The Claude models and their ids).
+  (section 7, The Claude models and their ids). The decider does not ask for
+  the newest model yet (SF-MODEL-NEWEST-1): the version of Claude Code decides
+  what the alias `opus` gives, and the Claude Code of the pinned action gives
+  Opus 5.5 for it (What stays open, below). A step back to 5.5 is not allowed.
 - The workflow never sets `show_full_output` or `display_report`: the output
   can hold text of the job, and a log of a public repository is public.
 
@@ -3750,7 +3753,10 @@ which secrets of the environment go to the runner.
   the limits of this workflow, ran Claude Opus 5.6, read one file and wrote
   the answer. It printed the line `unrecognized_model` first. A run with
   2.1.345 in the workflow is not measured. If it fails, the answer is not
-  sure and the job waits for the owner (SF-DECIDER-ACTION-VERSION-1).
+  sure and the job waits for the owner (SF-DECIDER-ACTION-VERSION-1). When a
+  release installs 2.1.354 or later, that item moves the pin and gives the
+  decider `--model opus` in the same change. From then on, the decider moves to
+  a newer model when the pin moves, not on the day of Anthropic's release.
 - When main moves while a run waits or works, the run refuses, and the job
   waits for the owner after 30 minutes (SF-DECIDER-MAIN-MOVED-1).
 - A model with no file tool at all is a narrower choice: the data goes in the
@@ -5395,14 +5401,16 @@ CI runners in its settings file (section 9), not from the factory.
 | Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.6 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
 | GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, which starts from an issue assignment | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
-| Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.6 | Anthropic's cloud | One per issue |
-| Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.6 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
-| Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.6 | as the Independent reviewer | One per item in review on a risky path |
+| Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Newest Claude Opus | Anthropic's cloud | One per issue |
+| Independent reviewer (to be proven) | the target's reviewer agent | Newest Claude Opus | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
+| Security reviewer (to be proven) | the target's security reviewer agent | Newest Claude Opus | as the Independent reviewer | One per item in review on a risky path |
 | Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | GitHub chooses the models, about $10 for each review | A GitHub Actions job | One per pull request |
 | Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | To be proven, in the review bake-off | One per item in review |
 
 **The Claude models and their ids** (SF-MODELS-5-6-1; pages read 2026-12-31).
-The catalogue names Claude Opus 5.6 for each Claude work type.
+The catalogue names "Newest Claude Opus" for each work type that a Claude cloud
+scheduled task runs (The newest Claude model, below). It names Claude Opus 5.6
+for each other Claude work type.
 
 - The ids are `claude-opus-5-6` and `claude-sonnet-5-6`. The 5.5 models are
   still active, so a target whose registry names Claude Opus 5.5 still works
@@ -5418,6 +5426,69 @@ The catalogue names Claude Opus 5.6 for each Claude work type.
   carefully tuned mix of models" and names none
   (https://docs.github.com/en/copilot/concepts/agents/code-review).
 
+**The newest Claude model** (SF-MODEL-NEWEST-1; the owner's rule of 2026-12-30).
+The factory fixes no model version for a Claude worker in Anthropic's cloud. The
+worker uses the newest version of its family, and moves up by itself.
+
+- **The choice.** The field `model` of the registry holds one of two forms.
+  "Newest Claude <Family>", for example "Newest Claude Opus", asks for the
+  newest version of that family. One exact id, for example `claude-opus-5-6`,
+  locks that version, and nothing in the factory changes it. The default is
+  "Newest Claude Opus". The field is free text, so the schema has no new field
+  and no new version. A registry with "Claude Opus 5.6" still works: that is one
+  exact version too.
+- **What makes it work.** The model field of a Claude cloud scheduled task takes
+  the name of a family. Measured in the sandbox on 2026-12-31: a task whose
+  field `job_config.ccr.session_context.model` held `opus` ran, and the log of
+  its session named `claude-opus-5-6`, with Claude Code 2.1.358. Not measured:
+  the words `sonnet`, `haiku` and `fable`, and the day of a real release. Claude
+  Code's page says that its aliases "update over time"
+  (https://code.claude.com/docs/en/model-config.md, read 2026-12-31).
+- **Who writes it.** No factory code makes or changes a task. The person who
+  makes the task writes the word in it (`src/routines/README.md`, The model of
+  each task). No code compares the task with the registry. So a change of the
+  choice needs both: the registry and the task.
+- **Never another family.** The name of a family gives a version of that family
+  only. The price and the use of the families differ, so only the owner changes
+  the family.
+
+What this choice gives up. The maintainer decided it on 2026-12-31. The factory
+has no list of the models, no timer that reads one, and no test request before a
+move:
+
+- Each session takes its model at its start. So a job can start on one version
+  and end on a newer one: the builder on the old one, the reviewer on the new
+  one.
+- Nobody tests a new version first. If a new version does not work for the
+  account, each cloud worker can fail until the owner locks the last exact id.
+- The name can give an older version. The page names one such case for
+  Anthropic's own API: an organization that does not allow the newest version.
+- The factory does not know the day of a move. It sees the move only in the
+  record of the next job.
+
+**The record names the model used** (SF-MODEL-NEWEST-1). So the record must tell
+the truth. The model comes from the session's own log, never from the registry,
+and never from what a model says about itself.
+
+- `Read-SfSessionModel` finds the log by the id of the session, which Claude
+  Code gives to each command in `CLAUDE_CODE_SESSION_ID`
+  (https://code.claude.com/docs/en/env-vars.md, read 2026-12-31). It takes the
+  model of the last answer of the main session.
+- Only one form passes: `claude-`, then lower-case letters, digits and dashes,
+  at most 64 characters. No log, two logs, a line that it cannot read, or
+  another form is Not known. Claude Code's page says that the form of the log
+  "is internal to Claude Code and changes between versions"
+  (https://code.claude.com/docs/en/sessions.md, read 2026-12-31). So Not known
+  can come back with a new version of Claude Code.
+- The model decides nothing. A worker with a model that is Not known starts as
+  before.
+- The record names the model at the start of the session. Claude Code can move a
+  session to another model later, and no record says so yet
+  (SF-MODEL-SWITCH-RECORD-1).
+- Not built yet: the line in the claim comment, and the model in the control
+  panel (SF-MODEL-NEWEST-1). That the log is there at the moment of the claim is
+  not measured in a cloud session.
+
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
 
@@ -5427,8 +5498,8 @@ type is meant to use. No code of the factory reads that field to start a
 worker, and no start gives a model to its tool. So each tool uses the model
 that is set in the tool itself:
 
-- a Claude cloud scheduled task: the model in the task's settings on
-  claude.ai;
+- a Claude cloud scheduled task: the model in the task's settings, which can
+  be the name of a family (The newest Claude model, above);
 - Claude Code on the PC: the `model` line of the agent file, or the default
   of Claude Code;
 - the Copilot cloud agent: Auto, when the assignment call names no model;
@@ -5436,7 +5507,7 @@ that is set in the tool itself:
   SF-COPILOT-CLI-1, an organization setting fixed the model.
 
 SF-MODEL-CHOICE-1 lists the documentation page of each tool, read 2026-11-30,
-and makes the field take effect. Until then, the app and the user guide say
+and makes the field take effect for each tool but the cloud scheduled task. Until then, the app and the user guide say
 beside each model that the factory does not use it yet to start a worker
 (SF-APP-HONEST-1). One rule reads
 the field today: the model family of a work type (below). It gives the owner
@@ -5681,7 +5752,8 @@ measured:
 - the field is cut at each comma and each " and ". Each part must be one
   model name as its maker writes it, or one model id as a tool takes it;
 - parts that are all Claude models (`Claude Opus 5.6`) give the family
-  Claude;
+  Claude. "Newest Claude Opus" does too: it asks for a version of one Claude
+  family (SF-MODEL-NEWEST-1);
 - parts that are all GPT models (`GPT-6.1 Sol`) give the family GPT;
 - parts that are all Gemini models (`Gemini 4 Carbon`, `Gemini 2.5
   Flash-Lite`) give the family Gemini (SF-MODEL-FAMILY-GEMINI-1);
@@ -5690,9 +5762,13 @@ measured:
   lower-case letters only, and is never a maker's name or "or" or "and", so
   one id cannot name two makers. The words of a Gemini name follow the same
   rule. `claude-opus-4.6` gives Claude, `gpt-5.4` gives GPT, and
-  `gemini-4-carbon` gives Gemini. An id with a dash inside the version
-  (`claude-opus-4-6`) is Not known (SF-MODEL-FAMILY-NAMES-1). The item file names the pages
+  `gemini-4-carbon` gives Gemini. The item file names the pages
   of Google and GitHub that show these forms, and the date they were read;
+- a Claude id as Anthropic writes it has dashes in its version, and can end in a
+  date: `claude-opus-5-6` and `claude-haiku-4-5-20251001` give Claude
+  (https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md,
+  read 2026-12-31). An id of another maker with a dash inside the version is Not
+  known (SF-MODEL-FAMILY-NAMES-1);
 - anything else is Not known: models of two makers, a maker with no
   version ("Gemini", "gpt"), "to be measured", "No model", or other words.
 

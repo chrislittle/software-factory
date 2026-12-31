@@ -9,6 +9,38 @@ The coordinating session makes and changes each routine on claude.ai, after
 the review of the branch that changes its prompt. No factory code makes or
 changes a routine.
 
+## The model of each task
+
+This section is for the four prompts below. The factory fixes no version of a
+model for a cloud scheduled task (design section 7, The newest Claude model;
+SF-MODEL-NEWEST-1). The registry of the target says which model the owner wants,
+in the field `model` of the work type. Write the matching value in the model
+field of the task:
+
+| `model` in the registry | Model field of the task | What the task uses |
+|---|---|---|
+| Newest Claude Opus | `opus` | The newest Opus. This is the default. |
+| Newest Claude Sonnet | `sonnet` | The newest Sonnet |
+| Newest Claude Haiku | `haiku` | The newest Haiku |
+| Newest Claude Fable | `fable` | The newest Fable |
+| `claude-opus-5-6` | `claude-opus-5-6` | This one version, until you change it |
+
+- The field is `job_config.ccr.session_context.model` of the task. Only `opus` is
+  measured: a sandbox task with it ran on 2026-12-31, and its session used
+  `claude-opus-5-6`. The other words are names of Claude Code
+  (https://code.claude.com/docs/en/model-config.md, read 2026-12-31), and they
+  are to prove in a task.
+- Nobody checked if the model selector on claude.ai offers a family with no
+  version. If it does not, use `/schedule update` in Claude Code, and ask for
+  the word in this field. Then read the task back, and make sure that the field
+  holds the word and not a version.
+- Change the model between two jobs, never while a worker runs.
+- To lock one version, write its exact id in the registry with a pull request,
+  and in the field of the task. The factory does not compare the two.
+- A task moves to a newer version by itself, on the day that Anthropic moves the
+  name. The factory does not test that version first. If the cloud workers fail
+  after a move, lock the last version that worked.
+
 ## The coordinator routine
 
 One routine for each target repository.
@@ -23,6 +55,7 @@ One routine for each target repository.
   starts a run from the owner's Claude plan. The owner limits comments to
   collaborators (design section 13, The comment limit). The routine itself
   does not stop a stranger (SF-STRANGER-RUNS-2).
+- Model: `opus`, or the owner's choice (The model of each task, above).
 - Tools: Bash, Read, Glob and Grep.
 - Connectors: none. Make the routine with `clear_mcp_connections: true`.
 - Environment: the "Default" cloud environment. The coordinator needs
@@ -57,6 +90,7 @@ The reviewers have their own prompts (The cloud reviewer tasks, below).
 - Trigger: the target's issue events, the action `labeled` only, with the
   filter "issue labels include `start:<kind>`" (measured in factory-sandbox
   on 2026-12-04, SF-WORKER-START-CLOUD-1). No schedule.
+- Model: `opus`, or the owner's choice (The model of each task, above).
 - Tools: Bash, Read, Glob, Grep, Edit and Write.
 - Environment: the "Default" cloud environment, or another cloud environment
   that the owner names. Its network must let the session get to each address
@@ -149,6 +183,7 @@ Make each task with these values:
 6. Environment: the "Default" cloud environment, or another cloud
    environment that the owner names. A reviewer downloads only the pinned
    PowerShell file.
+7. Model: `opus`, or the owner's choice (The model of each task, above).
 
 The start, status and stop scripts must be on the default branch of the
 target. The bootstrap writes them. Their templates are in

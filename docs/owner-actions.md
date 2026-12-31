@@ -779,6 +779,30 @@ and what waits for it.
         session recommends the check of that diff, and the security pass.
     - What waits: nothing. Until you decide, the rules stay as they are.
 
+22. **Set the model of each Claude cloud scheduled task to the newest Claude Opus**
+    (SF-MODEL-NEWEST-1, design section 7, The newest Claude model).
+    - What was found: a cloud scheduled task can hold the name of a model family
+      in place of one version. Then Anthropic decides the version, and each new
+      session uses the newest one.
+    - Who does it: the build session does it for the sandbox. For your own
+      target, you do it, because no factory code changes a cloud scheduled task.
+    - Do this between two jobs, while no worker runs.
+
+    1. Open the list of tasks: https://claude.ai/code/routines.
+    2. Write down each task of the target: the builder, the reviewer, the
+       security reviewer, and the coordinator if you use that one.
+    3. In Claude Code, run `/schedule update`.
+    4. For each task, ask Claude to set the model field
+       `job_config.ccr.session_context.model` to `opus`.
+    5. Ask Claude to read the task back. The field must hold `opus`, with no
+       version.
+
+    - To lock one version, use its exact id in step 4, for example
+      `claude-opus-5-6`. Write the same id in the field `model` of the work type
+      in `.factory/work-types.json`, with a pull request.
+    - The model selector on claude.ai is not checked for a family with no version.
+    - What waits: nothing. A task that holds a version keeps that version.
+
 ## Done
 
 - 2026-12-24: the owner decided that a change to the rule files of this

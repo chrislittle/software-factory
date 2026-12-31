@@ -266,6 +266,10 @@ Work types shows each kind of builder, reviewer, coordinator, decider and securi
 ![The Work types screen of the demo. A table of builders with their product, model, where each runs, the CI runners, the open jobs, the limit and the state.](images/guide/work-types.png)
 
 - Each row shows the product, the model, where it runs, the CI runners, the open jobs now and the limit.
+- **Newest Claude Opus** means that the worker uses the newest version of that family. When Anthropic brings a newer version, the next worker uses it. The factory never changes to another family by itself.
+- To lock one version, write its exact id in the field `model` of the work type, for example `claude-opus-5-6`. Write the same id in the model field of the cloud scheduled task. [The model of each task](../src/routines/README.md#the-model-of-each-task) gives the values.
+- Each worker takes its model when it starts. So one job can have a builder on one version and a reviewer on a newer one.
+- The decider uses one exact version, Claude Opus 5.6, for now. [Coming](backlog/sf-decider-action-version-1-the-pinned-claude-action-is-older-than-opus-5-6-needs.md).
 - The model is a label for now. The column says "Not used by the factory yet to start a worker". The factory does not give the model to the tool yet. Each tool uses the model that is set in the tool itself. [Coming](backlog/sf-model-choice-1-the-owner-model-choice-takes-effect.md).
 - **On** means that the work type is on in the registry.
 - **To prove** means that no probe measured the work type yet.
@@ -363,7 +367,7 @@ The panel has three tabs:
 1. **Overview.**
    - **Your action** shows when the job waits for you, with the reason.
    - **Now** shows the stage, where the job is, the round, the builder, the model, the CI runners, the item, the risky path and the reason.
-   - The model is the label of the work type. It is not a record of the model that ran.
+   - The model is the label of the work type. It is not a record of the model that ran. [Coming](backlog/sf-model-newest-1-claude-workers-follow-the-newest-model.md).
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
    - **On GitHub** shows the job ticket and its pull requests.
 2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.
