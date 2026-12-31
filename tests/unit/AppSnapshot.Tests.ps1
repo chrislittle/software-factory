@@ -557,7 +557,8 @@ Describe 'app snapshot: the control issue and the lock issue are no job tickets 
 
     It 'the count of requests starts again at each read: Start-SfApp makes many reads in one process (SF-APP-ONE-JOB-1)' {
         Mock -ModuleName SoftwareFactory Invoke-SfAppSnapshotRead {
-            $script:SfAppReadRequests++
+            # The counter is the module's own, as the real read counts.
+            InModuleScope SoftwareFactory { $script:SfAppReadRequests++ }
             [pscustomobject]@{ Ok = $false; Data = $null; Reason = 'GitHub refused the read: HTTP 403.'; NotFound = $false }
         }
         $counts = @(1..2 | ForEach-Object { InModuleScope SoftwareFactory { (Read-SfAppSnapshotReads -Repository 'contoso/target').gitHubRequests } })
