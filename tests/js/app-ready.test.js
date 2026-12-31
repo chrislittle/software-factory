@@ -6,6 +6,8 @@
  *   only while the answer is for the head commit of the open pull request;
  * - the command is not trusted: another form, repository, job or pull request
  *   is Not known, and no command shows and none is copied;
+ * - the pull request is the job's own one, as the snapshot names it: the text
+ *   "Closes #<issue>", that anybody can write, decides nothing;
  * - the label ready-to-merge alone shows nothing;
  * - the button copies the exact command, and a browser that refuses the
  *   clipboard shows the command in a selected field;
@@ -29,7 +31,7 @@ function ready(change) {
   const entry = JSON.parse(JSON.stringify(SAMPLE.repositories[0]));
   const p = {
     entry,
-    job: { issue: 44, title: 'SF-DEMO-44: a demo item', link: 'https://github.com/contoso/target/issues/44', open: true, labels: ['factory:ci', 'round:1', 'ready-to-merge'], updatedAt: null },
+    job: { issue: 44, title: 'SF-DEMO-44: a demo item', link: 'https://github.com/contoso/target/issues/44', open: true, labels: ['factory:ci', 'round:1', 'ready-to-merge'], updatedAt: null, events: [], pullRequest: { result: 'one', number: 90 } },
     doc: Object.assign(JSON.parse(JSON.stringify(STATUS)), { issue: 44, state: 'ci', needsOwner: false, reason: 'The guard allowed the merge.', ownerMerge: { commit: HEAD, pullRequest: 90, command: COMMAND } }),
     pull: Object.assign({}, entry.pullRequests[0], { number: 90, state: 'open', draft: false, headCommit: HEAD, closesIssues: [44], mergedAt: null }),
   };
@@ -37,7 +39,7 @@ function ready(change) {
   if (change) { change(p); }
   p.job.status = { result: 'ok', document: p.doc, reason: null, commentLink: null, updatedAt: null };
   entry.jobs = [p.job];
-  if (entry.pullRequests) { entry.pullRequests = p.pull ? [p.pull] : []; }
+  if (p.more) { entry.pullRequests = [p.pull, p.more]; } else if (entry.pullRequests) { entry.pullRequests = p.pull ? [p.pull] : []; }
   return entry;
 }
 const viewOf = entry => app.boardOf(entry).jobs[0];
@@ -142,7 +144,9 @@ const REFUSED = [
   ['a command that is no text', with1(44)],
   ['a commit that is no commit', p => { p.doc.ownerMerge.commit = 'main'; p.pull.headCommit = 'main'; }],
   ['ownerMerge that is no object', p => { p.doc.ownerMerge = COMMAND; }],
-  ['a pull request that does not name the job ticket', p => { p.pull.closesIssues = [45]; }],
+  ['a pull request that is not the one of the job, with the text "Closes #44"', p => { p.job.pullRequest = { result: 'none', number: null }; }],
+  ['a job whose own pull request is another one', p => { p.job.pullRequest.number = 91; p.more = Object.assign({}, p.pull, { number: 91 }); }],
+  ['a snapshot that does not name the pull request of the job', p => { delete p.job.pullRequest; }],
   ['a pull request that is not in the read', p => { p.pull = null; }],
   ['a head commit that was not read', p => { p.pull.headCommit = null; }],
   ['pull requests that could not be read', p => { p.entry.pullRequests = null; }],
@@ -160,6 +164,16 @@ for (const [name, change] of REFUSED) {
     ok(!/Ready to merge</.test(app.stagePill(viewOf(entry))), 'the pill does not say ready');
   });
 }
+
+test('a pull request of the job that is Not known and one that is another have their own reasons', () => {
+  const why = change => viewOf(ready(change)).ownerMerge.why;
+  eq(why(p => { delete p.job.pullRequest; }), 'The app does not know the pull request of this job.', 'Not known');
+  eq(why(p => { p.job.pullRequest = { result: 'none', number: null }; }), 'The app found a merge command for another repository, job or pull request.', 'another one');
+});
+
+test('the own pull request of the job counts, also when its text does not name the job ticket', () => {
+  eq(viewOf(ready(p => { p.pull.closesIssues = []; })).ownerMerge.known, true, 'known');
+});
 
 test('the repository of the command can have another case: GitHub has one repository for both', () => {
   eq(viewOf(ready(with1(COMMAND.replace('contoso/target', 'Contoso/Target')))).ownerMerge.known, true, 'known');

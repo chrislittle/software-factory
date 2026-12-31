@@ -422,6 +422,19 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         @(Get-SfTestFirstLines -Hub $script:h -Prefix 'end worker ').Count | Should -Be 0
     }
 
+    It 'the claim names no Claude session, whatever the environment holds (SF-APP-ONE-JOB-1)' {
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        $before = [Environment]::GetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID')
+        try {
+            [Environment]::SetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID', 'cse_Example01ABCDEF')
+            (Invoke-SfTestRun).Start | Should -BeTrue
+        }
+        finally { [Environment]::SetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID', $before) }
+        $claim = @($script:h.comments | Where-Object { ([string]$_.body).StartsWith('claim worker ') })
+        $claim.Count | Should -Be 1
+        $claim[0].body | Should -Not -Match 'Session'
+    }
+
     It 'the claim of the run counts: it carries the owner''s login with no GitHub App, as the token posts it' {
         $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         $null = Invoke-SfTestRun

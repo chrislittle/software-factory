@@ -131,19 +131,25 @@ function Invoke-SfAppWorkerRequest {
         Get-SfAppRequestDeadline. At the limit the worker stops the request,
         and the answer is New-SfAppTimeoutAnswer. A request that throws gives
         HTTP 500.
+        -ActionWaits says whether an owner action waits (the loop gives it).
+        It stops GET /api/snapshot only: a read can start again at any time.
+        An owner action never stops, or nobody would know what it wrote
+        (SF-APP-ONE-JOB-1).
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][object]$Worker,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Request,
         [Parameter(Mandatory)][System.Collections.IDictionary]$Session,
-        [Parameter(Mandatory)][datetime]$Until
+        [Parameter(Mandatory)][datetime]$Until,
+        [Parameter()][AllowNull()][scriptblock]$ActionWaits
     )
+    $stopWhen = if ((Get-SfAppRequestCheck -Request $Request -Session $Session).Outcome -ceq 'snapshot') { $ActionWaits } else { $null }
     $deadline = Get-SfAppRequestDeadline -Until $Until
     # The worker's GitHub call gets the same deadline (SF-RETRY-1): a retry
     # wait that would pass it is not made, so the read ends Not known before
     # the limit stops the request.
-    $run = Invoke-SfAppOnWorker -Worker $Worker -Until $deadline -Arguments @($Request, $Session, $deadline) -Script {
+    $run = Invoke-SfAppOnWorker -Worker $Worker -Until $deadline -StopWhen $stopWhen -Arguments @($Request, $Session, $deadline) -Script {
         param($r, $s, $d)
         & (Get-Module SoftwareFactory) {
             param($r, $s, $d)
@@ -152,6 +158,7 @@ function Invoke-SfAppWorkerRequest {
             finally { Set-SfGitHubDeadline -Until $null }
         } $r $s $d
     }
+    if ($run.Stopped) { return (New-SfAppTextAnswer -Status 503 -Text 'Not known: Start-SfApp stopped the read, because an owner action came first. Read again.') }
     if ($run.TimedOut) { return (New-SfAppTimeoutAnswer -Request $Request) }
     if ($run.Result -is [System.Collections.IDictionary]) { return $run.Result }
     New-SfAppTextAnswer -Status 500 -Text 'Start-SfApp could not answer the request.'

@@ -143,6 +143,12 @@ The top bar has these parts, from the left:
 After the source, the top bar says when the page read GitHub.
 In the demo, it says the date of the example data.
 
+**The page reads again by itself.** This is true for the page of `Start-SfApp -Repository`.
+The top bar says "Last read <n> seconds ago". The page waits at least 30 seconds between two reads.
+It waits longer when the target has many jobs, or when no job is open.
+It reads only while your browser shows the page.
+If the newest read fails, the page keeps the last good view. It says that the newest read failed, and why.
+
 **The pause in the real page.** The page does not read the pause when it opens.
 So the pause shows Not known until you click Pause and choose an action.
 While the action runs, the pause shows Not known. Then it shows the answer.
@@ -335,7 +341,7 @@ Connections shows the source that the page reads, each read with its time, and t
 
 - Each row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
 - **Not known** is its own state. It does not mean connected, and it does not mean failed.
-- The page shows what GitHub said at the read time. Reload the page to read again.
+- The page shows what GitHub said at the read time. The page of `Start-SfApp -Repository` reads again by itself. For a snapshot file, reload the page to read the file again.
 - **Not known yet:** the sign-ins, the tokens and the local tools. The page checks only its own reads. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
 
 ### Settings
@@ -365,11 +371,16 @@ The panel opens at the side of the page. Click **Close**, or press Escape, to cl
 The panel has three tabs:
 
 1. **Overview.**
-   - **Your action** shows when the job waits for you, with the reason.
+   - **The steps** are Sort, Build, Review, CI and Merge. The page marks the step where the job is now. The step has the warn colour when it waits for you.
+   - **Your action** shows when the job waits for you, with the reason. For a job that is ready to merge, it has the button of [Merge a job](#merge-a-job).
+   - **The worker now** shows which worker runs, since when, and what happens next. It says so when nothing waits for you. If the labels of the job ticket are wrong, it says what is wrong.
+   - **What happened to this job** shows each event, the newest first, with the time of your PC. A worker that ended has one line, with its duration. It shows each verdict with its findings, the CI result and the merge. It shows the CI result of the newest commit only.
+   - **Open the session** opens the session of a worker in Anthropic's cloud. You must sign in to Claude. A job from an older factory has no such link.
+   - **An extra session** is a session that no worker needs. It stops by itself, and you do nothing.
    - **Now** shows the stage, where the job is, the round, the builder, the model, the CI runners, the item, the risky path and the reason.
    - The model is the label of the work type. It is not a record of the model that ran. [Coming](backlog/sf-model-newest-1-claude-workers-follow-the-newest-model.md).
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
-   - **On GitHub** shows the job ticket and its pull requests.
+   - **On GitHub** shows the job ticket and its pull request. Anybody can write in a pull request that it closes a job ticket. The page lists such a pull request too, and says that it is not the factory's.
 2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.
 3. **Backlog file.** The item ID. The item file itself is Not known yet: the status comment holds the item ID only, not the file name.
 
@@ -449,7 +460,8 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 1. Open the control panel with `Start-SfApp -Repository <owner>/<repo>`.
 2. Open the Live view. Find each job at its stage.
 3. Look at the top bar. Problems and Your actions tell you what needs you.
-4. Reload the page to read GitHub again. The page does not read again by itself.
+4. Open a job to follow it from its start to its merge.
+5. Keep the page open. It reads GitHub again by itself.
 
 ### Do Your actions
 
@@ -576,7 +588,7 @@ Not known is its own answer. It is never a pass, and it is never a failure.
 A job with a proof that is Not known waits for the owner.
 
 1. Open **Connections**. Find each read that is Not known, and read its reason.
-2. If GitHub did not answer, reload the page later.
+2. If GitHub did not answer, keep the page of `Start-SfApp -Repository` open. It reads again by itself, also after a first read that failed. For a snapshot file, make a new file, then reload the page.
 3. If `gh` is not signed in, run `gh auth login`. Then run `Start-SfApp -Repository <owner>/<repo>` again.
 4. If the settings file or the registry is Not known, check the file in the target. The reason says what is wrong.
 5. If a job is Not known, open the Problems tab. For example, a job ticket can have two state labels. Remove the wrong label on GitHub.

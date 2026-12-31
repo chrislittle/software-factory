@@ -916,6 +916,101 @@ Describe 'Start-SfApp: the listener loop' {
     }
 }
 
+Describe 'Start-SfApp: an owner action does not wait behind a read (SF-APP-ONE-JOB-1)' {
+
+    BeforeAll {
+        function New-SfQueueListener {
+            <# A stand-in for the listener: it gives each name as one request, then none. #>
+            param([string[]]$Names)
+            $contexts = [System.Collections.Generic.Queue[object]]::new()
+            foreach ($n in $Names) { $contexts.Enqueue($n) }
+            $listener = [pscustomobject]@{ Queue = $contexts; Never = [System.Threading.Tasks.TaskCompletionSource[object]]::new().Task }
+            $listener | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value {
+                if ($this.Queue.Count) { return [System.Threading.Tasks.Task]::FromResult([object]$this.Queue.Dequeue()) }
+                $this.Never
+            }
+            $listener
+        }
+        function Invoke-SfQueueRun {
+            <# The order in which the loop gives the requests to a handler that asks if an action waits. #>
+            param([string[]]$Names)
+            Mock -ModuleName SoftwareFactory Read-SfAppHttpRequest { if ($Context -eq 'broken') { throw 'no headers' }; @{ RawUrl = "/$Context"; Body = $null; BodyTooLarge = $false; HasBody = $false } }
+            Mock -ModuleName SoftwareFactory Read-SfAppHttpBody { [pscustomobject]@{ Body = '{}'; TooLarge = $false; TimedOut = $false } }
+            Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
+            $seen = [System.Collections.Generic.List[string]]::new()
+            InModuleScope SoftwareFactory -Parameters @{ l = (New-SfQueueListener $Names); s = $seen } {
+                param($l, $s)
+                Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { param($request) $request.RawUrl -like '/action*' } -Handler {
+                    param($request, $actionWaits)
+                    $s.Add("$($request.RawUrl) $(& $actionWaits)")
+                    @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }
+                }
+            }
+            $seen.ToArray()
+        }
+    }
+
+    It 'tells the handler that an action waits, and takes it before the other requests' {
+        Invoke-SfQueueRun -Names 'snapshot', 'page', 'action1', 'other' | Should -Be @('/snapshot True', '/action1 False', '/page False', '/other False')
+        Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 4 -Exactly
+    }
+
+    It 'says no when no action waits, and keeps the order' {
+        Invoke-SfQueueRun -Names 'snapshot', 'page', 'other' | Should -Be @('/snapshot False', '/page False', '/other False')
+    }
+
+    It 'a waiting request that it cannot read stops nothing, and gets its answer' {
+        Invoke-SfQueueRun -Names 'snapshot', 'broken', 'page' | Should -Be @('/snapshot False', '/page False')
+        Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Context -eq 'broken' -and $Response.Status -eq 500 }
+    }
+
+    It 'looks at 64 waiting requests at most, and still answers each one' {
+        $names = @('snapshot') + @(1..70 | ForEach-Object { "page$_" }) + @('action1')
+        $order = Invoke-SfQueueRun -Names $names
+        $order[0] | Should -BeExactly '/snapshot False' -Because 'the action is the request 71'
+        $order.Count | Should -Be 72
+    }
+
+    It 'gives the check to the worker for a read of the snapshot, and never for <What>' -ForEach @(
+        @{ What = 'an owner action'; Url = '/api/action'; Json = $true }
+        @{ What = 'a file of the page'; Url = '/'; Json = $false }
+    ) {
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOnWorker { $script:stopWhen = $StopWhen; [pscustomobject]@{ TimedOut = $false; Stopped = $false; Result = @{ Status = 200 }; Error = $null } }
+        $run = { param($r) InModuleScope SoftwareFactory -Parameters @{ r = $r; s = $script:session } { param($r, $s) $null = Invoke-SfAppWorkerRequest -Worker 'w' -Request $r -Session $s -Until ([DateTime]::UtcNow.AddMinutes(5)) -ActionWaits { $true } } }
+        & $run (New-SfReq -RawUrl '/api/snapshot')
+        $script:stopWhen | Should -Not -BeNullOrEmpty
+        & $run (New-SfReq -Method $(if ($Json) { 'POST' } else { 'GET' }) -RawUrl $Url)
+        $script:stopWhen | Should -BeNullOrEmpty
+    }
+
+    It 'a read that stopped for an action is HTTP 503 and Not known' {
+        Mock -ModuleName SoftwareFactory Invoke-SfAppOnWorker { [pscustomobject]@{ TimedOut = $false; Stopped = $true; Result = $null; Error = $null } }
+        $answer = InModuleScope SoftwareFactory -Parameters @{ r = (New-SfReq -RawUrl '/api/snapshot'); s = $script:session } { param($r, $s) Invoke-SfAppWorkerRequest -Worker 'w' -Request $r -Session $s -Until ([DateTime]::UtcNow.AddMinutes(5)) -ActionWaits { $true } }
+        $answer.Status | Should -Be 503
+        Get-SfBodyText $answer | Should -BeLike 'Not known: Start-SfApp stopped the read*'
+    }
+
+    It 'the worker stops the script as soon as an action waits, and works again after' {
+        $worker = InModuleScope SoftwareFactory { New-SfAppWorker }
+        try {
+            $watch = [System.Diagnostics.Stopwatch]::StartNew()
+            $out = InModuleScope SoftwareFactory -Parameters @{ w = $worker } { param($w) Invoke-SfAppOnWorker -Worker $w -Script { Start-Sleep 60 } -Until ([DateTime]::UtcNow.AddSeconds(30)) -StopWhen { $true } }
+            $watch.Elapsed.TotalSeconds | Should -BeLessThan 15
+            $out.Stopped | Should -BeTrue
+            $out.TimedOut | Should -BeFalse
+            $again = InModuleScope SoftwareFactory -Parameters @{ w = $worker } { param($w) Invoke-SfAppOnWorker -Worker $w -Script { Start-Sleep 1; 'done' } -Until ([DateTime]::UtcNow.AddSeconds(30)) -StopWhen { $false } }
+            $again.Result | Should -BeExactly 'done'
+            $again.Stopped | Should -BeFalse
+        }
+        finally { InModuleScope SoftwareFactory -Parameters @{ w = $worker } { param($w) Close-SfAppWorker -Worker $w } }
+    }
+
+    It 'Start-SfApp gives the check of the loop to the worker request' {
+        $code = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Public/Start-SfApp.ps1'))
+        $code | Should -Match 'param\(\$request, \$actionWaits\)\s+Invoke-SfAppWorkerRequest [^\r\n]*-ActionWaits \$actionWaits'
+    }
+}
+
 Describe 'Start-SfApp: the reasons name who read' {
 
     It 'a file read that could not start names <Reader> as the reader' -ForEach @(

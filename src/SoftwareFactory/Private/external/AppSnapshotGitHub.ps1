@@ -33,6 +33,9 @@ function Invoke-SfAppSnapshotRead {
         failed read (ConvertFrom-SfPagedList). A failed call never
         throws for an answer: the reason names GitHub's HTTP status, or says
         that GitHub did not answer, with what gh said.
+        It adds its requests to the count of the snapshot
+        ($script:SfAppReadRequests): one for each page. A retry of
+        Invoke-SfGitHubCall is not in the count (SF-APP-ONE-JOB-1).
     #>
     [CmdletBinding()]
     param(
@@ -46,6 +49,7 @@ function Invoke-SfAppSnapshotRead {
     # pass the request's time limit is not made (Set-SfGitHubDeadline).
     $ErrorActionPreference = 'Continue'
     $answer = Invoke-SfGitHubCall -Method GET -Path $Path -Paginate:$Paginate
+    $script:SfAppReadRequests++
     if (-not $answer.Ok) {
         $reason = if ($answer.Status) { "GitHub refused the read: HTTP $($answer.Status)." } else { ("GitHub did not answer the read. $($answer.Said)").Trim() }
         return [pscustomobject]@{ Ok = $false; NotFound = ($answer.Status -eq 404); Reason = $reason; Data = $null }
@@ -53,6 +57,8 @@ function Invoke-SfAppSnapshotRead {
     $outText = $answer.Text
     try { $data = $outText | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 100 -ErrorAction Stop }
     catch { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = 'GitHub gave an answer that is not JSON.'; Data = $null } }
+    # With --slurp, the outer list has one item for each page.
+    if ($Paginate) { $script:SfAppReadRequests += [Math]::Max(0, @($data).Count - 1) }
     if ($Paginate -and $PageField) {
         # Each page is an object that holds the items in one field (workflow
         # runs: workflow_runs; jobs: jobs). The merge proof's rule
@@ -159,7 +165,8 @@ function Read-SfAppSnapshotReads {
         - every issue (all pages), and the comments of each job ticket (never
           the control issue or the lock issue that the settings file names);
         - every pull request (all pages), and the CI result runs on the head
-          commit of each one that says "Closes #<issue>" for a job ticket:
+          commit of each one that says "Closes #<issue>" for a job ticket, and
+          of the pull request of each job (Select-SfAppJobPullRequest):
           the workflow runs of that commit, and the jobs of each run, all
           pages (SF-CI-RESULT-READ-1; design section 5, How the factory
           reads CI result). A page with no list of runs or jobs is a failed
@@ -176,6 +183,8 @@ function Read-SfAppSnapshotReads {
     )
 
     $reads = @{ repository = $Repository; readAt = (Get-SfAppNowText) }
+    # The page chooses the time to its next read from this count.
+    $script:SfAppReadRequests = 0
 
     # The settings file first: it names the coordinator account, which tells
     # the status comment from other comments, and the control issue and the
@@ -204,14 +213,18 @@ function Read-SfAppSnapshotReads {
     $reads.ciResultRuns = @{ readAt = (Get-SfAppNowText); bySha = @{} }
     if ($reads.pulls.result -eq 'ok') {
         $jobNumbers = @($reads.comments.Keys)
+        # The pull request of a job counts also when its text closes no issue.
+        $byBranch = Get-SfAppPullsByBranch -Pulls @($reads.pulls.items)
+        $own = @(foreach ($n in $jobNumbers) { (Select-SfAppJobPullRequest -ByBranch $byBranch -Issue $n)['number'] })
         foreach ($pull in @($reads.pulls.items)) {
             $closes = @(Get-SfAppClosedIssue -Body ([string]$pull['body']) | Where-Object { $skip -notcontains $_ })
             if ($reads.issues.result -eq 'ok') { $closes = @($closes | Where-Object { $jobNumbers -contains $_ }) }
-            if (-not $closes.Count) { continue }
+            if (-not $closes.Count -and $own -notcontains $pull['number']) { continue }
             $sha = [string]$pull['head']['sha']
             if ($sha -notmatch '^[0-9a-f]{40}$' -or $reads.ciResultRuns.bySha.ContainsKey($sha)) { continue }
             $reads.ciResultRuns.bySha[$sha] = Read-SfAppCiResultRuns -Repository $Repository -Commit $sha
         }
     }
+    $reads.gitHubRequests = [int]$script:SfAppReadRequests
     $reads
 }

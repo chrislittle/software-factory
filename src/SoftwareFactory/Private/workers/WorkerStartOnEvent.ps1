@@ -137,7 +137,10 @@ function Invoke-SfWorkerStartOnEvent {
 
         # ---- 4. the claim: two events at once start one worker ----
         try {
-            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimLine -Worker $worker -Token (New-SfLockToken))
+            # The session's own id, only in Anthropic's cloud: the factory
+            # workflow of the Copilot cloud agent is no Claude session.
+            $sessionId = if ($Place -ceq 'anthropic-cloud') { [Environment]::GetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID') } else { $null }
+            $posted = Add-SfCoordinatorComment -Repository $Repository -Issue $job -Body (New-SfWorkerClaimText -Worker $worker -Token (New-SfLockToken) -SessionId $sessionId)
             $claimId = [long]$posted['id']
         }
         catch { & $note $_; return (& $no 'Not known: the run could not post its claim on the job ticket.') }

@@ -181,6 +181,32 @@ function New-SfWorkerClaimLine {
     "claim worker $($Worker['kind']) round $($Worker['round']) commit $commitWord type $($Worker['workType']) token $Token"
 }
 
+function New-SfWorkerClaimText {
+    <#
+        The text of a claim comment: the claim line (New-SfWorkerClaimLine),
+        and for a cloud session a second line "Session: <address>", which the
+        control panel shows as a link (design section 7, The session line;
+        SF-APP-ONE-JOB-1).
+
+        -SessionId is the value of CLAUDE_CODE_REMOTE_SESSION_ID. Claude
+        Code's page "Cloud environments" (Link output back to the session,
+        read 2026-12-31) says that the id has the prefix cse_, and that the
+        address has the prefix session_. A value in any other form gives no
+        line, and the start goes on: the line decides nothing. The value goes
+        into a public comment, so only letters and digits pass.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Worker,
+        [Parameter(Mandatory)][string]$Token,
+        [Parameter()][AllowNull()][AllowEmptyString()][string]$SessionId
+    )
+    $line = New-SfWorkerClaimLine -Worker $Worker -Token $Token
+    if ($SessionId -cnotmatch '\Acse_([A-Za-z0-9]{8,128})\z') { return $line }
+    $line + [char]10 + "Session: https://claude.ai/code/session_$($Matches[1])"
+}
+
 function ConvertFrom-SfWorkerClaimLine {
     <#
         Reads the first line of a comment as a worker claim, or gives $null.

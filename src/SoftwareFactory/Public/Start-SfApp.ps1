@@ -91,8 +91,8 @@ function Start-SfApp {
             param($request)
             Test-SfAppRequestTakesBody -Request $request -Session $session
         } -Handler {
-            param($request)
-            Invoke-SfAppWorkerRequest -Worker $worker -Request $request -Session $session -Until $until
+            param($request, $actionWaits)
+            Invoke-SfAppWorkerRequest -Worker $worker -Request $request -Session $session -Until $until -ActionWaits $actionWaits
         }
         Write-Host 'Start-SfApp reached its time limit.'
     }
