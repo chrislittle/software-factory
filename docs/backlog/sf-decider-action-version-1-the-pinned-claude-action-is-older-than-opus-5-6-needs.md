@@ -33,11 +33,21 @@ On 2026-12-31, v1.0.298 was the newest release of the action. Only its branch
 `main` had a newer Claude Code (2.1.358). The factory pins a release, not a
 commit of a branch between two releases.
 
+Read again on 2026-12-31 at 15:15 UTC (SF-MODEL-NEWEST-1): v1.0.298 of 2026-12-12
+is still the newest release, and `main` still installs 2.1.358.
+
 ## What to do
 
 - When a release of the action installs 2.1.354 or later, read its changes
   and pin its commit in the workflow, the test and the design (section 5, The
   two jobs of the decider workflow).
+- In the same change, give the decider `--model opus` in place of the exact id,
+  and write "Newest Claude Opus" in the entry `decider-workflow` of the
+  catalogue. Not before: with 2.1.345, `opus` gives Opus 5.5
+  (https://code.claude.com/docs/en/model-config.md, Version history, read
+  2026-12-31), and a step back to 5.5 is not allowed. After it, the decider
+  moves to a newer model when the pin of the action moves, not on the day of a
+  release. The design says so.
 - If the decider must run before that release, run it one time in the sandbox
   with 2.1.345. If the step fails, `--model claude-opus-5-5` is the way back:
   that model is still active.

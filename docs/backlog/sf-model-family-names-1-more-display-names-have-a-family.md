@@ -39,3 +39,8 @@ Ids with a dash inside the version, such as `claude-opus-4-6`, or a date
 part after the version, such as `claude-sonnet-4-5-20250929`, give Not
 known. Whether a tool takes ids in these forms is not verified: read the
 maker's page first, and add each form that a page shows, with its date.
+
+**Done by SF-MODEL-NEWEST-1 (2026-12-31).** A Claude id with dashes in its
+version, with or without a date (`claude-opus-5-6`,
+`claude-haiku-4-5-20251001`), gives Claude. Dash forms of the other makers stay
+Not known, and this item keeps them.
