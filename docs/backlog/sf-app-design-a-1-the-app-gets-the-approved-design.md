@@ -171,7 +171,7 @@ SF-APP-SAVED-VIEWS-1. What is left of SF-APP-LIVE-2 is in SF-APP-TRENDS-DATA-1.
 node tests of the app follow the five pages. The builder did not run the full
 suite.
 
-**Mutation checks.** 32 applied, 31 caught. Two survived at first. One had no
+**Mutation checks.** 34 applied, 33 caught. Two survived at first. One had no
 test (a read moved the focus in an open dialog), so a test was added, and it
 catches the mutation. The other broke a flag that no code read, so the flag was
 removed.
