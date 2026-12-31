@@ -9925,7 +9925,8 @@ The order for each target:
 4. The guard asks for `CI result` on that exact commit, as before.
 
 A target whose CI also starts on each push of a branch still runs it in each
-round. A CI that fails after the review costs one more round.
+round. A CI that fails after the review costs one more builder run and one more
+review, in the same round.
 
 The session of the reviewer whose verdict completes the proofs opens the pull
 request. Decided 2026-12-31 by the session; the owner can reverse it. It uses
@@ -9992,9 +9993,25 @@ How it works:
   on the job ticket after its POST. With `result=open`, the comment starts a
   short run that moves the job to CI. That run also finds a merge conflict, for
   which GitHub runs no CI. With `result=not-opened`, the run gives the job to
-  the owner at once. A note counts only from a trusted reviewer source, with no
-  edit, on the head commit. It is never proof. A comment that fails changes
-  nothing: the time limit below finds the job.
+  the owner at once. A note counts only from the trusted source of the reviewer
+  that it names (`by=`), with no edit, on the head commit. It is never proof.
+- **Which `not-opened` note counts.** Only the note of the session whose verdict
+  is the newest needed one, and only when the note is not older than that
+  verdict. The other session can fail while the last one still opens the pull
+  request. The command of the last session opens nothing when the job waits for
+  the owner, so an early owner wait would stop it. GitHub gives times in
+  seconds, and a session writes its note after its verdict, so an equal time
+  counts. When both verdicts have the same second, both sessions must have
+  written the note. A note with a time that is Not known does not count. In each
+  other case the job waits for the time limit below.
+- **A note that is missing.** The session can stop after the POST, or GitHub can
+  refuse the comment. Then the finished CI run starts the coordinator. With a
+  merge conflict GitHub runs no CI, so nothing starts a run, and the job stands
+  at Review until another event of the target. So a run of the command that finds
+  the pull request open writes the note, when the job is still at Review on the
+  commit of its session and no trusted `result=open` note names that commit. A
+  second note only starts one more run. When no session runs the command again,
+  the gap stays (SF-LATE-WORKER-NO-RUN-1).
 - **When the session ends before the pull request.** On the cloud scheduled
   task host, the next run of the coordinator opens it. That costs no session
   more. On the GitHub Actions host, the coordinator makes no POST. The job
@@ -10047,11 +10064,25 @@ How it works:
   one review, with the security pass on a risky path. Today the job waits for
   the owner when main is not merged in (SF-MAIN-MERGE-1).
 - **An update of the factory.** A job whose pull request opened early goes on:
-  the step table takes the open pull request at SHIP. The owner pastes the
-  three new prompts into the cloud scheduled tasks
-  (`src/routines/README.md`). With an older reviewer prompt nobody runs the
-  command, and the job waits for the owner after 15 minutes on the GitHub
-  Actions host.
+  the step table takes the open pull request at SHIP. For a target that exists,
+  the order is:
+  1. The module copy of the target. The owner merges the pull request of the
+     update. A target with the coordinator as a cloud scheduled task has no
+     copy, so it starts at step 2.
+  2. The three prompts. The owner pastes them into the cloud scheduled tasks
+     (`src/routines/README.md`).
+
+  A worker in the cloud runs the newest commit of the factory and not the copy.
+  So from the merge of this change in the factory, the command refuses a
+  builder with an older prompt, and no pull request opens before the review.
+  - Between the two steps, no reviewer runs the command. On the GitHub Actions
+    host the job waits 15 minutes after the review, and then for the owner, who
+    opens the pull request. The coordinator as a cloud scheduled task opens it.
+  - Before step 1, the older copy has no wait of 15 minutes. It gives the job to
+    the owner at the SHIP, and the command of a reviewer then opens nothing. So
+    the prompts first would make each job wait for the owner.
+  - In each case the job ends with one pull request, and the guard asks for the
+    same proof.
 - The pull request says not to merge it by hand. That sentence stops nobody.
   The guard decides only the merges that the factory makes.
 

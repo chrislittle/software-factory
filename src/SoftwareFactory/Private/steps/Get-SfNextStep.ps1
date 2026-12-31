@@ -612,8 +612,9 @@ function Get-SfNextStep {
         reviewer, which opens the pull request after its record
         (Get-SfPullRequestOpenerState; SF-CI-AFTER-REVIEW-1). That reads the
         key now, the time (at) of each needed verdict, and one optional key:
-        pullRequestNote, not-opened when a reviewer's session wrote on the
-        job ticket that it could not open one for the head commit.
+        pullRequestNotes, the kind and the time (at) of each reviewer's
+        session that wrote on the job ticket that it could not open one for
+        the head commit.
         One more optional key: testRecord, the test record of the job as
         Get-SfJobRecord gives it, or $null when the coordinator could not
         read it (SF-TEST-RECORD-WRITER-1). The test record step reads it at
@@ -1162,8 +1163,8 @@ function Get-SfNextStep {
         $jobBranch = Get-SfJobBranchName -Issue ([long]$ctx.issue)
         $byHand = "pull request from the branch $jobBranch to the default branch. Write the line ""Closes #$($ctx.issue)"" in its text. "
         if ($AfterReview) {
-            $times = @($ctx.verdicts | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['commit'] -ceq $branchHead -and $_['kind'] -cin $neededKinds } | ForEach-Object { $_['at'] })
-            $opener = Get-SfPullRequestOpenerState -VerdictTimes $times -Now $Job['now'] -Note $Job['pullRequestNote']
+            $made = @($ctx.verdicts | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['commit'] -ceq $branchHead -and $_['kind'] -cin $neededKinds })
+            $opener = Get-SfPullRequestOpenerState -Verdicts $made -Now $Job['now'] -Notes @($Job['pullRequestNotes'])
             if ($opener.State -ceq 'waits') {
                 # The reason holds the steps too: on a host with no schedule
                 # no run can come after the limit (SF-LATE-WORKER-NO-RUN-1).

@@ -168,7 +168,10 @@ It opens at most one pull request, writes one note on the job ticket, and never
 merges.
 
 **After an update of the factory, paste the new text into all three tasks:**
-the builder, the reviewer and the security reviewer. With an older reviewer
+the builder, the reviewer and the security reviewer. If the target has a copy of
+the module (`.factory/module/`), merge the pull request with the new copy first.
+An older copy gives each job to the owner at the SHIP, and then the command
+opens nothing (design section 14.5, An update of the factory). With an older reviewer
 prompt nobody runs the command. The coordinator cloud scheduled task then opens
 the pull request. On the GitHub Actions host the job waits for the owner, 15
 minutes after the review.

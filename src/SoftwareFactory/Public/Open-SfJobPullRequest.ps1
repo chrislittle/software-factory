@@ -23,7 +23,10 @@ function Open-SfJobPullRequest {
         same time can both make it: GitHub refuses the second pull request of
         a branch, and that session finds the first one. Then the command posts
         one comment on the job ticket, which starts a run of the coordinator
-        (New-SfJobPullRequestNoteText). It is safe to run again.
+        (New-SfJobPullRequestNoteText). It is safe to run again. A session can
+        stop after the POST and before that comment. So a run that finds the
+        pull request open, and the job still at Review on its commit, posts the
+        comment when no trusted one is there for that commit.
 
         -StartRecord is the comment id on the line "Start record:" of
         Invoke-SfCloudWorkerStart.
@@ -65,7 +68,7 @@ function Open-SfJobPullRequest {
     # The comment on the job ticket. $true when GitHub took it.
     $note = {
         param([string]$Result, [string]$Words)
-        try { $null = Add-SfCoordinatorComment -Repository $Repository -Issue $Issue -Body (New-SfJobPullRequestNoteText -Result $Result -Commit $commit -Words $Words); $true }
+        try { $null = Add-SfCoordinatorComment -Repository $Repository -Issue $Issue -Body (New-SfJobPullRequestNoteText -Result $Result -By ([string]$record.Worker['kind']) -Commit $commit -Words $Words); $true }
         catch { $false }
     }
     $noNote = 'The command could not post its comment on the job ticket.'
@@ -86,7 +89,15 @@ function Open-SfJobPullRequest {
     }
     catch { return (& $failed 'Not known' 'The command could not read the job.') }
     switch -CaseSensitive ($due.Result) {
-        'open' { return [pscustomobject]@{ Open = $true; Opened = $false; Number = $due.Number; Report = [string[]]@('Pull request: open', "Pull request $($due.Number) was open before this command. The command wrote nothing.") } }
+        'open' {
+            # The comments are those of the first read. Two sessions that both
+            # find no note write two: each only starts a run.
+            $was = "Pull request $($due.Number) was open before this command."
+            $lines = if (-not $due.AtReview -or @(Get-SfJobPullRequestNote -Comments $comments -TrustedSources @($settings.trustedSources) -HeadCommit $commit -Result 'open').Count) { , "$was The command wrote nothing." }
+            elseif (& $note 'open' "Pull request #$($due.Number) is open for commit $($commit.Substring(0, 7)).") { , "$was The command wrote its comment on the job ticket." }
+            else { $was, $noNote }
+            return [pscustomobject]@{ Open = $true; Opened = $false; Number = $due.Number; Report = [string[]](@('Pull request: open') + @($lines)) }
+        }
         'not-due' { return (& $stop 'not due' $due.Reason) }
         'not-known' { return (& $stop 'Not known' $due.Reason) }
         'read-failed' { return (& $failed 'Not known' $due.Reason) }

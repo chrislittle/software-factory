@@ -40,11 +40,11 @@ BeforeAll {
     $script:registryText = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/work-types.json'))
 
     function New-SfTestComment {
-        param([long]$Id, [string]$Body, [string]$Login = 'github-actions[bot]', [AllowNull()][object]$App = $null, [switch]$Edited)
+        param([long]$Id, [string]$Body, [string]$Login = 'github-actions[bot]', [AllowNull()][object]$App = $null, [switch]$Edited, [string]$At = '2026-12-28T10:00:00Z')
         [ordered]@{
             id = $Id; body = $Body; user = [ordered]@{ login = $Login }
             performed_via_github_app = $(if ($null -eq $App) { $null } else { [ordered]@{ slug = $App } })
-            created_at = '2026-12-28T10:00:00Z'; updated_at = $(if ($Edited) { '2026-12-28T10:05:00Z' } else { '2026-12-28T10:00:00Z' })
+            created_at = $At; updated_at = $(if ($Edited) { '2026-12-28T10:05:00Z' } else { $At })
             html_url = "https://github.com/contoso/target/issues/7#issuecomment-$Id"
         }
     }
@@ -61,10 +61,15 @@ BeforeAll {
     }
     function New-SfTestVerdict {
         <# The record comment of a reviewer or a security reviewer. #>
-        param([long]$Id, [string]$Kind = 'reviewer', [string]$Verdict, [string]$Commit = $script:head1, [string]$Login, [switch]$Edited)
+        param([long]$Id, [string]$Kind = 'reviewer', [string]$Verdict, [string]$Commit = $script:head1, [string]$Login, [switch]$Edited, [string]$At = '2026-12-28T10:00:00Z')
         if (-not $Verdict) { $Verdict = if ($Kind -ceq 'reviewer') { 'SHIP' } else { 'CLEAN' } }
         if (-not $Login) { $Login = if ($Kind -ceq 'reviewer') { 'contoso-reviewer' } else { 'contoso-security' } }
-        New-SfTestComment $Id "Verdict: $Verdict`nGaming: solves the problem`nNo finding.`n<!-- software-factory:record kind=$Kind commit=$Commit -->" -Login $Login -App 'claude' -Edited:$Edited
+        New-SfTestComment $Id "Verdict: $Verdict`nGaming: solves the problem`nNo finding.`n<!-- software-factory:record kind=$Kind commit=$Commit -->" -Login $Login -App 'claude' -Edited:$Edited -At $At
+    }
+    function New-SfTestOpenNote {
+        <# The comment of Open-SfJobPullRequest, as the reviewer posts it. #>
+        param([long]$Id = 7001, [string]$Result = 'open', [string]$Commit = $script:head1, [string]$Login = 'contoso-reviewer', [string]$By = 'reviewer', [string]$At = '2026-12-28T10:00:00Z', [switch]$Edited)
+        New-SfTestComment $Id "Pull request: x`n`nx`n<!-- software-factory:pull-request result=$Result by=$By commit=$Commit -->" -Login $Login -App 'claude' -At $At -Edited:$Edited
     }
     function New-SfTestPull {
         param([long]$Number = 11, [string]$State = 'open', [AllowNull()][string]$MergedAt = $null, [string]$Base = 'main', [string]$Branch = 'factory/job-7')
@@ -87,6 +92,8 @@ BeforeAll {
             # that it gives is the error of that call. after: the same, but
             # GitHub takes the POST first, and only the answer is lost.
             fail = $null; after = $null; listed = $true
+            # The account and the time of a comment that the command posts.
+            login = 'contoso-reviewer'; at = '2026-12-28T10:00:00Z'
         }
     }
     function Get-SfTestLabelEvents {
@@ -115,7 +122,7 @@ BeforeAll {
             "GET repos/contoso/target/compare/$('c' * 40)...$($Gh.branch)" { @{ status = 'ahead'; behind_by = 0; merge_base_commit = @{ sha = 'c' * 40 }; files = @($Gh.files | ForEach-Object { @{ filename = $_; status = 'modified' } }) } }
             'POST repos/contoso/target/issues/7/comments' {
                 $Gh.notes.Add([string]$Body.body)
-                $made = New-SfTestComment (6000 + $Gh.notes.Count) ([string]$Body.body) -Login 'contoso-reviewer' -App 'claude'
+                $made = New-SfTestComment (6000 + $Gh.notes.Count) ([string]$Body.body) -Login $Gh.login -App 'claude' -At $Gh.at
                 $Gh.comments.Add($made)
                 $made
             }
@@ -136,11 +143,28 @@ BeforeAll {
         param($Gh)
         $script:gh = $Gh
     }
-    function Open-SfTestPull { param([long]$StartRecord = 5001) Open-SfJobPullRequest -Repository 'contoso/target' -Issue 7 -StartRecord $StartRecord }
+    function Open-SfTestPull {
+        param([long]$StartRecord = 5001)
+        # Each session posts with its own account. Start record 5003 is the
+        # one of the security reviewer in each test.
+        $script:gh.login = if ($StartRecord -eq 5003) { 'contoso-security' } else { 'contoso-reviewer' }
+        Open-SfJobPullRequest -Repository 'contoso/target' -Issue 7 -StartRecord $StartRecord
+    }
     function Get-SfTestWrites { @($script:gh.calls | Where-Object { $_ -cnotlike 'GET *' }) }
     function Get-SfTestNote {
-        <# What the coordinator reads from the comments of the command. #>
-        InModuleScope SoftwareFactory -Parameters @{ c = @($script:gh.comments); s = $script:settingsText; h = $script:head1 } { param($c, $s, $h) Get-SfJobPullRequestNote -Comments $c -TrustedSources @((Read-SfTargetSettings -Json $s).trustedSources) -HeadCommit $h }
+        <# What the coordinator reads from the comments of the command: the kind of each worker that wrote -Result, or none. #>
+        param([string]$Result = 'not-opened')
+        $notes = @(InModuleScope SoftwareFactory -Parameters @{ c = @($script:gh.comments); s = $script:settingsText; h = $script:head1; r = $Result } { param($c, $s, $h, $r) Get-SfJobPullRequestNote -Comments $c -TrustedSources @((Read-SfTargetSettings -Json $s).trustedSources) -HeadCommit $h -Result $r })
+        if ($notes.Count) { @($notes | ForEach-Object { $_['kind'] }) -join ',' } else { 'none' }
+    }
+    function Get-SfTestStep {
+        <# The answer of a coordinator run on GitHub Actions at this moment: the real reader, then the step table. #>
+        InModuleScope SoftwareFactory -Parameters @{ s = $script:settingsText; r = $script:registryText } {
+            param($s, $r)
+            $read = Read-SfCoordinatorJob -Context (New-SfJobPullRequestContext -Repository 'contoso/target' -Settings (Read-SfTargetSettings -Json $s) -Registry (ConvertFrom-SfWorkTypeRegistry -Json $r).Registry) -Job 7
+            $read.Job['opensPullRequest'] = $false
+            Get-SfNextStep -Job $read.Job
+        }
     }
     function Assert-SfTestNotOpened {
         param($Answer, [string]$First, [string]$Why, [int]$Posts = 0, [int]$Notes = 0)
@@ -152,7 +176,7 @@ BeforeAll {
         $Answer.Report[2] | Should -BeExactly 'Do not run this command again. Do not open a pull request in another way.'
         @(Get-SfTestWrites | Where-Object { $_ -clike '*/pulls' }).Count | Should -Be $Posts
         @(Get-SfTestWrites | Where-Object { $_ -clike '*/comments' }).Count | Should -Be $Notes
-        Get-SfTestNote | Should -BeExactly $(if ($Notes) { 'not-opened' } else { 'none' })
+        Get-SfTestNote | Should -BeExactly $(if ($Notes) { 'reviewer' } else { 'none' })
     }
 }
 
@@ -182,8 +206,9 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
             $r.Number | Should -Be 21
             $r.Report | Should -Be @('Pull request: open', 'The command opened pull request 21 from the branch factory/job-7.')
             # The comment starts a coordinator run: the job then goes to CI.
-            $script:gh.notes[0] | Should -BeExactly "Pull request: open`n`nThe review is complete. The session of the reviewer opened pull request #21 for commit aaaaaaa.`n<!-- software-factory:pull-request result=open commit=$('a' * 40) -->"
+            $script:gh.notes[0] | Should -BeExactly "Pull request: open`n`nThe review is complete. The session of the reviewer opened pull request #21 for commit aaaaaaa.`n<!-- software-factory:pull-request result=open by=reviewer commit=$('a' * 40) -->"
             Get-SfTestNote | Should -BeExactly 'none'
+            Get-SfTestNote -Result 'open' | Should -BeExactly 'reviewer'
         }
 
         It 'the base is the default branch that GitHub names' {
@@ -207,18 +232,60 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
     }
 
     Context 'the branch has a pull request' {
-        It 'an open one (a fix round, or a second run): writes nothing, and says so' {
+        It 'an open one with a note for the head commit: writes nothing, and says so' {
             # Round 2 of a job whose CI failed after the review.
             $script:gh.comments.Clear()
             $script:gh.comments.Add((New-SfTestComment 5009 (New-SfTestStart -Round 2)))
             $script:gh.comments.Add((New-SfTestVerdict 5010))
             $script:gh.pulls.Add((New-SfTestPull))
+            $script:gh.comments.Add((New-SfTestOpenNote))
             $r = Open-SfTestPull -StartRecord 5009
             @(Get-SfTestWrites).Count | Should -Be 0
             $r.Opened | Should -BeFalse
             $r.Open | Should -BeTrue
             $r.Number | Should -Be 11
             $r.Report | Should -Be @('Pull request: open', 'Pull request 11 was open before this command. The command wrote nothing.')
+        }
+
+        # A session can stop after its POST and before its note. With a merge
+        # conflict GitHub runs no CI, so the note is what starts the next run.
+        It 'an open one at Review with no note that counts (<Name>): the command writes the note, and a second run writes no other one' -ForEach @(
+            @{ Name = 'no note'; Note = $null }
+            @{ Name = 'a note of an older commit'; Note = @{ Commit = 'b' * 40 } }
+            @{ Name = 'an edited note'; Note = @{ Edited = $true } }
+            @{ Name = 'a note of a stranger'; Note = @{ Login = 'stranger' } }
+            @{ Name = 'a note that says not opened'; Note = @{ Result = 'not-opened' } }
+        ) {
+            $script:gh.pulls.Add((New-SfTestPull))
+            if ($Note) { $script:gh.comments.Add((New-SfTestOpenNote @Note)) }
+            $r = Open-SfTestPull
+            Get-SfTestWrites | Should -Be @('POST repos/contoso/target/issues/7/comments')
+            $script:gh.notes[0] | Should -BeExactly "Pull request: open`n`nPull request #11 is open for commit aaaaaaa.`n<!-- software-factory:pull-request result=open by=reviewer commit=$('a' * 40) -->"
+            $r.Opened | Should -BeFalse
+            $r.Open | Should -BeTrue
+            $r.Number | Should -Be 11
+            $r.Report | Should -Be @('Pull request: open', 'Pull request 11 was open before this command. The command wrote its comment on the job ticket.')
+            (Open-SfTestPull).Report[1] | Should -BeExactly 'Pull request 11 was open before this command. The command wrote nothing.'
+            $script:gh.notes.Count | Should -Be 1
+        }
+
+        It 'an open one, and <Name>: no note' -ForEach @(
+            @{ Name = 'the job is at CI'; Do = { $script:gh.labels[0] = 'factory:ci' } }
+            @{ Name = 'the branch has a newer commit'; Do = { $script:gh.branch = $script:head2; $script:gh.comments.Add((New-SfTestVerdict 5003 -Commit $script:head2)) } }
+        ) {
+            $script:gh.pulls.Add((New-SfTestPull))
+            & $Do
+            $r = Open-SfTestPull
+            @(Get-SfTestWrites).Count | Should -Be 0
+            $r.Report[1] | Should -BeExactly 'Pull request 11 was open before this command. The command wrote nothing.'
+        }
+
+        It 'an open one, and the note cannot be posted: the report says so' {
+            $script:gh.pulls.Add((New-SfTestPull))
+            $script:gh.fail = { param($m, $u) if ($m -ceq 'POST') { 'GitHub answered HTTP 403.' } }
+            $r = Open-SfTestPull
+            $r.Open | Should -BeTrue
+            $r.Report | Should -Be @('Pull request: open', 'Pull request 11 was open before this command.', 'The command could not post its comment on the job ticket.')
         }
 
         It 'a <State> one: writes nothing, and says so' -ForEach @(@{ State = 'merged'; At = '2026-12-28T09:00:00Z' }, @{ State = 'closed'; At = $null }) {
@@ -327,6 +394,49 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
             $script:gh.posts.Count | Should -Be 1
         }
 
+        # The record of the last reviewer starts a run of the coordinator
+        # before that session gets to the command. A note of the other session
+        # says nothing about it, so that run must not call the owner: the
+        # command opens nothing while the job waits for the owner.
+        It '<First> could not read GitHub and wrote not-opened <When> the last verdict: the coordinator run waits, and <Last> opens the pull request' -ForEach @(
+            foreach ($when in 'before', 'in the same second as', 'after') {
+                @{ When = $when; First = 'the reviewer'; FirstRecord = 5001; FirstKind = 'reviewer'; Last = 'the security reviewer'; LastRecord = 5003; LastKind = 'securityReviewer' }
+                @{ When = $when; First = 'the security reviewer'; FirstRecord = 5003; FirstKind = 'securityReviewer'; Last = 'the reviewer'; LastRecord = 5001; LastKind = 'reviewer' }
+            }
+        ) {
+            $script:gh.comments.RemoveAt(1)
+            $script:gh.comments.Add((New-SfTestVerdict 5010 -Kind $FirstKind -At '2026-12-28T10:01:00Z'))
+            $script:gh.fail = { param($m, $u) if ($m -ceq 'GET' -and $u -clike '*/pulls') { 'GitHub answered HTTP 502.' } }
+            $last = New-SfTestVerdict 5011 -Kind $LastKind -At '2026-12-28T10:03:00Z'
+            if ($When -ceq 'after') { $script:gh.comments.Add($last) }
+            $script:gh.at = @{ before = '2026-12-28T10:02:00Z'; 'in the same second as' = '2026-12-28T10:03:00Z'; after = '2026-12-28T10:04:00Z' }[$When]
+            (Open-SfTestPull -StartRecord $FirstRecord).Report[0] | Should -BeExactly 'Pull request: Not known'
+            Get-SfTestNote | Should -BeExactly $(if ($FirstRecord -eq 5001) { 'reviewer' } else { 'security-reviewer' }) -Because 'the note of the first session is there'
+            $script:gh.fail = $null
+            if ($When -cne 'after') { $script:gh.comments.Add($last) }
+            $step = Get-SfTestStep
+            $step.Step | Should -BeExactly 'wait'
+            $step.NeedsOwner | Should -BeFalse
+            $step.Reason | Should -Not -BeLike '*could not open*'
+            (Open-SfTestPull -StartRecord $LastRecord).Opened | Should -BeTrue
+            (Get-SfTestStep).Status.state | Should -BeExactly 'ci'
+        }
+
+        It 'the last session could not open it: the job waits for the owner at once (<Last>)' -ForEach @(
+            @{ Last = 'the security reviewer'; Order = 'reviewer', 'securityReviewer'; Record = 5003 }, @{ Last = 'the reviewer'; Order = 'securityReviewer', 'reviewer'; Record = 5001 }
+        ) {
+            $script:gh.comments.RemoveAt(1)
+            $script:gh.comments.Add((New-SfTestVerdict 5010 -Kind $Order[0] -At '2026-12-28T10:01:00Z'))
+            $script:gh.comments.Add((New-SfTestVerdict 5011 -Kind $Order[1] -At '2026-12-28T10:03:00Z'))
+            $script:gh.fail = { param($m, $u) if ($m -ceq 'POST' -and $u -clike '*/pulls') { 'GitHub answered HTTP 403 for POST x.' } }
+            # GitHub gives seconds, so the note can have the time of the verdict.
+            $script:gh.at = '2026-12-28T10:03:00Z'
+            $null = Open-SfTestPull -StartRecord $Record
+            $step = Get-SfTestStep
+            $step.Step | Should -BeExactly 'wait-for-owner'
+            $step.Reason | Should -BeLike '*The session of the reviewer could not open the pull request.*'
+        }
+
         It 'both at once, and GitHub refuses the second one (HTTP 422): one pull request, and both say that it is open' {
             $script:gh.comments.Add((New-SfTestVerdict 5004 -Kind securityReviewer))
             # The other session opens it between the read and the POST of this one.
@@ -389,18 +499,20 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
 
     Context 'the comment of the command' {
         It 'counts only from a reviewer of the settings file, unedited, on the head commit: <Name>' -ForEach @(
-            @{ Name = 'the reviewer'; Want = 'not-opened'; With = @{ Login = 'contoso-reviewer'; App = 'claude' }; Commit = 'a' }
-            @{ Name = 'the security reviewer'; Want = 'not-opened'; With = @{ Login = 'contoso-security'; App = 'claude' }; Commit = 'a' }
-            @{ Name = 'a stranger'; Want = 'none'; With = @{ Login = 'stranger' }; Commit = 'a' }
-            @{ Name = 'edited'; Want = 'none'; With = @{ Login = 'contoso-reviewer'; App = 'claude'; Edited = $true }; Commit = 'a' }
-            @{ Name = 'an older commit'; Want = 'none'; With = @{ Login = 'contoso-reviewer'; App = 'claude' }; Commit = 'b' }
+            @{ Name = 'the reviewer'; Want = 'reviewer'; With = @{} }
+            @{ Name = 'the security reviewer'; Want = 'security-reviewer'; With = @{ Login = 'contoso-security'; By = 'security-reviewer' } }
+            @{ Name = 'the reviewer in the name of the security reviewer'; Want = 'none'; With = @{ By = 'security-reviewer' } }
+            @{ Name = 'a note that names no worker'; Want = 'none'; With = @{ By = 'builder' } }
+            @{ Name = 'a stranger'; Want = 'none'; With = @{ Login = 'stranger' } }
+            @{ Name = 'edited'; Want = 'none'; With = @{ Edited = $true } }
+            @{ Name = 'an older commit'; Want = 'none'; With = @{ Commit = 'b' * 40 } }
         ) {
-            $script:gh.comments.Add((New-SfTestComment 7001 "Pull request: not opened`n`nx`n<!-- software-factory:pull-request result=not-opened commit=$($Commit * 40) -->" @With))
+            $script:gh.comments.Add((New-SfTestOpenNote -Result 'not-opened' @With))
             Get-SfTestNote | Should -BeExactly $Want
         }
 
         It 'no reader of a record takes it as one' {
-            $body = InModuleScope SoftwareFactory { New-SfJobPullRequestNoteText -Result 'not-opened' -Commit ('a' * 40) -Words 'GitHub refused to open the pull request (HTTP 403).' }
+            $body = InModuleScope SoftwareFactory { New-SfJobPullRequestNoteText -Result 'not-opened' -By 'reviewer' -Commit ('a' * 40) -Words 'GitHub refused to open the pull request (HTTP 403).' }
             InModuleScope SoftwareFactory -Parameters @{ b = $body } {
                 param($b)
                 ConvertFrom-SfWorkerStartRecord -Body $b | Should -BeNullOrEmpty
@@ -475,15 +587,15 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
             $script:gh.fail = { param($m, $u) if ($m -ceq 'POST' -and $u -clike '*/comments') { 'GitHub did not answer: the run stopped.' } }
             $null = Open-SfTestPull
             $script:gh.fail = $null
-            $step = InModuleScope SoftwareFactory -Parameters @{ s = $script:settingsText; r = $script:registryText } {
-                param($s, $r)
-                $settings = Read-SfTargetSettings -Json $s
-                $read = Read-SfCoordinatorJob -Context (New-SfJobPullRequestContext -Repository 'contoso/target' -Settings $settings -Registry (ConvertFrom-SfWorkTypeRegistry -Json $r).Registry) -Job 7
-                $read.Job['opensPullRequest'] = $false
-                Get-SfNextStep -Job $read.Job
-            }
+            $step = Get-SfTestStep
             $step.Status.state | Should -BeExactly 'ci'
             @($step.Actions | Where-Object { $_.do -ceq 'open-pull-request' }).Count | Should -Be 0
+            # A second run of the command writes the note that is missing.
+            $script:gh.notes.Count | Should -Be 0
+            (Open-SfTestPull).Open | Should -BeTrue
+            $script:gh.posts.Count | Should -Be 1
+            $script:gh.notes.Count | Should -Be 1
+            Get-SfTestNote -Result 'open' | Should -BeExactly 'reviewer'
         }
 
         It 'run twice: the second run opens no second pull request' {

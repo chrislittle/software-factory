@@ -3127,9 +3127,34 @@ Describe 'the step table: a host whose coordinator opens no pull request (SF-ACT
         }
     }
 
+    It 'a risky job counts only the note of the session whose verdict is the newest one: <Name>' -ForEach @(
+        # Minutes before the clock of the run: the reviewer, the security
+        # reviewer, then the notes.
+        @{ Name = 'the other session, before the newest verdict'; Reviewer = 5; Security = 1; Notes = @('reviewer 3'); Want = 'wait' }
+        @{ Name = 'the other session, after it'; Reviewer = 5; Security = 2; Notes = @('reviewer 1'); Want = 'wait' }
+        @{ Name = 'the last session'; Reviewer = 5; Security = 2; Notes = @('security-reviewer 1'); Want = 'wait-for-owner' }
+        @{ Name = 'the last session, in the same second as its verdict'; Reviewer = 5; Security = 2; Notes = @('security-reviewer 2'); Want = 'wait-for-owner' }
+        @{ Name = 'the last session, before its verdict'; Reviewer = 5; Security = 2; Notes = @('security-reviewer 3'); Want = 'wait' }
+        @{ Name = 'the last session, at a time that is Not known'; Reviewer = 5; Security = 2; Notes = @('security-reviewer '); Want = 'wait' }
+        @{ Name = 'two verdicts in the same second, and the note of one session'; Reviewer = 2; Security = 2; Notes = @('reviewer 1'); Want = 'wait' }
+        @{ Name = 'two verdicts in the same second, and the notes of both'; Reviewer = 2; Security = 2; Notes = @('reviewer 1', 'security-reviewer 1'); Want = 'wait-for-owner' }
+    ) {
+        $job = New-SfNoPullJob 'review'
+        $at = { param($m) $job.now.AddMinutes(-$m).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+        $job.labels = @($job.labels) + 'risk:risky'
+        $job.verdicts = @((New-SfVerdict -Commit $script:B), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'pass' -Commit $script:B -Id 2))
+        $job.verdicts[0]['at'] = & $at $Reviewer
+        $job.verdicts[1]['at'] = & $at $Security
+        $job.pullRequestNotes = @($Notes | ForEach-Object { $kind, $minutes = $_.Split(' '); @{ kind = $kind; at = $(if ($minutes) { & $at ([int]$minutes) }) } })
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly $Want
+        ($out.Reason -clike '*could not open the pull request*') | Should -Be ($Want -cne 'wait')
+    }
+
     It 'the session says that it could not open one: the owner gets the job at once' {
-        $job = New-SfNoPullJob 'review' @{ pullRequestNote = 'not-opened' }
+        $job = New-SfNoPullJob 'review'
         $job.verdicts[0]['at'] = $job.now.AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $job.pullRequestNotes = @(@{ kind = 'reviewer'; at = $job.now.ToString('yyyy-MM-ddTHH:mm:ssZ') })
         $out = Get-SfStep $job
         $out.Step | Should -BeExactly 'wait-for-owner'
         $out.Reason | Should -BeExactly ('The review said SHIP. The session of the reviewer could not open the pull request. ' + $script:ownerSteps)
@@ -3148,8 +3173,9 @@ Describe 'the step table: a host whose coordinator opens no pull request (SF-ACT
     }
 
     It 'a coordinator that opens pull requests does not wait for the session: one POST is enough, and the other one finds it' {
-        $job = New-SfNoPullJob 'review' @{ opensPullRequest = $true; pullRequestNote = 'not-opened' }
+        $job = New-SfNoPullJob 'review' @{ opensPullRequest = $true }
         $job.verdicts[0]['at'] = $job.now.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $job.pullRequestNotes = @(@{ kind = 'reviewer'; at = $job.verdicts[0]['at'] })
         Get-SfDoOrder (Get-SfStep $job) | Should -BeExactly 'labels,open-pull-request,write-status'
     }
 

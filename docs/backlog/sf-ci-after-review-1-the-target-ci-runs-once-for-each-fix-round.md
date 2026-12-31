@@ -31,7 +31,8 @@ install, and it grows.
 4. The guard asks for `CI result` on that exact commit, as today (hard rule 12).
 
 What this does not save: the builder still runs the full suite in each round.
-A failed CI after the review costs one more round. A target whose CI also
+A failed CI after the review costs one more builder run and one more review, in
+the same round. A target whose CI also
 starts on each push of a branch still runs it in each round.
 
 This replaces the choice of 2026-12-28 in design section 14.5 (The pull request
@@ -104,6 +105,24 @@ pull request after the verdict), `CloudWorkerRoutine.Tests.ps1`,
 
 Mutation checks: 43 applied, 43 caught (four survived at first, and each got a test). The guard's own tests hold "no merge
 with no `CI result` on the exact commit" (`Guard` tests, not changed).
+
+The independent review of commit d57c04ac said FIX FIRST. What was done:
+
+- A `not-opened` note of the first reviewer stopped the wait for the last one,
+  and the job went to the owner. Now the note names its worker. Only the note of
+  the session with the newest needed verdict counts, and only when it is not
+  older than that verdict. Tests run both orders, with a coordinator run between
+  the last verdict and the last command.
+- A session that stopped between the POST and the note left no note, and a
+  second run wrote none. Now a second run writes it.
+- Design section 14.5 and both guides give the order of an update: the module
+  copy first, then the prompts. `docs/owner-actions.md` has it as action 22.
+- "One more round" after a red CI was wrong. The code keeps the round.
+- SF-FLOWS-1 still named the builder as the part that opens the pull request.
+- The sentence of the job panel is not changed: SF-LATE-WORKER-NO-RUN-1 holds
+  it.
+
+Mutation checks of this round: MUTCOUNT.
 
 Not done here:
 

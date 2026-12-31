@@ -311,7 +311,7 @@ Such an action can itself use `./<path>`, and it then runs a file of the target.
 5. If the plan changes nothing, do not run the tool again. Go to step 8.
 6. Wait for the owner's yes. Then run the same command with no `-PlanOnly`.
 7. Give the owner the address of the pull request, and the list of files in its description. The factory does not check this pull request. The owner merges it.
-8. If the target has Claude Code cloud scheduled tasks for the builder or the reviewers, ask the owner to copy the new prompt texts into them. The file `src/routines/README.md` of the factory says how. With an older reviewer prompt, no session opens the pull request of a job.
+8. If the target has Claude Code cloud scheduled tasks for the builder or the reviewers, ask the owner to copy the new prompt texts into them. The file `src/routines/README.md` of the factory says how. The owner does this after the merge of step 7, never before it. Between the two, no session opens the pull request of a job. With the GitHub Actions coordinator, the job waits for the owner 15 minutes after the review.
 9. End the task as the section "How you end each task" says.
 
 **When the factory has releases,** an update is an update job in the target, and the guard checks its pull request. The owner answers one question in the app, and the coordinator opens the job. The builder of that job writes the update pull request. You do these things, and no more:

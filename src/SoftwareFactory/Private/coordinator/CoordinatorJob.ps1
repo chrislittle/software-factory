@@ -1237,9 +1237,9 @@ function ConvertTo-SfCoordinatorJob {
         testRecord    = $testRecord
         labelRules    = $labelRules
         opensPullRequest = $Read['opensPullRequest']
-        # What a reviewer's session wrote about the pull request of the head
-        # commit (SF-CI-AFTER-REVIEW-1).
-        pullRequestNote  = $(if ($head -and $null -ne $verdictComments) { Get-SfJobPullRequestNote -Comments $verdictComments -TrustedSources @($Read['trustedSources']) -HeadCommit $head } else { 'none' })
+        # The sessions that wrote that they could not open the pull request
+        # of the head commit (SF-CI-AFTER-REVIEW-1).
+        pullRequestNotes = @(if ($head -and $null -ne $verdictComments) { Get-SfJobPullRequestNote -Comments $verdictComments -TrustedSources @($Read['trustedSources']) -HeadCommit $head -Result 'not-opened' })
     }
     if ($noItemNote) { $job['noItemNote'] = $noItemNote }
     if ($null -ne $workTypeAnswer) { $job['workTypeAnswer'] = $workTypeAnswer }

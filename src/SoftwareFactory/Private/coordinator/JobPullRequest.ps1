@@ -25,22 +25,37 @@ function Get-SfPullRequestOpenerState {
     <#
         Whether the session of the last reviewer can still open the pull
         request of a job whose review is complete (SF-CI-AFTER-REVIEW-1).
-        -VerdictTimes: the time of each needed verdict on the head commit.
-        -Now: the clock of the run. -Note: from Get-SfJobPullRequestNote.
+        -Verdicts: kind and at of each needed verdict on the head commit.
+        -Now: the clock of the run. -Notes: from Get-SfJobPullRequestNote.
+
+        Only the session whose verdict is the newest one opens the pull
+        request, so only its note says that nobody opens it. A note of the
+        other session, or a note from before that verdict, says nothing: the
+        last session still runs its command, and that command opens nothing
+        once the job waits for the owner. GitHub gives times in seconds, and a
+        session writes its note after its verdict, so an equal time counts.
+        Two newest verdicts in the same second: each session must have
+        written a note. A note with a time that is Not known does not count.
+
         Returns Minutes (the limit) and State:
           waits       the newest verdict is inside the limit;
-          not-opened  a session wrote that it could not open one;
+          not-opened  that session wrote that it could not open one;
           past        the limit has gone by, or a time is Not known: never a
                       wait with no end (hard rule 13).
     #>
     [CmdletBinding()]
-    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$VerdictTimes, [Parameter()][AllowNull()][object]$Now, [Parameter()][AllowNull()][object]$Note)
+    param([Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Verdicts, [Parameter()][AllowNull()][object]$Now, [Parameter()][AllowNull()][AllowEmptyCollection()][object[]]$Notes)
     $minutes = Get-SfPullRequestOpenLimit
     $answer = { param($state) [pscustomobject]@{ State = $state; Minutes = $minutes } }
-    if ($Note -ceq 'not-opened') { return (& $answer 'not-opened') }
-    $times = @($VerdictTimes | ForEach-Object { ConvertTo-SfLockTime -Value $_ })
-    if ($Now -isnot [DateTimeOffset] -or -not $times.Count -or @($times | Where-Object { $null -eq $_ }).Count) { return (& $answer 'past') }
-    $age = ($Now - @($times | Sort-Object)[-1]).TotalMinutes
+    $made = @($Verdicts | ForEach-Object { [pscustomobject]@{ Kind = $_['kind']; At = (ConvertTo-SfLockTime -Value $_['at']) } })
+    if ($Now -isnot [DateTimeOffset] -or -not $made.Count -or @($made | Where-Object { $null -eq $_.At }).Count) { return (& $answer 'past') }
+    $newest = @($made.At | Sort-Object)[-1]
+    $open = @($made | Where-Object { $_.At -eq $newest } | Where-Object {
+            $kind = $_.Kind
+            -not @($Notes | Where-Object { $_ -is [System.Collections.IDictionary] -and $_['kind'] -ceq $kind } | ForEach-Object { ConvertTo-SfLockTime -Value $_['at'] } | Where-Object { $null -ne $_ -and $_ -ge $newest }).Count
+        })
+    if (-not $open.Count) { return (& $answer 'not-opened') }
+    $age = ($Now - $newest).TotalMinutes
     & $answer $(if ($age -le $minutes -and $age -ge - (Get-SfWorkerClockTolerance)) { 'waits' } else { 'past' })
 }
 
@@ -49,39 +64,43 @@ function New-SfJobPullRequestNoteText {
         The one comment of Open-SfJobPullRequest on the job ticket. A comment
         starts a run of the coordinator on GitHub Actions, and a new pull
         request starts none (design section 14.5). With open, that run moves
-        the job to CI. With not-opened, it gives the job to the owner at once.
+        the job to CI. With not-opened from the session of the newest verdict,
+        it gives the job to the owner at once. -By is the kind of the worker.
         -Words is a sentence of the command, never text from GitHub.
     #>
     [CmdletBinding()]
     [OutputType([string])]
     param(
         [Parameter(Mandatory)][ValidateSet('open', 'not-opened', IgnoreCase = $false)][string]$Result,
+        [Parameter(Mandatory)][ValidateSet('reviewer', 'security-reviewer', IgnoreCase = $false)][string]$By,
         [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$Commit,
         [Parameter(Mandatory)][string]$Words
     )
     $first = if ($Result -ceq 'open') { 'Pull request: open' } else { 'Pull request: not opened' }
-    $first, '', $Words, "<!-- software-factory:pull-request result=$Result commit=$Commit -->" -join "`n"
+    $first, '', $Words, "<!-- software-factory:pull-request result=$Result by=$By commit=$Commit -->" -join "`n"
 }
 
 function Get-SfJobPullRequestNote {
     <#
-        not-opened when a trusted reviewer or security reviewer wrote on the
-        job ticket, in a comment that nobody edited, that its session could
-        not open the pull request for the head commit. Else none. It only makes
-        the job wait for the owner sooner. It is never proof.
+        The notes of Open-SfJobPullRequest with -Result for the head commit:
+        kind (reviewer or security-reviewer) and at of each. A note counts
+        only from the trusted source of the kind that it names, in a comment
+        that nobody edited. not-opened only makes the job wait for the owner
+        sooner (Get-SfPullRequestOpenerState). open only stops a second note.
+        A note is never proof.
     #>
     [CmdletBinding()]
-    [OutputType([string])]
-    param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$TrustedSources, [Parameter(Mandatory)][string]$HeadCommit)
-    $line = "<!-- software-factory:pull-request result=not-opened commit=$HeadCommit -->"
+    param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$TrustedSources, [Parameter(Mandatory)][string]$HeadCommit, [Parameter(Mandatory)][ValidateSet('open', 'not-opened', IgnoreCase = $false)][string]$Result)
+    $sources = [ordered]@{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }
     foreach ($c in @($Comments)) {
         if ($c -isnot [System.Collections.IDictionary] -or $c['body'] -isnot [string]) { continue }
-        if (@($c['body'] -split '\r?\n' | ForEach-Object { $_.Trim() }) -cnotcontains $line -or $c['created_at'] -ne $c['updated_at']) { continue }
-        foreach ($kind in 'reviewer', 'securityReviewer') {
-            if (Test-SfTrustedCommentAuthor -Comment $c -Sources @($TrustedSources) -Kind $kind) { return 'not-opened' }
+        if ($c['created_at'] -ne $c['updated_at']) { continue }
+        $lines = @($c['body'] -split '\r?\n' | ForEach-Object { $_.Trim() })
+        foreach ($by in $sources.get_Keys()) {
+            if ($lines -ccontains "<!-- software-factory:pull-request result=$Result by=$by commit=$HeadCommit -->" -and
+                (Test-SfTrustedCommentAuthor -Comment $c -Sources @($TrustedSources) -Kind $sources[$by])) { @{ kind = $by; at = $c['created_at'] } }
         }
     }
-    'none'
 }
 
 function New-SfJobPullRequestContext {
@@ -114,14 +133,15 @@ function Get-SfPullRequestDue {
         head commit is the one that this session reviewed (-StartCommit), and
         the factory is not paused.
 
-        Returns Result and Reason (words of the factory only): due; open and
-        Number; not-due; read-failed (GitHub did not answer a read);
+        Returns Result and Reason (words of the factory only): due; open,
+        Number and AtReview ($true when the job is still at Review on the
+        commit of this session, so its coordinator run can be missing); not-due; read-failed (GitHub did not answer a read);
         not-known (a part that the factory cannot read: the coordinator reads
         the same part and gives the job to the owner).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][object]$Read, [Parameter(Mandatory)][string]$StartCommit, [Parameter(Mandatory)][long]$Issue)
-    $answer = { param($result, $why, $number) [pscustomobject]@{ Result = $result; Reason = $why; Number = $number } }
+    $answer = { param($result, $why, $number, $atReview) [pscustomobject]@{ Result = $result; Reason = $why; Number = $number; AtReview = ($atReview -eq $true) } }
     $job = $Read.Job
     $branch = Get-SfJobBranchName -Issue $Issue
     # At Review the step table reads no CI result, and none is there before the
@@ -132,10 +152,12 @@ function Get-SfPullRequestDue {
     if ($job['readErrors'].Count) { return (& $answer 'not-known' "The command could not read $($job['readErrors'] -join ' and ').") }
     if ($Read.Closed) { return (& $answer 'not-due' 'The job ticket is closed.') }
     $pull = $job['pullRequest']
-    if ($null -ne $pull -and $pull['state'] -ceq 'open') { return (& $answer 'open' $null ([long]$pull['number'])) }
+    $review = (Get-SfJobLabelState -Labels $job['labels']).State -ceq 'review'
+    $same = $job['branch']['head'] -ceq $StartCommit
+    if ($null -ne $pull -and $pull['state'] -ceq 'open') { return (& $answer 'open' $null ([long]$pull['number']) ($review -and $same)) }
     if ($null -ne $pull) { return (& $answer 'not-due' "Pull request $($pull['number']) of the branch $branch is $($pull['state']). The command opens no other one.") }
-    if ((Get-SfJobLabelState -Labels $job['labels']).State -cne 'review') { return (& $answer 'not-due' 'The job is not at Review.') }
-    if ($job['branch']['head'] -cne $StartCommit) { return (& $answer 'not-due' "The head commit of the branch $branch is not the commit that this session reviewed.") }
+    if (-not $review) { return (& $answer 'not-due' 'The job is not at Review.') }
+    if (-not $same) { return (& $answer 'not-due' "The head commit of the branch $branch is not the commit that this session reviewed.") }
     if (-not ($job['paused'] -is [bool] -and -not $job['paused'])) { return (& $answer 'not-due' 'The factory is paused, or the command could not tell if it is.') }
     $next = Get-SfNextStep -Job $job
     if ($next.Step -cne 'open-pull-request' -or -not @($next.Actions | Where-Object { $_['do'] -ceq 'open-pull-request' }).Count) {

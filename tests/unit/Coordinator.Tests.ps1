@@ -6687,7 +6687,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $waits = (Get-SfStatusDoc $gh)
             $waits.reason | Should -BeLike 'The review said SHIP. The session of the last reviewer opens the pull request. If the branch factory/job-7 has no pull request 15 minutes after the review, do these steps. Open a pull request*'
             $starts = @(Get-SfStarts $gh).Count
-            $note = InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'not-opened' -Commit $c -Words 'x.' }
+            $note = InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'not-opened' -By 'reviewer' -Commit $c -Words 'x.' }
             switch ($Case) {
                 'opened' { $null = Add-SfFakePull -Gh $gh }
                 'dead' { $gh.clock = $gh.clock.AddMinutes(16) }
@@ -6704,6 +6704,28 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             else { (Get-SfStatusDoc $gh).reason | Should -BeLike 'The guard refused the merge.*' -Because 'the job reached the guard; this model holds no proof' }
             @(Get-SfStarts $gh).Count | Should -Be $starts -Because 'the recovery starts no session'
             (Get-SfPullPosts $gh).Count | Should -Be 0
+        }
+
+        It 'two reviewers, and <First> wrote not-opened before the last verdict: the run after that verdict sets no owner label, and the pull request of the last session moves the job to CI' -ForEach @(
+            @{ First = 'the reviewer'; Kinds = @('reviewer', 'securityReviewer'); By = 'reviewer' }
+            @{ First = 'the security reviewer'; Kinds = @('securityReviewer', 'reviewer'); By = 'security-reviewer' }
+        ) {
+            $word = @{ reviewer = 'SHIP'; securityReviewer = 'CLEAN' }
+            $gh = New-SfActionsJob -NoVerdict -InsideLimit
+            $null = $gh.issues['7'].labels.Add('risk:risky')
+            Use-SfFakeGitHub $gh
+            $null = Add-SfVerdict $gh -Kind $Kinds[0] -Verdict $word[$Kinds[0]]
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ c = $script:head1; b = $By } { param($c, $b) New-SfJobPullRequestNoteText -Result 'not-opened' -By $b -Commit $c -Words 'x.' })
+            $gh.clock = $gh.clock.AddMinutes(1)
+            $null = Add-SfVerdict $gh -Kind $Kinds[1] -Verdict $word[$Kinds[1]]
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+            $gh.issues['7'].labels | Should -Contain 'factory:review'
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            (Get-SfStatusDoc $gh).reason | Should -BeLike '*The session of the last reviewer opens the pull request.*'
+            $null = Add-SfFakePull -Gh $gh
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+            $gh.issues['7'].labels | Should -Contain 'factory:ci'
         }
 
         It 'the owner removes the label and opens no pull request: the job waits again with the same steps' {
@@ -7090,7 +7112,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                         if ($NoLock) {
                             $null = Add-SfFakePull -Gh $g
                             Add-SfFakeCiResult -Gh $g
-                            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'open' -Commit $c -Words 'x.' })
+                            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'open' -By 'reviewer' -Commit $c -Words 'x.' })
                         }
                     }
                     $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.issues['7'].comments.Count

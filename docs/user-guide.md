@@ -810,7 +810,12 @@ End with Test-SfFactoryReady, and tell me in plain words what is left.
 
 Today the factory has no releases. So the newest release is the newest commit of the factory.
 
-After an update, copy the new prompt texts into your cloud scheduled tasks for the builder, the reviewer and the security reviewer. The file `src/routines/README.md` of the factory says how. With an older reviewer prompt, no session opens the pull request of a job.
+Do the update in this order:
+
+1. Merge the update pull request, if the update made one. It holds the new copy of the module.
+2. Copy the new prompt texts into your cloud scheduled tasks for the builder, the reviewer and the security reviewer. The file `src/routines/README.md` of the factory says how.
+
+Between the two steps, no session opens the pull request of a job. With the GitHub Actions coordinator, the job waits for you 15 minutes after the review. The status comment then tells you how to open the pull request.
 
 **Prompt: Update to the newest release**
 
