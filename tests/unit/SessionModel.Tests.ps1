@@ -116,7 +116,7 @@ Describe 'the model of a session, from its log file' {
 
     It 'finds the log by the id of the session, in any project folder, and not the log of another session' {
         $null = New-SfTestLog -Root $script:root -Text (New-SfTestAnswerLine 'claude-opus-5-6')
-        $null = New-SfTestLog -Root $script:root -Id '99999999-2222-3333-4444-555555555555' -Text (New-SfTestAnswerLine 'claude-sonnet-5-6')
+        $null = New-SfTestLog -Root $script:root -Id '00000000-0000-0000-0000-000000000000' -Text (New-SfTestAnswerLine 'claude-sonnet-5-6')
         Read-SfModelOfSession $script:root | Should -BeExactly 'claude-opus-5-6'
     }
 
@@ -136,7 +136,7 @@ Describe 'the model of a session, from its log file' {
         @{ What = 'a session id that is a path'; Make = 'one'; Id = '../-work-target/11111111-2222-3333-4444-555555555555' }
     ) {
         $good = New-SfTestAnswerLine 'claude-opus-5-6'
-        if ($Make -eq 'other') { $null = New-SfTestLog -Root $script:root -Id '99999999-2222-3333-4444-555555555555' -Text $good }
+        if ($Make -eq 'other') { $null = New-SfTestLog -Root $script:root -Id '00000000-0000-0000-0000-000000000000' -Text $good }
         if ($Make -in 'one', 'two') { $null = New-SfTestLog -Root $script:root -Text $good }
         if ($Make -eq 'two') { $null = New-SfTestLog -Root $script:root -Project '-work-second' -Text $good }
         { $script:got = Read-SfModelOfSession $script:root $Id } | Should -Not -Throw
