@@ -2,13 +2,25 @@
 
 **OPEN.** Filed 2026-12-31 by SF-APP-ONE-JOB-1. Kind: design.
 
-> **Open board** | Open work | 163 | **SF-APP-UX-REVIEW-1** | **The owner said on 2026-12-31 that the whole UX of the app still needs work, and that it is for later** |
+> **Open board** | Open work | 163 | **SF-APP-UX-REVIEW-1** | **The main screen of the app is busy and confusing. The owner wants the clear, simple quality of the job panel on each screen** |
 
 ## What is wrong
 
 The owner approved the picture of the job panel on 2026-12-31 (SF-APP-ONE-JOB-1).
 The owner said then that the whole UX of the app still needs work, and that
 this work is for later. No list says yet what confuses the owner.
+
+## The quality that the owner wants (2026-12-31)
+
+The job panel is the model for each screen. The owner said that it is clear,
+easy to read and simple, and that the reader knows what the page shows.
+
+What the owner said about each screen:
+
+- **The job panel:** very good. This is the quality for the whole app.
+- **Live view, the main screen:** busy, messy and confusing, "with a million
+  things".
+- **The other screens:** not walked yet.
 
 ## What to do
 
