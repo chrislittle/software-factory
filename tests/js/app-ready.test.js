@@ -89,6 +89,16 @@ test('the job is in "Waits for you" of the Live view and in its counts, the same
   eq(count(entry), want(1), 'a command for an old commit counts nowhere');
 });
 
+test('a job that is ready comes before a newer job that waits for nobody', () => {
+  const entry = ready();
+  const newer = JSON.parse(JSON.stringify(entry.jobs[0]));
+  Object.assign(newer, { issue: entry.jobs[0].issue + 100, status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
+  entry.jobs.push(newer);
+  const board = app.boardOf(entry);
+  const want = [entry.jobs[0].issue, newer.issue];
+  eq(board.columns.find(c => c.key === 'ci').jobs.map(v => v.issue), want, 'the column');
+});
+
 const NOTHING = [
   ['ownerMerge is null, with the label set by hand', p => { p.doc.ownerMerge = null; }],
   ['a version 5 status comment, with the label set by hand', p => { p.doc.schemaVersion = 5; delete p.doc.ownerMerge; }],
