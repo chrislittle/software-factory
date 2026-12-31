@@ -304,3 +304,14 @@ A heading with no row under it does not show.
 
 **Mutation checks of this round.** 66 applied, 66 caught. Four had no test at
 first: the lock issue with no registry read, and three rules of Connections.
+
+**The second re-check, three findings.**
+
+| Finding | What changed |
+|---|---|
+| The merge command stayed after CI failed or ran again on the head | The command shows only with a CI result that passed on the head. After a fail or during a new run, The worker now says what comes next. With no known result, Ready to merge is Not known, with the reason. The copy checks it again |
+| The Azure region was hidden while the coordinator stopped its run for it | A value that the factory refuses to miss shows, with "The factory needs this value." Each other hidden row was checked against its reader: the lock issue and the public repository have the same rule |
+| "Next, the guard checks the merge" with no SHIP on the head | The page says that the head has no SHIP, and that the coordinator makes the job wait for the owner |
+
+Mutation checks: 21 applied, 21 caught. No picture was made in this part, and no
+guide picture is old.
