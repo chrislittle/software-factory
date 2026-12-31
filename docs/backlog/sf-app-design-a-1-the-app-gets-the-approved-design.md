@@ -1,8 +1,8 @@
 # SF-APP-DESIGN-A-1: the app gets the design that the owner approved on 2026-12-31
 
-**OPEN.** Filed 2026-12-31 by SF-APP-UX-REVIEW-1. Kind: product code.
+**DONE 2026-12-31.** PR: feat/sf-app-design-a-1-the-app-gets-the-approved-design. Filed 2026-12-31 by SF-APP-UX-REVIEW-1. Kind: product code.
 
-> **Open board** | Open work | 1 | **SF-APP-DESIGN-A-1** | **TOP PRIORITY (owner, 2026-12-31): the app still has the busy main screen and 13 menu entries. The owner approved design A: a list of the jobs, and the selected job open beside it** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-DESIGN-A-1** | 2026-12-31. **The app has the approved design: five pages, one job as a simple view with its details one step away, and the real names** |
 
 ## What is wrong
 
@@ -144,3 +144,43 @@ bar and of the job panel. "Details" is what Show details opens.
 | Job panel | Tab GitHub issue: labels, status comment with time and link, last change | Details, GitHub issue |
 | Job panel | Tab Backlog file: item ID, where it comes from, Not known yet | Details, Item file |
 | Each | Close, Cancel, Escape, the notice of the demo, the message | The same |
+
+## Done (2026-12-31)
+
+**What changed.** The 13 screens and the job panel are five pages now: Jobs,
+Backlog, Releases, History and Settings with nine parts. A job opens as a simple
+view, and Show details holds the rest. The inventory above gives the new place of
+each fact and control. The reads, the rule for "waits for you", the event words
+and the escaping are the same functions as before. The old screens and their code
+are gone. `docs/app-names.md` is the one list of names. Design section 11, the
+user guide and its 19 pictures follow the pages. The catalogue, the registry
+samples and the bootstrap messages have the product names of today. The
+owner-words skill has the nouns of the new pages.
+
+**What the old app had and this one does not have.** Sort by a column, the pages
+of a long list, the arrangement by place, the count of return paths over all
+jobs, and the filter lists. One search takes the place of the filters. The empty
+version filter, the empty design stage and the empty charts of Trends are gone.
+
+**Closed here too.** SF-APP-ACTIVITY-NOT-KNOWN-1, SF-APP-PULLS-HEADING-1,
+SF-APP-ITEM-WORDS-1, SF-APP-FILTER-NOT-KNOWN-1, SF-APP-LIVE-2 and
+SF-APP-SAVED-VIEWS-1. What is left of SF-APP-LIVE-2 is in SF-APP-TRENDS-DATA-1.
+
+**Tests.** `tests/js/app-names.test.js` holds the names, and
+`tests/js/app-pages.test.js` holds how each part opens and closes. The other
+node tests of the app follow the five pages. The builder did not run the full
+suite.
+
+**Mutation checks.** 32 applied, 31 caught. Two survived at first. One had no
+test (a read moved the focus in an open dialog), so a test was added, and it
+catches the mutation. The other broke a flag that no code read, so the flag was
+removed.
+
+**Looked at.** The demo at 1440 and 390 pixels wide, dark and light, and with the
+keyboard only. A live read of the public sandbox through `Start-SfApp`, dark:
+it has one merged job and no open job.
+
+**Not proven.** The Jobs page with an open job of a real target, and a pause of a
+real target from the new dialog. The snapshot file has node tests only. The owner
+looks at the app with real data before the merge (SF-APP-UX-REVIEW-1). A target
+that was installed before keeps the old product names in its own registry file.
