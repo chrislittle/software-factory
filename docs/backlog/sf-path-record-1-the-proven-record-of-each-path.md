@@ -24,7 +24,8 @@ merge yet (SF-FLOWS-1), so no data exists to test them.
 
 - Find first what a finished job ticket holds on GitHub: its work type
   label, its round, its state and the labels of its job facts. The
-  coordinator does not read a closed issue today (design section 11). Write
+  coordinator steps no closed job today, and reads one only to remove its
+  start labels and `ready-to-merge` (design sections 7 and 11). Write
   into the design how the record is read, and what a job that stopped or
   that the owner closed counts as.
 - One pure function that gives the record of each path from a list of
