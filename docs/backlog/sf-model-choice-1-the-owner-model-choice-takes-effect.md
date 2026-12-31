@@ -129,11 +129,28 @@ Ways to find the models. Read the pages and measure before the choice:
   (https://platform.claude.com/docs/en/api/models/list, read 2026-12-30). If the
   sign-in of a Claude subscription can read it is not verified. The decider has
   such a sign-in, not an API key.
-- Claude Code can have names that always mean the newest model of a family. If
-  so, the decider can use such a name with no list. Not verified.
+- Claude Code has names for the newest model of a family (the facts below). The
+  decider can use such a name with no list. Not measured.
 - The model of a cloud scheduled task is a field of the task (design section 7).
   If that field takes such a name, or if a program of the factory can change it,
   is not verified. If neither works, the app tells the owner what to change.
+
+Facts for this choice, read 2026-12-31 by SF-MODELS-5-6-1:
+
+- Claude Code has names that move with time. On the Anthropic API, `opus`
+  gives Opus 5.6 and `sonnet` gives Sonnet 5.6 today, and the page says that
+  aliases "update over time"
+  (https://code.claude.com/docs/en/model-config.md). The version of Claude
+  Code decides what an alias gives: before 2.1.354, `opus` gives Opus 5.5. So
+  an alias in the decider follows the pinned action, not the day of the
+  release. SF-MODELS-5-6-1 used no alias. This item decides it.
+- A full id, such as `claude-opus-5-6`, is one fixed version and never moves
+  (https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md).
+- The Claude Agent SDK documents `supportedModels()`, which "Returns available
+  models with display info"
+  (https://code.claude.com/docs/en/agent-sdk/typescript.md). That it works
+  with the token of a Claude subscription is not verified.
+- The page of `GET /v1/models` documents an API key only.
 
 SF-MODELS-5-6-1 comes first: it moves the factory to the versions of today.
 
