@@ -68,8 +68,9 @@ This holds here and in each target.
   also has a table `claims`. The form is in design section 5, "What a reviewer
   read".
 - `Publish-SfReviewRecord` checks the tables against GitHub's list of changed
-  files before it posts the record. A wrong table is refused with each problem
-  and the form, and nothing is posted. Thus it never counts as SHIP or CLEAN.
+  files before it posts the record. The first run refuses a wrong table with each
+  problem and the form, and posts nothing. A second run posts only `FIX FIRST`
+  with a wrong table. Thus a wrong table never counts as SHIP or CLEAN.
 - A list that GitHub did not give, or that can be cut (300 files or more), is
   Not known. Nothing is posted, and the job waits for the owner.
 - `part` and `not-proved` are refused with a passing verdict only. With
@@ -87,7 +88,7 @@ No refusal of the guard, no permission, no token and no key path changed.
 
 **Tests.** New: `ReviewTable`, `ReviewReportTool`, `ReadingRule`. Changed:
 `ReviewRecord`, `AppJobEvents`, `BranchRisk`, `CloudReviewerRoutine`,
-`Coordinator`, `AgentGuide` (the security reviewer leaves no document out now).
+`Coordinator`, `StepTable`, `JobReader`, `AgentGuide` (the security reviewer leaves no document out now).
 
 **Mutation checks.** 58 applied, 58 caught. Three survived at first: names that
 differ only in case, and the two errors of the tool (Git gave an error, and the
@@ -133,6 +134,9 @@ The review of 8ea6de8a said FIX FIRST: 4 to fix, 3 notes. All are fixed here.
    other case the findings go below the end record.
 6. Note: `-Recheck` asks for no file that a merge of `main` brought.
 7. Note: a changed submodule has the word `submodule`.
+
+The app needs no new word. It shows the reason of the coordinator, and it reads
+the findings of a comment that has no table or a wrong table.
 
 The new trap kind (a rule demands what the prompt forbids) is in review-traps.
 
