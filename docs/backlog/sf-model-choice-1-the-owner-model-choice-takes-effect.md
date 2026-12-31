@@ -150,7 +150,10 @@ Facts for this choice, read 2026-12-31 by SF-MODELS-5-6-1:
   models with display info"
   (https://code.claude.com/docs/en/agent-sdk/typescript.md). That it works
   with the token of a Claude subscription is not verified.
-- The page of `GET /v1/models` documents an API key only.
+- The example of `GET /v1/models` uses an API key, and the page names no other
+  sign-in for Anthropic's own API. Each model in the answer has a field `line`
+  (such as `opus`) and a field `lifecycle`
+  (https://platform.claude.com/docs/en/api/models/list).
 
 SF-MODELS-5-6-1 comes first: it moves the factory to the versions of today.
 
