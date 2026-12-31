@@ -806,7 +806,8 @@ and what waits for it.
        `claude-cloud-security-reviewer`, `routines-coordinator` and
        `routine-decider`.
     7. In each one, write "Newest Claude Opus" in the field `model`. Change no
-       other work type.
+       other work type. If your `claude-cloud-builder` runs through Claude
+       Managed Agents, keep one exact id there: that route has no newest.
     8. Open a pull request with this change, and merge it before the next job
        starts.
     9. Open a job in the control panel. For a cloud worker, **Models** must say
