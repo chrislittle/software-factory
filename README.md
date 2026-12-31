@@ -331,7 +331,7 @@ Then update the target:
 
 ## Use the factory
 
-The [user guide](docs/user-guide.md) tells you each screen of the control panel and each daily task. These are the main tasks.
+The [user guide](docs/user-guide.md) tells you each page of the control panel and each daily task. These are the main tasks.
 
 **Write a backlog item.** Each item is one file in the `docs/backlog` folder of the target.
 The `docs/backlog/README.md` file of the target says the form of an item file.
@@ -346,7 +346,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 - It can pause the factory, and remove the pause.
 - It stops after 60 minutes, or after `-Minutes <n>`. With `-NoBrowser`, it writes its address and opens no browser.
 - To see it with example data before you have a target, run `Start-SfApp -Demo`. It needs no `gh` and no repository.
-- With only a browser, open `src/app/demo.html` as a local file. Every demo screen says that nothing reads or writes GitHub.
+- With only a browser, open `src/app/demo.html` as a local file. Every page of the demo says that nothing reads or writes GitHub.
 
 **Do Your actions.** Your actions are the tasks that only you can do. The control panel shows each one, with its reason.
 
@@ -366,7 +366,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 
 | Document | What it holds |
 |---|---|
-| [The user guide](docs/user-guide.md) | Each screen of the control panel, and each daily task of the owner |
+| [The user guide](docs/user-guide.md) | Each page of the control panel, and each daily task of the owner |
 | [Which plans you need](docs/plans.md) | The GitHub, Claude and GitHub Copilot plan that each part needs |
 | [The agent guide](docs/agent-guide.md) | What an AI agent does when it installs, updates or checks the factory for you |
 | [The architecture](docs/architecture.md) | What is built today: each part, where it runs, and what it reads and writes, with pictures |

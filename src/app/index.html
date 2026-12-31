@@ -1899,7 +1899,7 @@ function eventWords(e, entry, now) {
   }
   if (e.kind === 'started') { return line('run', name + ' started' + round, null, (e.workType ? [workTypeName(entry, e.workType) + '.'] : []).concat(claimLine(e, entry, now), model)); }
   if (e.kind === 'claimed') { return line('idle', 'A session took the work of the ' + wordOf(WORKER_NAMES, e.worker)); }
-  if (e.kind === 'extra-session') { return line('idle', 'An extra session opened', null, ['The job does not need it. It stops by itself.']); }
+  if (e.kind === 'extra-session') { return line('idle', 'An extra cloud session opened', null, ['The job does not need it. It stops by itself.']); }
   if (e.kind === 'ended') {
     const said = typeof e.tests === 'string' ? e.tests : '';
     const tests = (said ? ['Tests: ' + said] : []).concat(model);

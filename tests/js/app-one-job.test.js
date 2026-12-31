@@ -233,12 +233,12 @@ const CI = [{ status: 'completed', conclusion: 'success', commit: HEAD, link: 'h
 test('the real job, newest first: every question of the owner has its line', () => {
   const list = rows({ labels: ['factory:merged'], merged: '2026-12-30T21:16:02Z', ci: CI });
   eq(list.map(x => x.title), [
-    'Merged into main', 'CI result passed', 'The reviewer says SHIP: 2 findings, Low', 'The builder finished round 2, tests passed', 'An extra session opened',
+    'Merged into main', 'CI result passed', 'The reviewer says SHIP: 2 findings, Low', 'The builder finished round 2, tests passed', 'An extra cloud session opened',
     'The reviewer says FIX FIRST: 2 findings', 'The builder finished round 1, tests passed', 'The decider sorted the job: simple, one job'], 'the short lines');
   eq(list.map(x => x.full), [
     'Pull request 12 merged into main.', 'CI result passed on commit 73e8a08.',
     'The reviewer says SHIP on commit 73e8a08, after 2 minutes.',
-    'The builder finished round 2 in 4 minutes.', 'An extra session opened.',
+    'The builder finished round 2 in 4 minutes.', 'An extra cloud session opened.',
     'The reviewer says FIX FIRST: 2 findings, after 2 minutes.',
     'The builder finished round 1 in 3 minutes.',
     'The decider sorted the job: simple, one job.'], 'the whole sentences');
