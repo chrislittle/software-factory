@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-MOCKUP-1. Kind: code.
 
-> **Open board** | Open work | 44 | **SF-APP-CONNECTIONS-DATA-1** | **Connections and Compute say Not known yet for the sign-ins, the tokens, the local tools and the CI runner machines** |
+> **Open board** | Open work | 44 | **SF-APP-CONNECTIONS-DATA-1** | **Settings does not show the sign-ins, the tokens, the local tools or the CI runner machines** |
 
 ## What it is
 
@@ -23,3 +23,9 @@ and its expiry.
 - node tests drive the two screens with a sample of that answer; a check
   that could not run is Not known, never connected.
 - No token or secret is in the answer, and a test holds that.
+
+## Added 2026-12-31 (SF-APP-DESIGN-A-1)
+
+Compute is now Settings, CI runners. It and Settings, Connections no longer show
+the parts that could only say "Not known yet". This item adds them with their
+data.

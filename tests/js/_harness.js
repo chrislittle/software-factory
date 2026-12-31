@@ -86,6 +86,18 @@ function liftPage(file) {
   return { app: liftAll(file, functions), consts, functions };
 }
 
+/* What one paint of the page gets, for one repository entry (modelNow of the
+ * page, SF-APP-DESIGN-A-1): a test of a page or of the job view needs all of
+ * it. extra replaces a part. */
+function modelOf(app, entry, extra) {
+  const board = app.boardOf(entry, null);
+  return Object.assign({
+    board, entry, list: null, repository: entry ? entry.repository : null, sourceKind: 'snapshot', now: Date.parse('2026-11-28T12:30:00Z'), demo: false, readsAgain: false,
+    lists: { actions: board.known ? app.actionsOf(board) : [], problems: app.problemsOf(board, entry), activity: board.known ? app.activityOf(entry) : [] },
+    paused: null, pausedAt: null, failed: null, details: false, event: [], values: [], type: null, copyFailed: null
+  }, extra || {});
+}
+
 /* A TEST HAS A TIME LIMIT, AND THE FAILURE NAMES IT. A test that waits forever
  * while a timer repeats keeps node busy, so each test races a timer, and a test
  * past it fails with "did not end in N seconds". The timer is unref'd, so it
@@ -171,4 +183,5 @@ async function run(label) {
   console.log(`${label}: ${passed}/${total} passed`);
 }
 
-module.exports = { extract, lift, liftAll, liftConst, liftPage, test, testLimit, eq, ok, run, REPO };
+module.exports = {
+  modelOf, extract, lift, liftAll, liftConst, liftPage, test, testLimit, eq, ok, run, REPO };

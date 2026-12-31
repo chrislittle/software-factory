@@ -133,7 +133,7 @@ function Test-SfBootstrapToolPresent {
         True when the product of one need is there. With no -ToolChoice it
         reads the tools found on this PC and in the target. With -ToolChoice
         the owner says which tools he has: a need outside the choice is off,
-        and a need inside it counts as there, except the Copilot coding agent,
+        and a need inside it counts as there, except the Copilot cloud agent,
         which GitHub must list for the target. azure is never there: the
         bootstrap does not read an Azure subscription.
     #>
@@ -1422,10 +1422,10 @@ function New-SfBootstrapPlan {
         $actions.Add(@((Get-SfPcWorkerTaskAction -Repository $repo -Needs $pcNeeds) -split "`n"))
     }
     switch ($Tools['copilotCodingAgent']) {
-        'found' { $notes.Add("The bootstrap found the Copilot coding agent in the assignees of $repo. This way to read it is to prove.") }
-        'not-known' { $actions.Add("Copilot coding agent: Not known. GitHub did not answer. The bootstrap set it off. If $repo has it, set it on in $registryPath.") }
+        'found' { $notes.Add("The bootstrap found the Copilot cloud agent in the assignees of $repo. This way to read it is to prove.") }
+        'not-known' { $actions.Add("Copilot cloud agent: Not known. GitHub did not answer. The bootstrap set it off. If $repo has it, set it on in $registryPath.") }
         default {
-            if ($Tools['copilotCli'] -eq $true) { $actions.Add("The bootstrap did not find the Copilot coding agent in the assignees of $repo. This way to read it is to prove. If $repo has it, set it on in $registryPath.") }
+            if ($Tools['copilotCli'] -eq $true) { $actions.Add("The bootstrap did not find the Copilot cloud agent in the assignees of $repo. This way to read it is to prove. If $repo has it, set it on in $registryPath.") }
         }
     }
     if ($import.Count) {

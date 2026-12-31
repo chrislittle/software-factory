@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-MOCKUP-1. Kind: code.
 
-> **Open board** | Open work | 40 | **SF-APP-VERSIONS-DATA-1** | **The Versions and Releases screens say Not known yet: the app snapshot holds no tags, no plan and no release checks** |
+> **Open board** | Open work | 40 | **SF-APP-VERSIONS-DATA-1** | **The page Releases shows the version in work only: the app snapshot holds no tags, no plan and no release checks** |
 
 ## What it is
 
@@ -28,3 +28,9 @@ that the app does not have (SF-APP-ACTIONS-1).
 - node tests drive the two screens with the new sample; a read that failed
   is Not known, never an empty list.
 - `Start-SfApp` against `factory-sandbox` shows the sandbox's tags.
+
+## Added 2026-12-31 (SF-APP-DESIGN-A-1)
+
+The page Releases no longer shows the parts that could only say "Not known yet".
+This item adds them with their data: the released versions, the plan of versions
+and the checks before a release.

@@ -1,8 +1,8 @@
 # SF-APP-PULLS-HEADING-1: Repository calls each pull request one of a job ticket when the job tickets were not read
 
-**OPEN.** Filed 2026-12-24 by SF-APP-SEARCH-NOT-KNOWN-1. Kind: code.
+**DONE 2026-12-31.** PR: feat/sf-app-design-a-1-the-app-gets-the-approved-design. Filed 2026-12-24 by SF-APP-SEARCH-NOT-KNOWN-1. Kind: code.
 
-> **Open board** | Open work | 149 | **SF-APP-PULLS-HEADING-1** | **Repository counts pull requests as pull requests of job tickets when the app could not read the job tickets** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-PULLS-HEADING-1** | 2026-12-31. **Repository says that the job tickets of the pull requests are Not known when the app could not read them** |
 
 ## What is wrong
 
@@ -20,3 +20,10 @@ them belong to a job ticket is Not known (CLAUDE.md hard rule 13).
   with why.
 - After reads that worked, the heading and the count stay as they are.
 - A mutation check for each case.
+
+## Done (2026-12-31)
+
+Repository is in Settings now (SF-APP-DESIGN-A-1). When the job tickets were not
+read, the heading says "Open pull requests", and the page says "Their job
+tickets: Not known", with why. The test is in `tests/js/app-console.test.js`.
+The mutation checks are in SF-APP-DESIGN-A-1.

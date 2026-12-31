@@ -838,8 +838,8 @@ Describe 'User guide: its own checks' {
 
     It 'has a picture for many screens, and reads the headings of the contents' {
         ([regex]::Matches($script:guide, '!\[')).Count | Should -BeGreaterThan 15
-        @(Get-SfGuideSlug -Text $script:guide) | Should -Contain '5-the-screens'
-        @(Get-SfGuideSlug -Text $script:guide) | Should -Contain 'routing-rules'
+        @(Get-SfGuideSlug -Text $script:guide) | Should -Contain '5-the-pages'
+        @(Get-SfGuideSlug -Text $script:guide) | Should -Contain 'work-types'
     }
 
     It 'shows each picture of docs/images/guide, and each is at most 250 KB' {
@@ -861,14 +861,14 @@ Describe 'User guide: its own checks' {
     }
 
     It 'numbers a heading that repeats' {
-        @(Get-SfGuideSlug -Text "## Live view`n## Live view") | Should -Be @('live-view', 'live-view-1')
+        @(Get-SfGuideSlug -Text "## Jobs`n## Jobs") | Should -Be @('jobs', 'jobs-1')
     }
 
     It 'finds each planted problem: <What>' -ForEach @(
         @{ What = 'a link to no heading'; Text = "## One`n[Go](#two)" }
-        @{ What = 'a picture with no alt text'; Text = '![](images/guide/live-view.png)' }
-        @{ What = 'a picture with short alt text'; Text = '![Live view](images/guide/live-view.png)' }
-        @{ What = 'a picture outside the guide folder'; Text = '![The Live view of the demo, with its stages.](images/readme/banner-light.svg)' }
+        @{ What = 'a picture with no alt text'; Text = '![](images/guide/jobs.png)' }
+        @{ What = 'a picture with short alt text'; Text = '![Jobs](images/guide/jobs.png)' }
+        @{ What = 'a picture outside the guide folder'; Text = '![The page Jobs of the demo, with its stages.](images/readme/banner-light.svg)' }
         @{ What = 'an item ID in the text'; Text = ('Intake comes in SF-' + 'INTAKE-1.') }
         @{ What = 'a rejected word'; Text = 'Open your ' + 'inbox.' }
         @{ What = 'the word team'; Text = 'The ' + 'team works the backlog.' }
@@ -878,9 +878,9 @@ Describe 'User guide: its own checks' {
 
     It 'passes planted good text' {
         $good = @(
-            '## Live view'
-            '[Live view](#live-view) and [Coming](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md).'
-            '![The Live view of the demo, with its six stages.](images/guide/live-view.png)'
+            '## Jobs'
+            '[Jobs](#jobs) and [Coming](backlog/sf-intake-1-intake-makes-a-job-ticket-for-each-item-file.md).'
+            '![The page Jobs of the demo, with its six stages.](images/guide/jobs.png)'
             'The label `factory:ready` and the example `APP-12`.'
             '```'
             'SF-NOT-PROSE-1 team'

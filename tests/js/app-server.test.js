@@ -23,7 +23,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { lift, liftAll, liftConst, liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { lift, liftAll, liftConst, liftPage, modelOf, test, eq, ok, run, REPO } = require('./_harness');
 
 const DATA = 'src/app/external/data.js';
 const PAGE = 'src/app/index.html';
@@ -34,13 +34,12 @@ const SESSION_DOC = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/
 const ACTION_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-action.schema.json'), 'utf8'));
 const ANSWER_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-action-answer.schema.json'), 'utf8'));
 
-global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
 global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
 // SF-APP-DEMO-1: openFirstSource asks demoAsked first.
 // SF-APP-FIRST-LOAD-1: through firstSourceKind; every read ends at READ_LIMIT.
 global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
-const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
+const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'failedSource', 'snapshotSourceFromText',
   'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
   'demoAsked', 'openDemoSource', 'firstSourceKind', 'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
 
@@ -203,7 +202,7 @@ test('a refused or failed answer from Start-SfApp is Not known with the HTTP sta
     const src = await data.openServerSource(SESSION, async () => answer(status, 'Start-SfApp refused the request.'));
     const list = await src.listRepositories();
     eq(list.result, 'not-known', 'result ' + status);
-    eq(list.reason, 'Start-SfApp could not give the snapshot. The answer was HTTP ' + status + '.', 'reason ' + status);
+    eq(list.reason, 'Start-SfApp could not give what it read from GitHub. The answer was HTTP ' + status + '.', 'reason ' + status);
     eq(list.repositories, [], 'never an empty list as an answer');
   }
 });
@@ -216,11 +215,11 @@ test('no answer from Start-SfApp is Not known, and says why', async () => {
 
 test('a snapshot from Start-SfApp that is not JSON, or of another version, is Not known by its own name', async () => {
   let src = await data.openServerSource(SESSION, async () => answer(200, '{ not json'));
-  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp is not valid JSON.', 'not JSON');
+  eq((await src.listRepositories()).reason, 'The answer of Start-SfApp is not valid JSON.', 'not JSON');
   const doc = JSON.parse(SAMPLE_TEXT);
   doc.schemaVersion = 5;
   src = await data.openServerSource(SESSION, async () => answer(200, JSON.stringify(doc)));
-  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 5. This app reads versions 1, 2, 3 and 4.', 'version');
+  eq((await src.listRepositories()).reason, 'The answer of Start-SfApp has schema version 5. This app reads versions 1, 2, 3 and 4.', 'version');
   // SF-APP-ONE-JOB-1: Start-SfApp stopped the read for an owner action.
   src = await data.openServerSource(SESSION, async () => answer(503, 'Not known: stopped'));
   eq((await src.listRepositories()).reason, 'Start-SfApp stopped the read, because an owner action came first.', 'stopped for an action');
@@ -228,7 +227,7 @@ test('a snapshot from Start-SfApp that is not JSON, or of another version, is No
 
 test('the snapshot file keeps its own words', async () => {
   const src = await data.snapshotSourceFromText('{ not json');
-  eq((await src.listRepositories()).reason, 'The snapshot file is not valid JSON.', 'reason');
+  eq((await src.listRepositories()).reason, 'The file is not valid JSON.', 'reason');
   eq(src.kind, 'snapshot', 'kind');
 });
 
@@ -301,40 +300,41 @@ test('no answer to an owner action is Not known, and says GitHub may have the wr
 
 // ---- the page --------------------------------------------------------------------
 
-test('the status bar names the source, and offers Pause only when Start-SfApp serves the page', () => {
-  const server = app.barHTML({ repository: 'contoso/target', actions: 0, problems: 0, readAt: null, sourceKind: 'server' });
-  ok(server.includes('Source: Start-SfApp on this PC'), 'the server source');
-  ok(/data-open="pause"/.test(server), 'the Pause button');
-  const file = app.barHTML({ repository: 'contoso/target', actions: 0, problems: 0, readAt: null, sourceKind: 'snapshot' });
-  ok(file.includes('Source: Snapshot file'), 'the snapshot source');
-  eq(/data-open="pause"/.test(file), false, 'no Pause button');
-  const none = app.barHTML({ repository: null, actions: 0, problems: 0, readAt: null, sourceKind: 'live' });
-  eq(/data-open="pause"/.test(none), false, 'no Pause button for the live source');
+// SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: no page says a source.
+test('the top bar offers Pause only when Start-SfApp serves the page', () => {
+  for (const [sourceKind, pause] of [['server', true], ['snapshot', false]]) {
+    const m = modelOf(app, JSON.parse(SAMPLE_TEXT).repositories[0], { sourceKind });
+    eq(/data-open="pause"/.test(app.toolsHTML(m)), pause, sourceKind + ': the Pause button');
+    // A pause that is on: the band says it, and removes it only where the page can write.
+    eq(/data-open="pause"/.test(app.bandsHTML(Object.assign(m, { paused: true }))), pause, sourceKind + ': Remove the pause');
+  }
 });
 
 test('Connections names the server source', () => {
   const entry = JSON.parse(SAMPLE_TEXT).repositories[0];
   const rows = app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z'));
-  eq(rows[0], { name: 'Start-SfApp on this PC', state: 'Read', detail: 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.' }, 'first row');
-  const failed = app.connectionsOf('server', { result: 'not-known', reason: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.', repositories: [] }, null, Date.now());
-  eq(failed[0], { name: 'Start-SfApp on this PC', state: 'Not known', detail: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.' }, 'Not known');
+  eq(rows[0], { name: 'Start-SfApp on this PC', state: 'Read', detail: 'The read of GitHub started at ' + app.localTime('2026-11-28T12:00:00Z', Date.parse('2026-11-28T12:30:00Z')) + ', 30 minutes ago.' }, 'first row');
+  const failed = app.connectionsOf('server', { result: 'not-known', reason: 'Start-SfApp did not answer.', repositories: [] }, null, Date.now());
+  eq(failed[0], { name: 'Start-SfApp on this PC', state: 'Not known', detail: 'Start-SfApp did not answer.' }, 'Not known');
 });
 
-test('the picker offers the server source only when Start-SfApp serves the page', () => {
-  const list = { result: 'ok', reason: null, repositories: ['contoso/target'] };
-  const servedHtml = app.pickerBody({ sourceKind: 'server', list, chosen: 'contoso/target', serverOffered: true });
-  ok(/name="source" value="server" checked/.test(servedHtml), 'the server source, chosen');
-  const file = app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target', serverOffered: false });
-  eq(/value="server"/.test(file), false, 'no server source');
+// SF-APP-DESIGN-A-1: Start-SfApp serves one repository, so there is no choice.
+test('the page of Start-SfApp shows the repository as text, with nothing to open', () => {
+  const m = modelOf(app, JSON.parse(SAMPLE_TEXT).repositories[0], { sourceKind: 'server', list: { result: 'ok', reason: null, repositories: ['contoso/target', 'contoso/other'] } });
+  ok(app.toolsHTML(m).startsWith('<p class="repo"><span>contoso/target</span></p>'), app.toolsHTML(m));
+  eq(/data-open="picker"/.test(app.toolsHTML(m) + app.detailHTML('settings', 'repository', m)), false, 'no dialog, in the top bar or in Settings');
 });
 
-test('the Pause part holds a choice, says what Start-SfApp writes, and says Cancel', () => {
+test('the Pause part holds a choice, says what the pause does, and says Cancel', () => {
   const body = app.pauseBody({ state: 'choose', answer: null });
   ok(/<button[^>]*data-action="pause"/.test(body), 'the pause button');
   ok(/<button[^>]*data-action="resume"/.test(body), 'the resume button');
-  ok(body.includes('Start-SfApp adds the pause label to the control issue.'), 'what pause writes, and who writes it');
-  ok(body.includes('Start-SfApp removes the pause label from the control issue.'), 'what resume writes, and who writes it');
-  eq(/The app (adds|removes)/.test(body), false, 'the page does not write: Start-SfApp does');
+  // The owner's walk of 2026-12-31: what it does for the owner, and no word of
+  // how it works. The account of gh shows only when the write is refused.
+  ok(body.includes(global.PAUSE_WORDS.choose) && body.includes(global.PAUSE_WORDS.runs), 'what the pause does');
+  eq(/label|control issue|\bgh\b|Start-SfApp|owners/.test(body), false, 'no word of how it works');
+  const steps = fs.readFileSync(path.join(REPO, 'src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1'), 'utf8');
+  ok(steps.includes('The factory is paused. $none'), 'the step table starts no worker while the pause is on');
   const html = app.partHTML('pause', body, false);
   eq(html.match(/data-close="pause"[^>]*>([^<]*)</)[1], 'Cancel', 'Cancel while it holds a choice');
   eq(global.PARTS.pause.button, 'Cancel', 'the part table');
@@ -343,7 +343,10 @@ test('the Pause part holds a choice, says what Start-SfApp writes, and says Canc
 test('the Pause part shows the answer with no action button, and says Close', () => {
   const body = app.pauseBody({ state: 'answer', answer: { result: 'done', paused: true, lines: ANSWER_DONE.lines } });
   eq(/data-action=/.test(body), false, 'no action button');
-  for (const line of ANSWER_DONE.lines) { ok(body.includes(app.esc(line)), 'line: ' + line); }
+  ok(body.includes(global.PAUSE_WORDS.on), 'what the pause does');
+  eq(ANSWER_DONE.lines.some(line => body.includes(app.esc(line))), false, 'no word of how it works');
+  const said = app.pauseBody({ state: 'answer', answer: { result: 'refused', paused: null, lines: ANSWER_REFUSED.lines } });
+  for (const line of ANSWER_REFUSED.lines) { ok(said.includes(app.esc(line)), 'a refusal says why: ' + line); }
   ok(body.includes('The pause: On.'), 'the pause read back');
   const html = app.partHTML('pause', body, true);
   eq(html.match(/data-close="pause"[^>]*>([^<]*)</)[1], 'Close', 'Close when it only shows information');
@@ -355,10 +358,12 @@ test('the Pause part shows Not known for a pause it could not read, and while it
   ok(nk.includes('The pause: Not known.'), 'Not known');
   ok(nk.includes(app.esc(global.SERVER.actionNoAnswer)), 'why');
   const off = app.pauseBody({ state: 'answer', answer: { result: 'done', paused: false, lines: ['x'] } });
-  ok(off.includes('The pause: Off.'), 'off');
+  ok(off.includes('The pause: Off.') && off.includes(global.PAUSE_WORDS.off), 'off');
+  const late = app.pauseBody({ state: 'answer', answer: { result: 'not-known', paused: true, lines: ['The write can have happened.'] } });
+  ok(late.includes('The write can have happened.') && !late.includes(global.PAUSE_WORDS.on), 'an answer that is not done keeps its reason');
   const waiting = app.pauseBody({ state: 'sending', answer: null });
   eq(/data-action=/.test(waiting), false, 'no action button while it waits');
-  ok(waiting.includes('Start-SfApp writes to GitHub.'), 'it says what happens');
+  ok(waiting.includes('The app changes the pause on GitHub.'), 'it says what happens');
 });
 
 test('the Pause part escapes what the server says', () => {

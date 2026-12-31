@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-PRODUCT-NAMES-1. Kind: code.
 
-> **Open board** | Open work | 90 | **SF-PRODUCT-NAMES-2** | **The app and the bootstrap still show two old product names** |
+> **Open board** | Open work | 90 | **SF-PRODUCT-NAMES-2** | **Help texts, schema descriptions and prompts still say two old product names. The app and the bootstrap show the new ones** |
 
 ## What it is
 
@@ -44,3 +44,12 @@ schemas-and-contracts skill before you build.
   of each new message makes its test fail.
 - The registry reader still reads a registry with the old display values: a
   Pester test.
+
+## Part done 2026-12-31 (SF-APP-DESIGN-A-1)
+
+The display values `name` and `product` of the catalogue and of the two
+registry samples have the new names, and so have the messages of
+`BootstrapPlan.ps1` about the Copilot cloud agent. No key, schema or script
+reads those texts. A target from before this change keeps the old names in its
+own `.factory/work-types.json` until its owner changes them. The rest of the list
+above is still open.

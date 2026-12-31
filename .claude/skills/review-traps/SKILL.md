@@ -69,6 +69,9 @@ reviewer reports it under NEW TRAP KINDS).
   for the field: only the writer and the test use it.
 - An endpoint, a cloud scheduled task or a script keeps inputs after its callers stopped
   sending them, and some of them skip a check the main path makes.
+- A table turned into rows loses its column headings, so a value stands with
+  no name. Spot: for each heading of the old table, find its words beside the
+  value in the new rows.
 
 ## Data, schemas and generators
 
@@ -356,6 +359,9 @@ The plain-language rules do not read a string the code builds at run time.
 - A stored state code, label name or item ID put into a sentence for the
   owner. Spot: search for an interpolated `$state`, `.Status`, label or ID.
 - One message chosen by state alone for a state with several causes.
+- One sentence shared by two states, and wrong for one of them ("Do this on
+  GitHub" beside a merge that is Not known). Spot: for each shared sentence,
+  list the states that show it, and read it once for each.
 - A reason text written for the values a set had when it was made, not changed
   when a value was added.
 - Advice of the install with an option that a new refusal makes impossible

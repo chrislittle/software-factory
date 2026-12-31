@@ -1,8 +1,8 @@
 # SF-APP-ITEM-WORDS-1: the job panel says that the status comment gives no item ID when the comment was not read
 
-**OPEN.** Filed 2026-12-24 by SF-APP-SEARCH-NOT-KNOWN-1. Kind: code.
+**DONE 2026-12-31.** PR: feat/sf-app-design-a-1-the-app-gets-the-approved-design. Filed 2026-12-24 by SF-APP-SEARCH-NOT-KNOWN-1. Kind: code.
 
-> **Open board** | Open work | 148 | **SF-APP-ITEM-WORDS-1** | **The job panel says that the status comment gives no item ID when the app could not read that comment** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-ITEM-WORDS-1** | 2026-12-31. **The details of a job say why the item ID is Not known when the app could not read the status comment** |
 
 ## What is wrong
 
@@ -19,3 +19,11 @@ rule 13).
   the status is Not known, and it says nothing about what the comment gives.
 - A job with no status comment says that it has none.
 - A mutation check for each case.
+
+## Done (2026-12-31)
+
+The part Item file is in Show details now (SF-APP-DESIGN-A-1). It says "The
+status comment gives no item ID." only for a comment that was read. Else it says
+why the status is Not known, or that the job ticket has no status comment. The
+test is in `tests/js/app-console.test.js`. The mutation checks are in
+SF-APP-DESIGN-A-1.

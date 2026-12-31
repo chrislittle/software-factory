@@ -1,10 +1,12 @@
-/* SF-APP-HONEST-1: each screen says which file and field holds a value, that
- * the app cannot change it, and which values no code of the factory uses yet.
+/* SF-APP-HONEST-1: each page says which file holds a value and how the
+ * owner changes it, and each value says when no code of the factory uses it yet.
  *
  * What is proven here, by running the page's own functions:
- * - every field of the two schemas (target-settings and work-types) is named
- *   on a screen or in the work type panel, so a new field cannot stay hidden;
- * - every screen that shows such a value names its file and how to change it;
+ * - every field of the two schemas (target-settings and work-types) changes the
+ *   text of a page or of the opened work type, so a new field cannot stay
+ *   hidden; and no page names a field (SF-APP-DESIGN-A-1, the owner's
+ *   decision of 2026-12-31: a field name says nothing to him);
+ * - every page that shows such a value names its file and how to change it;
  * - the model says "Not used by the factory yet to start a worker";
  * - NOT_USED_YET is held to the module's source, both ways: a marked setting
  *   has no reader there, and a setting with no reader is marked;
@@ -14,7 +16,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { liftPage, test, eq, ok, run, REPO } = require('./_harness');
+const { liftPage, modelOf: fullModel, test, eq, ok, run, REPO } = require('./_harness');
 
 const json = f => JSON.parse(fs.readFileSync(path.join(REPO, f), 'utf8'));
 const SAMPLE = json('schemas/samples/app-snapshot.json');
@@ -39,15 +41,32 @@ function repo(settings, registry) {
   e.registry = { result: 'ok', document: copy(registry || REGISTRY), reason: null };
   return e;
 }
-function modelOf(entry) {
-  const board = app.boardOf(entry);
-  return { entry, board, lists: { known: true, actions: [], problems: [], activity: [] }, sourceKind: 'server', list: null, now: Date.parse('2026-11-28T12:30:00Z'),
-    filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', tab: 'actions', wide: true,
-    tables: { backlog: { tab: 'all', sort: 'issue', dir: -1, page: 0, per: 25, q: '' }, history: { sort: 'issue', dir: -1, page: 0, per: 25, q: '' } } };
-}
-const screen = (key, entry) => app.screenHTML(key, modelOf(entry || repo()));
+/* A page of the app, or a part of Settings, or a job with its details. */
+const modelOf = (entry, extra) => fullModel(app, entry, Object.assign({ sourceKind: 'server', details: true }, extra));
+// Appearance holds a choice of this browser, and no value of a file.
+const PARTS_OF_SETTINGS = global.SETTING_PARTS.map(p => p.key).filter(k => k !== 'appearance');
+const screen = (key, entry, extra) => (PARTS_OF_SETTINGS.includes(key) ? app.detailHTML('settings', key, modelOf(entry || repo(), extra)) : app.detailHTML(key, null, modelOf(entry || repo(), extra)));
+const typeOf = (entry, key) => app.typeHTML(typeRow(entry, key), modelOf(entry));
 const text = html => html.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
-const fieldsIn = html => [...html.matchAll(/<span class="fld">([^<]+)<\/span>/g)].map(m => m[1]);
+/* The field names that a text holds: a field with a dot or with a capital in it
+ * is no word of a sentence. */
+const fieldsIn = html => { const words = new Set(text(html).split(/[^A-Za-z0-9.]+/)); return SETTING_FIELDS.concat(TYPE_FIELDS, 'testRecord').filter(f => /[.A-Z]/.test(f) && words.has(f)); };
+/* Another value of the same kind, for a field of a file. */
+const OTHER = { mergeCall: 'owner-command', 'complexity.simple.runsOn': ['azure-functions'], 'complexity.complex.runsOn': ['azure-functions'], trustedSources: [{ kind: 'reviewer', login: 'contoso-changed', performedViaGitHubApp: null }], paidTests: [{ name: 'changed', what: 'x' }],
+  'release.laterSteps': [{ what: 'Changed', workflow: null, repository: 'target', startedBy: 'owner' }], roles: ['decider'], canDo: ['local-suite'], limit: { scope: 'shared', group: 'changed', max: 7 },
+  needs: 'none', proof: 'not-built', agentFile: { path: 'changed.md', role: 'builder' }, scripts: { start: 'changed.ps1', status: null, stop: null }, runsOn: 'azure-functions' };
+function other(field, now) {
+  const x = OTHER[field];
+  if (x !== undefined && JSON.stringify(x) !== JSON.stringify(now)) { return x; }
+  return typeof now === 'boolean' ? !now : Number.isInteger(now) ? now + 7 : Array.isArray(now) ? ['changed'] : now === null || now === undefined ? 7 : 'changed';
+}
+/* The document with another value in one field, at a path with dots. */
+function withOther(doc, field) {
+  const d = copy(doc), keys = field.split('.'), last = keys.pop();
+  const at = keys.reduce((x, k) => (x[k] = x[k] || {}), d);
+  at[last] = other(field, at[last]);
+  return d;
+}
 const settingsBy = s => Object.fromEntries(app.settingsRows(repo(s)).rows.map(([label, value]) => [label, value]));
 function typeRow(entry, key) {
   return app.workTypeRows(entry, app.boardOf(entry)).groups.flatMap(g => g.rows).find(r => r.key === key);
@@ -63,51 +82,60 @@ const TYPE_FIELDS = Object.keys(TYPE_SCHEMA.$defs.workType.properties);
 
 // ---- every field has a place on screen ----------------------------------------------
 
-test('every setting of the settings schema is named on a screen', () => {
+test('every setting of the settings schema changes the text of a screen, and no screen names a field', () => {
   ok(SETTING_FIELDS.length > 30 && SETTING_FIELDS.includes('risk.layer2ScanPaths'), 'the walk read the schema: ' + SETTING_FIELDS.length);
-  const shown = new Set(['versions', 'releases', 'repository', 'routing', 'version-rules', 'compute', 'settings'].flatMap(k => fieldsIn(screen(k))));
-  eq(SETTING_FIELDS.filter(f => !shown.has(f)), [], 'settings that no screen names');
-  eq([...shown].filter(f => !SETTING_FIELDS.includes(f) && !TYPE_FIELDS.includes(f) && f !== 'testRecord'), [], 'names that are no field');
+  const all = s => PARTS_OF_SETTINGS.concat('releases').map(k => text(screen(k, repo(s)))).join(' ');
+  const now = all(SETTINGS);
+  eq(SETTING_FIELDS.filter(f => all(withOther(SETTINGS, f)) === now), [], 'settings that no screen shows');
+  eq(fieldsIn('<p>risk.layer2ScanPaths, gamingCheck and owners.</p>'), ['risk.layer2ScanPaths', 'gamingCheck'], 'the check of the names finds a planted one');
+  eq(fieldsIn(now), [], 'field names on a screen');
+  eq(['jobs', 'backlog', 'history'].flatMap(k => fieldsIn(screen(k))), [], 'field names on another page');
 });
 
-test('every field of a work type is named in the work type panel', () => {
+test('every field of a work type changes the text of the opened work type, and it names no field', () => {
   ok(TYPE_FIELDS.length > 15, 'the schema was read');
-  const e = repo();
-  const shown = fieldsIn(app.typeDrawerBody(typeRow(e, 'claude-code-pc-builder')));
-  eq(TYPE_FIELDS.filter(f => !shown.includes(f)), [], 'fields the panel does not name');
-  eq(shown.filter(f => !TYPE_FIELDS.includes(f)), [], 'names that are no field');
+  const at = REGISTRY.workTypes.findIndex(t => t.key === 'claude-code-pc-builder');
+  const shown = f => {
+    const reg = copy(REGISTRY);
+    if (f) { reg.workTypes[at] = withOther(reg.workTypes[at], f); }
+    return text(typeOf(repo(null, reg), reg.workTypes[at].key));
+  };
+  eq(TYPE_FIELDS.filter(f => shown(f) === shown(null)), [], 'fields the panel does not show');
+  eq(fieldsIn(shown(null)), [], 'field names in the panel');
 });
 
 /* SF-WORKER-TIME-LIMIT-1 (design section 14.3): the panel shows the time
  * limit of one run, and never reads a missing one as "no limit". */
-test('the work type panel shows the time limit of one run, or Not known', () => {
+test('the opened work type shows the time limit of one run, or Not known', () => {
   const words = (key, change) => {
     const e = JSON.parse(JSON.stringify(repo()));
     change(e.registry.document.workTypes.find(t => t.key === key));
-    return text(app.typeDrawerBody(typeRow(e, key)));
+    return text(typeOf(e, key));
   };
   ok(words('claude-reviewer', t => { t.timeLimitMinutes = 90; }).includes('90 minutes for one run'), 'the value of the registry');
   for (const bad of [undefined, null, 0, 1.5, '90']) {
     const w = words('claude-reviewer', t => { if (bad === undefined) { delete t.timeLimitMinutes; } else { t.timeLimitMinutes = bad; } });
-    ok(/Time limit\s*timeLimitMinutes\s*Not known/.test(w), 'Not known for ' + JSON.stringify(bad));
+    ok(/Time limit\s*Not known/.test(w), 'Not known for ' + JSON.stringify(bad));
   }
   ok(words('routine-decider', () => {}).includes('None: it gets no start record'), 'an entry with no start record');
 });
 
-test('each screen that shows a value of a file names the file, its fields and how to change it', () => {
+test('each page that shows a value of a file names the file and how to change it, in both views', () => {
   const S = '.factory/settings.json', R = '.factory/work-types.json';
-  const want = {
-    live: [R], versions: [S], releases: [S], repository: [S], 'work-types': [R], routing: [R, S], 'version-rules': [S], compute: [R, S], settings: [S]
-  };
-  for (const [key, files] of Object.entries(want)) {
-    const t = screen(key), words = text(t);
-    for (const f of files) { ok(t.includes('<span class="mono">' + f + '</span>'), key + ' names ' + f); }
-    eq(words.split(HOW).length - 1, files.length, key + ' says how to change each file');
-    ok(words.includes('The app cannot change these values.'), key + ' says the app cannot');
-    ok(fieldsIn(t).length > 0, key + ' names a field');
+  const want = { 'work-types': [R], rules: [R, S, S], merge: [S], safety: [S], 'spend-limits': [S], 'ci-runners': [S], connections: [S], releases: [S], repository: [], pause: [] };
+  eq(Object.keys(want).sort(), PARTS_OF_SETTINGS.concat('releases').sort(), 'every part of Settings, and Releases');
+  for (const details of [false, true]) {
+    for (const [key, files] of Object.entries(want)) {
+      const words = text(screen(key, null, { details }));
+      eq([...words.matchAll(/The file (\S+) in the repository holds these values\./g)].map(m => m[1]).sort(), files.slice().sort(), key + ' names its files');
+      eq(words.split(HOW).length - 1, files.length, key + ' says how to change each file');
+    }
   }
-  // Text that reads no value of a file claims none.
-  for (const key of ['backlog', 'history', 'trends', 'connections']) { ok(!text(screen(key)).includes(HOW), key + ' shows no such value'); }
+  for (const key of ['jobs', 'backlog', 'history']) { ok(!text(screen(key)).includes(HOW), key + ' shows no such value'); }
+  // With no settings file there is no value, so no line about one.
+  const none = repo();
+  none.settings = { result: 'none', document: null, reason: null };
+  ok(!text(screen('merge', none)).includes(HOW), 'a file that is not there');
 });
 
 // ---- the model ------------------------------------------------------------------------
@@ -171,33 +199,31 @@ test('a field of the registry is marked as not used exactly when no code of the 
   ok(unread.length > 0 && unread.length < 8, 'fields with no reader: ' + unread.join(', '));
   eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)), unread, 'the marks');
   eq(unread.flatMap(f => typeMentions(f, files).map(n => f + ' in ' + n)), [], MENTION_HELP);
-  const panel = app.typeDrawerBody(typeRow(repo(), 'claude-code-pc-builder'));
+  // A value that is not set and that nothing uses has no row (SF-APP-DESIGN-A-1).
+  eq(typeOf(repo(), 'claude-code-pc-builder').includes('<dt>Probes</dt>'), false, 'no probe in the registry');
+  const full = copy(REGISTRY);
+  full.workTypes.find(t => t.key === 'claude-code-pc-builder').measuredBy = ['SF-X-1'];
+  const panel = typeOf(repo(null, full), 'claude-code-pc-builder');
+  const words = { product: 'Product', ciRunners: 'CI runners', paidBy: 'Paid by', measuredBy: 'Probes', model: 'Model' };
   for (const f of unread) {
-    const at = panel.indexOf('<span class="fld">' + f + '</span>');
-    ok(panel.slice(at, panel.indexOf('</dd>', at)).includes(NOT_USED), f + ' in the work type panel');
+    const at = panel.indexOf('<dt>' + words[f] + '</dt>');
+    ok(at > 0 && panel.slice(at, panel.indexOf('</dd>', at)).includes(NOT_USED), f + ' in the opened work type');
   }
   // The item that tracks these fields names each one.
   const item = fs.readFileSync(path.join(REPO, 'docs/backlog/sf-settings-unused-1-settings-that-no-part-uses.md'), 'utf8');
   eq(unread.filter(f => !item.includes('| registry | `' + f + '` |')), [], 'fields the item does not name');
 });
 
-test('the Model column, the work type panel and the job panel say that the factory does not use the model', () => {
+test('Work types and the opened work type say that the factory does not use the model, and a job names its model', () => {
   const e = repo();
   e.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:claude-code-pc-builder', 'round:1'];
-  const types = screen('work-types', e);
-  const head = types.match(/<th scope="col">Model<br><span class="thn">([^<]*)<\/span><\/th>/);
-  ok(head, 'the Model column has a note');
-  eq(head[1], NOT_USED + ' to start a worker', 'the note of the column');
-  const panel = app.typeDrawerBody(typeRow(e, 'claude-code-pc-builder'));
-  ok(new RegExp('<dd>Claude Opus 5\\.6<br><span class="note">' + NOT_USED + ' to start a worker\\. The tool uses the model that is set in the tool\\.</span></dd>').test(panel), 'the work type panel');
-  const board = app.boardOf(e);
-  const job = app.jobDrawerBody(board.jobs.find(v => v.issue === 47), e, 'overview');
+  ok(text(screen('work-types', e, { details: false })).includes('The model: ' + NOT_USED.replace('Not', 'not') + ' to start a worker.'), 'Work types, in the simple view');
+  ok(new RegExp('<dd>Claude Opus 5\\.6<br>' + NOT_USED + ' to start a worker\\. The tool uses the model that is set in the tool\\.').test(typeOf(e, 'claude-code-pc-builder')), 'the opened work type');
+  const job = app.detailHTML('jobs', '47', modelOf(e));
   ok(job.includes('<dt>Builder</dt><dd>Claude Code builder on the PC</dd>'), 'the builder has no model behind its name');
-  ok(job.includes('<dt>Models</dt><dd><b>Builder.</b> Asked for: Claude Opus 5.6. Used: Not known.<br>') && job.includes('<br><span class="note">The model asked for: ' + NOT_USED.toLowerCase() + ' to start a worker.'), 'the model of the job says it');
-  ok(text(job).includes(HOW) && fieldsIn(job).includes('model'), 'the job panel names the field');
-  for (const [where, html] of [['Work types', types], ['the job panel', job]]) {
-    ok(html.includes('<span class="fld">model</span> (' + NOT_USED.toLowerCase() + ' to start a worker)'), where + ' marks the field model');
-  }
+  ok(job.includes('<dt>Model asked for</dt><dd>Claude Opus 5.6</dd>') && job.includes('<dt>Model used</dt><dd>Not known</dd>'), 'the model of the job');
+  // SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: Settings says it, a job does not.
+  ok(!job.includes('.factory/work-types.json'), 'no paragraph about the file in a job');
 });
 
 test('a job whose work type is not known shows its model as Not known, with no claim about a file', () => {
@@ -205,10 +231,9 @@ test('a job whose work type is not known shows its model as Not known, with no c
   const j = e.jobs.find(x => x.issue === 47);
   j.labels = ['factory:building', 'round:1'];
   j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null };
-  const v = app.boardOf(e).jobs.find(x => x.issue === 47);
-  const html = app.jobDrawerBody(v, e, 'overview');
-  ok(html.includes('<dt>Models</dt><dd><b>Builder.</b> Asked for: Not known. Used: Not known.<br><span class="note">Only a Claude worker in Anthropic&#39;s cloud says which model it used.</span></dd>'), 'the model');
-  ok(!text(html).includes(HOW), 'no file note for a value that was not read');
+  const html = app.detailHTML('jobs', '47', modelOf(e));
+  ok(html.includes('<dt>Model asked for</dt><dd>Not known</dd>') && html.includes('<dt>Model used</dt><dd>Not known</dd>'), 'the model');
+  ok(!html.includes('.factory/work-types.json'), 'no file for a value that was not read');
 });
 
 test('no model text says that a measured model is still to be measured', () => {
@@ -272,29 +297,32 @@ test('a field name that only starts like a marked one is not marked', () => {
   eq(app.notUsedYet('registry', 'release'), false, 'another file');
 });
 
-test('the screens say it beside each value that nothing uses', () => {
-  const rows = screen('settings').split('<div class="lrow">');
-  const row = f => rows.find(r => r.includes('<span class="fld">' + f + '</span>'));
+test('the pages say it beside each value that nothing uses', () => {
+  const set = copy(SETTINGS);
+  set.coordinator = { lockIssue: 12, azureRegion: 'eastus2' };
+  const rows = PARTS_OF_SETTINGS.concat('releases').flatMap(k => screen(k, repo(set)).split('<div class="set').slice(1));
+  const label = Object.fromEntries(app.settingsRows(repo()).rows.map(([name, , field]) => [field, name]));
+  const row = f => rows.find(r => r.includes('<b>' + label[f] + '</b>')) || '';
   for (const f of ['spendLimits.azureUsdPerMonth', 'laterVersionBuilderShare', 'paidTests', 'ciRunners', 'release.workflow', 'coordinator.azureRegion']) {
     ok(row(f).includes(NOT_USED), f + ' is marked');
   }
-  for (const f of ['owners', 'controlIssue', 'trustedSources', 'versionInWork', 'coordinator.lockIssue', 'gamingCheck']) { ok(!row(f).includes(NOT_USED), f + ' is not marked'); }
+  for (const f of ['owners', 'controlIssue', 'trustedSources', 'versionInWork', 'coordinator.lockIssue', 'gamingCheck']) { ok(row(f) && !row(f).split('</div></div>')[0].includes(NOT_USED), f + ' is not marked'); }
   // SF-DECIDER-WORKFLOW-1: one rule reads this limit, and nothing counts the
   // spend. So the row says neither "not used" nor nothing.
   ok(!row('spendLimits.claudeApiUsdPerMonth').includes(NOT_USED), 'the Claude API limit is not marked');
   ok(text(row('spendLimits.claudeApiUsdPerMonth')).includes('With 0, the decider starts no model with an API key. Nothing counts the spend yet.'), 'the Claude API limit says what reads it');
   eq(rows.filter(r => r.includes('Nothing counts the spend yet.')).length, 1, 'only that row says it');
-  const rules = text(screen('version-rules'));
-  ok(rules.includes('The factory does not use the limits yet.'), 'Version rules');
+  const marks = key => text(screen(key, repo(set))).split(NOT_USED).length - 1;
+  for (const key of ['spend-limits', 'ci-runners', 'connections', 'releases', 'rules']) { ok(marks(key) > 0, key + ' has marks'); }
+  const rules = text(screen('rules'));
+  ok(rules.includes('The limits of one version. ' + NOT_USED + '.'), 'the version limits');
   ok(!rules.includes('never filled past a limit'), 'the old claim is gone');
   const rel = text(screen('releases'));
   ok(rel.includes('The factory starts no release step yet.'), 'Releases');
   ok(!rel.includes(' The factory starts it.'), 'no step claims that the factory starts it');
-  const limits = text(screen('version-rules')).split(NOT_USED.toLowerCase()).length - 1;
-  eq(limits, 8, 'each limit field is marked');
 });
 
-// ---- the rows that no screen had --------------------------------------------------------
+// ---- the rows of Settings --------------------------------------------------------
 
 test('Settings shows the trusted sources, the paid tests, the lock issue, the Azure region and the checks', () => {
   const s = copy(SETTINGS);
@@ -302,7 +330,7 @@ test('Settings shows the trusted sources, the paid tests, the lock issue, the Az
   s.coordinator = { lockIssue: 12, azureRegion: 'eastus2' };
   s.controlIssue = 3;
   const by = settingsBy(s);
-  eq(by['Trusted sources'], ['The coordinator: contoso-owner, through the GitHub App claude', 'The layer-2 scan record: contoso-deputy, with no GitHub App'], 'one line for each source');
+  eq(by['Trusted sources'], ['The coordinator: contoso-owner, through the GitHub App claude', 'The Claude Security scan record: contoso-deputy, with no GitHub App'], 'one line for each source');
   eq(by['Paid tests'], ['paid-service-check: ' + SETTINGS.paidTests[0].what], 'paid tests');
   eq(by['Lock issue of the coordinator'], '#12', 'lock issue, not the control issue');
   eq(by['Azure region of the coordinator'], 'eastus2', 'region');
@@ -310,8 +338,8 @@ test('Settings shows the trusted sources, the paid tests, the lock issue, the Az
   eq(by['Paths that need no test record'], 'docs/**', 'test record paths');
   eq(by['Test command of the test record'], SETTINGS.testRecord.testCommand.join(' '), 'test command');
   eq(by['Test files of the test record'], 'tests/**/*.Tests.ps1', 'test files');
-  const html = screen('settings', repo(s));
-  ok(html.includes('contoso-deputy, with no GitHub App'), 'the screen shows the rows');
+  const html = screen('safety', repo(s));
+  ok(html.includes('contoso-deputy, with no GitHub App'), 'the page shows the rows');
 });
 
 test('each kind of trusted source, need and role of an agent file of the schemas has its words', () => {
@@ -323,7 +351,7 @@ test('each kind of trusted source, need and role of an agent file of the schemas
   eq(settingsBy(s)['Trusted sources'], ['Not known: contoso-x, GitHub App: Not known'], 'a kind and an App the page cannot read');
 });
 
-test('the work type panel shows what the entry needs, its agent file, its probes, its scripts and your choice', () => {
+test('the opened work type shows what the entry needs, its agent file, its probes, its scripts and your choice', () => {
   const e = repo();
   const r = typeRow(e, 'copilot-coding-agent');
   eq(r.needs, 'The GitHub Copilot cloud agent', 'needs');
@@ -334,29 +362,29 @@ test('the work type panel shows what the entry needs, its agent file, its probes
   eq(pc.agentFile, '.claude/agents/factory-builder.md', 'agent file');
   eq(pc.accepted, 'No', 'not accepted');
   eq(pc.order, '30', 'order');
-  const body = app.typeDrawerBody(pc);
-  for (const w of ['Claude Code or a Claude plan', '.claude/agents/factory-builder.md', '.factory/work-types/claude-code-pc-builder/stop.ps1']) { ok(body.includes(w), 'the panel shows ' + w); }
+  const body = typeOf(e, pc.key);
+  for (const w of ['Claude Code or a Claude plan', '.claude/agents/factory-builder.md', '.factory/work-types/claude-code-pc-builder/stop.ps1']) { ok(body.includes(w), 'the page shows ' + w); }
 });
 
-test('Routing rules shows the paths that need your layer-2 scan, apart from the security pass paths', () => {
+test('Safety shows the paths that need your Claude Security scan, apart from the security pass paths', () => {
   const s = copy(SETTINGS);
   s.risk = { securityPassPaths: ['src/a/**'], layer2ScanPaths: ['infra/b/**'] };
-  const html = screen('routing', repo(s));
-  const at = html.indexOf('layer-2 scan</h3>');
-  ok(at > 0, 'the heading');
-  ok(html.indexOf('src/a/**') < at && html.indexOf('infra/b/**') > at, 'each list is under its own heading');
+  const html = screen('safety', repo(s));
+  const at = html.indexOf('Claude Security scan</b>');
+  ok(at > 0, 'the row');
+  ok(html.indexOf('src/a/**') < at && html.indexOf('infra/b/**') > at, 'each list is in its own row');
 });
 
 // ---- missing or wrong values --------------------------------------------------------------
 
 test('a required setting that is missing is Not known, never None or a default', () => {
   const by = settingsBy({ schemaVersion: 9 });
-  for (const k of ['The factory merges by itself', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'CI runners', 'Security pass list of the settings file',
-    'Paths that need the security pass and your layer-2 scan', 'Trusted sources', 'Paid tests', 'Spend limit: Azure, US dollars a month']) { eq(by[k], 'Not known', k); }
+  for (const k of ['Who merges', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'Runners for CI', 'Paths that need the security pass',
+    'Paths that need the security pass and your Claude Security scan', 'Trusted sources', 'Paid tests', 'Azure: cost limit each month']) { eq(by[k], 'Not known', k); }
   for (const k of ['Public repository', 'Later release steps', 'Builder slots kept for later versions', 'Lock issue of the coordinator', 'Azure region of the coordinator',
     'Paths that need no test record', 'Test command of the test record', 'Test files of the test record']) { ok(/^Not set/.test(by[k]), k + ': ' + by[k]); }
   eq(app.versionFacts(repo({ schemaVersion: 9 })).inWork, 'Not known', 'version in work');
-  ok(!text(screen('routing', repo({ schemaVersion: 9 }))).match(/(?:Security pass list of the settings file|layer-2 scan) (?:Field[^.]*)?(?:None|No path)/), 'Routing does not say None');
+  ok(!text(screen('safety', repo({ schemaVersion: 9 }))).match(/None|No path/), 'Safety does not say None');
 });
 
 test('each mergeCall of the schema has its own words, and another value has none', () => {
@@ -405,10 +433,10 @@ test('an empty list in the file says None: the owner wrote it', () => {
   s.release.publicRepository = null;
   s.release.laterSteps = [];
   const by = settingsBy(s);
-  for (const k of ['Paid tests', 'Trusted sources', 'Version in work', 'Paths that need the security pass and your layer-2 scan', 'Public repository', 'Later release steps']) { eq(by[k], 'None', k); }
+  for (const k of ['Paid tests', 'Trusted sources', 'Version in work', 'Paths that need the security pass and your Claude Security scan', 'Public repository', 'Later release steps']) { eq(by[k], 'None', k); }
 });
 
-test('a work type with no value for on, needs or model says Not known, on every screen', () => {
+test('a work type with no value for on, needs or model says Not known, on every page', () => {
   const reg = copy(REGISTRY);
   const t = reg.workTypes.find(x => x.key === 'claude-code-pc-builder');
   for (const k of ['on', 'needs', 'model', 'ownerAcceptsUnproven', 'scripts', 'agentFile', 'measuredBy']) { delete t[k]; }
@@ -416,26 +444,23 @@ test('a work type with no value for on, needs or model says Not known, on every 
   const r = typeRow(e, t.key);
   eq([r.state, r.needs, r.model, r.accepted, r.agentFile, r.measuredBy], ['Not known', 'Not known', 'Not known', 'Not known', 'None in the registry', 'None in the registry'], 'the row');
   eq(r.scripts, [['Start', 'Not known'], ['Status', 'Not known'], ['Stop', 'Not known']], 'scripts');
-  ok(text(app.typeDrawerBody(r)).includes('Start: Not known'), 'the panel says it');
-  eq(app.computeRows(e, app.boardOf(e)).places.flatMap(p => p.rows).find(x => x.key === t.key).state, 'Not known', 'Compute');
+  ok(text(typeOf(e, t.key)).includes('Start: Not known'), 'the opened work type says it');
+  const line = screen('work-types', e, { details: false }).split('data-v="' + t.key + '"')[1].split('</tr>')[0];
+  ok(line.endsWith('<td>Not known</td><td>Not known</td><td>' + r.proof + '</td>'), 'the table: ' + line);
   const route = app.routingRows(e).rows.find(x => x.key === t.key);
   eq([route.state, route.skipped], ['Not known', 'Routing skips it: the registry does not say that it is on.'], 'Routing');
 });
 
-test('a required value of a work type that is missing is Not known on every screen, never Off, None or a gift', () => {
+test('a required value of a work type that is missing is Not known on every page, never Off, None or a gift', () => {
   const reg = copy(REGISTRY);
   const t = reg.workTypes.find(x => x.key === 'claude-code-pc-builder');
   for (const k of Object.keys(t)) { if (!['key', 'roles', 'runsOn'].includes(k)) { delete t[k]; } }
   const e = repo(null, reg);
   e.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:' + t.key, 'round:1'];
-  const board = app.boardOf(e), all = { workType: 'all', show: 'all', q: '' };
   const r = typeRow(e, t.key);
   eq([r.product, r.ci, r.limit, r.proof, r.paidBy, r.canDo], ['Not known', 'Not known', 'Not known', 'Not known', 'Not known', ['Not known']], 'the row');
-  eq(app.computeRows(e, board).places.flatMap(p => p.rows).find(x => x.key === t.key).limit, 'Not known', 'Compute');
-  const at = app.placesOf(board, e, all).flatMap(c => c.stations).find(s => s.key === 'type:' + t.key);
-  eq(at.sub, 'Not known', 'the Live view by place');
-  const st = app.liveStages(board, e, all).flatMap(s => s.stations).find(s => s.key === 'building:' + t.key);
-  eq([st.limit, st.sub], ['Limit: Not known', 'Your PC. Product: Not known'], 'the Live view by stage');
+  const words = text(typeOf(e, t.key));
+  for (const w of ['Product Not known', 'CI runners Not known', 'Limit Not known', 'Slots in use Not known', 'State Not known', 'Proof Not known', 'Paid by Not known']) { ok(words.includes(w), w + ': ' + words); }
   // On with no proof: the module gives it no job.
   t.on = true;
   eq(app.routingRows(repo(null, reg)).rows.find(x => x.key === t.key).skipped, 'Routing skips it: the registry does not say that it is proven.', 'Routing');
@@ -455,9 +480,9 @@ test('a work type with no role or no place that the page knows still shows, with
   const board = app.boardOf(e);
   const g = app.workTypeRows(e, board).groups.find(x => x.rows.some(r => r.key === t.key));
   eq([g.label, g.rows[0].runsOn], ['Role: Not known', 'Not known'], 'Work types');
-  eq(app.computeRows(e, board).places.find(p => p.rows.some(r => r.key === t.key)).label, 'Not known', 'Compute');
-  const col = app.placesOf(board, e, { workType: 'all', show: 'all', q: '' }).find(c => c.stations.some(s => s.jobs.some(v => v.issue === 47)));
-  eq(col && col.label, 'Where it runs: Not known', 'the Live view by place');
+  ok(text(screen('work-types', e)).includes('Role: Not known'), 'the page has its table');
+  e.jobs.find(j => j.issue === 47).events = [];
+  ok(app.jobsGroups(modelOf(e)).some(x => x.key === 'work' && x.rows.some(r => r.id === '47')), 'its job is in the list');
 });
 
 test('a value that every object inherits, and an object where a text goes, are Not known', () => {
@@ -473,12 +498,14 @@ test('a value that every object inherits, and an object where a text goes, are N
   Object.assign(t, { needs: 'constructor', proof: 'constructor', runsOn: 'toString', canDo: ['constructor', {}], product: {}, model: {}, paidBy: {}, ciRunners: [{}], measuredBy: [{}] });
   const e = repo(s, reg), by = settingsBy(s), r = typeRow(e, t.key);
   eq(by['Trusted sources'], ['Not known: Not known, with no GitHub App'], 'a source');
-  eq([by['Owners'], by['Paid tests'], by['Test command of the test record']], ['Not known, contoso-owner', ['Not known: x'], 'Not known'], 'lists');
+  eq([by['Owners'], by['Paid tests'], by['Test command of the test record']], [['Not known', 'contoso-owner'], ['Not known: x'], 'Not known'], 'lists');
   eq([r.needs, r.proof, r.runsOn, r.product, r.model, r.paidBy, r.ci, r.measuredBy], Array(8).fill('Not known'), 'the work type');
-  for (const html of [screen('settings', e), screen('routing', e), screen('work-types', e), screen('compute', e), app.typeDrawerBody(r)]) {
+  for (const html of PARTS_OF_SETTINGS.map(k => screen(k, e)).concat(typeOf(e, t.key))) {
     ok(!/\[object|function |native code/.test(html), 'no object and no source: ' + (html.match(/.{40}(?:\[object|function |native code)/) || [''])[0]);
   }
   const j = e.jobs.find(x => x.issue === 42);
+  // A run on the head goes before the status: here only the status speaks.
+  e.pullRequests.forEach(x => { x.ciResultRuns = []; });
   Object.assign(j.status.document, { ciRunners: 'constructor' });
   j.status.document.review.verdict = j.status.document.security.verdict = j.status.document.ciResult.result = 'constructor';
   const v = app.boardOf(e).jobs.find(x => x.issue === 42);
@@ -486,7 +513,7 @@ test('a value that every object inherits, and an object where a text goes, are N
   eq([v.review, v.security, v.ciResult], ['Not known', 'Not known', 'Not known'], 'the checks of a job');
   eq([app.runWords({ status: 'completed', conclusion: 'constructor' }), app.runWords({ status: 'constructor' })], ['Not known', 'Not known'], 'a CI result run');
   eq(app.ciRunnerWords(v, e), 'Not known', 'the CI runners of a job');
-  ok(!/function |native code/.test(app.jobDrawerBody(v, e, 'overview')), 'the job panel');
+  ok(!/function |native code/.test(app.jobPage(v, modelOf(e))), 'the job view');
 });
 
 test('Releases shows a step with a missing or wrong value, and never breaks', () => {
@@ -498,7 +525,7 @@ test('Releases shows a step with a missing or wrong value, and never breaks', ()
   ok(words.includes('You do it.'), 'the step after them');
   ok(!/\[object|undefined|function /.test(words), 'no raw value');
   s.release = { workflow: 'release.yml', laterSteps: 'x' };
-  ok(text(screen('releases', repo(s))).includes('The later release steps have a form that the page does not know.'), 'a list of a wrong form');
+  ok(/Later release steps Not used by the factory yet\. Not known/.test(text(screen('releases', repo(s)))), 'a list of a wrong form: ' + text(screen('releases', repo(s))));
 });
 
 test('values of the files are escaped in every new row', () => {
@@ -513,7 +540,7 @@ test('values of the files are escaped in every new row', () => {
   const t = reg.workTypes[0];
   Object.assign(t, { model: bad, agentFile: { path: bad, role: 'builder' }, measuredBy: [bad], scripts: { start: bad, status: bad, stop: bad } });
   const e = repo(s, reg);
-  for (const html of [screen('settings', e), screen('routing', e), screen('work-types', e), app.typeDrawerBody(typeRow(e, t.key))]) { ok(!html.includes('<img'), 'no tag'); }
+  for (const html of PARTS_OF_SETTINGS.map(k => screen(k, e)).concat(screen('releases', e), typeOf(e, t.key))) { ok(!html.includes('<img'), 'no tag'); }
 });
 
 run('app-honest');

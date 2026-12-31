@@ -629,7 +629,7 @@ Describe 'work-type registry: routing (design section 7)' {
             $r.WorkType | Should -Be $script:pcClaude
             $s = Select-SfType $reg (New-SfJob -Complexity 'simple') @{ $script:pcClaude = 0; $script:cloud = 1 }
             $s.Result | Should -Be 'waits'
-            $s.Reason | Should -BeLike '*GitHub Copilot coding agent*The limit is 1, and 1 run.*'
+            $s.Reason | Should -BeLike '*GitHub Copilot cloud agent*The limit is 1, and 1 run.*'
         }
 
         It 'the PC limit does not hold back a job for the Copilot coding agent' {
@@ -738,8 +738,8 @@ Describe 'work-type registry: every role has a choice (the bootstrap check, desi
     }
 
     It 'names the missing role <Role> and the tools that can fill it, when every choice for it is off' -ForEach @(
-        @{ Role = 'coordinator'; Off = @('routines-coordinator', 'azure-functions-coordinator'); Words = 'the coordinator'; Names = @('Claude Code routines', 'Azure Functions app') }
-        @{ Role = 'builder'; Off = @('claude-code-pc-builder', 'copilot-cli-pc-builder', 'copilot-coding-agent', 'claude-cloud-builder'); Words = 'a builder'; Names = @('GitHub Copilot coding agent') }
+        @{ Role = 'coordinator'; Off = @('routines-coordinator', 'azure-functions-coordinator'); Words = 'the coordinator'; Names = @('Claude Code cloud scheduled tasks', 'Azure Functions app') }
+        @{ Role = 'builder'; Off = @('claude-code-pc-builder', 'copilot-cli-pc-builder', 'copilot-coding-agent', 'claude-cloud-builder'); Words = 'a builder'; Names = @('GitHub Copilot cloud agent') }
         @{ Role = 'reviewer'; Off = @('claude-reviewer', 'copilot-code-review', 'copilot-cli-reviewer'); Words = 'a reviewer'; Names = @('Copilot code review') }
         @{ Role = 'release-security-scan'; Off = @('claude-security-release-scan', 'code-scanning-release-scan'); Words = 'the release security scan'; Names = @('code scanning') }
     ) {
