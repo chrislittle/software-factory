@@ -25,7 +25,7 @@ None of these three is proven. They belong to the part that waits (below).
 - The snapshot holds the pause and the release stop as true, false or Not
   known, read by `Get-SfControlLabelState`. A Pester test drives each of the
   three answers, with a mutation check.
-- The status bar shows "Paused", "Not paused" or "Pause: Not known". A node
+- The foot of the list shows "Paused", "Not paused" or "Pause: Not known". A node
   test drives each one.
 - A read of `factory-sandbox` shows the right answer before and after a
   pause and its removal. This sandbox proof was not run.

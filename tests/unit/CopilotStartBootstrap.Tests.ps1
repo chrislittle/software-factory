@@ -285,7 +285,7 @@ Describe 'the Copilot cloud agent off, the target''s own files, and a copy the p
         $plan = Get-SfPlan -Target $target
         (Get-SfPlanFile $plan '.factory/work-types/copilot-coding-agent/start.ps1') | Should -BeNullOrEmpty
         (Get-SfPlanFile $plan '.factory/work-types/copilot-coding-agent/stop.ps1') | Should -Not -BeNullOrEmpty
-        ($plan.YourActions -join "`n") | Should -Match 'start\.ps1 is not the factory''s start script of GitHub Copilot coding agent\. The bootstrap does not change it\.'
+        ($plan.YourActions -join "`n") | Should -Match 'start\.ps1 is not the factory''s start script of GitHub Copilot cloud agent\. The bootstrap does not change it\.'
     }
 
     It 'writes a script only at the path the catalogue names, never at a path the registry changed' {

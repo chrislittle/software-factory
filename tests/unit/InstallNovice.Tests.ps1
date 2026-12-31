@@ -984,8 +984,8 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
         $tools = @{ gh = $true; claudeCode = $true; copilotCli = $true; copilotCodingAgent = 'not-found' }
         $made = InModuleScope SoftwareFactory -Parameters @{ tl = $tools; c = $Choice } { param($tl, $c) New-SfBootstrapRegistryText -Tools $tl -CiRunners @('ubuntu-latest') -ToolChoice $c }
         $notes = $made.Notes -join "`n"
-        $notes | Should -Not -Match 'You accepted the GitHub Copilot coding agent'
-        $notes | Should -Not -Match 'GitHub Copilot coding agent'
+        $notes | Should -Not -Match 'You accepted the GitHub Copilot cloud agent'
+        $notes | Should -Not -Match 'GitHub Copilot cloud agent'
         (Get-SfEntry ($made.Text | ConvertFrom-Json -AsHashtable) 'copilot-coding-agent').on | Should -BeFalse
     }
 
@@ -1007,8 +1007,8 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
             New-SfBootstrapRegistryText -Tools @{ gh = $true; copilotCli = $true; copilotCodingAgent = 'not-found' } -CiRunners @('ubuntu-latest') -ToolChoice 'copilot'
         }
         $notes = $made.Notes -join "`n"
-        $notes | Should -Match 'You chose -Tools copilot\. The bootstrap did not find the GitHub Copilot coding agent, so it set it off\.'
-        $notes | Should -Not -Match 'You accepted the GitHub Copilot coding agent'
+        $notes | Should -Match 'You chose -Tools copilot\. The bootstrap did not find the GitHub Copilot cloud agent, so it set it off\.'
+        $notes | Should -Not -Match 'You accepted the GitHub Copilot cloud agent'
         $entry = Get-SfEntry ($made.Text | ConvertFrom-Json -AsHashtable) 'copilot-coding-agent'
         $entry.on | Should -BeFalse
         $entry.ownerAcceptsUnproven | Should -BeFalse
@@ -1016,7 +1016,7 @@ Describe 'review round 1 (SF-INSTALL-NOVICE-1)' {
 
     It 'still says the owner accepted a choice he named with -AcceptUnproven whose product is missing' {
         $made = InModuleScope SoftwareFactory { New-SfBootstrapRegistryText -Tools @{ gh = $true; copilotCodingAgent = 'not-found' } -Accept @('copilot-coding-agent') -CiRunners @('ubuntu-latest') -ToolChoice 'copilot' }
-        ($made.Notes -join "`n") | Should -Match 'You accepted the GitHub Copilot coding agent, but its product is missing'
+        ($made.Notes -join "`n") | Should -Match 'You accepted the GitHub Copilot cloud agent, but its product is missing'
     }
 }
 

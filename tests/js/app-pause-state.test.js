@@ -1,14 +1,14 @@
-/* The status bar never shows an old pause as the present one
+/* The foot of the list and the band never show an old pause as the present one
  * (SF-APP-PAUSE-STATE-1, CLAUDE.md hard rule 13).
  *
  * Every test drives the page's own handlers (onClick, closePart,
- * showRepository) with a stand-in document, and reads the status bar that the
+ * showRepository) with a stand-in document, and reads the foot and the band that the
  * page paints. Start-SfApp is a stand-in fetch: each write waits until the
  * test gives its answer, so the test sets the order of the answers.
  *
  * What it holds:
- * - from the click to the answer, the bar says Not known, not the old pause;
- * - an answer that comes after the part closed leaves the bar Not known;
+ * - from the click to the answer, the page says Not known, not the old pause;
+ * - an answer that comes after the part closed leaves it Not known;
  * - two writes that ran at the same time never leave On or Off, in any order,
  *   and the next write that runs alone shows its answer again;
  * - a write that never answers counts for a fixed time only, and that time
@@ -41,7 +41,7 @@ function openPage(paused, demo) {
   const els = {};
   const page = { els, writes: [], toasts: [] };
   global.document = {
-    getElementById: id => (id === 'returns' || id === 'flow' ? null : els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
+    getElementById: id => (els[id] || (els[id] = { id, innerHTML: '', value: '', className: '', focus() { } })),
     querySelector: () => null, contains: () => false, activeElement: null, title: '',
   };
   global.window = { matchMedia: () => ({ matches: true }), location: { hash: '' }, history: { replaceState() { } } };
@@ -58,8 +58,11 @@ function openPage(paused, demo) {
   return page;
 }
 const bar = page => {
-  const m = page.els.topdyn.innerHTML.match(/Pause: (On|Off|Not known)</);
-  if (!m) { throw new Error('the status bar shows no pause'); }
+  // SF-APP-DESIGN-A-1: the foot has no pause exactly when the pause is Off.
+  const m = page.els.foot.innerHTML.match(/Pause: (On|Not known)[ .]/) || (page.els.foot.innerHTML.includes('Pause') ? null : [null, 'Off']);
+  if (!m) { throw new Error('the foot of the list has other words for the pause'); }
+  // SF-APP-DESIGN-A-1: the band shows the pause too, and only a pause that is On.
+  if (page.els.bands.innerHTML.includes('The factory is paused.') !== (m[1] === 'On')) { throw new Error('the band and the foot do not agree'); }
   return m[1];
 };
 /* The owner opens the Pause part and clicks one action. */
@@ -74,7 +77,8 @@ test('from the click to the answer the bar says Not known, then the pause read b
   const write = choose('pause');
   eq(page.writes.map(w => [w.url, w.action]), [['api/action', 'pause']], 'one write');
   eq(bar(page), 'Not known', 'while the write runs');
-  ok(page.els.parts.innerHTML.includes('Start-SfApp writes to GitHub.'), 'the part says that the write runs');
+  ok(page.els.foot.innerHTML.includes('Not known. Not read after the last action.'), 'and why');
+  ok(page.els.parts.innerHTML.includes('The app changes the pause on GitHub.'), 'the part says that the write runs');
   page.writes[0].answer(ON);
   await write;
   eq(bar(page), 'On', 'after the answer');
@@ -206,8 +210,10 @@ test('another repository or source starts at Not known', async () => {
   for (const [kind, name] of [['server', 'contoso/other'], ['snapshot', 'contoso/target'], ['live', null]]) {
     const page = openPage(true);
     eq(bar(page), 'On', kind + ': before');
+    global.ui.pauseTried = true;
     await app.showRepository(source(kind), LIST, name);
     eq(bar(page), 'Not known', kind + ': after');
+    ok(page.els.foot.innerHTML.includes('Not known. Not read yet.'), kind + ': why, with no action of before');
   }
 });
 

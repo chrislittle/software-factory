@@ -574,7 +574,7 @@ window.SF_DEMO_SNAPSHOT = {
           "link": "https://github.com/contoso/example-app/issues/109",
           "open": true,
           "labels": [
-            "factory:ci",
+            "factory:review",
             "factory:needs-owner",
             "worker:copilot-coding-agent",
             "round:3"
@@ -586,12 +586,12 @@ window.SF_DEMO_SNAPSHOT = {
               "schemaVersion": 6,
               "issue": 109,
               "item": "EX-SAMPLE-1",
-              "state": "ci",
+              "state": "review",
               "round": 3,
               "workType": "copilot-coding-agent",
               "ciRunners": "on-demand",
               "review": {
-                "verdict": "ship",
+                "verdict": "fix",
                 "commit": "9999999999999999999999999999999999999999",
                 "link": "https://github.com/contoso/example-app/issues/109#issuecomment-10901"
               },
@@ -602,9 +602,9 @@ window.SF_DEMO_SNAPSHOT = {
                 "link": null
               },
               "ciResult": {
-                "result": "failed",
-                "commit": "9999999999999999999999999999999999999999",
-                "link": "https://github.com/contoso/example-app/actions/runs/7109"
+                "result": "none",
+                "commit": null,
+                "link": null
               },
               "needsOwner": true,
               "failedReadRuns": 0,
@@ -612,7 +612,7 @@ window.SF_DEMO_SNAPSHOT = {
               "readWaitAt": null,
               "staleHead": null,
               "ownerMerge": null,
-              "reason": "CI result failed in round 3 of 3. No round 4 starts. The job waits for the owner.",
+              "reason": "The review asked for changes in round 3 of 3. Round 4 does not start.",
               "doneMeans": {
                 "answer": "none",
                 "sentences": []
@@ -965,7 +965,7 @@ window.SF_DEMO_SNAPSHOT = {
               "workType": "claude-cloud-reviewer",
               "state": null,
               "result": null,
-              "verdict": "SHIP",
+              "verdict": "FIX FIRST",
               "startedAt": "2026-11-28T11:16:30Z",
               "commit": "9999999999999999999999999999999999999999",
               "tests": null,
@@ -973,9 +973,9 @@ window.SF_DEMO_SNAPSHOT = {
               "model": "claude-opus-5-6",
               "findings": [
                 {
-                  "impact": "Low",
-                  "text": "One comment in the test file is not correct any more.",
-                  "part": "note"
+                  "impact": "Medium",
+                  "text": "The new switch has no effect when the output folder does not exist.",
+                  "part": "must-fix"
                 }
               ],
               "facts": null
@@ -1263,7 +1263,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "link": null
               },
               "ciResult": {
-                "result": "failed",
+                "result": "running",
                 "commit": "7777777777777777777777777777777777777777",
                 "link": "https://github.com/contoso/example-app/actions/runs/7107"
               },
@@ -1273,7 +1273,7 @@ window.SF_DEMO_SNAPSHOT = {
               "readWaitAt": null,
               "staleHead": null,
               "ownerMerge": null,
-              "reason": "CI result failed on the head commit. The coordinator sends the job back to the builder for round 3.",
+              "reason": "CI runs on the head commit.",
               "doneMeans": {
                 "answer": "none",
                 "sentences": []
@@ -3376,15 +3376,7 @@ window.SF_DEMO_SNAPSHOT = {
             109
           ],
           "mergedAt": null,
-          "ciResultRuns": [
-            {
-              "status": "completed",
-              "conclusion": "failure",
-              "commit": "9999999999999999999999999999999999999999",
-              "link": "https://github.com/contoso/example-app/actions/runs/7109",
-              "completedAt": "2026-11-28T11:24:00Z"
-            }
-          ]
+          "ciResultRuns": []
         },
         {
           "number": 128,

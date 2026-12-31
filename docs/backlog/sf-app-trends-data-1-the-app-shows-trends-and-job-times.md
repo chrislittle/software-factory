@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-MOCKUP-1. Kind: code.
 
-> **Open board** | Open work | 41 | **SF-APP-TRENDS-DATA-1** | **The Trends charts and the job times in History say Not known yet: the app snapshot holds one read, not a record over time** |
+> **Open board** | Open work | 41 | **SF-APP-TRENDS-DATA-1** | **History shows no trends and no job times: the app snapshot holds one read, not a record over time** |
 
 ## What it is
 
@@ -22,3 +22,11 @@ record for its return path counts, so the two items share it.
 - node tests drive each chart from the record; a week with no read is Not
   known, never 0.
 - A chart keeps its size when the number of jobs grows (design section 11).
+
+## Added 2026-12-31 (SF-APP-DESIGN-A-1)
+
+- The page shows no Trends part and no time from start to merge. They could only
+  say "Not known yet". This item adds them with their data, in History, Activity.
+- From SF-APP-LIVE-2: the counts over time of the jobs that a reviewer or CI sent
+  back, and of the items that a worker found. A node test proves that each count
+  comes from the records, and that a count with no record says Not known.

@@ -1,8 +1,8 @@
 # SF-APP-LIVE-2: the Live view draws the return paths, filters and arranges by where a job runs
 
-**OPEN.** Filed 2026-11-29 by SF-APP-1. Kind: code.
+**DONE 2026-12-31.** PR: feat/sf-app-design-a-1-the-app-gets-the-approved-design. Filed 2026-11-29 by SF-APP-1. Kind: code.
 
-> **Open board** | Open work | 34 | **SF-APP-LIVE-2** | **The Live view's return paths have no count over time, and its filter bar does not filter the side panel** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-LIVE-2** | 2026-12-31. **The app has no Live view and no filter bar now. The counts over time are in SF-APP-TRENDS-DATA-1** |
 
 ## What it is
 
@@ -38,3 +38,11 @@ the issue timeline. Which one is for this item to decide.
   records, never from a guess; a count that could not be read shows Not known.
 - Every part that opens has Close or Cancel, and Escape (hard rule 10).
 - The words gate (`tests/js/app-words.test.js`) passes on every new screen.
+
+## Done (2026-12-31)
+
+The owner approved design A on 2026-12-31 (SF-APP-DESIGN-A-1). It has no Live
+view, no return paths, no filter bar and no side panel. A job says its round,
+and What happened shows each FIX FIRST verdict. What is left of this item is the
+counts over time, for example "sent back today". SF-APP-TRENDS-DATA-1 holds them
+now, because each one needs a record of events over time.

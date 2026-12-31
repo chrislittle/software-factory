@@ -183,7 +183,7 @@ Describe 'one coordinator in the registry the bootstrap writes' {
         (Get-SfEntry $doc 'routines-coordinator').on | Should -BeTrue
         (Get-SfEntry $doc 'github-actions-coordinator').on | Should -BeFalse
         (Get-SfEntry $doc 'github-actions-coordinator').ownerAcceptsUnproven | Should -BeFalse
-        ($plan.Notes -join "`n") | Should -Match 'The bootstrap set the GitHub Actions workflow coordinator off\. Only one coordinator can be on, and the Claude Code routines coordinator is on\.'
+        ($plan.Notes -join "`n") | Should -Match 'The bootstrap set the GitHub Actions workflow coordinator off\. Only one coordinator can be on, and the Claude Code cloud scheduled tasks coordinator is on\.'
         Get-SfPlanFile $plan $script:workflowPath | Should -BeNullOrEmpty
         @(Get-SfModuleFiles $plan).Count | Should -Be 0
     }
@@ -191,7 +191,7 @@ Describe 'one coordinator in the registry the bootstrap writes' {
     It 'stops when the owner names two coordinators' {
         $plan = Get-SfPlan (New-SfTestTarget) -Accept @('routines-coordinator', 'github-actions-coordinator', 'routine-decider')
         $plan.Stop | Should -BeTrue
-        ($plan.StopReasons -join ' ') | Should -Match 'You accepted 2 coordinators: the Claude Code routines coordinator and the GitHub Actions workflow coordinator\. Only one coordinator can be on\.'
+        ($plan.StopReasons -join ' ') | Should -Match 'You accepted 2 coordinators: the Claude Code cloud scheduled tasks coordinator and the GitHub Actions workflow coordinator\. Only one coordinator can be on\.'
         $plan.Files | Should -BeNullOrEmpty
     }
 }

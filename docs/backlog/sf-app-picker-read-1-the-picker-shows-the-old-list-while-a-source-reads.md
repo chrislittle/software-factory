@@ -1,8 +1,8 @@
 # SF-APP-PICKER-READ-1: the repository picker shows the old list while a new source reads
 
-**OPEN.** Filed 2026-12-14 by SF-APP-FIRST-LOAD-1. Kind: code.
+**DONE 2026-12-31.** PR: feat/sf-app-design-a-1-the-app-gets-the-approved-design. Filed 2026-12-14 by SF-APP-FIRST-LOAD-1. Kind: code.
 
-> **Open board** | Open work | 125 | **SF-APP-PICKER-READ-1** | **The repository picker shows the old list, and Apply uses the old source, while a new source reads** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-PICKER-READ-1** | 2026-12-31. **The repository picker offers no source, so no source can read while the picker is open** |
 
 ## What is wrong
 
@@ -25,3 +25,12 @@ While the read runs:
 - Apply while the read runs does not show a repository of the old source.
 - When the read ends Not known, the picker shows Not known with why.
 - A mutation check for each of the three.
+
+## Done (2026-12-31)
+
+SF-APP-DESIGN-A-1 removed the choice of a source from the picker. The picker
+offers only the names of the repositories that the open file holds, and it reads
+nothing while it is open. So the case of this item cannot occur, and its three
+tests have nothing to test. `tests/js` holds that the dialog offers names only.
+The mutation checks are in SF-APP-DESIGN-A-1. More than one repository in
+`Start-SfApp` is SF-APP-MANY-REPOS-1.

@@ -1233,17 +1233,17 @@ Describe 'the bootstrap plan: the tools decide which work types are on' {
         ($plan.StopReasons -join ' ') | Should -Match 'gh'
     }
 
-    It 'turns the Copilot coding agent off when GitHub did not answer, and says it is not known' {
+    It 'turns the Copilot cloud agent off when GitHub did not answer, and says it is not known' {
         # Both tools (SF-INSTALL-NOVICE-1: a Copilot-only plan stops on the
         # coordinator), so the plan reaches Your actions.
         $tools = $script:bothTools.Clone(); $tools.copilotCodingAgent = 'not-known'
         $plan = Get-SfPlan (New-SfTestTarget) -Tools $tools -Accept ($script:claudeAccepts + $script:copilotAccepts + 'copilot-cli-pc-builder')
         $plan.Stop | Should -BeFalse
         Get-SfEntryOn (Get-SfRegistryOf $plan) 'copilot-coding-agent' | Should -BeFalse
-        ($plan.YourActions -join "`n") | Should -Match 'Copilot coding agent: Not known'
+        ($plan.YourActions -join "`n") | Should -Match 'Copilot cloud agent: Not known'
     }
 
-    It 'turns Copilot code review on with only the Copilot coding agent found' {
+    It 'turns Copilot code review on with only the Copilot cloud agent found' {
         $tools = @{ gh = $true; claudeCode = $false; copilotCli = $false; copilotCodingAgent = 'found' }
         # No decider has its tool here, so the plan itself stops; the registry is read alone.
         $made = InModuleScope SoftwareFactory -Parameters @{ tl = $tools } { param($tl) New-SfBootstrapRegistryText -Tools $tl -Accept @('copilot-code-review') -CiRunners @('ubuntu-latest') }

@@ -26,6 +26,10 @@ read (CLAUDE.md hard rule 14), and records what it needs: a sign-in, a token,
 a permission prompt, a limit. The owner decides any spend or permission. Then
 the live source is built behind the same interface, so no screen changes.
 
+Since 2026-12-31 (SF-APP-DESIGN-A-1), `src/app/external/data.js` has no live
+source. It only answered Not known, and the page no longer offers a choice of a
+source. This item adds it when a way is measured.
+
 ## What it must prove
 
 - Each way is measured in `factory-sandbox`, with the result and its source

@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-11-29 by SF-APP-MOCKUP-1. Kind: code.
 
-> **Open board** | Open work | 42 | **SF-APP-REPO-DATA-1** | **The Repository screen says Not known yet for main, its CI result, the mergeable state of a pull request and the worktrees on the PC** |
+> **Open board** | Open work | 42 | **SF-APP-REPO-DATA-1** | **Settings, Repository does not show main, its CI result, the mergeable state of a pull request or the worktrees on the PC** |
 
 ## What it is
 
@@ -25,3 +25,8 @@ The worktrees are on the PC, so only `Start-SfApp` can read them, with
   known.
 - `Start-SfApp` against `factory-sandbox` shows the head of `main` and its CI
   result.
+
+## Added 2026-12-31 (SF-APP-DESIGN-A-1)
+
+Settings, Repository no longer shows the parts that could only say "Not known
+yet". This item adds them with their data.
