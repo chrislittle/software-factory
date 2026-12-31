@@ -881,16 +881,16 @@ Describe 'Start-SfApp: the listener loop' {
         $never = [System.Threading.Tasks.TaskCompletionSource[object]]::new().Task
         $listener = [pscustomobject]@{ Task = $never }
         $listener | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value { $this.Task }
-        $script:handled = 0
+        $handled = [System.Collections.Generic.List[string]]::new()
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
-        InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
-            param($l)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { $false } -Handler { $script:handled++ }
+        InModuleScope SoftwareFactory -Parameters @{ l = $listener; h = $handled } {
+            param($l, $h)
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { $false } -Handler { $h.Add('called') }
         }
         $watch.Stop()
         $watch.Elapsed.TotalSeconds | Should -BeLessThan 5
         $watch.Elapsed.TotalSeconds | Should -BeGreaterOrEqual 0.9
-        $script:handled | Should -Be 0
+        $handled.Count | Should -Be 0
     }
 
     It 'hands each request to the handler and writes its answer, and one failed request does not stop the loop' {

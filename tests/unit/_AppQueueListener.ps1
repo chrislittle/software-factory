@@ -23,6 +23,29 @@ function New-SfQueueListener {
     $listener
 }
 
+function New-SfListenerUntilDone {
+    <#
+        The real listener, for a test with a client in a second runspace. The
+        wait for a request that does not come ends the loop when the client
+        has all its answers (-Client is the handle of its BeginInvoke).
+    #>
+    param([Parameter(Mandatory)][object]$Listener, [Parameter(Mandatory)][object]$Client)
+    $wrap = [pscustomobject]@{ Listener = $Listener; Client = $Client }
+    $wrap | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value {
+        $next = [pscustomobject]@{ Task = $this.Listener.GetContextAsync(); Client = $this.Client }
+        $next | Add-Member -MemberType ScriptProperty -Name IsCompleted -Value { $this.Task.IsCompleted }
+        $next | Add-Member -MemberType ScriptProperty -Name Result -Value { $this.Task.Result }
+        $next | Add-Member -MemberType ScriptMethod -Name Wait -Value {
+            param($Milliseconds)
+            if ($this.Task.Wait([int]$Milliseconds)) { return $true }
+            if ($this.Client.IsCompleted) { throw 'SF-TEST-QUEUE-EMPTY' }
+            $false
+        }
+        $next
+    }
+    $wrap
+}
+
 function Invoke-SfUntilQueueEmpty {
     <# Runs the loop to the end of its queue. Any other error goes to the test, and so does a loop that ended before it. #>
     param([Parameter(Mandatory)][scriptblock]$Run)

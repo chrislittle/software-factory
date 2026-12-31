@@ -113,11 +113,12 @@ BeforeAll {
 
     function Invoke-SfStallRun {
         <#
-            Runs the real listener loop for LoopSeconds on a real HttpListener,
-            while the client script sends Steps from a second runspace. Gives
+            Runs the real listener loop on a real HttpListener, until the client
+            script in a second runspace has the answers to its Steps. LoopSeconds
+            only stops a loop that hangs (SF-APP-QUEUE-TEST-TIME-1). Gives
             the client results and the paths the handler was given.
         #>
-        param([scriptblock]$Steps, [int]$LoopSeconds = 4,[int]$BodyMilliseconds = 0, [int]$ReceiveMs = 5000)
+        param([scriptblock]$Steps, [int]$LoopSeconds = 60, [int]$BodyMilliseconds = 0, [int]$ReceiveMs = 5000)
         $opened = InModuleScope SoftwareFactory { Open-SfAppListener }
         $client = $null
         $handle = $null
@@ -131,7 +132,7 @@ BeforeAll {
             $handle = $client.BeginInvoke()
             $handled = [System.Collections.Generic.List[string]]::new()
             $bodies = [System.Collections.Generic.List[object]]::new()
-            InModuleScope SoftwareFactory -Parameters @{ l = $opened.Listener; s = $session; h = $handled; b = $bodies; secs = $LoopSeconds; bodyMs = $BodyMilliseconds } {
+            Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = (New-SfListenerUntilDone -Listener $opened.Listener -Client $handle); s = $session; h = $handled; b = $bodies; secs = $LoopSeconds; bodyMs = $BodyMilliseconds } {
                 param($l, $s, $h, $b, $secs, $bodyMs)
                 $loop = @{
                     Listener  = $l
@@ -146,7 +147,7 @@ BeforeAll {
                 }
                 if ($bodyMs) { $loop['BodyMilliseconds'] = $bodyMs }
                 Invoke-SfAppListenerLoop @loop
-            }
+            } }
             # The client closes every socket at its own limits; this wait has
             # a hard limit too.
             if (-not $handle.AsyncWaitHandle.WaitOne(20000)) { throw 'The test client did not end in 20 seconds.' }
@@ -169,10 +170,10 @@ AfterAll {
 
 Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)' {
 
-    It 'answers a second request within 2 seconds while another connection holds back the body it announced' {
+    It 'answers a second request long before the body time limit while another connection holds back the body it announced' {
         # SR-09 as measured: a program with no session token sends the headers
         # of POST /api/action with a Content-Length, and never the body.
-        $run = Invoke-SfStallRun -Steps {
+        $run = Invoke-SfStallRun -BodyMilliseconds 20000 -ReceiveMs 30000 -Steps {
             param($port, $token)
             $hostName = "127.0.0.1:$port"
             [pscustomobject]@{ Name = 'stall'; Pause = 0; Read = $false
@@ -181,14 +182,14 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
                 Text = (New-SfRawRequest -HostHeader $hostName -Close) }
         }
         $run.Results['page'].Status | Should -Be 200
-        $run.Results['page'].Ms | Should -BeLessThan 2000
+        $run.Results['page'].Ms | Should -BeLessThan 15000 -Because 'a wait for the body takes 20 seconds'
         $run.Handled | Should -Contain '/'
     }
 
     It 'answers 403 at once to a request with a wrong Host, and never waits for its body' {
         # The body never comes. A listener that read the body before the
         # checks would answer late (at the body time limit) or never.
-        $run = Invoke-SfStallRun -Steps {
+        $run = Invoke-SfStallRun -BodyMilliseconds 20000 -ReceiveMs 30000 -Steps {
             param($port, $token)
             [pscustomobject]@{ Name = 'wrong-host'; Pause = 0; Read = $true
                 Text = (New-SfRawRequest -Method POST -Path '/api/action' -HostHeader 'stall.example.com' -Origin "http://127.0.0.1:$port" -Session $token -ContentType 'application/json' -ContentLength 40) }
@@ -206,20 +207,20 @@ Describe 'Start-SfApp: a request body never stalls the listener (SF-APP-STALL-1)
             # The body was not read, so the connection closes after the answer.
             $run.Results['wrong-host'].Head | Should -Match '(?im)^Connection: close'
         }
-        $run.Results['wrong-host'].Ms | Should -BeLessThan 1000
+        $run.Results['wrong-host'].Ms | Should -BeLessThan 15000 -Because 'a wait for the body takes 20 seconds'
         # The handler refuses the request; it gets no body.
         foreach ($seen in @($run.Bodies)) { $seen.Body | Should -BeNullOrEmpty }
     }
 
     It 'answers 403 at once to a request with no session token, and never waits for its body' {
-        $run = Invoke-SfStallRun -Steps {
+        $run = Invoke-SfStallRun -BodyMilliseconds 20000 -ReceiveMs 30000 -Steps {
             param($port, $token)
             $hostName = "127.0.0.1:$port"
             [pscustomobject]@{ Name = 'no-token'; Pause = 0; Read = $true
                 Text = (New-SfRawRequest -Method POST -Path '/api/action' -HostHeader $hostName -Origin "http://$hostName" -ContentType 'application/json' -ContentLength 40) }
         }
         $run.Results['no-token'].Status | Should -Be 403
-        $run.Results['no-token'].Ms | Should -BeLessThan 1000
+        $run.Results['no-token'].Ms | Should -BeLessThan 15000 -Because 'a wait for the body takes 20 seconds'
         $run.Results['no-token'].Head | Should -Match '(?im)^Connection: close'
     }
 
@@ -390,12 +391,12 @@ Describe 'Start-SfApp: the listener reads a body only when the checks passed (SF
         Mock -ModuleName SoftwareFactory Read-SfAppHttpRequest { @{ RawUrl = '/api/action'; Body = $null; BodyTooLarge = $false; HasBody = $true } }
         Mock -ModuleName SoftwareFactory Read-SfAppHttpBody { [pscustomobject]@{ Body = $null; TooLarge = $false; TimedOut = $true } }
         Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
-        $script:calls = 0
-        Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
-            param($l)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(60)) -TakesBody { $true } -Handler { $script:calls++; @{ Status = 200 } }
+        $calls = [System.Collections.Generic.List[string]]::new()
+        Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = $listener; c = $calls } {
+            param($l, $c)
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(60)) -TakesBody { $true } -Handler { $c.Add('called'); @{ Status = 200 } }
         } }
-        $script:calls | Should -Be 0
+        $calls.Count | Should -Be 0
         Should -Invoke -ModuleName SoftwareFactory Read-SfAppHttpBody -Times 1 -Exactly -ParameterFilter { $Milliseconds -gt 0 -and $Milliseconds -le 5000 }
         Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Response.Status -eq 408 -and $Response.Close -eq $true }
     }
