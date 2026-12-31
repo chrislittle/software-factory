@@ -186,7 +186,7 @@ Click **Close**, or press Escape, to see the list again.
 
 Backlog shows the job tickets that did not start: To sort and Ready.
 
-![The page Backlog of the demo. Two job tickets are at To sort and one is Ready. A note says that the app does not read the item files yet.](images/guide/backlog.png)
+![The page Backlog of the demo. Two job tickets are at To sort and one is Ready. A note says that the app does not read the item files yet, and how to add work.](images/guide/backlog.png)
 
 - The page does not show the item files that have no job ticket. It reads job tickets only. [Coming](backlog/sf-app-backlog-data-1-the-app-shows-item-files-with-no-job-ticket.md).
 
@@ -206,7 +206,7 @@ History shows each job that ended. The merged jobs are in groups by day. Then co
 
 ![The page History of the demo, with Activity open. Five counts are at the top: open, waits for you, merged, stopped and closed. The newest changes are under them.](images/guide/history.png)
 
-- **Activity** is the first row. It shows the counts of the read, and the newest status comments and merges.
+- **Activity** is the first row. It shows the counts of the read, and the newest changes of jobs and merges.
 - A closed job that has no Merged or Stopped label shows its last labels.
 - The page does not show trends, or the time from the start of a job to its merge, yet. [Coming](backlog/sf-app-trends-data-1-the-app-shows-trends-and-job-times.md).
 
@@ -217,7 +217,7 @@ Settings shows how the factory is set, in ten parts. You can change two things h
 - The page names the file that holds each value: `.factory/settings.json` or `.factory/work-types.json` in the target. To change a value, change that file with a pull request.
 - A long list shows three values. **Show all** opens the rest in its row, and **Show fewer** closes it.
 - **Not used by the factory yet** means that no part of the factory uses the value yet. The file must still keep its form: if a required value is missing or wrong, the factory refuses the whole file.
-- **Not set** means that the file leaves out a field that it may leave out.
+- **Not set** means that the file leaves out a field that it may leave out. A value that is not set, and that the factory does not use yet, does not show.
 
 ### Work types
 
@@ -286,7 +286,7 @@ Safety shows the control issue, the owners, the trusted sources, the risky paths
 
 ![Settings, Safety in the demo. The control issue, the owners, the trusted sources, two lists of risky paths, the gaming check and the test record check.](images/guide/safety.png)
 
-- A job that changes a path of one of the two lists gets a security pass. The second list names the paths that also need your layer-2 scan.
+- A job that changes a path of one of the two lists gets a security pass. The second list names the paths that also need your Claude Security scan.
 - **The factory's own risky paths** always need the security pass. The settings file cannot remove one of them.
 
 ### Spend limits
@@ -318,12 +318,12 @@ Repository shows the target, the public repository that the settings file names 
 
 ### Connections
 
-Connections shows each read of GitHub with its time, and the coordinator.
+Connections shows each read of GitHub, and the coordinator.
 
 ![Settings, Connections in the demo. Each read says Example data. The coordinator wrote in the last hour.](images/guide/connections.png)
 
-- The first row says when the page read GitHub. Each other row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
-- **Coordinator** says when it last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old.
+- The line at the top says when the page read GitHub. Each row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
+- **Coordinator** says when it last wrote on a job ticket. "Wrote in the last hour" means less than one hour before the read.
 - **Not known** is its own state. It does not mean connected, and it does not mean failed.
 - The list says how many reads passed, and "pause not read" while nobody read the pause.
 - The page shows what GitHub said at the read time. For a snapshot file, reload the page to read the file again.
@@ -348,7 +348,7 @@ The browser keeps your choice for the next start. If it does not keep it, the pa
 
 Click a job in a list to open it. The simple view has these parts:
 
-- **The steps** are Sort, Build, Review, CI and Merge. The page marks the step where the job is now. The step is amber when it waits for you. The box of Review says SHIP or FIX FIRST, the box of CI says Passed or Failed, and the box of Merge says Merged.
+- **The steps** are Sort, Build, Review, CI and Merge. The page marks the step where the job is now. The step is amber when it waits for you. The boxes of Review, CI and Merge show the answer of that step. The answer is about the newest commit.
 - **Your action** shows when the job waits for you, with the reason. For a job that is ready to merge, it has the button of [Merge a job](#merge-a-job).
 - **What is wrong** shows when the page cannot read a part of the job, or when the labels of the job ticket are wrong.
 - **Why the job stopped** shows the reason of a stopped job.
@@ -361,11 +361,11 @@ An open line shows the findings, the tests, the commit, the model and the links.
 - **Open the cloud session** opens the session of a worker in Anthropic's cloud. You must sign in to Claude. A job from an older factory has no such link.
 - **An extra cloud session** is a session that no worker needs. It stops by itself, and you do nothing.
 
-![One job of the demo. The step CI waits for the owner. In What happened, the line of a FIX FIRST verdict is open and shows its findings.](images/guide/event.png)
+![One job of the demo. The step Review waits for the owner. In What happened, the line of a FIX FIRST verdict is open and shows its findings.](images/guide/event.png)
 
 **Show details** adds two parts under What happened:
 
-![The details of one job of the demo. Details has eight facts in two columns. On GitHub has the job ticket, the pull request and the CI workflow run.](images/guide/job-details.png)
+![The details of one job of the demo. Details has eight facts in two columns. On GitHub has the job ticket and the pull request.](images/guide/job-details.png)
 
 - **Details** shows the builder, the reviewer, the models, the round, the CI runners, the risky path and the security pass.
 - **Model asked for** is the model of the work type. **Model used** is the model that the worker had when it started. When the builder and the reviewer do not have the same model, the page names both. When a model is not the same as in the job before, one line says so.
@@ -382,13 +382,17 @@ A step box, or the fact **Security pass**, can show these answers:
 | Passed | The CI result passed. |
 | FIX FIRST | The reviewer or the security reviewer found something to fix. The job goes back to the builder. |
 | Failed | The CI result failed. The job goes back to the builder. |
+| New review needed | The branch has a newer commit than the last review. |
+| New CI run needed | The branch has a newer commit than the last CI result, and no CI run for it. |
+| New security pass needed | The branch has a newer commit than the last security pass. |
+| Last answer: | The answer is from before. The job stopped, or the page could not read the newest commit. |
 | Now | This step runs now. |
 | Waits for you | The job waits for you at this step. |
 | Not yet | The step did not start. |
 | None yet | The security reviewer gave no answer yet. |
 | Not needed | The job needs no security pass. |
 | Merged | The pull request is merged. |
-| Not known | The page could not read the answer. |
+| Not known | The page could not read the answer, or has no proof of it. |
 
 ---
 
@@ -571,7 +575,7 @@ The guard can refuse for these reasons:
 
 ### Pause the factory and remove the pause
 
-The pause stops every merge and every new worker.
+While the pause is on, the factory starts no new worker and merges nothing.
 
 ![The Pause the factory dialog in the demo. It has the buttons Pause the factory and Remove the pause, and a Cancel button.](images/guide/pause-dialog.png)
 
@@ -581,8 +585,7 @@ The pause stops every merge and every new worker.
 4. Click **Close**.
 
 - Start-SfApp adds the label `factory:paused` to the control issue, or removes it.
-- Start-SfApp writes with the GitHub account that `gh` uses. That account must be in `owners` in the settings file.
-- While the pause is on, the guard refuses every merge, and the coordinator starts no worker.
+- Start-SfApp writes with the GitHub account that `gh` uses. That account must be in `owners` in the settings file. If it is not, the answer says so, and nothing changes.
 - When you remove the pause, the jobs that waited for its end go on. A job that waits for you still waits for you.
 - A worker that already runs does not stop. Its result waits until you remove the pause.
 - To cancel before you choose, click **Cancel** or press Escape.

@@ -8317,8 +8317,9 @@ it (`tests/fixtures/paged-list/pages.json`):
   a failed read.
 - A run with no jobs yet gives an empty list. The app shows "None yet".
 
-The coordinator's health in Connections is the time of the newest status
-comment. A record of the coordinator's own runs is SF-COORDINATOR-HEARTBEAT-1.
+Connections says the time of the read one time, at the top. Each read is then a
+row with Read, or Not known with the reason. A read of the source that fails is a
+row too. The coordinator's health there is the time of the newest status comment. A record of the coordinator's own runs is SF-COORDINATOR-HEARTBEAT-1.
 
 **The pages (SF-APP-DESIGN-A-1; the owner approved design A on 2026-12-31).**
 The app has five pages, and the top bar names them. Each page has a list on the
@@ -8343,10 +8344,12 @@ left. What the owner selects in the list is open on the right.
   holds does not show. Its open item adds it with the data
   (SF-APP-VERSIONS-DATA-1, SF-APP-REPO-DATA-1, SF-APP-TRENDS-DATA-1 and
   SF-APP-CONNECTIONS-DATA-1). The Backlog keeps one sentence: the app does not
-  read the item files yet (SF-APP-BACKLOG-DATA-1). A value that the snapshot can
+  read the item files yet (SF-APP-BACKLOG-DATA-1), with how to add work. A value that the snapshot can
   hold, and that is not known now, still says Not known.
+- **One event is one line.** A job's own merged pull request and the status that
+  records the merge are one line in Activity.
 - When nothing runs, the newest merged job is open. With no open job and no
-  merged job, the page says how a job starts.
+  merged job, the page says how to add work.
 - A number in the address is a job only on Jobs, Backlog and History. Another
   page opens its first part.
 - A group with no row is not in the list. "Nothing waits for you" shows only
@@ -8396,6 +8399,11 @@ thing: the pause. Every other value comes from `.factory/settings.json` or
   list to them. So the words go away when a part starts to use a field.
 - The model of a work type says "Not used by the factory yet to start a
   worker" (section 7, The model is a label for now).
+- **A row that says nothing does not show** (SF-APP-DESIGN-A-1). A value that is
+  Not set or None, and that no code uses yet, has no row. The values of the test
+  record check show only when the file has that check. The lock issue shows when it
+  is set, when the work type `routines-coordinator` is not Off, or when the registry
+  was not read. A value that is Not known always shows.
 - An optional field that the file leaves out says "Not set". Words after it
   say what the reader's default does. A required field
   that is missing, and a value of a wrong form, says "Not known".
@@ -8455,10 +8463,16 @@ follow a job. Its simple view has these parts, in this order:
 
 - **The name** of the job, its state, its number and its item ID.
 - **The five steps:** Sort, Build, Review, CI, Merge. The state label gives the
-  present step. The steps before it are done. Three boxes carry the answer that the
-  status comment gives: Review says SHIP or FIX FIRST, CI says Passed or Failed,
-  and Merge says Merged. A step that is over with no such answer says Not known.
-  FIX FIRST and Failed stay in their box while the builder works again. If the job waits for the owner,
+  present step. The steps before it are done. Three boxes carry an answer:
+  Review says SHIP or FIX FIRST, CI says Passed or Failed, and Merge says Merged.
+  **An answer counts only on the head commit** of the pull request, or on the commit
+  that merged. For another commit the box says that a new review or a new CI run is
+  needed. With no head read it says Not known. A CI result run on the head goes
+  before the older status comment. Merged needs the merged pull request, or the
+  merge record when no pull request was read. The label alone is Not known, and it
+  shows as a problem. The security pass follows the same rule.
+  FIX FIRST and Failed stay in their box while the builder works again. A stopped
+  job shows its last answers as last answers, never green. If the job waits for the owner,
   the present step has the warn colour, also at Merged. The step Merge has it
   when the job is ready to merge (above) too. A job whose state is Not known has no marked step, and
   the page says Not known.

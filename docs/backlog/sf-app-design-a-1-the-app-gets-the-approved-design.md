@@ -258,3 +258,49 @@ now, and its second run was caught.
 **Looked at.** The demo in both looks at 1440 and 390 pixels wide, and the page
 with no file beside it. A live read of the public sandbox through `Start-SfApp`,
 with one merged job: its details, each page and the phone width.
+
+## The last round (2026-12-31)
+
+**The re-check of the review: two High findings and two notes.**
+
+| Finding | What changed |
+|---|---|
+| Review and CI showed an answer about another commit as SHIP, Passed or Failed | An answer counts only on the head commit, or on the commit that merged. For another commit the box says "New review needed" or "New CI run needed". With no head read it is Not known. The security pass has the same rule |
+| Merged came from the label alone | It needs the merged pull request, or the merge record when no pull request was read. Else the box, the state, History and Activity say Not known. What is wrong and Problems say why |
+| A failed CI job said that it waits for its CI result | It says that CI failed, and that the coordinator starts the builder again. A CI result run on the head goes before the older status comment, with the rule of `Get-SfCiResultOnCommit` |
+| A stopped job showed its last answers in green | It says "Last answer: SHIP", and no box is green |
+
+The old test held the wrong rule for Merged and for the commit. It is corrected.
+The demo job 109 gave a reason that the step table does not have: a failed CI has
+no limit of rounds. Now its third review says FIX FIRST, with the reason of the code.
+
+**The walk of the coordinator session, eight points.**
+
+1. The pause dialog says what the pause does for the owner, in two sentences. The
+   reason about the GitHub account shows only when the write is refused.
+2. A row that says nothing does not show. The table below names each one.
+3. Complexity says "Not set. The default applies." one time in each row.
+4. "Layer-2 scan" is "Claude Security scan" on the page.
+5. Connections says one local time at the top. Its rows say Read, or Not known with
+   the reason. The row of `Start-SfApp` shows only when that read failed.
+6. A backlog with no job says it one time, and says how to add work.
+7. A job's merge and its merged pull request are one line in Activity.
+8. The page says "status" and "job ticket" where it said "status comment", and it
+   names no folder of item files.
+
+| Hidden row | When it does not show | When it shows |
+|---|---|---|
+| Public repository (Releases, Repository) | Not set or None: nothing uses it yet | A value, or Not known |
+| Later release steps (Releases) | Not set or None: nothing uses it yet | A value, or Not known |
+| Lock issue of the coordinator (Connections) | Not set, and `routines-coordinator` is Off or not in the registry | A value, Not known, that work type not Off, or a registry that was not read |
+| Azure region of the coordinator (Connections) | Not set: nothing uses it yet | A value, or Not known |
+| Paths that need no test record, test command, test files (Safety) | The file has no test record check | The file has the check, or a check that the app cannot read. The row of the check itself always shows |
+| Builder slots kept for later versions, and each limit of one version (Rules) | Not set: nothing uses them yet | A value, or Not known |
+| Paid tests (Spend limits) | None: nothing uses them yet | A value, or Not known |
+| Probes of a work type | None in the registry: nothing uses them yet | A value, or Not known |
+| The read of the source (Connections) | The read worked: its time is at the top | The read failed |
+
+A heading with no row under it does not show.
+
+**Mutation checks of this round.** 66 applied, 66 caught. Four had no test at
+first: the lock issue with no registry read, and three rules of Connections.
