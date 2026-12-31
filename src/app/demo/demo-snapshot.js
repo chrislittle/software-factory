@@ -38,7 +38,7 @@ window.SF_DEMO_SNAPSHOT = {
       "jobs": [
         {
           "issue": 113,
-          "title": "EX-README-1: The readme names the input file of the import step",
+          "title": "EX-IMPORT-3: The readme names the input file of the import step",
           "link": "https://github.com/contoso/example-app/issues/113",
           "open": true,
           "labels": [
@@ -53,7 +53,7 @@ window.SF_DEMO_SNAPSHOT = {
             "document": {
               "schemaVersion": 6,
               "issue": 113,
-              "item": "EX-README-1",
+              "item": "EX-IMPORT-3",
               "state": "ci",
               "round": 1,
               "workType": "copilot-cli-pc-builder",
@@ -982,7 +982,7 @@ window.SF_DEMO_SNAPSHOT = {
       "pullRequests": [
         {
           "number": 131,
-          "title": "EX-README-1: the readme names the input file of the import step",
+          "title": "EX-IMPORT-3: the readme names the input file of the import step",
           "link": "https://github.com/contoso/example-app/pull/131",
           "state": "open",
           "draft": false,

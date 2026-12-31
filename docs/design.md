@@ -654,7 +654,7 @@ Three things are not decided, and SF-OUTER-LOOP-1 writes each one here
 before any code:
 
 - How the step table moves a job ticket that opens again. Today a merged
-  job ends, and the coordinator does not read a closed issue (section 11).
+  job ends, and the coordinator steps no closed job (section 11).
 - Who says yes to a backlog item that feedback made. Scope is the owner's
   (section 1), and today the owner writes each item file. One case is
   decided (below).
@@ -863,7 +863,8 @@ so:
   ticket (section 7, When the start label comes off).
 - The coordinator removes the label when its step gives any other answer: a
   new commit, a refusal of the guard, a wait for the owner, or a move. It
-  removes it before the other writes of the step. After the merge call, the
+  removes it before the other writes of the step. It also removes it from a
+  job ticket that closed (section 7, The event of a closed job ticket). After the merge call, the
   merge command removes it before it adds `factory:merged`.
 - A run with a failed read changes no label (section 14.1). A decision of the
   guard on a head that moved at that moment changes none too. The next run
@@ -1144,7 +1145,7 @@ each run that steps the job:
   missing labels, changes the state label from To sort to Ready, and removes
   `factory:needs-owner`. That is the owner's own decision, and no decider
   answer is needed for it. To stop it, the owner closes the job ticket: the
-  coordinator reads no closed issue, and intake makes no second job ticket
+  coordinator steps no closed job, and intake makes no second job ticket
   for the item.
 - **The owner removes `factory:needs-owner` only.** A trusted answer is still
   there, so the coordinator starts no new decider run. The job waits for the
@@ -7489,12 +7490,29 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
     they add `factory:merged`. No part of the factory writes
     `factory:stopped`. When an owner adds it, the next coordinator run for
     the open job ticket removes the start labels.
-  - When a person closes a job ticket by hand, the coordinator steps it no
-    more. A start label of a claimed worker is off already. A start label
-    that is still there stays (SF-CLOSED-START-LABEL-1). A label that
-    somebody adds later then starts one session, and that session finds no
-    open job ticket and does nothing. If the ticket is opened again, the
-    next run removes the label when no worker needs it.
+  - **The event of a closed job ticket** (SF-CLOSED-START-LABEL-1,
+    SF-READY-TO-MERGE-1; decided by the owner). A person closes a job ticket,
+    or GitHub closes it after a merge outside the merge command. The
+    coordinator steps that job no more. The run of an event of the closed job
+    ticket removes its start labels and `ready-to-merge`, and changes nothing
+    else. The other labels stay as history. The rules:
+    - Only a job ticket: an issue with a `factory:` label that is not the
+      control issue or the lock issue. Any other closed issue stays as it is.
+    - The run takes the lock as for every other label write, and reads the
+      job ticket again after the claim. With none of these labels, it posts no
+      claim. If the job ticket is open again, the run steps it.
+    - A run that finds the job ticket closed between two steps does the same
+      and stops. It never makes a closed job ticket wait for the owner.
+    - A pause changes nothing here: the removal starts no worker and merges
+      nothing.
+    - A removal starts no cloud session: the cloud tasks start on `labeled`
+      only. The run of its `unlabeled` event finds no such label and writes
+      nothing, so there is no loop.
+    - If GitHub sends no event, if the run stops early, or if GitHub refuses
+      the removal, the label stays until the next event of that job ticket.
+      The hourly run reads open issues only. The label then merges nothing. A
+      label that somebody adds beside a start label starts one session, which
+      finds no open job ticket and does nothing.
   - The claim comments stay. They say which run started each worker, and the
     commands read them: without its claim, a worker could start twice.
   - What remains: a step that starts the reviewer and the security reviewer
@@ -8193,8 +8211,12 @@ refuses a job with that label. The app reads `ownerMerge` (section 4):
 
 - Your actions lists the job with "Ready to merge" and the command. The job
   panel shows the box "Your action": "Ready to merge. The review and the tests
-  passed on commit <short>.", then "Copy the command, paste it in PowerShell,
-  and press Enter.", and the button "Copy the merge command".
+  passed on commit <short>.", then "Copy the command. Open PowerShell 7 in
+  your folder of the factory (software-factory). Paste the command and press
+  Enter.", and the button "Copy the merge command". The folder is named
+  because the path in the command starts there.
+- The Live view and each count of jobs that wait for the owner include the
+  job too.
 - The app shows this only while the job ticket is open and at CI, nothing else
   waits for the owner, and `ownerMerge.commit` is the head commit of the pull
   request in the same snapshot. With another head commit, the app shows
@@ -8238,7 +8260,8 @@ a person: yours, sent back, failed, merged, and the hatch for Not known.
 - A button for an owner action that the page does not have yet is disabled
   with the reason, or left out.
 - A closed issue is history, not live work. It keeps the labels it had when
-  it closed, because the coordinator does not read closed issues. So the
+  it closed, because the coordinator steps no closed job. Only the start
+  labels and `ready-to-merge` come off (section 7). So the
   Live view, Your actions, Problems and every count of open jobs show only
   open issues. A closed issue with a Merged or Stopped label shows as merged
   or stopped; any other closed issue shows in History as Closed, with its

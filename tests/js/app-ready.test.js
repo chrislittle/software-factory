@@ -55,11 +55,38 @@ test('Your actions lists the job with "Ready to merge" and the command', () => {
 test('the job panel shows the approved box, its button, and the pill', () => {
   const html = panel(ready());
   for (const words of ['<h3>Your action</h3>', 'Waits for you', 'Ready to merge. The review and the tests passed on commit 73e8a08.',
-    'Copy the command, paste it in PowerShell, and press Enter.']) { ok(html.includes(words), words); }
+    'Copy the command. Open PowerShell 7 in your folder of the factory (software-factory). Paste the command and press Enter.']) { ok(html.includes(words), words); }
   ok(/<button type="button" class="btn pri" data-a="copymerge">Copy the merge command<\/button>/.test(html), 'the button');
   ok(!html.includes('Act on GitHub'), 'the owner acts in PowerShell, not on GitHub');
   ok(app.stagePill(viewOf(ready())).includes('Ready to merge'), 'the pill');
   ok(app.stagePill(viewOf(ready())).includes('p-warn'), 'the pill has the colour of the approved picture');
+});
+
+test('the job is in "Waits for you" of the Live view and in its counts, the same as in Your actions', () => {
+  const entry = ready();
+  const other = JSON.parse(JSON.stringify(entry.jobs[0]));
+  Object.assign(other, { issue: 50, labels: ['factory:review', 'factory:needs-owner', 'round:1'], status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
+  entry.jobs.push(other);
+  const count = e => {
+    const board = app.boardOf(e);
+    const all = { workType: 'all', show: 'all', q: '' };
+    const you = list => list.reduce((n, s) => n + s.stations.filter(x => x.you).reduce((k, x) => k + x.jobs.length, 0), 0);
+    return {
+      actions: app.actionsOf(board).length,
+      filter: board.jobs.filter(v => app.matchJob(v, { workType: 'all', show: 'you', q: '' })).length,
+      columns: board.columns.reduce((n, c) => n + c.waiting, 0),
+      stages: you(app.liveStages(board, e, all)),
+      places: you(app.placesOf(board, e, all)),
+      marks: board.jobs.filter(v => /data-waits="true"/.test(app.tokHTML(v)) && /ev-you/.test(app.tokHTML(v))).length,
+      trends: Number(/<b>(\d+)<\/b><span>Waits for you now/.exec(app.sTrends({ board }))[1]),
+    };
+  };
+  const want = n => ({ actions: n, filter: n, columns: n, stages: n, places: n, marks: n, trends: n });
+  eq(count(entry), want(2), 'one job with the label and one job that is ready');
+  ok(app.tokHTML(app.boardOf(entry).jobs[0]).includes('Ready to merge'), 'the mark says ready');
+  ok(app.whereWords(app.boardOf(entry).jobs[0], entry).includes('waits for you'), 'the panel says it too');
+  entry.pullRequests[0].headCommit = 'b'.repeat(40);
+  eq(count(entry), want(1), 'a command for an old commit counts nowhere');
 });
 
 const NOTHING = [

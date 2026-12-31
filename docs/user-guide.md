@@ -505,7 +505,7 @@ When the guard allowed a job, the job is in Your actions with "Ready to merge". 
 1. Click **Your actions** in the top bar.
 2. Click "Open job" on the row that says "Ready to merge".
 3. Click "Copy the merge command". If the browser does not allow the copy, the panel shows the command. Then copy it from there.
-4. Open PowerShell 7 (`pwsh`) in your clone of the factory.
+4. Open PowerShell 7 (`pwsh`) in your folder of the factory (`software-factory`).
 5. Paste the command, and press Enter.
 6. Read what the command prints.
 
@@ -622,7 +622,7 @@ Coordinator is also Missing when the workflow of the GitHub Actions coordinator 
 ## 9. How to stop
 
 - **To stop all merges and all new workers:** pause the factory (section 7).
-- **To stop one job:** close its job ticket on GitHub. The coordinator does not read closed issues. Close its pull request too, if it has one.
+- **To stop one job:** close its job ticket on GitHub. The coordinator does no more steps for it. It removes only the start labels and `ready-to-merge` from the job ticket. Close its pull request too, if it has one.
 - **To stop the control panel:** press Ctrl+C in the PowerShell window of Start-SfApp.
 
 The control panel is only the page. When you stop it, the factory does not stop.

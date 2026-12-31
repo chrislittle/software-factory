@@ -783,7 +783,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         { Write-SfStatus $w } | Should -Not -Throw
     }
 
-    It 'a job with a version <Version> status comment gets version 5 with the answer none' -ForEach @(
+    It 'a job with a version <Version> status comment gets version 6 with the answer none' -ForEach @(
         @{ Version = 1 }
         @{ Version = 2 }
     ) {
@@ -825,7 +825,7 @@ Describe 'what "done" means: each status write keeps the field (the step table)'
         $w.doneMeans.answer | Should -BeExactly 'none'
     }
 
-    It 'a failed read with no labels and a version 2 status comment writes version 5 with the answer none' {
+    It 'a failed read with no labels and a version 2 status comment writes version 6 with the answer none' {
         $old = $script:v2Text | ConvertFrom-Json -AsHashtable
         $old.issue = 7; $old.item = 'SF-DEMO-1'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = (New-SfBody ($old | ConvertTo-Json -Depth 10)) })

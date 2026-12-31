@@ -458,8 +458,8 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
 
     # Changed on purpose by SF-DONE-MEANS-1: the merge command writes version
     # 3 over a comment of version 1 or 2, with the doneMeans answer none. Since
-    # SF-GUARD-STALE-LOOP-1 it writes version 5, over version 4 too.
-    It 'reads a version <Version> status comment (written before version 5) and writes version 5 over it, with the count 0 and the answer none' -ForEach @(
+    # SF-READY-TO-MERGE-1 it writes version 6, over version 5 too.
+    It 'reads a version <Version> status comment (written before version 6) and writes version 6 over it, with the count 0 and the answer none' -ForEach @(
         @{ Version = 1 }
         @{ Version = 2 }
         @{ Version = 3 }
