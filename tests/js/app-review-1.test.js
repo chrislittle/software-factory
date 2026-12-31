@@ -203,7 +203,7 @@ test('the job panel has Where, Builder and CI runners, and a Backlog file tab', 
   // SF-APP-HONEST-1: the model has a row of its own that says the factory
   // does not use it yet; behind the builder's name it read as the model that runs.
   ok(body.includes('<dt>Builder</dt><dd>Claude Code builder on the PC</dd>'), 'Builder');
-  ok(body.includes('<dt>Model</dt><dd>Claude Opus 5.5<br><span class="note">Not used by the factory yet'), 'Model');
+  ok(body.includes('<dt>Model</dt><dd>Claude Opus 5.6<br><span class="note">Not used by the factory yet'), 'Model');
   ok(body.includes('<dt>CI runners</dt><dd>ubuntu-latest</dd>'), 'CI runners from the registry');
   const v42 = board.jobs.find(x => x.issue === 42);
   ok(app.jobDrawerBody(v42, entry, 'overview').includes('<dt>CI runners</dt><dd>Fixed CI runners</dd>'), 'CI runners from the status comment');
