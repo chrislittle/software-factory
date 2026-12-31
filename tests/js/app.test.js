@@ -119,7 +119,7 @@ test('a version 1 status comment is still shown: the reader still reads it (SF-R
   // reader accepts it and leaves it as it was, so a snapshot can hold one.
   const v1 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-1.json'), 'utf8'));
   eq(v1.schemaVersion, 1, 'the fixture is version 1');
-  eq(JOB_STATUS.schemaVersion, 5, 'the sample is version 5');
+  eq(JOB_STATUS.schemaVersion, 6, 'the sample is version 6');
   const s = app.statusOf({ result: 'ok', document: v1, reason: null, commentLink: null, updatedAt: null });
   eq(s.known, true, 'known');
   eq(s.doc.reason, v1.reason, 'reason');
@@ -156,22 +156,32 @@ test('a version 4 status comment is still shown: the reader still reads it (SF-G
   eq(s.doc.reason, v4.reason, 'reason');
 });
 
-test('a version 5 status comment, with what "done" means, is shown (SF-DONE-MEANS-1, SF-GUARD-STALE-LOOP-1)', () => {
-  // Changed on purpose by SF-GUARD-STALE-LOOP-1: version 5 was a shape the
-  // app did not read. The step table writes version 5 now.
-  eq(JOB_STATUS.schemaVersion, 5, 'the sample is version 5');
+test('a version 5 status comment is still shown: the reader still reads it (SF-READY-TO-MERGE-1)', () => {
+  // The coordinator wrote version 5 before SF-READY-TO-MERGE-1, with no ownerMerge.
+  const v5 = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/job-status/version-5.json'), 'utf8'));
+  eq(v5.schemaVersion, 5, 'the fixture is version 5');
+  eq(Object.prototype.hasOwnProperty.call(v5, 'ownerMerge'), false, 'the fixture has no ownerMerge');
+  const s = app.statusOf({ result: 'ok', document: v5, reason: null, commentLink: null, updatedAt: null });
+  eq(s.known, true, 'known');
+  eq(s.doc.reason, v5.reason, 'reason');
+});
+
+test('a version 6 status comment, with what "done" means, is shown (SF-DONE-MEANS-1, SF-READY-TO-MERGE-1)', () => {
+  // Changed on purpose by SF-READY-TO-MERGE-1: version 6 was a shape the
+  // app did not read. The step table writes version 6 now.
+  eq(JOB_STATUS.schemaVersion, 6, 'the sample is version 6');
   eq(JOB_STATUS.doneMeans.answer, 'written', 'the sample holds a written answer');
   const s = app.statusOf({ result: 'ok', document: JOB_STATUS, reason: null, commentLink: null, updatedAt: null });
   eq(s.known, true, 'known');
   eq(s.doc.reason, JOB_STATUS.reason, 'reason');
-  eq(JOB_MERGED.schemaVersion, 5, 'the merged sample is version 5');
+  eq(JOB_MERGED.schemaVersion, 6, 'the merged sample is version 6');
   eq(app.statusOf({ result: 'ok', document: JOB_MERGED, reason: null }).known, true, 'the merged sample');
 });
 
 test('a status with a shape the app does not read is Not known', () => {
   for (const bad of [
-    Object.assign({}, JOB_STATUS, { schemaVersion: 6 }),
-    Object.assign({}, JOB_STATUS, { schemaVersion: '5' }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: 7 }),
+    Object.assign({}, JOB_STATUS, { schemaVersion: '6' }),
     Object.assign({}, JOB_STATUS, { schemaVersion: 0 }),
     Object.assign({}, JOB_STATUS, { state: 'flying' }),
     Object.assign({}, JOB_STATUS, { needsOwner: 'yes' }),
@@ -283,16 +293,16 @@ test('the status record takes the wait for the owner from the label', () => {
     const job = jobOf(entry, 42);
     job.labels = labels;
     job.status.document.needsOwner = field;
-    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('waits for the owner: '));
+    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('label "Waits for the owner": '));
   };
   const plain = ['factory:review', 'round:2'];
   const waits = plain.concat('factory:needs-owner');
-  eq(line(waits, false), 'waits for the owner: yes', 'label on, field false');
-  eq(line(waits, true), 'waits for the owner: yes', 'label on, field true');
-  eq(line(plain, true), 'waits for the owner: no', 'label off, field true');
-  eq(line(plain, false), 'waits for the owner: no', 'label off, field false');
-  eq(line(null, true), 'waits for the owner: Not known', 'labels not read, field true');
-  eq(line(null, false), 'waits for the owner: Not known', 'labels not read, field false');
+  eq(line(waits, false), 'label "Waits for the owner": on the job ticket', 'label on, field false');
+  eq(line(waits, true), 'label "Waits for the owner": on the job ticket', 'label on, field true');
+  eq(line(plain, true), 'label "Waits for the owner": not on the job ticket', 'label off, field true');
+  eq(line(plain, false), 'label "Waits for the owner": not on the job ticket', 'label off, field false');
+  eq(line(null, true), 'label "Waits for the owner": Not known', 'labels not read, field true');
+  eq(line(null, false), 'label "Waits for the owner": Not known', 'labels not read, field false');
 });
 
 test('a work type comes from one worker label, then the status', () => {

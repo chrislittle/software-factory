@@ -483,6 +483,7 @@ const DEMO = {
   exampleLink: 'example link, not on GitHub',
   sending: 'The demo changes the pause on this page.',
   yourAction: 'This is an example. In the real app, you act on this job on GitHub.',
+  readyToMerge: 'This is an example. The command has no real job to merge.',
   search: 'Demo: example data.',
   source: 'The app read nothing from GitHub. The example data has the date '
 };
@@ -904,10 +905,10 @@ function plainReason(reason) {
 /* The status comment of a job, as the factory's reader left it in the
  * snapshot. Only a document the reader accepted, in the shape this app reads,
  * is shown; anything else is Not known with why. The reader accepts the
- * job-status versions 1 to 5 (SF-READ-WAIT-1 added failedReadRuns,
+ * job-status versions 1 to 6 (SF-READ-WAIT-1 added failedReadRuns,
  * SF-DONE-MEANS-1 added doneMeans, SF-READ-WAIT-TIME-1 added
- * failedReadSince and readWaitAt, and SF-GUARD-STALE-LOOP-1 added
- * staleHead), and leaves an older document as it was
+ * failedReadSince and readWaitAt, SF-GUARD-STALE-LOOP-1 added staleHead,
+ * and SF-READY-TO-MERGE-1 added ownerMerge), and leaves an older document as it was
  * written. The app does not show doneMeans (SF-DONE-MEANS-OWNER-1). */
 function statusOf(status) {
   if (!status || typeof status !== 'object') {
@@ -918,7 +919,7 @@ function statusOf(status) {
     return { known: false, doc: null, why: plainReason(status.reason) || 'The app could not read the status comment.' };
   }
   const d = status.document;
-  if (!d || typeof d !== 'object' || ![1, 2, 3, 4, 5].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
+  if (!d || typeof d !== 'object' || ![1, 2, 3, 4, 5, 6].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
       typeof d.reason !== 'string' || typeof d.needsOwner !== 'boolean' || !Number.isInteger(d.round)) {
     return { known: false, doc: null, why: 'The status comment does not have the shape this app reads.' };
   }
@@ -977,8 +978,45 @@ function readWaitOf(job, st, doc) {
   return job.open !== false && st.stage !== 'merged' && st.stage !== 'stopped' ? doc.reason : null;
 }
 
+/* The merge command that the owner runs now (design section 11, A job that is
+ * ready to merge; SF-READY-TO-MERGE-1), or null: nothing is ready. known false
+ * gives why, and no command. The text comes from a comment, so the whole
+ * command must have the one form, and must name this repository, this job and
+ * its pull request. The label ready-to-merge is not read: it is no proof. */
+function ownerMergeOf(job, st, doc, pulls, repository) {
+  const m = doc ? doc.ownerMerge : null;
+  if (m === null || m === undefined || job.open === false || st.stage !== 'ci' || st.needsOwner || doc.state !== 'ci' || doc.needsOwner) { return null; }
+  const no = why => ({ known: false, why, commit: null, command: null });
+  const shape = no('The app cannot read the merge command in the status comment.');
+  if (typeof m !== 'object' || !/^[0-9a-f]{40}$/.test(m.commit) || typeof m.command !== 'string') { return shape; }
+  const c = /^tools\/Merge-SfJob\.ps1 -Repository ([A-Za-z0-9-]+\/[A-Za-z0-9._-]+) -Job ([1-9][0-9]*) -PullRequest ([1-9][0-9]*)$/.exec(m.command);
+  if (!c) { return shape; }
+  if (c[1].toLowerCase() !== String(repository).toLowerCase() || c[2] !== String(job.issue) || c[3] !== String(m.pullRequest)) {
+    return no('The app found a merge command for another repository, job or pull request.');
+  }
+  if (!Array.isArray(pulls)) { return no('The app could not read the pull requests.'); }
+  const p = pulls.find(x => x && x.number === m.pullRequest);
+  if (!p || !Array.isArray(p.closesIssues) || !p.closesIssues.includes(job.issue)) { return no('The app did not find the pull request of this job.'); }
+  if (typeof p.headCommit !== 'string') { return no('The app could not read the head commit of the pull request.'); }
+  // A merged or closed pull request, or a new commit: the answer is old.
+  if (p.state !== 'open' || p.headCommit !== m.commit) { return null; }
+  return { known: true, why: null, commit: m.commit, command: m.command };
+}
+
+/* The words of ownerMergeOf, for Your actions and for the job panel. */
+function readyWords(m) {
+  return m.known ? 'Ready to merge. The review and the tests passed on commit ' + m.commit.slice(0, 7) + '.' : 'Ready to merge: Not known. ' + m.why;
+}
+
+/* True when the owner must act on a job: the label "Waits for the owner", or a
+ * merge command (SF-READY-TO-MERGE-1). Your actions, the Live view and each
+ * count read this one answer. */
+function waitsForYou(v) {
+  return v.needsOwner || !!v.ownerMerge;
+}
+
 /* What the app shows for one job ticket. */
-function jobView(job, pulls) {
+function jobView(job, pulls, repository) {
   const labels = Array.isArray(job.labels) ? job.labels : null;
   const st = stageOf(labels);
   const status = statusOf(job.status);
@@ -990,8 +1028,8 @@ function jobView(job, pulls) {
     issue: job.issue,
     title: String(job.title === undefined || job.title === null ? '' : job.title),
     link: job.link,
-    // A closed issue keeps the labels it had: the coordinator does not read
-    // closed issues (design section 11). Only an open issue is live work.
+    // A closed issue keeps the labels it had: the coordinator steps no
+    // closed issue (design section 11). Only an open issue is live work.
     open: job.open !== false,
     labels: labels ? labels.map(l => String(l)) : null,
     updatedAt: typeof job.updatedAt === 'string' ? job.updatedAt : null,
@@ -1011,6 +1049,7 @@ function jobView(job, pulls) {
     reason: doc ? doc.reason : null,
     ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage, job.status && typeof job.status === 'object' ? job.status.result : null),
     readWait: readWaitOf(job, st, doc),
+    ownerMerge: ownerMergeOf(job, st, doc, pulls, repository),
     ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
     review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
     security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),
@@ -1035,26 +1074,28 @@ function boardOf(entry, why) {
     const read = entry.reads && entry.reads.issues;
     return { known: false, readFailed: true, why: (read && read.reason) || 'The app could not read the issues.', columns: [], jobs: [] };
   }
-  const jobs = entry.jobs.map(j => jobView(j, entry.pullRequests));
+  const jobs = entry.jobs.map(j => jobView(j, entry.pullRequests, entry.repository));
   const keys = STAGE_ORDER.concat(jobs.some(j => j.stage === 'not-known') ? ['not-known'] : []);
   const columns = keys.map(key => {
     const here = jobs.filter(j => j.stage === key)
-      .sort((a, b) => (Number(b.needsOwner) - Number(a.needsOwner)) || (b.issue - a.issue));
-    return { key, label: STATE_WORDS[key], jobs: here, waiting: here.filter(j => j.needsOwner).length };
+      .sort((a, b) => (Number(waitsForYou(b)) - Number(waitsForYou(a))) || (b.issue - a.issue));
+    return { key, label: STATE_WORDS[key], jobs: here, waiting: here.filter(waitsForYou).length };
   });
   return { known: true, readFailed: false, why: null, columns, jobs };
 }
 
 /* Your actions: each open job that waits for the owner, with the reason from
  * its status comment or its title, or why the reason is not known. A closed issue waits
- * for nobody, whatever labels it kept. */
+ * for nobody, whatever labels it kept. A job that is ready to merge is here
+ * too, with the merge command (SF-READY-TO-MERGE-1). */
 function actionsOf(board) {
-  return board.jobs.filter(j => j.needsOwner && j.open !== false).map(j => ({
+  return board.jobs.filter(j => waitsForYou(j) && j.open !== false).map(j => ({
     issue: j.issue,
     title: j.title,
     link: j.link,
     stage: STATE_WORDS[j.stage],
-    text: j.ownerReason ||
+    command: j.ownerMerge ? j.ownerMerge.command : null,
+    text: j.ownerMerge ? readyWords(j.ownerMerge) : j.ownerReason ||
       (j.statusKnown
         ? 'The job waits for the owner. The status comment gives no reason.'
         : 'The job waits for the owner. The reason is Not known: ' + j.statusWhy.charAt(0).toLowerCase() + j.statusWhy.slice(1))
@@ -1249,7 +1290,7 @@ function lastLabelsWords(v) {
 function matchJob(v, filter) {
   const f = filter || { workType: 'all', show: 'all', q: '' };
   if (f.workType && f.workType !== 'all' && v.workType !== f.workType) { return false; }
-  if (f.show === 'you' && !v.needsOwner) { return false; }
+  if (f.show === 'you' && !waitsForYou(v)) { return false; }
   if (f.show === 'problems' && !(v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) || v.readWait || v.disagree)) { return false; }
   if (f.show === 'back' && !(v.round > 1 && ['building', 'review', 'ci'].includes(v.stage))) { return false; }
   if (f.show === 'risk' && !v.risky) { return false; }
@@ -1310,13 +1351,13 @@ function builderLimit(reg, key, board) {
 function liveStages(board, entry, filter) {
   if (!board.known) { return []; }
   const reg = registryOf(entry);
-  const order = (a, b) => (Number(b.needsOwner) - Number(a.needsOwner)) || (b.issue - a.issue);
+  const order = (a, b) => (Number(waitsForYou(b)) - Number(waitsForYou(a))) || (b.issue - a.issue);
   const stages = LIVE_STAGES.map(def => {
     // Merged and Stopped hold closed issues; every other stage holds open
     // issues only: a closed issue's other labels are history.
     const here = board.jobs.filter(v => def.states.includes(v.stage) && (v.open !== false || !isOpenStage(v.stage))).sort(order);
-    const work = here.filter(v => !v.needsOwner);
-    const you = here.filter(v => v.needsOwner);
+    const work = here.filter(v => !waitsForYou(v));
+    const you = here.filter(waitsForYou);
     const stations = [];
     for (const sd of def.stations) {
       const jobs = work.filter(v => v.stage === sd.state);
@@ -1359,8 +1400,8 @@ function placesOf(board, entry, filter) {
   const types = registryOf(entry).types;
   const order = (a, b) => b.issue - a.issue;
   const open = board.jobs.filter(isLive).sort(order);
-  const you = open.filter(v => v.needsOwner);
-  const rest = open.filter(v => !v.needsOwner);
+  const you = open.filter(waitsForYou);
+  const rest = open.filter(v => !waitsForYou(v));
   const queue = rest.filter(v => v.stage === 'to-sort' || v.stage === 'ready');
   const running = rest.filter(v => !queue.includes(v));
   const cols = [
@@ -1794,14 +1835,14 @@ function statusRecord(v) {
     'security pass: ' + v.security,
     'CI result: ' + v.ciResult,
     // From the label: the status can say false while the reason is not found.
-    'waits for the owner: ' + (!v.labels ? 'Not known' : v.needsOwner ? 'yes' : 'no'),
+    'label "Waits for the owner": ' + (!v.labels ? 'Not known' : v.needsOwner ? 'on the job ticket' : 'not on the job ticket'),
     'reason: ' + d.reason
   ];
 }
 
 /* One job on the Live view: a token that opens the job panel. */
 function tokHTML(v) {
-  const s = v.needsOwner ? 'you' : v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) ? 'unknown'
+  const s = waitsForYou(v) ? 'you' : v.stage === 'not-known' || (v.statusResult !== 'none' && !v.statusKnown) ? 'unknown'
     : v.stage === 'merged' ? 'done' : 'run';
   const bad = v.ciResult === 'Failed' ? ' s-bad' : '';
   const glyph = { you: ic('you'), unknown: ic('unk'), done: ic('ok'), run: ic('run', 'f') }[s];
@@ -1810,9 +1851,9 @@ function tokHTML(v) {
   if (v.risky) { meta.push('<span class="rk">Risky path</span>'); }
   if (!v.statusKnown && v.statusResult !== 'none') { meta.push('<span>Status: Not known</span>'); }
   if (v.stage === 'not-known') { meta.push('<span>State: Not known</span>'); }
-  const ev = v.needsOwner ? '<span class="tok-e ev-you">' + ic('you') + 'Waits for the owner</span>'
+  const ev = waitsForYou(v) ? '<span class="tok-e ev-you">' + ic('you') + (v.ownerMerge && v.ownerMerge.known ? 'Ready to merge' : 'Waits for the owner') + '</span>'
     : v.round > 1 && ['building', 'review', 'ci'].includes(v.stage) ? '<span class="tok-e ev-back">' + ic('back') + 'Sent back, round ' + v.round + ' of 3</span>' : '';
-  return '<button type="button" class="tok s-' + s + bad + '" data-a="job" data-issue="' + esc(v.issue) + '" data-waits="' + (v.needsOwner ? 'true' : 'false') +
+  return '<button type="button" class="tok s-' + s + bad + '" data-a="job" data-issue="' + esc(v.issue) + '" data-waits="' + (waitsForYou(v) ? 'true' : 'false') +
     '" data-stage="' + esc(v.stage) + '" title="' + esc(v.title) + '">' + glyph + '<span class="tok-t">' + esc(v.title) + '</span>' +
     '<span class="tok-m">' + meta.join('') + '</span>' + ev + '</button>';
 }
@@ -1931,7 +1972,7 @@ function dockBody(lists, tab, demo) {
   if (tab === 'actions') {
     return lists.actions.length
       ? lists.actions.map(a => '<div class="arow you"><div class="kind">' + ic('you') + 'Job #' + esc(a.issue) + ' · ' + esc(a.stage) + '</div><p class="ttl">' + esc(a.title) + '</p><p class="why">' + esc(a.text) + '</p>' +
-        open(a.issue) + gh(a.link, 'Open the job ticket on GitHub') + '</div>').join('')
+        (a.command ? '<pre class="rec">' + esc(a.command) + '</pre>' : '') + open(a.issue) + gh(a.link, 'Open the job ticket on GitHub') + '</div>').join('')
       : '<div class="arow"><p class="ttl">No job waits for the owner.</p></div>';
   }
   return lists.activity.length
@@ -2021,6 +2062,7 @@ function tableHTML(cols, rowsHTML, st, table) {
 function stagePill(v) {
   if (v.open === false && isOpenStage(v.stage)) { return pill('idle', 'Closed'); }
   if (v.needsOwner) { return pill('you', STATE_WORDS[v.stage] + ', waits for you'); }
+  if (v.ownerMerge && v.ownerMerge.known) { return '<span class="pill p-warn">' + ic('you') + 'Ready to merge</span>'; }
   if (v.stage === 'not-known') { return pill('unk', 'Not known'); }
   if (v.stage === 'merged') { return pill('ok', 'Merged'); }
   if (v.stage === 'stopped') { return pill('idle', 'Stopped'); }
@@ -2140,7 +2182,7 @@ function sTrends(m) {
   const box = title => '<div class="cbox"><h3>' + esc(title) + '</h3>' + nkYet('Not known yet', NOT_KNOWN_YET.trends) + '</div>';
   return '<div class="sh"><h1>Trends</h1><p>One point for each week. The facts below are from one read.</p></div>' +
     '<div style="margin:12px 0">' + facts([[n(['to-sort', 'ready', 'building', 'review', 'ci', 'not-known']), 'Open job tickets now', !b.known], [n(['merged']), 'Merged job tickets in the read', !b.known],
-      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(v => isLive(v) && v.needsOwner).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
+      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(v => isLive(v) && waitsForYou(v)).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
     '<div class="charts">' + box('Open job tickets at the end of each week') + box('Jobs merged and items filed, for each week') +
       box('Hours from job start to merge, median of each week') + box('Jobs sent back 1 time or more, percent of each week') + '</div>';
 }
@@ -2279,7 +2321,7 @@ function whereWords(v, entry) {
     merged: 'Merge: Merged', stopped: 'Merge: Stopped', 'not-known': 'Not known'
   };
   if (v.stage === 'building') { return 'Build: ' + workTypeName(entry, v.workType); }
-  return (words[v.stage] || 'Not known') + (v.needsOwner && v.open !== false ? ', waits for you' : '');
+  return (words[v.stage] || 'Not known') + (waitsForYou(v) && v.open !== false ? ', waits for you' : '');
 }
 
 /* The builder of a job: the name of its work type. */
@@ -2314,8 +2356,18 @@ function ciRunnerWords(v, entry) {
   return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? listWords(t.ciRunners) : 'Not known';
 }
 
+/* The box "Your action" of a job that is ready to merge (SF-READY-TO-MERGE-1).
+ * copyFailed: the browser refused the clipboard, so the command is in a field
+ * that the owner copies by hand. */
+function readyBoxHTML(m, demo, copyFailed) {
+  return '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for you</div><p class="ttl">' + esc(readyWords(m)) + '</p>' +
+    (m.known ? '<p>Copy the command. Open PowerShell 7 in your folder of the factory (software-factory). Paste the command and press Enter.</p><div><button type="button" class="btn pri" data-a="copymerge">Copy the merge command</button></div>' +
+      (copyFailed ? '<label class="note" for="mergecommand">The browser did not copy the command. Copy it from this field.</label><input class="inp mono" type="text" id="mergecommand" readonly value="' + esc(m.command) + '">' : '') +
+      (demo === true ? '<p class="note">' + esc(DEMO.readyToMerge) + '</p>' : '') : '') + '</div></div></div>';
+}
+
 /* The job panel: Overview, the GitHub issue and the backlog file. */
-function jobDrawerBody(v, entry, tab, demo) {
+function jobDrawerBody(v, entry, tab, demo, copyFailed) {
   const tabs = '<div class="tabs" role="tablist" aria-label="Parts of this job">' + [['overview', 'Overview'], ['issue', 'GitHub issue'], ['file', 'Backlog file']].map(([k, l]) =>
     '<button type="button" role="tab" data-a="dtab" data-t="' + k + '" aria-selected="' + (tab === k) + '">' + l + '</button>').join('') + '</div>';
   const link = (url, words) => linkHTML(url, esc(words), demo) || esc(words);
@@ -2337,6 +2389,7 @@ function jobDrawerBody(v, entry, tab, demo) {
     body = (v.open === false && isOpenStage(v.stage) ? '<div class="nkbox"><b>Closed</b><p>The issue is closed. Its labels are from before it closed. ' + esc(lastLabelsWords(v)) + '.</p></div>' : '') +
       (v.needsOwner && v.open !== false ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
       '<p class="note">' + (demo === true ? esc(DEMO.yourAction) : 'The app cannot act on this job yet. Act on GitHub.') + '</p></div></div></div>' : '') +
+      (v.ownerMerge ? readyBoxHTML(v.ownerMerge, demo, copyFailed) : '') +
       (!v.statusKnown && v.statusResult !== 'none' ? '<div class="nkbox"><b>Status: Not known</b><p>' + esc(v.statusWhy) + '</p></div>' : '') +
       (v.readWait ? '<div class="nkbox"><b>The reads of this job fail</b><p>' + esc(v.readWait) + '</p></div>' : '') +
       '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
@@ -2645,7 +2698,7 @@ function paintParts() {
     }
     if (id === 'job') {
       const v = board.jobs.find(j => String(j.issue) === String(ui.drawer && ui.drawer.issue));
-      return v ? drawerHTML('job', v.title, 'Job ticket #' + v.issue, jobDrawerBody(v, ui.entry, ui.drawer.tab || 'overview', ui.demo),
+      return v ? drawerHTML('job', v.title, 'Job ticket #' + v.issue, jobDrawerBody(v, ui.entry, ui.drawer.tab || 'overview', ui.demo, ui.drawer.copyFailed),
         stagePill(v) + (v.item ? '<span class="jid">' + esc(v.item) + '</span>' : ''), ui.demo)
         : drawerHTML('job', 'Not known', 'Job ticket', '<div class="scroll">' + nkYet('Not known', 'The read holds no such job ticket.') + '</div>', null, ui.demo);
     }
@@ -2846,9 +2899,30 @@ async function onClick(ev) {
     return;
   }
   const a = t.closest('[data-a]');
-  if (a && !a.disabled) { onAction(a); return; }
+  if (a && !a.disabled) { return onAction(a); }
   const row = t.closest('tr[data-row]');
   if (row && !t.closest('a,button,input,select,label')) { openDrawer('job', { issue: row.getAttribute('data-row'), tab: 'overview' }); }
+}
+
+/* Copies the merge command of the open job panel (SF-READY-TO-MERGE-1). The
+ * command comes from the board of now, never from the page's text. */
+async function copyMergeCommand() {
+  const drawer = ui.drawer;
+  const v = drawer && boardOf(ui.entry, ui.readWhy).jobs.find(j => String(j.issue) === String(drawer.issue));
+  if (!v || !v.ownerMerge || !v.ownerMerge.known) { paintParts(); return; }
+  try {
+    await navigator.clipboard.writeText(v.ownerMerge.command);
+  } catch {
+    // No clipboard, or the browser refused it. The panel can be closed by now.
+    if (ui.drawer !== drawer) { return; }
+    drawer.copyFailed = true;
+    paintParts();
+    const field = document.getElementById('mergecommand');
+    if (field) { field.focus(); field.select(); }
+    return;
+  }
+  if (ui.drawer === drawer && drawer.copyFailed) { drawer.copyFailed = false; paintParts(); }
+  showToast('The merge command is in the clipboard. Paste it in PowerShell 7, in your folder of the factory, and press Enter.');
 }
 
 /* What each control of the screens does. None of them writes to GitHub. */
@@ -2857,6 +2931,7 @@ function onAction(a) {
   const v = a.getAttribute('data-v');
   if (name === 'nav') { go(a.getAttribute('data-s')); return; }
   if (name === 'job') { openDrawer('job', { issue: a.getAttribute('data-issue'), tab: 'overview' }); return; }
+  if (name === 'copymerge') { return copyMergeCommand(); }
   if (name === 'type') { openDrawer('type', { key: a.getAttribute('data-k') }); return; }
   if (name === 'dtab') { if (ui.drawer) { ui.drawer.tab = a.getAttribute('data-t'); paintParts(); } return; }
   if (name === 'show') { ui.filter.show = v; paint(); return; }

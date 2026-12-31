@@ -142,31 +142,34 @@ function ConvertFrom-SfStatusComment {
     $version = $doc['schemaVersion']
     if ($null -eq $version) { return (& $notKnown 'the status block has no schema version.') }
     if ($version -isnot [long] -and $version -isnot [int]) { return (& $notKnown 'the status block has a schema version that is not a number.') }
-    if ($version -lt 1 -or $version -gt 5) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1, 2, 3, 4 and 5.") }
+    if ($version -lt 1 -or $version -gt 6) { return (& $notKnown "the status block has schema version $version. This factory reads versions 1, 2, 3, 4, 5 and 6.") }
 
     # Version 2 (SF-READ-WAIT-1) added failedReadRuns, version 3
     # (SF-DONE-MEANS-1) added doneMeans, version 4 (SF-READ-WAIT-TIME-1)
-    # added failedReadSince and readWaitAt, and version 5
-    # (SF-GUARD-STALE-LOOP-1) added staleHead. An older comment is still read:
-    # it is a version 5 document with the count 0, the doneMeans answer none,
-    # no time and no stale head, so it is checked against the one schema that
-    # way, after a check that it holds no field of a later version. The
+    # added failedReadSince and readWaitAt, version 5
+    # (SF-GUARD-STALE-LOOP-1) added staleHead, and version 6
+    # (SF-READY-TO-MERGE-1) added ownerMerge. An older comment is still read:
+    # it is a version 6 document with the count 0, the doneMeans answer none,
+    # no time, no stale head and no merge command, so it is checked against
+    # the one schema that way, after a check that it holds no field of a later version. The
     # document comes back as it was written, with its own version.
     $schemaJson = $json
-    if ($version -ne 5) {
+    if ($version -ne 6) {
         if ($version -eq 1 -and $doc.Contains('failedReadRuns')) { return (& $notKnown 'the status block has schema version 1 and the field failedReadRuns of version 2.') }
-        if ($doc.Contains('staleHead')) { return (& $notKnown "the status block has schema version $version and the field staleHead of version 5.") }
+        if ($doc.Contains('ownerMerge')) { return (& $notKnown "the status block has schema version $version and the field ownerMerge of version 6.") }
+        if ($version -lt 5 -and $doc.Contains('staleHead')) { return (& $notKnown "the status block has schema version $version and the field staleHead of version 5.") }
         foreach ($later in 'failedReadSince', 'readWaitAt') {
-            if ($version -ne 4 -and $doc.Contains($later)) { return (& $notKnown "the status block has schema version $version and the field $later of version 4.") }
+            if ($version -lt 4 -and $doc.Contains($later)) { return (& $notKnown "the status block has schema version $version and the field $later of version 4.") }
         }
         if ($version -lt 3 -and $doc.Contains('doneMeans')) { return (& $notKnown "the status block has schema version $version and the field doneMeans of version 3.") }
-        $asFive = $json | ConvertFrom-Json -AsHashtable
-        $asFive['schemaVersion'] = 5
-        if ($version -eq 1) { $asFive['failedReadRuns'] = 0 }
-        if ($version -lt 3) { $asFive['doneMeans'] = Get-SfDoneMeansNone }
-        if ($version -lt 4) { $asFive['failedReadSince'] = $null; $asFive['readWaitAt'] = $null }
-        $asFive['staleHead'] = $null
-        $schemaJson = $asFive | ConvertTo-Json -Depth 10
+        $asSix = $json | ConvertFrom-Json -AsHashtable
+        $asSix['schemaVersion'] = 6
+        if ($version -eq 1) { $asSix['failedReadRuns'] = 0 }
+        if ($version -lt 3) { $asSix['doneMeans'] = Get-SfDoneMeansNone }
+        if ($version -lt 4) { $asSix['failedReadSince'] = $null; $asSix['readWaitAt'] = $null }
+        if ($version -lt 5) { $asSix['staleHead'] = $null }
+        $asSix['ownerMerge'] = $null
+        $schemaJson = $asSix | ConvertTo-Json -Depth 10
     }
     if (@(Test-SfJobStatusDocument -Json $schemaJson).Count) {
         return (& $notKnown 'the status block does not match the job-status schema.')

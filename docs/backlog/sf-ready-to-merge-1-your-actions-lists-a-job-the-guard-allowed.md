@@ -1,8 +1,8 @@
 # SF-READY-TO-MERGE-1: Your actions lists a job the guard allowed, with the merge command
 
-**OPEN.** Filed 2026-11-29 by SF-COORDINATOR-GUARD-1. Kind: code and schema.
+**DONE 2026-12-31.** PR: feat/sf-ready-to-merge-1-the-job-says-ready-to-merge. Filed 2026-11-29 by SF-COORDINATOR-GUARD-1. Kind: code and schema.
 
-> **Open board** | Stage 1: pieces | 76 | **SF-READY-TO-MERGE-1** | **A job the guard allows waits at CI, and the app's Your actions does not show it: the owner must read the status comment to merge** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-READY-TO-MERGE-1** | 2026-12-31. **A job that the guard allowed has the label ready-to-merge, and the app lists it in Your actions with the merge command to copy** |
 
 ## What it is
 
@@ -67,3 +67,70 @@ states read as Not known:
 - While a `start:` label is on the job ticket, each added label can start an
   extra cloud session (SF-CLOUD-WORKER-NOISE-1). So this label goes on only after
   the start labels are off.
+
+## Done (2026-12-31)
+
+What changed:
+
+- **The status comment.** `job-status` is version 6, with the field
+  `ownerMerge` (`docs/schema-changes.md`). The step table writes it at CI on an
+  allow, when the owner makes the merge call. Every other write writes null.
+  Versions 1 to 5 still read.
+- **The label.** The coordinator adds `ready-to-merge` as the last label, only
+  when no start label is on the job ticket. It removes it on a new commit, a
+  refusal, a wait for the owner and a move (`ReadyLabel.ps1`). The merge
+  command removes it before it adds `factory:merged`. A failed write of this
+  label stops nothing: the line of the run says so. The bootstrap makes the
+  label with the others.
+- **The app.** Your actions and the job panel show "Ready to merge" with the
+  command, for the head commit of the open pull request only. The app checks
+  the whole command against the repository, the job and the pull request. If
+  one differs, it shows Not known and no command. If the browser refuses the
+  clipboard, the panel shows the command in a selected field.
+- The demo has one job that is ready to merge.
+- No refusal of the guard changed. No merge reads the label or the field.
+
+Found on the way: after the run removed an old start label, its read still held
+that label, so `ready-to-merge` came one run late. The read now drops the
+labels that the run removed.
+
+Tests: a new Describe in `Coordinator.Tests.ps1` with the real job reader (also
+stops at each write, for the add and for the removal), the pure rules of the
+label, tests in `StepTable`, `JobStatusComment`, `MergeCommand`, `Bootstrap` and
+`JsonListRead`, and the new node file `tests/js/app-ready.test.js`.
+
+Mutation checks: 61 applied, 61 caught.
+
+Not measured yet, for the sandbox: the label on a real job ticket, that it
+starts no cloud session, that GitHub takes the label on a target that has no
+such label yet, and the copy in the page of `Start-SfApp`.
+
+### The fix round of the review
+
+1. **A job ticket that closed outside the merge command kept the label.** The
+   coordinator did nothing for a closed issue. Its run now removes
+   `ready-to-merge` and the start labels from a closed job ticket, and nothing
+   else (`ClosedJob.ps1`; design section 7, The event of a closed job ticket).
+   This also closes SF-CLOSED-START-LABEL-1. The old test "an event on a closed
+   issue does nothing" has the new rule. No workflow permission and no guard
+   rule changed.
+2. **The app did not name the folder for the command.** The panel, the message
+   after the copy and the user guide name it now.
+3. **Notes.** Comments are beside their code again, two comments and three test
+   titles name version 6, and the ready job of the demo has its own item ID.
+4. **The Live view, its filter and the counts left out a ready job.** One
+   function, `waitsForYou`, now answers for all of them.
+
+5. **The second look: two errors in a row still put `factory:needs-owner` on a
+   closed job ticket.** The stop now reads the job ticket before that label. If
+   that read fails too, the label goes on (design section 5, One job that
+   throws). The stop also looks again after a label repair. Each other write of
+   that label comes after a read that shows no closed job ticket.
+6. **The status record said "waits for the owner: no" for a ready job.** It now
+   names the label that it reports.
+
+Mutation checks of this round: 34 applied, 34 caught. Three survived the first
+run, and three new tests catch them.
+
+Not measured yet, for the sandbox: that a merge by hand takes the label off, on
+both hosts of the coordinator.

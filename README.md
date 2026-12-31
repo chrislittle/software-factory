@@ -350,7 +350,7 @@ The job ticket waits at To sort. [Coming](docs/backlog/sf-decider-1-the-decider.
 
 **Do Your actions.** Your actions are the tasks that only you can do. The control panel shows each one, with its reason.
 
-**Merge a job.** Run the merge command:
+**Merge a job.** Your actions shows a job that is ready to merge, with its merge command to copy. The command has this form:
 
 ```powershell
 ./tools/Merge-SfJob.ps1 -Repository <owner>/<repo> -Job <issue> -PullRequest <number>

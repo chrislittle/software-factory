@@ -21,6 +21,10 @@ same rule applies. Do not change it.
 5 (SF-GUARD-STALE-LOOP-1): it has no `staleHead`. The same rule applies. Do
 not change it.
 
+`version-5.json` is the job-status sample as it was before job-status version
+6 (SF-READY-TO-MERGE-1): it has no `ownerMerge`. The same rule applies. Do not
+change it.
+
 `security-pass-stall.json` is what the step table writes for the SR-06 job of
 SF-SECURITY-PASS-STALL-1: a job at CI that changes a risky path with no
 `risk:` label, and no security pass on record. It holds the labels after the

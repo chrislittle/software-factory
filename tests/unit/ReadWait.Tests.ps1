@@ -99,7 +99,7 @@ Describe 'the read wait mark, for a part that merges or starts a worker (Get-SfR
     It 'a mark that cannot be read is Not known, never "no wait": <What>' -ForEach @(
         @{ What = 'no list of comments'; Make = { $null } }
         @{ What = 'two status comments with no mark'; Make = { , @((New-SfStatusCommentOf -Mark $null -Runs 0), (New-SfStatusCommentOf -Mark $null -Runs 0)) } }
-        @{ What = 'a status comment that the reader refuses'; Make = { $c = New-SfStatusCommentOf -Mark $null -Runs 0; $c.body = $c.body.Replace('"schemaVersion": 5', '"schemaVersion": 99'); , @($c) } }
+        @{ What = 'a status comment that the reader refuses'; Make = { $c = New-SfStatusCommentOf -Mark $null -Runs 0; $c.body = $c.body.Replace('"schemaVersion": 6', '"schemaVersion": 99'); , @($c) } }
     ) {
         Get-SfStop (& $Make) | Should -BeExactly 'Not known: the status comment of the job ticket, so nobody can say if the reads of this job still fail.'
     }
@@ -137,7 +137,7 @@ Describe 'Get-SfReadCountReset: good reads leave no old count (SF-READ-WAIT-TIME
             InModuleScope SoftwareFactory -Parameters @{ d = $doc; l = $Labels; f = $Failed; none = [bool]$NoComment; broken = [bool]$Broken; ends = [bool]$Ends } {
                 param($d, $l, $f, $none, $broken, $ends)
                 $body = ConvertTo-SfStatusComment -Status $d
-                if ($broken) { $body = $body.Replace('"schemaVersion": 5', '"schemaVersion": 99') }
+                if ($broken) { $body = $body.Replace('"schemaVersion": 6', '"schemaVersion": 99') }
                 if ($none) { $body = $null }
                 Get-SfReadCountReset -Job @{ item = $null; labels = $l; failedReads = $f; statusComment = $body } -Words 'The reason of the step.' -EndsOwnerWait:$ends
             }

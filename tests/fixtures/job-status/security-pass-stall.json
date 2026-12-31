@@ -6,7 +6,7 @@
     "factory:needs-owner"
   ],
   "status": {
-    "schemaVersion": 5,
+    "schemaVersion": 6,
     "issue": 7,
     "item": "SF-DEMO-1",
     "state": "ci",
@@ -34,6 +34,7 @@
     "failedReadSince": null,
     "readWaitAt": null,
     "staleHead": null,
+    "ownerMerge": null,
     "reason": "The guard refused the merge. Security pass: the branch changes a risky path, and no security pass is on record.",
     "doneMeans": {
       "answer": "none",

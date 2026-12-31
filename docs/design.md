@@ -654,7 +654,7 @@ Three things are not decided, and SF-OUTER-LOOP-1 writes each one here
 before any code:
 
 - How the step table moves a job ticket that opens again. Today a merged
-  job ends, and the coordinator does not read a closed issue (section 11).
+  job ends, and the coordinator steps no closed job (section 11).
 - Who says yes to a backlog item that feedback made. Scope is the owner's
   (section 1), and today the owner writes each item file. One case is
   decided (below).
@@ -809,6 +809,10 @@ joins them: one merge closes the issue and marks the item DONE.
   starts), and `start:copilot-cloud-agent` for the Copilot cloud agent. It
   only makes a label event, and no part reads it as state. It comes off when a
   run claimed the worker (section 7, When the start label comes off).
+- One more label, `ready-to-merge`: the guard allowed the merge, and the owner
+  makes the merge call (The label ready-to-merge, below; SF-READY-TO-MERGE-1).
+  It has no `factory:` prefix, because each `factory:` label is a state. No
+  part reads it as proof.
 - The labels of a finished job. The factory removes each start label from a job
   ticket at Merged or Stopped (the exceptions: section 7). All its other labels stay as the history of the job: the state, the
   round, the work type and the job facts. The app reads them on a closed job
@@ -818,7 +822,8 @@ joins them: one merge closes the issue and marks the item DONE.
 - One status comment, rewritten at each step: state, work type, CI runners,
   rounds, review and security results, CI result, whether the owner is needed,
   the count of runs in a row with a failed read and its times (section
-  14.1), what "done" means for the job, and for a merge the links to the
+  14.1), what "done" means for the job, the merge command when the owner makes
+  the merge call (`ownerMerge`, below), and for a merge the links to the
   review, the CI run and the commit checked.
 - The pull request says `Closes #<issue>` and, at merge, sets the item DONE with
   its Done section and release note line.
@@ -839,6 +844,37 @@ joins them: one merge closes the issue and marks the item DONE.
   guide, show the two lines. The coordinator never writes the item file. It
   reads the Paths line at intake for the risk rules, and both lines at
   routing (SF-ROUTE-INPUTS-1).
+
+**The label ready-to-merge and the field ownerMerge** (SF-READY-TO-MERGE-1,
+decided 2026-12-31). A job that the guard allowed waits at CI for the owner's
+merge command, with no `factory:needs-owner` label (section 5). Two things say
+so:
+
+- **The field `ownerMerge`** of the status comment (schema `job-status`, from
+  version 6) is null, or it holds `commit`, `pullRequest` and `command`. The
+  step table writes it at CI on an allow of the guard, when the owner makes
+  the merge call. Every other status write writes null, also the one of the
+  merge command. It counts only while its `commit` is the head commit of the
+  job. So after a push it is old, also before the next coordinator run.
+- **The label `ready-to-merge`** on the job ticket is for the owner's eye in
+  the issue list of GitHub. The coordinator adds it when its step writes
+  `ownerMerge`, and `factoryMergesByItself` in the settings file is false. It
+  adds it as the last label, and only when no start label is on the job
+  ticket (section 7, When the start label comes off).
+- The coordinator removes the label when its step gives any other answer: a
+  new commit, a refusal of the guard, a wait for the owner, or a move. It
+  removes it before the other writes of the step. It also removes it from a
+  job ticket that closed (section 7, The event of a closed job ticket). After the merge call, the
+  merge command removes it before it adds `factory:merged`.
+- A run with a failed read changes no label (section 14.1). A decision of the
+  guard on a head that moved at that moment changes none too. The next run
+  reads the new commit, and the label goes.
+- No merge reads the label or the field. The merge command runs the guard
+  again. So a label that somebody sets by hand merges nothing, and the next
+  coordinator run removes it.
+- A write of this label that fails stops no job. The run says so in its line,
+  and the next run tries again. A wait for the owner here would make the
+  guard refuse the job.
 
 **How intake makes a job ticket** (SF-INTAKE-1; `Invoke-SfCoordinatorIntake`,
 `Private/intake/Intake.ps1`). The coordinator run with no issue does intake
@@ -1109,7 +1145,7 @@ each run that steps the job:
   missing labels, changes the state label from To sort to Ready, and removes
   `factory:needs-owner`. That is the owner's own decision, and no decider
   answer is needed for it. To stop it, the owner closes the job ticket: the
-  coordinator reads no closed issue, and intake makes no second job ticket
+  coordinator steps no closed job, and intake makes no second job ticket
   for the item.
 - **The owner removes `factory:needs-owner` only.** A trusted answer is still
   there, so the coordinator starts no new decider run. The job waits for the
@@ -4430,6 +4466,11 @@ never ends the run for the jobs after it. The rules:
   owner and that the reason is Not known. The run's line has both errors.
   The hourly run then leaves the job alone, so the same error does not come
   back each hour with no word to the owner.
+- Before that one label, the run reads the job ticket again. A closed job
+  ticket does not get the label (section 7, The event of a closed job
+  ticket). If this read fails too, the run adds the label: an open job must
+  not lose its wait for the owner, and more waiting is always safe. The cost
+  is one wrong label on a closed job ticket, which moves nothing.
 - The run's line says that the job waits for the owner only when the owner
   label is on the job ticket: the run wrote it, or a read after a stop that
   failed shows it. If not, the line says that the coordinator could not make
@@ -4688,8 +4729,10 @@ the head commit.
     so the label would make the merge command refuse. The reason names the
     commit the guard allowed and the exact merge command:
     `tools/Merge-SfJob.ps1 -Repository <owner>/<name> -Job <n> -PullRequest <p>`.
-    The app's Your actions lists only jobs with `factory:needs-owner`, so it
-    does not show this job yet (SF-READY-TO-MERGE-1).
+    The step also writes `ownerMerge` in the status comment, and the
+    coordinator adds the label `ready-to-merge` (section 4). The app's Your
+    actions shows the job with this command (section 11;
+    SF-READY-TO-MERGE-1).
   - `mergeCall` `azure-functions`: the job waits at CI for the merge call of
     the Azure Functions app.
   - `mergeCall` `coordinator-routine`: the job waits for the owner. The
@@ -4925,7 +4968,8 @@ on a PC. The run is the owner's decision, so nothing asks a question.
   commit came after the check, GitHub refuses (HTTP 409) and nothing changes.
   On a refusal of the guard, it prints each reason and merges nothing.
 - After the merge call, it removes each start label (section 7, When the
-  start label comes off), adds `factory:merged`, then removes `factory:ci`,
+  start label comes off) and `ready-to-merge` (section 4). A removal that
+  fails stops nothing. Then it adds `factory:merged`, then removes `factory:ci`,
   then writes the coordinator's status comment, in that order. Everything it
   writes after the merge is built before the merge call: if the status
   comment cannot be built, it does not merge.
@@ -7425,7 +7469,9 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
     label that another account adds during the run of a worker starts no
     session either. The cost: with the comment lock, that run posts one claim
     and one release on the lock issue for each worker.
-  - The new start label is the last label that a step writes.
+  - The new start label is the last label that a step writes. The label
+    `ready-to-merge` (section 4) is added only when no start label is on the
+    job ticket, so it starts no session.
   - The repair of a missing start label reads the same answer. So it writes
     the label again only for a worker with no claim, and it never undoes a
     removal. If a read does not list a claim or a start record yet, a label
@@ -7449,12 +7495,29 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
     they add `factory:merged`. No part of the factory writes
     `factory:stopped`. When an owner adds it, the next coordinator run for
     the open job ticket removes the start labels.
-  - When a person closes a job ticket by hand, the coordinator steps it no
-    more. A start label of a claimed worker is off already. A start label
-    that is still there stays (SF-CLOSED-START-LABEL-1). A label that
-    somebody adds later then starts one session, and that session finds no
-    open job ticket and does nothing. If the ticket is opened again, the
-    next run removes the label when no worker needs it.
+  - **The event of a closed job ticket** (SF-CLOSED-START-LABEL-1,
+    SF-READY-TO-MERGE-1; decided by the owner). A person closes a job ticket,
+    or GitHub closes it after a merge outside the merge command. The
+    coordinator steps that job no more. The run of an event of the closed job
+    ticket removes its start labels and `ready-to-merge`, and changes nothing
+    else. The other labels stay as history. The rules:
+    - Only a job ticket: an issue with a `factory:` label that is not the
+      control issue or the lock issue. Any other closed issue stays as it is.
+    - The run takes the lock as for every other label write, and reads the
+      job ticket again after the claim. With none of these labels, it posts no
+      claim. If the job ticket is open again, the run steps it.
+    - A run that finds the job ticket closed between two steps does the same
+      and stops. It never makes a closed job ticket wait for the owner.
+    - A pause changes nothing here: the removal starts no worker and merges
+      nothing.
+    - A removal starts no cloud session: the cloud tasks start on `labeled`
+      only. The run of its `unlabeled` event finds no such label and writes
+      nothing, so there is no loop.
+    - If GitHub sends no event, if the run stops early, or if GitHub refuses
+      the removal, the label stays until the next event of that job ticket.
+      The hourly run reads open issues only. The label then merges nothing. A
+      label that somebody adds beside a start label starts one session, which
+      finds no open job ticket and does nothing.
   - The claim comments stay. They say which run started each worker, and the
     commands read them: without its claim, a worker could start twice.
   - What remains: a step that starts the reviewer and the security reviewer
@@ -8146,6 +8209,35 @@ thing: the pause. Every other value comes from `.factory/settings.json` or
   say what the reader's default does. A required field
   that is missing, and a value of a wrong form, says "Not known".
 
+**A job that is ready to merge (SF-READY-TO-MERGE-1; picture approved by the
+owner on 2026-12-31).** The guard allowed the merge, and the owner makes the
+merge call. The job has no label "Waits for the owner", because the guard
+refuses a job with that label. The app reads `ownerMerge` (section 4):
+
+- Your actions lists the job with "Ready to merge" and the command. The job
+  panel shows the box "Your action": "Ready to merge. The review and the tests
+  passed on commit <short>.", then "Copy the command. Open PowerShell 7 in
+  your folder of the factory (software-factory). Paste the command and press
+  Enter.", and the button "Copy the merge command". The folder is named
+  because the path in the command starts there.
+- The Live view and each count of jobs that wait for the owner include the
+  job too.
+- The app shows this only while the job ticket is open and at CI, nothing else
+  waits for the owner, and `ownerMerge.commit` is the head commit of the pull
+  request in the same snapshot. With another head commit, the app shows
+  nothing: the answer is old.
+- The command comes from a comment, so the app does not trust its text. The
+  snapshot takes the status comment only from a coordinator source. The app
+  then checks the whole command: the exact form, the repository of the
+  snapshot, the job and the pull request. It offers a copy only when all of
+  them agree. If not, or when the pull requests are Not known, it shows
+  "Ready to merge: Not known" with the reason, and no command.
+- When the browser refuses the clipboard, the panel shows the command in a
+  field, selected, so the owner can copy it by hand.
+- The app does not read the label `ready-to-merge`. Anybody with write access
+  can set a label.
+- The app runs no command and makes no merge call.
+
 **A read wait in the app (SF-READ-WAIT-TIME-1).** A job whose status comment
 has the read wait mark (section 14.1) is in Problems, in the filter
 "Problems", and in the job panel, with the reason of the status comment. The
@@ -8173,7 +8265,8 @@ a person: yours, sent back, failed, merged, and the hatch for Not known.
 - A button for an owner action that the page does not have yet is disabled
   with the reason, or left out.
 - A closed issue is history, not live work. It keeps the labels it had when
-  it closed, because the coordinator does not read closed issues. So the
+  it closed, because the coordinator steps no closed job. Only the start
+  labels and `ready-to-merge` come off (section 7). So the
   Live view, Your actions, Problems and every count of open jobs show only
   open issues. A closed issue with a Merged or Stopped label shows as merged
   or stopped; any other closed issue shows in History as Closed, with its
@@ -10498,7 +10591,7 @@ says why.
   reader reads each version from 2 to the newest (`Read-SfTargetSettings`;
   `docs/schema-changes.md` names the newest). The registry
   reader reads versions 1 to 3 (`WorkTypeRegistry.ps1`). The status
-  comment reader reads versions 1 to 5 (`JobStatusComment.ps1`).
+  comment reader reads versions 1 to 6 (`JobStatusComment.ps1`).
 - Nothing tells an owner that a newer factory commit exists.
 
 ### The version number

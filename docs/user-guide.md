@@ -135,7 +135,7 @@ The top bar has these parts, from the left:
 | Pause | On, Off or Not known. Click the Pause button beside it to pause the factory or remove the pause. |
 | Coordinator | When the coordinator last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old. |
 | Problems | The count of problems that the page found in what it read. Click it to see each problem. |
-| Your actions | The count of jobs that wait for you. Click it to see each job and its reason. |
+| Your actions | The count of jobs that need you: each job that waits for you, and each job that is ready to merge. Click it to see each one. |
 | main: CI result | The CI result of `main`. It is Not known yet: the page does not read `main` yet. |
 | Connections | "every read passed", or the count of reads that are Not known. Click it to open Connections. |
 | Source | Where the page reads: Start-SfApp on this PC, a snapshot file, or the demo. |
@@ -191,7 +191,7 @@ On a wider window, Your actions, Problems and Activity are in a side panel besid
 
 ![The Your actions tab of the Live view. Three jobs wait for the owner. Each row shows the job, its stage, its title and the reason.](images/guide/your-actions.png)
 
-- **Your actions** lists each job that waits for you, with its reason. Click "Open job" to open the job panel.
+- **Your actions** lists each job that waits for you, with its reason. It also lists each job that is ready to merge, with the merge command. Click "Open job" to open the job panel.
 - **Problems** lists each thing that the page could not read, for example a job ticket with two state labels. It also lists each job whose reads failed for 2 hours.
 - **Activity** lists the newest status comments and merges.
 
@@ -449,8 +449,9 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 
 ### Do Your actions
 
-Your actions are the tasks that only you can do. Each job in Your actions waits for the owner.
+Your actions are the tasks that only you can do. A job in Your actions waits for the owner, or it is ready to merge.
 While a job waits for the owner, the step table does not move it.
+For a job that says "Ready to merge", do [Merge a job](#merge-a-job). For each other job, do these steps.
 
 1. Click **Your actions** in the top bar.
 2. Read the reason of each job. The reason says what the factory needs from you.
@@ -498,6 +499,20 @@ If the job is in Problems again for this reason, add an item, and close the job 
 
 Today you make each merge with the merge command.
 The factory does not merge by itself.
+
+When the guard allowed a job, the job is in Your actions with "Ready to merge". Its job ticket has the label `ready-to-merge`.
+
+1. Click **Your actions** in the top bar.
+2. Click "Open job" on the row that says "Ready to merge".
+3. Click "Copy the merge command". If the browser does not allow the copy, the panel shows the command. Then copy it from there.
+4. Open PowerShell 7 (`pwsh`) in your folder of the factory (`software-factory`).
+5. Paste the command, and press Enter.
+6. Read what the command prints.
+
+- If the row says "Ready to merge: Not known", read the reason. The page then gives no command.
+- The label `ready-to-merge` is only a sign. If you set it by hand, nothing merges, and the coordinator removes it.
+
+The command has this form:
 
 ```powershell
 ./tools/Merge-SfJob.ps1 -Repository <owner>/<repo> -Job <issue> -PullRequest <number>
@@ -607,7 +622,7 @@ Coordinator is also Missing when the workflow of the GitHub Actions coordinator 
 ## 9. How to stop
 
 - **To stop all merges and all new workers:** pause the factory (section 7).
-- **To stop one job:** close its job ticket on GitHub. The coordinator does not read closed issues. Close its pull request too, if it has one.
+- **To stop one job:** close its job ticket on GitHub. The coordinator does no more steps for it. It removes only the start labels and `ready-to-merge` from the job ticket. Close its pull request too, if it has one.
 - **To stop the control panel:** press Ctrl+C in the PowerShell window of Start-SfApp.
 
 The control panel is only the page. When you stop it, the factory does not stop.
@@ -632,7 +647,7 @@ The coordinator keeps its runs: the Claude Code cloud scheduled task (formerly r
 | Work type | One kind of worker: its product, its model, where it runs and its limit. |
 | Round | One pass of the builder. A job has at most 3 rounds. |
 | Control issue | The issue that holds the owner's switches as labels, for example the pause. |
-| Your actions | The jobs that wait for the owner. |
+| Your actions | The jobs that wait for the owner, and the jobs that are ready to merge. |
 | Not known | The page could not read a value. |
 | Not known yet | The factory does not read that data yet. |
 | GitHub Copilot cloud agent | The GitHub Copilot cloud agent (formerly Copilot coding agent). One builder choice. |
