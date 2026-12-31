@@ -5367,7 +5367,7 @@ The catalogue names Claude Opus 5.6 for each Claude work type.
 - Claude Opus 5.6 needs 30-day data retention, unless Anthropic lets the
   organization use it with zero data retention. Without that, the Claude API
   answers with error 400
-  (https://platform.claude.com/docs/en/models/opus-5-6/migration-guide).
+  (https://platform.claude.com/docs/en/models/opus-5-6/overview).
 - GitHub chooses the models of Copilot code review. Its page calls them "a
   carefully tuned mix of models" and names none
   (https://docs.github.com/en/copilot/concepts/agents/code-review).

@@ -48,7 +48,7 @@ GitHub's page can change that text. (2026-12-31: that page names no model. See
 - Claude Opus 5.6 needs 30-day data retention, unless Anthropic lets the
   organization use it with zero data retention. Without that, the Claude API
   answers with error 400
-  (https://platform.claude.com/docs/en/models/opus-5-6/migration-guide).
+  (https://platform.claude.com/docs/en/models/opus-5-6/overview).
 - Claude Opus 5.6 and Sonnet 5.6 ask for Claude Code 2.1.354 or later
   (https://code.claude.com/docs/en/model-config.md). The pinned action of the
   decider installs 2.1.345: SF-DECIDER-ACTION-VERSION-1.
@@ -74,7 +74,11 @@ and has the words for Copilot code review; the table of design section 7 and
 the `--model` of design section 5 agree with the files; the decider test and
 two app tests hold the new name.
 
-Mutation checks: MUTATIONS
+Mutation checks: 13 applied, 13 caught. The old name in each of the four
+documents (4); model names, or one GPT name, for Copilot code review in the
+catalogue and the demo data (2); the old id and the alias `opus` in the
+decider workflow (2); the old id, the old name and the old review words in the
+design (3); the family rule refuses 5.6, and takes other words as a model (2).
 
 ## What is left
 
