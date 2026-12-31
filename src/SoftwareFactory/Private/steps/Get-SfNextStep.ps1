@@ -1168,7 +1168,7 @@ function Get-SfNextStep {
                 # The reason holds the steps too: on a host with no schedule
                 # no run can come after the limit (SF-LATE-WORKER-NO-RUN-1).
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' -Reason ("$Lead The session of the last reviewer opens the pull request. " +
-                        "If the branch $jobBranch has no pull request $($opener.Minutes) minutes after the review, open a $($byHand)Do not merge the pull request by hand."))
+                        "If the branch $jobBranch has no pull request $($opener.Minutes) minutes after the review, do these steps. Open a $($byHand)Do not merge the pull request by hand."))
             }
             if ($opener.State -ceq 'not-opened') { $Lead = "$Lead The session of the reviewer could not open the pull request." }
         }

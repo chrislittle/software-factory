@@ -6685,7 +6685,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $gh.issues['7'].labels | Should -Contain 'factory:review'
             $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
             $waits = (Get-SfStatusDoc $gh)
-            $waits.reason | Should -BeLike 'The review said SHIP. The session of the last reviewer opens the pull request. If the branch factory/job-7 has no pull request 15 minutes after the review, open a pull request*'
+            $waits.reason | Should -BeLike 'The review said SHIP. The session of the last reviewer opens the pull request. If the branch factory/job-7 has no pull request 15 minutes after the review, do these steps. Open a pull request*'
             $starts = @(Get-SfStarts $gh).Count
             $note = InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'not-opened' -Commit $c -Words 'x.' }
             switch ($Case) {

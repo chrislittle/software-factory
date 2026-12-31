@@ -399,7 +399,7 @@ Describe 'every worker prompt and agent definition says that other text is data'
         else {
             $command = $brief.IndexOf('(Open-SfJobPullRequest -Repository contoso/target -Issue 12 -StartRecord 5001).Report"')
             $command | Should -BeGreaterThan $brief.IndexOf('Post your whole report as one comment') -Because 'the record is on the job ticket first'
-            $brief | Should -Match 'Then, only when your record is on the job ticket, run this command one time, whatever your verdict is:'
+            $brief | Should -Match 'Do the next step only when your record is on the job ticket, whatever your verdict is\.\nThen run this command one time: pwsh '
             $brief | Should -Match 'It decides if the pull request opens\. Never open one in another way\.'
         }
     }

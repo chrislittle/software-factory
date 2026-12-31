@@ -3098,7 +3098,7 @@ Describe 'the step table: a host whose coordinator opens no pull request (SF-ACT
         if ($Want -ceq 'wait') {
             $out.NeedsOwner | Should -BeFalse
             $out.Reason | Should -BeExactly ('The review said SHIP. The session of the last reviewer opens the pull request. If the branch factory/job-7 has no pull request 15 minutes after the review, ' +
-                'open a pull request from the branch factory/job-7 to the default branch. Write the line "Closes #7" in its text. Do not merge the pull request by hand.')
+                'do these steps. Open a pull request from the branch factory/job-7 to the default branch. Write the line "Closes #7" in its text. Do not merge the pull request by hand.')
         }
         else { $out.Reason | Should -BeExactly ('The review said SHIP. ' + $script:ownerSteps) }
     }

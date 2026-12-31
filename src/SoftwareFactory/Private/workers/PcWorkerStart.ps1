@@ -462,7 +462,8 @@ function Get-SfPcWorkerBrief {
         $lines.Add("Post your whole report as one comment on issue $job with gh. That comment is your record.")
         $lines.Add("Its first line is ""Verdict: $pass"" or ""Verdict: $($words.FixFirst)"".")
         $lines.Add('Its last line is the text after "Record line:" in the raw text of your start record, copied exactly. Post no end record after it.')
-        $lines.Add("Then, only when your record is on the job ticket, run this command one time, whatever your verdict is: pwsh -NoProfile -NonInteractive -Command ""Import-Module $module; (Open-SfJobPullRequest -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
+        $lines.Add('Do the next step only when your record is on the job ticket, whatever your verdict is.')
+        $lines.Add("Then run this command one time: pwsh -NoProfile -NonInteractive -Command ""Import-Module $module; (Open-SfJobPullRequest -Repository $repo -Issue $job -StartRecord $StartRecordId).Report""")
         $lines.Add('It decides if the pull request opens. Never open one in another way.')
         $lines.Add("If your start record has no record line, or you cannot finish, post no record. Post one comment whose first line is ""$(& $end 'failed')"".")
     }
