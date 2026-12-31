@@ -579,7 +579,12 @@ test('a row that says nothing does not show, and a row that acts or is Not known
   eq([undefined, [], 7].map(v => has(page('releases', s => { s.release.laterSteps = v; }), 'Later release steps')), [false, false, true], 'the later steps');
   ok(has(page('releases', () => { }), 'Release workflow'), 'a set value that nothing uses keeps its row');
   const lock = (issue, reg) => has(page('connections', s => { s.coordinator = { lockIssue: issue }; }, reg), 'Lock issue of the coordinator');
-  eq([lock(undefined, other), lock(12, other), lock(undefined, routine), lock(undefined, [Object.assign({}, routine[0], { on: false })]), lock(undefined), lock('x', other)], [false, true, true, false, true, true], 'the lock issue: hidden only when no coordinator needs it');
+  eq([lock(undefined, other), lock(12, other), lock(undefined, routine), lock(undefined, [Object.assign({}, routine[0], { on: false })]), lock('x', other)], [false, true, true, false, true], 'the lock issue: hidden only when no coordinator needs it');
+  const unread = repo(true);
+  delete unread.settings.document.coordinator;
+  unread.registry = { result: 'failed', document: null, reason: 'GitHub answered HTTP 502.' };
+  unread.reads.registry = { result: 'failed', readAt: unread.readAt, reason: 'GitHub answered HTTP 502.' };
+  ok(has(app.detailHTML('settings', 'connections', modelOf(unread)), 'Lock issue of the coordinator'), 'the registry was not read: the row shows');
   eq([undefined, 'eastus2', 7].map(v => has(page('connections', s => { s.coordinator = { azureRegion: v }; }, other), 'Azure region of the coordinator')), [false, true, true], 'the Azure region');
   ok(!page('connections', () => { }, other).includes('<h2>Coordinator</h2>'), 'no heading with nothing under it');
   const record = change => ['The test record check', 'Paths that need no test record', 'Test command of the test record', 'Test files of the test record'].map(w => has(page('safety', change), w));
@@ -589,6 +594,17 @@ test('a row that says nothing does not show, and a row that acts or is Not known
   eq(page('rules', s => { delete s.versionLimits; delete s.laterVersionBuilderShare; }).includes('Version rules'), false, 'no version limit');
   const one = page('rules', s => { s.versionLimits = { patch: { mustItems: 15 } }; });
   eq([one.includes('Must items</th>'), one.includes('Items that owe a paid test')], [true, false], 'one version limit');
+});
+
+test('Connections says the time of the read one time at the top, and the read is a row only when it is Not known', () => {
+  const entry = repo(true), page = extra => app.detailHTML('settings', 'connections', modelOf(entry, extra));
+  for (const [sourceKind, name] of [['server', 'Start-SfApp on this PC'], ['snapshot', 'The read of GitHub']]) {
+    const good = page({ sourceKind });
+    eq([good.split('The read of GitHub started at').length, good.includes('<b>' + name + '</b>'), good.includes('<b>Issues</b>')], [2, false, true], name + ': a read that worked');
+    ok(good.includes('<p class="intro">The read of GitHub started at ' + app.localTime(entry.readAt, Date.parse('2026-11-28T12:30:00Z'))), name + ': the local time');
+  }
+  const failed = app.detailHTML('settings', 'connections', modelOf(null, { sourceKind: 'server', list: { result: 'not-known', reason: 'Start-SfApp did not answer.', repositories: [] } }));
+  ok(failed.includes('<b>Start-SfApp on this PC</b>') && failed.includes('Start-SfApp did not answer.') && !failed.includes('class="intro"'), 'a source that did not answer: ' + failed);
 });
 
 test('the details of a job show the GitHub links, all escaped, and no copy of the labels or of the status comment', () => {
