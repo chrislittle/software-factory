@@ -121,8 +121,8 @@ function Invoke-SfJobMerge {
         try { Set-SfCoordinatorLabels -Repository $Repository -Issue $Job -Remove $firstLabels }
         catch {
             Write-Verbose "The merge command could not remove a label. $($_.Exception.Message)"
-            $lines.Add("Not known: the merge command could not remove each of these labels from the job ticket: $($firstLabels -join ', ').")
-            $lines.Add('Run the merge command again. It removes what is left and makes no merge call.')
+            $lines.Add("Not known: the merge command could not remove all of these labels from the job ticket: $($firstLabels -join ', ').")
+            $lines.Add('Run the merge command again. It removes these labels and makes no merge call.')
         }
     }
 

@@ -341,7 +341,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'start:reviewer' }
         $result = Invoke-SfMc
         $result.Outcome | Should -BeExactly 'merged'
-        @($result.Lines) -join '|' | Should -BeLike '*could not remove each of these labels from the job ticket: start:reviewer.|Run the merge command again. It removes what is left and makes no merge call.*'
+        @($result.Lines) -join '|' | Should -BeLike '*could not remove all of these labels from the job ticket: start:reviewer.|Run the merge command again. It removes these labels and makes no merge call.*'
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,start:reviewer,worker:pc-claude'
     }
 
@@ -381,7 +381,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'ready-to-merge' }
         $result = Invoke-SfMc
         $result.Outcome | Should -BeExactly 'merged'
-        @($result.Lines) -join '|' | Should -BeLike '*could not remove each of these labels from the job ticket: ready-to-merge.|Run the merge command again. It removes what is left and makes no merge call.*'
+        @($result.Lines) -join '|' | Should -BeLike '*could not remove all of these labels from the job ticket: ready-to-merge.|Run the merge command again. It removes these labels and makes no merge call.*'
         (Get-SfMcStatusDoc).state | Should -BeExactly 'merged'
     }
 
