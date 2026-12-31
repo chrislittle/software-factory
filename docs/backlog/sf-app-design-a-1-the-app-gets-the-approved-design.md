@@ -51,3 +51,95 @@ SF-APP-PROPOSE-CHANGE-1 hold them. The page draws no control for them.
 - A test holds the names: a wrong name of the terms table fails it.
 - The user guide has new words and new pictures.
 - The owner looks at the new app with real data before it merges.
+
+## Where each part went
+
+The table names each fact and each control of the 13 old screens, of the status
+bar and of the job panel. "Details" is what Show details opens.
+
+| Old place | Fact or control | New place |
+|---|---|---|
+| Status bar | Repository, and the button that chooses one | The button in the top bar, on each page; the facts in Settings, Repository |
+| Status bar | Released version, version in work | Releases |
+| Status bar | Pause: On, Off or Not known, with its time | Foot of the list, on each page; Settings, Pause. While it is On, a band under the top bar |
+| Status bar | Button Pause | The button in the top bar; Settings, Pause; the band has Remove the pause |
+| Status bar | Coordinator, last write | Settings, Connections |
+| Status bar | Count of problems | Jobs, group Problems |
+| Status bar | Count of Your actions | The count beside Jobs in the top bar, on each page; Jobs, group Your actions |
+| Status bar | CI result of main | Releases, first box, Not known yet |
+| Status bar | Count of reads that are Not known | Settings, Connections, in its row and in its table; each one is in Problems too |
+| Status bar | Source, time of the read, a failed newest read with why | Foot of the list, on each page |
+| Status bar | Search over all job tickets and pull requests | The field Find a job, on Jobs, Backlog and History |
+| Navigation | 13 entries, count of open jobs | Five entries; Jobs has a count for each group; History, Activity has the count of open job tickets |
+| Live view | Each job at its stage | Jobs, by group; the job view shows its step |
+| Live view | Jobs at To sort | Backlog, To sort; a line in Jobs gives the count |
+| Live view | A station for each builder with its jobs | The second line of the job's row; Settings, Work types, Open jobs now |
+| Live view | Builder slots and limits | Settings, Work types, the opened work type |
+| Live view | Waits for you | Jobs, Your actions |
+| Live view | Merged, 10 newest | Jobs, merged on the day of the read; History for all |
+| Live view | Stopped, closed | History |
+| Live view | Not known column, with why | Jobs, Not known; the job view says why |
+| Live view | Return path "sent back", its count | Each job says its round; What happened has each FIX FIRST. The count over all jobs is gone |
+| Live view | Return path "found by a worker" (always Not known) | Gone: no data |
+| Live view | Design stage (always empty) | Gone: the step table has no such state |
+| Live view | Filters: waits for you, problems | The groups of Jobs |
+| Live view | Filters: builder, risky paths, round 2 or 3 | Find a job: write the builder, "risky path" or "round 2" |
+| Live view | Filter: version (always Not known yet) | Gone: no data |
+| Live view | Arrange by where it runs | Gone as a view; Settings, Work types says where each work type runs, and its open jobs |
+| Live view | Side panel, Your actions with the reason | Jobs, Your actions; the job view |
+| Live view | Side panel, Problems with Open job and the GitHub link | Jobs, Problems, one row for each |
+| Live view | Side panel, Activity | History, Activity |
+| Backlog | Job tickets at To sort and Ready | Backlog |
+| Backlog | Tabs In a job, Closed, Not known, All | Jobs; History; Jobs, Not known; Find a job looks in all |
+| Backlog | Stage, round, work type, pull request of each | The job view, Details |
+| Backlog | Item files with no job ticket: Not known yet | Foot note of Backlog |
+| Backlog, History | Sort by a column, pages of 25, 50 or 100 | Fixed order, newest first; Show more. The sort by a column is gone |
+| Versions | Released, in work, planned | Releases |
+| Releases | Steps 1 to 5, Not known yet | Releases, the three boxes; Details, the steps |
+| Releases | Release workflow, later steps, who starts each one, its repository | Releases, Details |
+| Releases | Release button, always disabled | Gone: the text says to run the workflow on GitHub |
+| Releases | Release history, Not known yet | Releases, Released |
+| Repository | Repository, public repository | Settings, Repository; Releases |
+| Repository | main, Not known yet | Releases; Settings, Repository |
+| Repository | Open pull requests: number, title, draft, closes, CI result runs, mergeable | Settings, Repository |
+| Repository | Branches and worktrees, Not known yet | Settings, Repository |
+| History | Ended jobs, result, merge time, last labels | History, by day; the job view |
+| History | Counts: ended, merged, stopped, closed | History, Activity |
+| History | Time from start to merge, Not known yet | History, Activity. The time of each worker is in What happened |
+| Trends | Four counts of now | History, Activity |
+| Trends | Four empty charts | History, Activity, one line: Not known yet |
+| Work types | Name, product, model, where it runs, CI runners, open jobs, limit, state, proof | Settings, Work types; the rest in the opened work type |
+| Work type panel | Each field of the registry | Settings, Work types, the opened work type |
+| Routing rules | Order, what a builder can take, state, why routing skips it | Settings, Rules |
+| Routing rules | Complexity: definition, places, "Not set" | Settings, Rules |
+| Routing rules | Risky paths: the factory's own, security pass, layer-2 scan | Settings, Safety |
+| Version rules | Four limits for a patch and a minor version | Settings, Rules |
+| Compute | Places, work types, open jobs, limits | Settings, Work types |
+| Compute | CI runners; machines, Not known yet | Settings, CI runners |
+| Connections | Source, five reads with time and reason, coordinator, counts | Settings, Connections |
+| Connections | How the page reads again; sign-ins, Not known yet | Settings, Connections |
+| Settings | The pause and its button | Settings, Pause |
+| Settings | Merge: who merges, merge call | Settings, Merging |
+| Settings | Owners, trusted sources, control issue, gaming check, test record | Settings, Safety |
+| Settings | Lock issue, Azure region of the coordinator | Settings, Connections |
+| Settings | Version in work, release workflow, later steps | Releases |
+| Settings | Builder slots kept for later versions | Settings, Rules |
+| Settings | CI runners | Settings, CI runners |
+| Settings | Paid tests, spend limits | Settings, Spend limits |
+| Settings | Field name of each value | Details of the same page |
+| Settings | "Not used by the factory yet" | Beside each value, also in the simple view |
+| Settings | The file, and how to change a value | The last line of each part |
+| Job panel | Title, state, item ID, job number | The top of the job view |
+| Job panel | Five steps | The five boxes |
+| Job panel | Your action, reason, copy of the merge command | The job view |
+| Job panel | The worker now, session link, what comes next | The job view |
+| Job panel | What happened, with findings, tests, models, session links | The job view: one line each, a click opens it; Details opens all |
+| Job panel | Status Not known, failed reads, labels and status that disagree | What is wrong, in the job view |
+| Job panel | Closed, with its last labels | The job view |
+| Job panel | Stage, where, round, builder, models, CI runners, item, risky path, reason | Details |
+| Job panel | Fields of the registry behind them | Details, last line |
+| Job panel | Four checks before the merge | Details, now with the commit and a link |
+| Job panel | Job ticket, label count, pull request, draft, CI result runs, other pull requests | Details, On GitHub |
+| Job panel | Tab GitHub issue: labels, status comment with time and link, last change | Details, GitHub issue |
+| Job panel | Tab Backlog file: item ID, where it comes from, Not known yet | Details, Item file |
+| Each | Close, Cancel, Escape, the notice of the demo, the message | The same |

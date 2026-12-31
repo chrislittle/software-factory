@@ -275,7 +275,7 @@ a cell: a cell can link it only as a note after "Not verified".
 | Security reviewer (risky paths) | The Claude security reviewer, in Anthropic's cloud or on the PC; a Copilot CLI reviewer with the security-review skill | The Claude cloud security reviewer (decided 2026-12-30 by the owner, section 12): it is in the starter set (section 7). It is built and to prove: no sandbox run measured it (SF-CLOUD-REVIEWERS-1). The Copilot CLI security reviewer: to prove, in the review bake-off. |
 | Layer-2 scan (the owner's branch scan) | Claude Security | Only this choice. |
 | Release security scan | Claude Security; the target's own code scanning (a setting) | Claude Security. Code scanning as the only scan: to prove. |
-| App | A page that `Start-SfApp` serves on 127.0.0.1, which needs no Claude (section 14.6); a Claude artifact (section 11) | The Claude artifact first, because it is built. The local page: decided 2026-11-29; its first slice (the Live view and the pause) is built and measured on Windows (SF-APP-LOCAL-1). The factory runs the same without the app (design rule 1). |
+| App | A page that `Start-SfApp` serves on 127.0.0.1, which needs no Claude (section 14.6); a Claude artifact (section 11) | The Claude artifact first, because it is built. The local page: decided 2026-11-29; its first slice (the jobs and the pause) is built and measured on Windows (SF-APP-LOCAL-1). The factory runs the same without the app (design rule 1). |
 
 An owner with only GitHub Copilot has these limits in version 1:
 
@@ -309,7 +309,7 @@ An owner with only GitHub Copilot has these limits in version 1:
   job on a risky path waits for the owner, and a job that needs a layer-2
   scan waits for the owner.
 - The Claude artifact needs Claude. The page of `Start-SfApp` needs no Claude
-  (section 11, The local server). It shows the Live view and sets the pause.
+  (section 11, The local server). It shows the jobs and sets the pause.
   For the other owner actions, this owner works from GitHub until
   SF-APP-ANY-1 is done.
 
@@ -1430,7 +1430,7 @@ still removes the old state label of a move that stopped halfway.
   app gives it when the status comment is not there, or shows another state
   and no wait. The app does not read the proof of the merge, as the
   coordinator does.
-- **The app** gives the same reason in Your actions and in the job panel. It
+- **The app** gives the same reason in Your actions and in the job view. It
   reads the title: the snapshot holds no plain comment. The rule for the title
   is in the module (`Get-SfJobItemId`) and in the app (`itemOfTitle`), and
   `tests/fixtures/job-ticket-titles.json` holds both to the same cases. It
@@ -2355,7 +2355,7 @@ whole path is to prove, in the review bake-off (section 10, stage 1):
   The floor applies to the security pass only, not to the layer-2 scan: the
   layer-2 scan is the owner's own scan, and its paths are the owner's choice.
   Routing uses the same floor (section 7, How the coordinator routes a job).
-  The app shows the floor on its Settings and Routing rules screens. One
+  The app shows the floor in Settings, Safety. One
   fixture holds the module and the app to the same list
   (`tests/fixtures/risky-path-floor.json`).
   The rule: the reviewers take the repository's rules from the default
@@ -5647,7 +5647,7 @@ that counts running builders:
   (`Test-SfBuilderRoom`);
 - the PC command (`Invoke-SfPcWorkerRun`). It counts each running builder
   with a claim, also when the type is not a PC work type in the registry;
-- the slots of a builder in the Live view of the app. The app shows Not
+- the slots of a builder in Settings, Work types, of the app. The app shows Not
   known in place of the slots.
 
 One fixture holds the module and the app to this rule
@@ -8175,7 +8175,7 @@ Done when: the bootstrap put the factory into a new and an existing sandbox repo
 and reopened mid-batch and every job carried on; with the PC off for a day, cloud
 jobs still started, finished and merged; the batch merged more than it filed; the
 owner was asked things only through Your actions; every OPEN item has a version
-and none is past its limits; one release went through the Releases screen.
+and none is past its limits; one release went through the Releases page.
 
 ### How the factory's own CI runs the tests (SF-CI-FAST-1)
 
@@ -8258,7 +8258,7 @@ the first read runs, the page says what the app reads:
 - The snapshot file: "The app reads the snapshot file".
 - The demo: "The app reads the example data", under the notice of the demo.
 
-The first view has no hatch and no colour, and it never says "Not known".
+The first view has no amber, and it never says "Not known".
 
 - Every read that the page fetches has a time limit of 130 seconds. The
   load of the demo's script has the same limit.
@@ -8284,12 +8284,12 @@ The first view has no hatch and no colour, and it never says "Not known".
 The first slice wrote nothing. SF-APP-LOCAL-1 added the pause, through
 `Start-SfApp` only. The other owner actions come in SF-APP-ACTIONS-1.
 
-In the Live view, the app reads the labels by the step table's own rule. One
+The app reads the labels by the step table's own rule. One
 fixture holds both readers to it (`tests/fixtures/job-labels.json`):
 
 - Every `factory:` label except `factory:needs-owner` is a state label. A job
-  with no state label, two, or one the step table does not know is in a Not
-  known column.
+  with no state label, two, or one the step table does not know is in the
+  group Not known.
 - The round comes from the one `round:<n>` label, from 1 to 3. With no round
   label, the round is 1 at To sort, Ready, Merged and Stopped. At any other
   stage, or with another round label, the job is Not known.
@@ -8309,22 +8309,47 @@ it (`tests/fixtures/paged-list/pages.json`):
 The coordinator's health in Connections is the time of the newest status
 comment. A record of the coordinator's own runs is SF-COORDINATOR-HEARTBEAT-1.
 
-Screens. Operate: Live view (every stage, each job where it is, return paths
-drawn with counts, the stages that wait for the owner, side panel with Your
-actions / Problems / Activity, one filter bar, arrange by stage or by where it
-runs), Versions, Releases, Repository, Backlog, History, Trends. Set up: Work
-types, Routing rules, Version rules, Compute, Connections (health of each sign-in
-and token, the coordinator, the decider, the API credit, and the local tools),
-Settings. Every opened part has Cancel or Close and Escape. Lists sort, filter and
-page so hundreds of rows stay readable.
+**The pages (SF-APP-DESIGN-A-1; the owner approved design A on 2026-12-31).**
+The app has five pages, and the top bar names them. Each page has a list on the
+left. What the owner selects in the list is open on the right.
+
+| Page | The list | What is open |
+|---|---|---|
+| Jobs | Your actions, Problems, In work, Ready, Not known, and the jobs that merged on the day of the read | The job view, or one problem |
+| Backlog | The job tickets at To sort and at Ready | The job view |
+| Releases | The version in work, and the released versions | The checks and the steps of the release |
+| History | Activity, then the ended jobs by day | The job view, or the activity with the counts |
+| Settings | Work types, Rules, Merging, Safety, Spend limits, CI runners, Repository, Connections, Pause | The values of that part |
+
+- **Simple first.** What is open starts in a simple view. One control, Show
+  details, opens the rest. Hide details and Escape close it.
+- A group with no row is not in the list. "Nothing waits for you" shows only
+  when the app read the job tickets. When it did not, the list says Not known
+  and why.
+- Problems holds a row for each problem. A job whose state is Not known is in
+  the group Not known only, and its job view says each thing that is wrong.
+- The field Find a job is on Jobs, Backlog and History. It looks in all job
+  tickets: name, item ID, number, pull request, state, builder, round and
+  "risky path".
+- The foot of the list says the source, the age of the read, a failed newest
+  read with its reason, and the pause.
+- The top bar holds the repository and the button Pause. A band under it says
+  that the factory is paused, and has the button Remove the pause.
+- At 860 pixels or less, the page shows the list or what is open, never both.
+  A button at the top goes back to the list, and so does Escape.
+- A dialog, an opened line and an opened work type each have a visible way
+  back, and Escape does the same.
+- The page draws no control for a thing that it cannot do yet.
+- **Names.** `docs/app-names.md` is the one list of names, each with its source.
+  A node test fails when a wrong name of that list is on a page.
 
 **Values that the app only shows (SF-APP-HONEST-1).** The app can change one
 thing: the pause. Every other value comes from `.factory/settings.json` or
 `.factory/work-types.json`, and the owner changes it with a pull request. So:
 
-- Each screen that shows such a value names the file and the field, and says
-  how to change it.
-- Each field of the two files is on a screen. A node test reads the schemas
+- Each part that shows such a value names the file, and says how to change it.
+  Show details adds the field of each value.
+- Each field of the two files is on a page. A node test reads the schemas
   and holds the screens to them.
 - A value that no code of the factory uses yet has "Not used by the factory
   yet" beside it. One list in the app names these fields. A node test finds
@@ -8342,12 +8367,12 @@ merge call. The job has no label "Waits for the owner", because the guard
 refuses a job with that label. The app reads `ownerMerge` (section 4):
 
 - Your actions lists the job with "Ready to merge" and the command. The job
-  panel shows the box "Your action" directly below the step bar (One job from
-  its start to its merge, below): "Ready to merge. The review and the tests
-  passed on commit <short>.", then "Copy the command. Open PowerShell 7 in
-  your folder of the factory (software-factory). Paste the command and press
-  Enter.", and the button "Copy the merge command". The folder is named
-  because the path in the command starts there.
+  view shows "Your action" directly below the five steps (One job from
+  its start to its merge, below): "Ready to merge. The reviewer says SHIP and
+  CI result passed on commit <short>.", then "Open PowerShell 7 in your folder
+  of the factory (software-factory). Paste the command and press Enter.", and
+  the button "Copy the merge command". The folder is named because the path in
+  the command starts there.
 - One rule says which jobs wait for the owner, on each screen and in each
   count: the job ticket is open, and it has the label "Waits for the owner" or
   an `ownerMerge` that counts. A command that is Not known counts too, because
@@ -8371,8 +8396,7 @@ refuses a job with that label. The app reads `ownerMerge` (section 4):
 - The app runs no command and makes no merge call.
 
 **A read wait in the app (SF-READ-WAIT-TIME-1).** A job whose status comment
-has the read wait mark (section 14.1) is in Problems, in the filter
-"Problems", and in the job panel, with the reason of the status comment. The
+has the read wait mark (section 14.1) is in Problems and in the job view, with the reason of the status comment. The
 reason says which read failed, since when, and that the job goes on by itself.
 The job is not in Your actions, and it has no mark "Waits for the owner": Your
 actions holds what the owner must do, and here the owner does nothing. A job
@@ -8385,32 +8409,38 @@ that waits because its title has no item ID (section 4) shows none too: the
 hourly run does not look at that job, so the mark can be old.
 
 **One job from its start to its merge (SF-APP-ONE-JOB-1).** Decided
-2026-12-31: the owner approved a picture. The job panel is the one place to
-follow a job. The top of its Overview has these parts, in this order:
+2026-12-31: the owner approved a picture. The job view is the one place to
+follow a job. Its simple view has these parts, in this order:
 
-- **The step bar:** Sort, Build, Review, CI, Merge. The state label gives the
+- **The name** of the job, its state, its number and its item ID.
+- **The five steps:** Sort, Build, Review, CI, Merge. The state label gives the
   present step. The steps before it are done. If the job waits for the owner,
   the present step has the warn colour, also at Merged. The step Merge has it
   when the job is ready to merge (above) too. A job whose state is Not known has no marked step, and
-  the bar says Not known.
+  the page says Not known.
+- **What is wrong**, when the state or the status of the job is Not known, a
+  read fails, or the labels and the status comment do not agree.
 - **Your action**, when the job waits for the owner. For a job that is ready
   to merge, it is the box with the button "Copy the merge command" (above).
 - **The worker now:** which worker runs, since when, its session link, and
   what happens next. When nothing waits for the owner, it says so. It says so
   only when the labels give one state and the app read the status comment. A
   job whose state is Not known (two state labels, or no round label) has no
-  next step there: the page says what is wrong with the labels, and names the
-  Problems tab. At CI it also
+  next step there: the page says what is wrong with the labels. At CI it also
   needs the field `ownerMerge` of the status comment, which says if the merge
   waits. If not, it says Not known. After the merge, or after a new commit, the
   merge waits for nobody. A worker whose state is Not known shows
-  Not known.
-- **What happened to this job:** one line for each event, newest first, with
-  the local time of the PC. A worker whose end or verdict is known has one
+  Not known. When the job waits for the owner and no worker runs, this part is
+  in the details only.
+- **What happened to this job:** one line for each event, newest first, with the local time of the PC. The line is short. A click opens it: the
+  findings, the tests, the model and the link. A worker whose end or verdict is known has one
   line: its end, with its duration and its session link. A worker with no end
   has one line: its start, and if a session took the work.
 
-The parts Now, Checks before the merge and On GitHub stay below them.
+**Show details** opens the rest: each line of What happened, the checks before
+the merge with their commit, the facts (stage, where, round, builder, models, CI
+runners, item, risky path, reason), the links to GitHub, the item file, and the
+GitHub issue with its labels and its status comment.
 
 The events come from the comments of the job ticket that the snapshot reads
 already. The snapshot holds them as `events` (`Get-SfAppJobEvent`):
@@ -8437,8 +8467,8 @@ already. The snapshot holds them as `events` (`Get-SfAppJobEvent`):
   one. When it is Not known, the history says so. On GitHub also lists each
   other pull request with that text, and says that it is not the factory's.
 - The app counts the findings of a verdict. When the report has the headings
-  of the review-rules skill, it counts what must change, and shows the rest as
-  notes. A finding with no impact makes the count Not known, never lower.
+  of the review-rules skill, it counts what must change, and names the
+  rest apart. A finding with no impact makes the count Not known, never lower.
 - The app reads the `CI result` of the head commit only. So the list does not
   show the `CI result` of an older commit.
 - An extra session is not needed. Only the lowest claim starts the worker. A
@@ -8461,7 +8491,7 @@ line). The reader takes it from a claim that counts and that nobody changed, in
 the one form that the writer uses. The snapshot holds it as `model` in each
 event of that worker.
 
-- The job panel shows two facts for the newest worker of each kind: the model
+- The job view shows two facts for the newest worker of each kind: the model
   asked for, and the model used. The model asked for is the field `model` of
   its work type in the registry, as it is now. The model used is Not known when
   the claim names none.
@@ -8500,21 +8530,24 @@ source Start-SfApp only. A snapshot file and the demo do not change.
   the Pause part or the repository picker is open. After an owner action, the
   page reads as soon as the Pause part closes. It drops a read that ran at the same time as an owner
   action.
-- The status bar says "Last read <n> seconds ago". The age is the age of what
+- The foot of the list says "Last read <n> seconds ago". The age is the age of what
   the page shows.
 - A read that fails, or that knows less than the view on the page, does not
   replace that view. The page keeps the view with its age, and it says that
   the newest read failed, and why. When 3 such reads gave an answer, the
   page shows the newest answer, with its parts that are Not
   known. So one part that GitHub refuses does not keep the page old.
-- A new view keeps the open panel, its tab, the place on the page, the focus,
-  the filters and the typed text.
+- The button "Read again" starts a read at once. It does nothing when the last
+  read is less than 30 seconds old.
+- A new view keeps what is selected, what is open, the place on the page, the
+  focus and the typed text.
 
-**The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
-approved: a dark status bar and navigation rail, the stages with their
-stations and job tokens, a side panel, table screens, a panel at the side for
-each job, dialogs, and a light and a dark theme. Colour marks only what needs
-a person: yours, sent back, failed, merged, and the hatch for Not known.
+**The look (SF-APP-DESIGN-A-1).** The page follows design A: two quiet
+surfaces, one type size for text, thin lines between rows, and a dark and a
+light theme that follow the browser. One colour, amber, marks what waits for
+the owner or is wrong. Green marks a check that passed. Blue marks what is
+selected, a link and the one main button. There are no pill markers, no
+drawings of the flow and no decoration.
 
 - Every number and state on screen comes from the app snapshot. A part that
   the snapshot cannot fill yet shows "Not known yet" and says what is
@@ -8525,13 +8558,13 @@ a person: yours, sent back, failed, merged, and the hatch for Not known.
 - A closed issue is history, not live work. It keeps the labels it had when
   it closed, because the coordinator steps no closed job. Only the start
   labels and `ready-to-merge` come off (section 7). So the
-  Live view, Your actions, Problems and every count of open jobs show only
+  open groups of Jobs, the Backlog and every count of open jobs show only
   open issues. A closed issue with a Merged or Stopped label shows as merged
   or stopped; any other closed issue shows in History as Closed, with its
   last labels said as history.
 - The Content-Security-Policy of `Start-SfApp` loads no font from the web.
-  The page asks for the IBM Plex fonts of the mock-up only when the PC has
-  them, then the system fonts (SF-APP-FONTS-1).
+  The page asks for Source Sans 3 only when the PC has it, then Segoe UI or
+  the system font (SF-APP-FONTS-1).
 
 ### The local server: Start-SfApp (SF-APP-LOCAL-1)
 
@@ -8632,10 +8665,10 @@ Version 1 has two:
   (section 4, The control issue).
 - The answer (schema `app-action-answer`) says done only when that read gives
   what the owner asked for. Any other read is Not known.
-- The status bar shows the pause of that answer. It shows Not known before
+- The page shows the pause of that answer. It shows Not known before
   the first action, while an action runs, and after the owner applies a
   repository or source in the picker, also the same one. When the owner
-  closes the Pause part before the answer, the bar stays Not known. When two
+  closes the Pause part before the answer, the pause stays Not known. When two
   actions ran at the same time, neither answer shows On or Off
   (SF-APP-PAUSE-STATE-1).
 - An action with no answer counts as running for 250 seconds. Start-SfApp
@@ -8686,10 +8719,9 @@ as the real app, and no second copy of the screens can drift from it.
   `tools/Update-SfAppDemo.ps1` writes it from the JSON file, and a test fails
   when the two differ.
 - Every screen shows the notice "Demo: example data. Nothing here reads or
-  writes GitHub." The status bar shows the source "Demo, example data".
-- Every part that opens in the demo shows the notice too: the job panel and
-  the work-type panel (under their header, so a narrow window still shows
-  it), the repository picker, the Pause part and the search results. No
+  writes GitHub." The foot of the list shows the source "Demo, example data".
+- The repository picker and the Pause part cover the page, so they show the
+  notice too. No
   text in the demo says that the app read GitHub or writes to it.
 - The links of the example data go nowhere on GitHub. In the demo the page
   shows their words, with "example link, not on GitHub", and no link.
@@ -9583,7 +9615,7 @@ with a failed read for the job, from 0 to 3. From version 4 it also holds
 
 Why: a short GitHub outage must not ask the owner. A read that keeps failing
 stays Not known (CLAUDE.md hard rule 13), and the owner can see it: the app
-shows the job in Problems and in the job panel, not in Your actions. A cause
+shows the job in Problems and in the job view, not in Your actions. A cause
 that does not end by itself shows only there too, with the same sentence, for
 example a script path that is a folder (SF-WORKTYPE-SCRIPTS-NOT-FILE-1). The
 owner can reverse this (SF-READ-WAIT-TIME-1). A step whose
