@@ -593,6 +593,9 @@ had. These parts are new:
   model family of a work type). Not built: the routing of the question to a
   reviewer of another model family (SF-GAMING-ROUTE-1), and the sandbox run
   (SF-GAMING-SANDBOX-1);
+- **the tables of what a reviewer read** (SF-REVIEW-READS-ALL-1): a report
+  names each changed file, and says if the reviewer read it in full. A report
+  that leaves out a file is refused (section 5, What a reviewer read);
 - **the weak test check** (SF-WEAK-TEST-CHECK-1): a pull request that
   deletes a test assertion, or makes one weaker, is refused or sent to
   review, and the rule is said;
@@ -600,7 +603,7 @@ had. These parts are new:
   refusal and each verifier result names the proof that failed and the
   place, not only pass or fail.
 
-The seam with no person is not proven. The sandbox runs of these four items
+The seam with no person is not proven. The sandbox runs of these items
 are its proof. Two items about the factory's own trust code stay the
 owner's to decide, and this section does not close them:
 SF-HUMAN-SECURITY-READ-1 and SF-TRUST-PATH-APPROVAL-1.
@@ -1898,7 +1901,9 @@ the guard runs:
   goes to a review without the security reviewer on a list that the
   coordinator could not read. Each reason names the owner's step: add the
   risk label to the job ticket, and the security reviewer reads the branch.
-  With any `risk:` label on the job, the step reads nothing more.
+  With any `risk:` label on the job, the step reads nothing more. For 300
+  files or more the step is another one: split the item. A review of such a
+  branch gives no record (What a reviewer read, below).
 - **A job that becomes risky after routing.** Routing reads the place rule
   of a risky job once (section 7, Which builder takes a risky job). The
   work type label stays when this step writes `risk:risky`. So each builder
@@ -3172,6 +3177,8 @@ The record comment:
 - The review record has exactly one `Gaming:` line (The gaming answer,
   above). The security pass has one too, and the guard does not read it.
 - One line for each finding comes next.
+- Then come the tables of what the reviewer read (What a reviewer read,
+  below).
 - The last line is the record line. The start record of a reviewer and a
   security reviewer gives it, after `Record line:`. It names the kind of the
   record and the start commit (`New-SfRecordLine`). The reviewer copies it
@@ -3236,7 +3243,8 @@ text with two roles.
   folder, and runs `Publish-SfReviewRecord` with the start record. The
   command refuses a start record that is not for a reviewer or a security
   reviewer, that was edited, or that has its end record. It adds the
-  record line from the start record, so the model does not copy it. It posts
+  record line from the start record, so the model does not copy it. It checks
+  the tables of the files and the claims (What a reviewer read, below). It posts
   with the reviewer's own GitHub access, so the coordinator still posts no
   record for a reviewer. It posts at most one comment, and only when the job
   ticket has no record of that kind on the start commit. Then it reads the
@@ -3258,6 +3266,96 @@ text with two roles.
 - **To prove in the sandbox** (SF-FIRST-RUN-SANDBOX-1): one run of each
   reviewer with nothing pressed, no permission prompt, and the login and the
   GitHub App of each record.
+
+**What a reviewer read (SF-REVIEW-READS-ALL-1).** The owner decided on
+2026-12-31 that a builder and a reviewer read each changed file from its
+start to its end, and the code that uses what the change writes. In another
+project, a defect passed the build and the review because both read only a
+part of the code. Each review report shows what the reviewer read, and the
+factory checks it.
+
+The report has fixed tables. Each one is a fenced code block with a name, so
+GitHub shows a file name as text and never as a link, a mention or HTML. No
+row starts with text of the branch, so a file name cannot make a row, a
+`Gaming:` line or a record line.
+
+- **The files, in a review and in a security pass.** The block is
+  `files-read`. It has one row for each changed file: a word, a space and the
+  file name.
+
+  | Word | What the reviewer says | What the factory does |
+  |---|---|---|
+  | `full` | It read the file from its start to its end | Takes the row |
+  | `deleted` | The change deletes the file. It read the deleted lines, and looked for code that still uses them | Refuses the row when GitHub does not list the file as removed |
+  | `binary` | The file has no text | Refuses the row when GitHub counts changed lines in the file |
+  | `generated` | A tool wrote the file, for example a lock file. It found that tool or its input, and read each changed line | Takes the row |
+  | `part` | It did not read the whole file, for example because the file is too large | Refuses a report that passes. Takes a report with `FIX FIRST` |
+
+- **The claims, in a review only.** The block is `claims`. It has one row for
+  each new or changed sentence, label or claim, or for one range of lines that
+  one place proves: `proved <file>:<line> <- <file>:<line>`. The place after
+  the arrow is the line of code that proves it, or the https address of the
+  documentation page. A claim with no proof is
+  `not-proved <file>:<line>`, and it is a finding. When the change has none,
+  the one row is `none`. The factory refuses a claim in a file that the change
+  does not have, and a report that passes with a `not-proved` row. The security
+  pass has no claims table: the reviewer does that work.
+- **A renamed file** has one row, with its new name. A row with its old name is
+  allowed and not needed, because git and GitHub can disagree on a rename.
+- **A file name** is the one that `git -c core.quotePath=false diff --name-only`
+  prints. A name with a special character is in double quotes there, with the
+  escapes of git. The reader takes that form for each name, so a reviewer can
+  copy it. It compares names exactly, also their case.
+
+**Where the check runs.** `Publish-SfReviewRecord` checks the tables before it
+posts (`Test-SfReviewTable`). A report that the check refuses is never a
+record, so it never counts as `SHIP` or `CLEAN`. The guard does not change. The
+answer is `report refused`, with all the problems, each file by its name, and
+the form of the tables. So one correction is enough. A name in the answer is
+data: it is on a line that starts with `| `, and a character that nobody sees
+is an escape.
+
+- The list of the changed files is GitHub's compare of the rules commit with
+  the start commit: the diff that the reviewer reads. A list that GitHub did
+  not give, an empty list, a file with no name, and a list of 300 files or more
+  (The branch risk step, above) are Not known. Then the command posts nothing,
+  the reviewer posts its end record with `failed`, and the job waits for the
+  owner. A list that can be cut short is never complete.
+- `changes` is 0 for a picture that GitHub cannot show as text (measured
+  2026-12-31, on pictures of this repository). A renamed file with no other
+  change has 0 too, so the check refuses only what it can prove.
+- **A new round** is a new start record with a new start commit. Its tables
+  are for the whole change again, never only for the last commit. In this
+  repository a reviewer can re-check one commit after its verdict (AGENTS.md
+  section 5). The table of that re-check has the files of that commit only,
+  and each one is read in full.
+- **This repository.** `tools/Test-SfReviewReport.ps1` checks a report of
+  `sf-reviewer` or `sf-security-reviewer` with the same rules. The list of the
+  changed files comes from git.
+
+What this does not do:
+
+- The tables show what the reviewer says that it read. They do not prove that
+  the reviewer read it, or that it understood it. No rule can tell if `full`
+  or `generated` is true, or if a line proves a claim. The check does not open
+  the place after the arrow.
+- It cannot see a claim that the reviewer left out: only `files-read` has a
+  list to compare with.
+- It covers the two Claude cloud reviewers. A record that a session posts in
+  another way, for example with `gh`, does not go through the command
+  (SF-REVIEW-READS-RECORD-1). A PC reviewer posts so, and the coordinator
+  starts none (above). Copilot code review has no path to a record yet, so the
+  factory does not know what it read. SF-PR-REVIEW-RECORD-1 has to answer that.
+- The builder has the same reading rule, and no part checks it.
+
+**A target with older files.** A cloud session runs the newest commit of the
+factory, so the check starts with the merge of this change. With an older
+agent definition or an older prompt, the first report has no tables. The
+command refuses it and prints the form and each missing file. The reviewer
+then reads those files and corrects the report. If it cannot, it posts its end
+record with `failed`, and the job waits for the owner. The owner updates the
+agent definitions first and then the prompts (docs/owner-actions.md, action
+23).
 
 **A reviewer that reads only a pull request** (Copilot code review, the
 reviewer for an owner with only GitHub Copilot) has no path to a record.
