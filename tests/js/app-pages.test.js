@@ -86,6 +86,7 @@ test('another job and another page start with the simple view', () => {
   p.click(pick(109));
   eq(global.ui.open, [], 'another job');
   eq(global.window.location.hash, '#jobs/109', 'the address names it');
+  eq(global.ui.chosenByPage.jobs, null, 'the owner selected it: no read moves it');
   p.click({ 'data-a': 'details' });
   p.type('the');
   p.click({ 'data-a': 'nav', 'data-s': 'history' });

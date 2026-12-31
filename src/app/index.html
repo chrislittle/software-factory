@@ -2663,6 +2663,7 @@ const ui = {
   snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
   open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   place: 'jobs', sel: { jobs: null, backlog: null, releases: null, history: null, settings: null }, paused: null,
+  chosenByPage: { jobs: null }, // the job that selectionOf opened, until the owner uses it
   event: null, type: null, copyFailed: null, shown: 50, search: '',
   theme: 'dark', themeChosen: false, // themeChosen: the owner chose while this page is open
   writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
@@ -2700,14 +2701,23 @@ function modelNow() {
 /* The selection of one page: what the owner selected, else the first row. A
  * problem that went away is no selection, and a number is one only on a page
  * of jobs. The first choice stays, so a new read never moves the owner to
- * another job. */
+ * another job. One case is different: an ended job that the page opened gives
+ * way when a read brings a job of Your actions or one in work. */
 function selectionOf(place, m) {
   const kept = ui.sel[place], rows = [].concat(...groupsOf(place, m).map(g => g.rows));
   const jobs = PLACES.find(p => p.key === place).find;
-  if (kept && ((jobs && /^[0-9]+$/.test(kept)) || rows.some(r => r.id === kept))) { return kept; }
+  const ended = place === 'jobs' && kept && ui.chosenByPage.jobs === kept && !m.board.jobs.some(v => String(v.issue) === kept && isLive(v)) &&
+    m.board.jobs.some(v => waitsForYou(v) || (isLive(v) && ['building', 'review', 'ci'].includes(v.stage)));
+  if (!ended && kept && ((jobs && /^[0-9]+$/.test(kept)) || rows.some(r => r.id === kept))) { return kept; }
   // With no job ticket read, the page itself says Not known and why.
   ui.sel[place] = rows.length && (m.board.known || !jobs) ? rows[0].id : null;
+  ui.chosenByPage[place] = ui.sel[place];
   return ui.sel[place];
+}
+
+/* The owner selected what is open, or uses it: a read never moves it now. */
+function ownerChose(place) {
+  ui.chosenByPage[place] = null;
 }
 
 /* keep true: a read painted, not the owner. The focus then does not move. */
@@ -2798,7 +2808,9 @@ function closeSelection(ids) {
 }
 
 function setAddress() {
-  const want = '#' + ui.place + (ui.sel[ui.place] ? '/' + ui.sel[ui.place] : '');
+  // A job that the page opened is no choice of the owner: a reload chooses again.
+  const sel = ui.place === 'jobs' && ui.chosenByPage.jobs === ui.sel.jobs ? null : ui.sel[ui.place];
+  const want = '#' + ui.place + (sel ? '/' + sel : '');
   try { if (window.location.hash !== want) { window.history.replaceState(null, '', want); } } catch (e) { /* the address keeps its old fragment */ }
 }
 
@@ -2810,7 +2822,7 @@ function go(place, sel) {
   if (q) { q.value = ''; }
   ui.place = PLACES.some(p => p.key === place) ? place : 'jobs';
   ui.shown = LIMITS.shownRows;
-  if (sel) { ui.sel[ui.place] = sel; }
+  if (sel) { ui.sel[ui.place] = sel; ownerChose(ui.place); }
   repaint();
   setAddress();
   for (const id of ['list', 'detail']) { const el = document.getElementById(id); if (el) { el.scrollTop = 0; } }
@@ -2821,6 +2833,7 @@ function go(place, sel) {
 function pick(sel) {
   closeSelection(['details', 'event', 'type']);
   ui.sel[ui.place] = sel;
+  ownerChose(ui.place);
   if (isPhone()) { openPart('detail'); }
   repaint();
   setAddress();
@@ -2885,6 +2898,7 @@ function onAction(a) {
   if (name === 'nav') { go(a.getAttribute('data-s')); return; }
   if (name === 'pick') { pick(v); return; }
   if (name === 'job') { openJob(v); return; }
+  if (['copymerge', 'details', 'event'].includes(name)) { ownerChose(ui.place); }
   if (name === 'copymerge') { return copyMergeCommand(); }
   if (name === 'details') { if (ui.open.includes('details')) { closePart('details'); } else { closeSelection(['event']); openPart('details'); } return; }
   if (name === 'event' || name === 'type') { toggle(name, v); return; }

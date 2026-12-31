@@ -114,19 +114,52 @@ test('the merged jobs of Jobs are the ones of the newest day with merged jobs, a
     entry.pullRequests.push(Object.assign({}, entry.pullRequests.find(p => p.number === 51), { number: issue + 500, closesIssues: [issue], mergedAt: at }));
   };
   entry.pullRequests.find(p => p.number === 51).mergedAt = '2026-11-25T18:00:00Z';
-  more(60, '2026-11-26T15:00:00Z');
-  more(61, '2026-11-26T17:00:00Z');
+  // The lower job number merged later: the order comes from the merge time.
+  more(60, '2026-11-26T17:00:00Z');
+  more(61, '2026-11-26T15:00:00Z');
   const done = groupOf(jobsOf(entry), 'done');
-  eq([done.title, idsOf(done)], ['Merged on Thursday, November 26', ['61', '60']], 'two days before the read, newest first, and no job of an earlier day');
+  eq([done.title, idsOf(done)], ['Merged on Thursday, November 26', ['60', '61']], 'two days before the read, newest first, and no job of an earlier day');
   entry.jobs = entry.jobs.filter(j => !j.open || app.boardOf(entry).jobs.find(v => v.issue === j.issue).stage === 'merged');
   global.ui.sel.jobs = null;
-  eq(app.selectionOf('jobs', modelOf(entry)), '61', 'nothing runs: the newest merged job is open');
+  eq(app.selectionOf('jobs', modelOf(entry)), '60', 'nothing runs: the newest merged job is open');
   global.ui.sel.jobs = null;
   const old = jobsOf(repo(true), { now: Date.parse('2026-12-03T12:00:00Z') });
   eq(groupOf(old, 'done').title, 'Merged on Saturday, November 28', 'never "today" for an old read');
   const failed = repo(true);
   failed.pullRequests = null;
   ok(groupOf(jobsOf(failed), 'done').note.startsWith('Not known.'), 'pull requests that were not read: Not known, never no merge');
+});
+
+// Re-check of the first fix round: a merged job that opened by itself stayed
+// open when a later read had a job for the owner.
+test('an ended job that the page opened gives way to a job of Your actions or one in work, and a job that the owner selected stays', () => {
+  const only = issues => { const e = repo(true); e.jobs = e.jobs.filter(j => issues.includes(j.issue)); return modelOf(e); };
+  const fresh = () => { global.ui.sel.jobs = null; global.ui.chosenByPage.jobs = null; return app.selectionOf('jobs', only([43])); };
+  global.document = { querySelectorAll: undefined, getElementById: () => null };
+  for (const [issue, why] of [[44, 'Your actions'], [42, 'in work']]) {
+    eq(fresh(), '43', 'the merged job opens by itself');
+    eq(app.selectionOf('jobs', only([43])), '43', 'a read with nothing new keeps it');
+    eq(app.selectionOf('jobs', only([43, 45])), '43', 'a job that is Ready asks for nothing');
+    eq(app.selectionOf('jobs', only([43, issue])), String(issue), why);
+    eq(app.selectionOf('jobs', only([43, issue, 44, 42])), String(issue), 'a job in work that opened by itself stays: only an ended one gives way');
+  }
+  for (const [name, choose] of [['a row', () => app.ownerChose('jobs')], ['a line of What happened', () => app.onAction({ getAttribute: k => ({ 'data-a': 'event', 'data-v': 'x' })[k] })]]) {
+    eq(fresh(), '43', name);
+    global.ui.place = 'jobs';
+    try { choose(); } catch (e) { /* this test has no page to paint */ }
+    eq(app.selectionOf('jobs', only([43, 44])), '43', 'the owner used it: ' + name);
+  }
+  const written = [];
+  global.window = { location: { hash: '' }, history: { replaceState: (a, b, to) => written.push(to) } };
+  fresh();
+  app.setAddress();
+  app.ownerChose('jobs');
+  app.setAddress();
+  eq(written, ['#jobs', '#jobs/43'], 'the address holds only what the owner selected, so a reload chooses again');
+  delete global.window;
+  Object.assign(global.ui, { open: [], openers: [], event: null });
+  global.ui.sel.jobs = null;
+  delete global.document;
 });
 
 test('no job that waits: "Nothing waits for you", only when the job tickets were read', () => {
