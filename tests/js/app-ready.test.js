@@ -190,15 +190,25 @@ test('an answer that went old after the paint copies nothing', async () => {
   eq(page.copied, [], 'the clipboard');
 });
 
+test('a command that is Not known after the paint copies nothing', async () => {
+  const entry = ready();
+  const page = openPage(entry, async () => { });
+  entry.jobs[0].status.document.ownerMerge.command = COMMAND + ' -Force';
+  await press();
+  eq(page.copied, [], 'the clipboard');
+});
+
 test('the panel closed before the browser refused: no other panel gets the field', async () => {
   let refuse;
   const page = openPage(ready(), () => new Promise((_, no) => { refuse = no; }));
   const done = press();
   app.closePart('job');
+  page.els.parts.innerHTML = 'what the owner opened next';
   refuse(new Error('NotAllowedError'));
   await done;
   eq(page.selected, 0, 'nothing selected');
   eq(global.ui.drawer, null, 'no panel');
+  eq(page.els.parts.innerHTML, 'what the owner opened next', 'no new paint, which would move the focus');
 });
 
 run('app-ready');
