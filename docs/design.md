@@ -8279,6 +8279,9 @@ The first view has no amber, and it never says "Not known".
   the first view. The search says that the app reads the job tickets.
 - The owner action is a write, and it has no limit of the page yet
   (SF-APP-ACTION-LIMIT-1).
+- When the owner chooses another repository, the page shows the same words
+  while that read runs. No job of the old repository stays, and an answer for an
+  older choice changes nothing.
 - At the limit, the page stops the read and shows Not known with why.
 - When a read fails, the page shows Not known with the read that failed.
 - When the page stops with an error before it shows a read, it shows Not
@@ -8322,7 +8325,7 @@ left. What the owner selects in the list is open on the right.
 
 | Page | The list | What is open |
 |---|---|---|
-| Jobs | Your actions, Problems, In work, Ready, Not known, and the jobs that merged on the day of the read | The job view, or one problem |
+| Jobs | Your actions, Problems, In work, Ready, Not known, and the merged jobs of the newest day that has one | The job view, or one problem |
 | Backlog | The job tickets at To sort and at Ready | The job view |
 | Releases | The version in work, and the released versions | The checks and the steps of the release |
 | History | Activity, then the ended jobs by day | The job view, or the activity with the counts |
@@ -8330,6 +8333,10 @@ left. What the owner selects in the list is open on the right.
 
 - **Simple first.** What is open starts in a simple view. One control, Show
   details, opens the rest. Hide details and Escape close it.
+- When nothing runs, the newest merged job is open. With no open job and no
+  merged job, the page says how a job starts.
+- A number in the address is a job only on Jobs, Backlog and History. Another
+  page opens its first part.
 - A group with no row is not in the list. "Nothing waits for you" shows only
   when the app read the job tickets. When it did not, the list says Not known
   and why.
@@ -8339,7 +8346,9 @@ left. What the owner selects in the list is open on the right.
   tickets: name, item ID, number, pull request, state, builder, round and
   "risky path".
 - The foot of the list says the source, the age of the read, and the
-  pause. A newest read that failed has a band under the top bar, with its
+  pause. A pause that is Not known has its reason: "Not read yet", or "Not read
+  after the last action". The app does not read the pause by itself yet
+  (SF-APP-PAUSE-STATE-1). A newest read that failed has a band under the top bar, with its
   reason, on each page.
 - The top bar holds the repository and the button Pause. A band under it says
   that the factory is paused, and has the button Remove the pause.
@@ -8396,7 +8405,9 @@ refuses a job with that label. The app reads `ownerMerge` (section 4):
   one, as the snapshot names it (below), never one that only says that it
   closes the job ticket. It offers a copy only when all of
   them agree. If not, or when the pull requests are Not known, it shows
-  "Ready to merge: Not known" with the reason, and no command.
+  "Ready to merge: Not known" with the reason, and no command. It then tells the
+  owner not to merge on GitHub, because no guard checks that merge, and to read
+  again.
 - When the browser refuses the clipboard, the panel shows the command in a
   field, selected, so the owner can copy it by hand.
 - The app does not read the label `ready-to-merge`. Anybody with write access

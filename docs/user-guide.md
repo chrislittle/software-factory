@@ -142,7 +142,7 @@ The foot of the list says three facts:
 
 - **When the page read GitHub.** In the demo, it says the date of the example data.
 - **Source:** Start-SfApp on this PC, a snapshot file, or the demo.
-- **Pause:** On, Off or Not known.
+- **Pause:** On, Off or Not known. Not known has its reason: "Not read yet", or "Not read after the last action".
 
 **The page reads again by itself.** This is true for the page of `Start-SfApp -Repository`.
 The foot says "Last read <n> seconds ago". The page waits at least 30 seconds between two reads.
@@ -175,12 +175,12 @@ The list has these groups, and it leaves out a group with no job:
 | Group | What it holds |
 |---|---|
 | Your actions | Each job that waits for you, and each job that is ready to merge. "Nothing waits for you" shows when the page read the jobs and found none. |
-| Problems | Each thing that the page could not read, and each job whose reads failed for 2 hours. |
+| Problems | Each thing that the page could not read, each job whose reads failed for 2 hours, and each job whose labels and status comment do not agree. An issue that has a state label of the factory and is in no job list is here too. |
 | In work | Each job that a worker builds or reads, or that CI checks. The row says who runs, and for how long. |
 | Ready | Each job that waits for a builder. |
 | Not known | Each job whose state the page cannot tell, for example a job ticket with two state labels. |
 | To sort | The count of job tickets that wait for the decider. The Backlog lists them. |
-| Merged today | The jobs that merged on the day of the read. |
+| Merged today, or Merged on a day | The merged jobs of the newest day that has one. History lists the days before it. |
 
 **Find a job** is at the top of the list on Jobs, Backlog and History.
 It looks in all job tickets for a name, an item ID, a number or a pull request.
@@ -316,11 +316,11 @@ CI runners shows the runners that the settings file names, with the names that G
 
 ### Repository
 
-Repository shows the target, the public repository that each release goes to, and the open pull requests of job tickets.
+Repository shows the target, the public repository that the settings file names for a release, and the open pull requests of job tickets.
 
-![Settings, Repository in the demo. The target is contoso/example-app. Each release goes to contoso/example-app-public. Three open pull requests are under them.](images/guide/repository.png)
+![Settings, Repository in the demo. The target is contoso/example-app. The public repository is contoso/example-app-public. Three open pull requests are under them.](images/guide/repository.png)
 
-- Each pull request shows its title, the job that it closes, and its CI result runs.
+- Each pull request shows its title, the job that it closes, and its CI result runs. Click the job to open it.
 - **Mergeable** shows Not known. The page does not read it.
 - **Not known yet:** the head of `main` and its CI result, and the branches and worktrees on your PC. [Coming](backlog/sf-app-repo-data-1-the-app-shows-main-and-the-worktrees.md).
 
@@ -333,6 +333,7 @@ Connections shows the source that the page reads, each read with its time, and t
 - Each row is one read: the issues, the pull requests, the CI result runs, the settings file, the work-type registry and the coordinator.
 - **Coordinator** says when it last wrote a status comment. "Wrote in the last hour" means that the newest status comment is less than one hour old.
 - **Not known** is its own state. It does not mean connected, and it does not mean failed.
+- The list says how many reads passed, and "pause not read" while nobody read the pause.
 - The page shows what GitHub said at the read time. For a snapshot file, reload the page to read the file again.
 - **Not known yet:** the sign-ins, the tokens and the local tools. The page checks only its own reads. [Coming](backlog/sf-app-connections-data-1-the-app-checks-sign-ins-tools-and-runners.md).
 
@@ -530,7 +531,7 @@ When the guard allowed a job, the job is in Your actions with "Ready to merge". 
 5. Paste the command, and press Enter.
 6. Read what the command prints.
 
-- If the row says "Ready to merge: Not known", read the reason. The page then gives no command.
+- If the row says "Ready to merge: Not known", read the reason. The page then gives no command. Click **Read again**. For a snapshot file, reload the page. Do not merge the pull request on GitHub: the guard does not check that merge.
 - The label `ready-to-merge` is only a sign. If you set it by hand, nothing merges, and the coordinator removes it.
 
 The command has this form:

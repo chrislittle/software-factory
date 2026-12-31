@@ -6,8 +6,10 @@
 
 ## What it is
 
-Design A asks for IBM Plex too (SF-APP-DESIGN-A-1). The first approved mock-up loads IBM Plex Sans, IBM Plex Sans Condensed and IBM
-Plex Mono from Google Fonts. The page that `Start-SfApp` serves has a
+Design A names Source Sans 3 (SF-APP-DESIGN-A-1), and the page now asks for that
+font, then Segoe UI. So the font of this item is Source Sans 3, and the words
+below about IBM Plex are from before design A. The first approved mock-up loads IBM
+Plex Sans, IBM Plex Sans Condensed and IBM Plex Mono from Google Fonts. The page that `Start-SfApp` serves has a
 Content-Security-Policy with `default-src 'none'` and no `font-src`, and the
 server serves a fixed list of files (design section 11). So the page loads
 no font from the web. SF-APP-MOCKUP-1 asks for IBM Plex first and falls

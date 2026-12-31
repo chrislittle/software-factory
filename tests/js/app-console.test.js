@@ -100,13 +100,28 @@ test('each job is in one group, and a job that waits for the owner is in Your ac
   eq(idsOf(groupOf(groups, 'ready')), ['45'], 'Ready');
   eq(idsOf(groupOf(groups, 'unknown')), ['46'], 'Not known');
   eq(groupOf(groups, 'sort').go, ['backlog', '1 job ticket waits for the decider. Open the backlog'], 'To sort is one line to the Backlog');
-  eq(idsOf(groupOf(groups, 'done')), ['43'], 'merged on the day of the read');
+  eq(idsOf(groupOf(groups, 'done')), ['43'], 'the newest day with merged jobs');
 });
 
-test('the merged jobs of Jobs are the ones of the day of the read, and an old read names its day', () => {
+// Fix round of SF-APP-DESIGN-A-1: the first rule showed the merged jobs of the
+// day of the read only. Jobs was then almost empty when nothing ran that day.
+test('the merged jobs of Jobs are the ones of the newest day with merged jobs, and the group names that day', () => {
   const entry = repo(true);
-  entry.pullRequests.find(p => p.number === 51).mergedAt = '2026-11-26T10:14:00Z';
-  eq(groupOf(jobsOf(entry), 'done'), undefined, 'a job of another day is in History only');
+  const more = (issue, at) => {
+    const j = JSON.parse(JSON.stringify(entry.jobs.find(x => x.issue === 43)));
+    Object.assign(j, { issue, pullRequest: { result: 'one', number: issue + 500 }, status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
+    entry.jobs.push(j);
+    entry.pullRequests.push(Object.assign({}, entry.pullRequests.find(p => p.number === 51), { number: issue + 500, closesIssues: [issue], mergedAt: at }));
+  };
+  entry.pullRequests.find(p => p.number === 51).mergedAt = '2026-11-25T18:00:00Z';
+  more(60, '2026-11-26T15:00:00Z');
+  more(61, '2026-11-26T17:00:00Z');
+  const done = groupOf(jobsOf(entry), 'done');
+  eq([done.title, idsOf(done)], ['Merged on Thursday, November 26', ['61', '60']], 'two days before the read, newest first, and no job of an earlier day');
+  entry.jobs = entry.jobs.filter(j => !j.open || app.boardOf(entry).jobs.find(v => v.issue === j.issue).stage === 'merged');
+  global.ui.sel.jobs = null;
+  eq(app.selectionOf('jobs', modelOf(entry)), '61', 'nothing runs: the newest merged job is open');
+  global.ui.sel.jobs = null;
   const old = jobsOf(repo(true), { now: Date.parse('2026-12-03T12:00:00Z') });
   eq(groupOf(old, 'done').title, 'Merged on Saturday, November 28', 'never "today" for an old read');
   const failed = repo(true);
@@ -124,6 +139,32 @@ test('no job that waits: "Nothing waits for you", only when the job tickets were
   ok(app.listHTML(failed, null, 50).includes(app.esc(app.boardOf(SAMPLE.repositories[1]).why)), 'and the reason is on the page');
   const html = app.detailHTML('jobs', null, modelOf(SAMPLE.repositories[1]));
   ok(html.includes('Not known') && !html.includes('No job'), 'the right side says Not known, never "No job"');
+});
+
+test('no job at all: the page says how a job starts, and only a page with no open job says it', () => {
+  const how = 'The coordinator makes a job ticket for each OPEN item file in docs/backlog on main.';
+  const entry = repo(true);
+  entry.jobs = [];
+  entry.pullRequests = [];
+  for (const place of ['jobs', 'backlog']) {
+    const html = app.detailHTML(place, null, modelOf(entry));
+    ok(html.includes('No job is here now.') && html.includes(how), place + ': ' + html);
+  }
+  const sorting = repo(true);
+  sorting.jobs = sorting.jobs.filter(j => j.issue === 49);
+  ok(!app.detailHTML('jobs', null, modelOf(sorting)).includes(how), 'a job ticket waits at To sort: a job did start');
+});
+
+test('a selection that a page cannot show is the first row: a number in Settings or Releases never stops the page', () => {
+  const m = modelOf(repo(true)), keep = Object.assign({}, global.ui.sel);
+  for (const [place, first] of [['settings', 'work-types'], ['releases', 'version-in-work']]) {
+    global.ui.sel[place] = '12';
+    eq(app.selectionOf(place, m), first, place + '/12');
+    ok(app.detailHTML(place, app.selectionOf(place, m), m).includes('<h1>'), place + ' paints');
+  }
+  global.ui.sel.history = '42';
+  eq(app.selectionOf('history', m), '42', 'a page of jobs keeps the number of a job that is in no row');
+  global.ui.sel = keep;
 });
 
 test('a problem of a job in the group Not known shows in its job view, not two times in the list', () => {
@@ -372,6 +413,24 @@ test('the CI runners come from the settings file, each with its GitHub name, and
   eq(app.settingSummary('ci-runners', modelOf(entry)), 'Self-hosted runners, Kind of runner: Not known', 'the list says it too');
 });
 
+test('Rules says where a builder may run, beside the places and in the rule of the choice', () => {
+  // Fix round: a table turned into rows, and its column heading was lost.
+  const html = app.detailHTML('settings', 'rules', modelOf(repo(true)));
+  ok(html.includes("The builder must also run where the settings file lets the job&#39;s complexity run."), 'the rule');
+  const rows = html.match(/<h2>Complexity of a job<\/h2>([\s\S]*?)<\/section>/)[1].split('<div class="set').slice(1).filter(x => !x.startsWith('s"'));
+  eq(rows.length, 2, 'Simple and Complex');
+  for (const r of rows) { ok(/Where a builder may run[\s\S]*Your PC/.test(r.split('class="ctl"')[1]), 'the label is beside the places: ' + r); }
+});
+
+test('a sentence beside a value of the settings file says only what the file does', () => {
+  // No code of the factory makes the first forms true ("Each release goes to
+  // this repository"): the factory starts no release, and routing keeps no slot.
+  for (const f of ['ciRunners', 'release.workflow', 'release.publicRepository', 'laterVersionBuilderShare']) {
+    ok(/^The settings file /.test(global.SETTING_PLACES[f][1]), f + ': ' + global.SETTING_PLACES[f][1]);
+  }
+  eq(/Each release goes/.test(app.detailHTML('settings', 'repository', modelOf(repo(true)))), false, 'Repository');
+});
+
 // ---- the job view, the search and the parts that open ------------------------------------
 
 test('the gates of a job come from its status comment, and Not known without one', () => {
@@ -422,6 +481,14 @@ test('the top bar offers Pause only when Start-SfApp serves the page, and the fo
   ok(app.footHTML(m('server')).includes('Pause: Not known'), 'the pause state is Not known before an action');
   eq(/data-open="pause"/.test(app.toolsHTML(m('snapshot')) + app.detailHTML('settings', 'pause', m('snapshot'))), false, 'no Pause for a snapshot file');
   eq(app.bandsHTML(m('server')), '', 'no band while the pause is Not known');
+  for (const [tried, why] of [[false, 'Not read yet'], [true, 'Not read after the last action']]) {
+    const x = modelOf(repo(true), { sourceKind: 'server', pauseTried: tried });
+    ok(app.footHTML(x).includes('Pause: Not known. ' + why + '.'), 'the foot: ' + why);
+    eq(app.settingSummary('pause', x), 'Not known. ' + why, 'the list of Settings');
+    ok(app.detailHTML('settings', 'pause', x).includes('<b>The pause: Not known</b><p>' + why + '.'), 'the part');
+  }
+  const known = modelOf(repo(true), { sourceKind: 'server', paused: false, pauseTried: true });
+  ok(!/Not read/.test(app.footHTML(known) + app.settingSummary('pause', known) + app.detailHTML('settings', 'pause', known)), 'a pause that is known has no such words');
   const paused = modelOf(repo(true), { sourceKind: 'server', paused: true });
   ok(app.bandsHTML(paused).includes('The factory is paused.') && /data-open="pause">Remove the pause</.test(app.bandsHTML(paused)), 'the band, with the way to end the pause');
 });
@@ -434,7 +501,9 @@ test('the top bar has the count of Your actions at Jobs, and says Not known when
   ok(none.includes('<span class="sr"> Your actions: Not known</span>'), 'Not known has its words');
   eq(/>0<|>null<|>undefined</.test(none), false, 'never 0 for a count that is Not known');
   const reads = e => app.settingSummary('connections', modelOf(e));
-  eq([reads(repo(false)), reads(repo(true))], ['1 Not known', 'Each read passed'], 'the failed read of the registry counts at Connections');
+  // Fix round: "Each read passed" stood beside a pause that nobody read.
+  eq([reads(repo(false)), reads(repo(true))], ['1 Not known', '5 reads passed, pause not read'], 'the failed read of the registry counts at Connections');
+  eq([true, false].map(paused => app.settingSummary('connections', modelOf(repo(true), { paused }))), ['5 reads passed', '5 reads passed'], 'the pause is known');
 });
 
 test('what the snapshot does not hold says Not known yet, with what it needs', () => {

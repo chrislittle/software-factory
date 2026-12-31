@@ -31,9 +31,9 @@
   lifts starts at the left edge and ends with a brace at the left edge, and
   each table a test lifts is a const whose last line is "};" or "];".
 
-  The fonts: the design names IBM Plex. Start-SfApp's Content-Security-Policy
-  loads no font from the web (default-src 'none'), so the page asks for IBM
-  Plex only when it is installed on the PC, then the system fonts
+  The font: the page names Source Sans 3. Start-SfApp's Content-Security-Policy
+  loads no font from the web (default-src 'none'), so the page shows it only
+  when it is installed on the PC, then Segoe UI or the system font
   (SF-APP-FONTS-1).
 
   Every part that opens has Close or Cancel, and Escape (hard rule 10).
@@ -297,11 +297,13 @@ const SOURCE_WORDS = {
  * the app reads, never "Not known". Each kind is a kind of firstSourceKind
  * (external/data.js). Every read ends at its time limit there, and the page
  * then shows Not known with the read that failed. stopped: start() stopped
- * with an error, so no read will end the first view. */
+ * with an error, so no read will end the first view. chosen: the owner chose
+ * another repository, and no job of the old one stays on the page. */
 const FIRST_VIEW = {
   server: ['Start-SfApp reads GitHub', 'Start-SfApp reads the job tickets from GitHub. The read can take up to 2 minutes.'],
   snapshot: ['The app reads the snapshot file', 'The app reads the file snapshot.json beside the page. Then it shows the jobs.'],
   demo: ['The app reads the example data', 'Then it shows the jobs of the demo.'],
+  chosen: ['The app reads the repository', 'Then it shows the jobs.'],
   stopped: 'The page stopped with an error before it showed what it read. Reload the page.'
 };
 
@@ -324,6 +326,7 @@ const DEMO = {
   connectionsNote: 'The demo shows example data. It reads nothing from GitHub. A reload starts the demo again.',
   exampleLink: 'example link, not on GitHub',
   sending: 'The demo changes the pause on this page.',
+  example: 'This is an example.',
   yourAction: 'This is an example. In the real app, you act on this job on GitHub.',
   readyToMerge: 'This is an example. The command has no real job to merge.',
   search: 'Demo: example data.',
@@ -621,13 +624,13 @@ const SETTING_PLACES = {
   'spendLimits.routineRunsPerHour': ['spend-limits', ''],
   'spendLimits.paidTestUsdPerMonth': ['spend-limits', 'In US dollars.'],
   paidTests: ['spend-limits', 'The tests that use a paid service.'],
-  ciRunners: ['ci-runners', 'The CI workflow runs on these runners.'],
+  ciRunners: ['ci-runners', 'The settings file names these runners for CI.'],
   'coordinator.lockIssue': ['connections', 'The GitHub issue that stops two runs of the coordinator at one time.'],
   'coordinator.azureRegion': ['connections', ''],
-  laterVersionBuilderShare: ['rules', 'These builders work on a later version.'],
+  laterVersionBuilderShare: ['rules', 'The settings file keeps these slots for later versions.'],
   versionInWork: ['releases', 'The factory works on this version now.'],
-  'release.workflow': ['releases', 'You run this workflow on GitHub.'],
-  'release.publicRepository': ['releases', 'Each release goes to this repository.'],
+  'release.workflow': ['releases', 'The settings file names this workflow for a release.'],
+  'release.publicRepository': ['releases', 'The settings file names this repository for a release.'],
   'release.laterSteps': ['releases', '']
 };
 
@@ -1195,7 +1198,7 @@ function builderLimit(reg, key, board) {
   const l = t.limit && typeof t.limit === 'object' ? t.limit : null;
   const known = limitWords(t.limit, isBuilder(t));
   const words = (known === 'Not known' ? 'Limit: Not known' : known) + (l && typeof l.reason === 'string' ? '. ' + l.reason : '');
-  if (!l || !Number.isInteger(l.max) || l.max > 8) { return { running, limit: words, pips: null }; }
+  if (!l || !Number.isInteger(l.max)) { return { running, limit: words, pips: null }; }
   const group = l.scope === 'shared' ? reg.types.filter(x => x.limit && x.limit.scope === 'shared' && x.limit.group === l.group).map(x => x.key) : [key];
   // The jobs that use a slot, by the labels alone, as Get-SfRunningBuilderCount
   // counts them: a job whose other labels are wrong has no known stage, and it
@@ -1504,7 +1507,7 @@ function demoNoticeHTML() {
  * snapshot file, the source openFirstSource reads then. The band of
  * the demo is above it. */
 function firstViewHTML(kind) {
-  const words = kind === 'server' || kind === 'demo' ? FIRST_VIEW[kind] : FIRST_VIEW.snapshot;
+  const words = kind === 'server' || kind === 'demo' || kind === 'chosen' ? FIRST_VIEW[kind] : FIRST_VIEW.snapshot;
   return '<div class="readbox" role="status"><b>' + esc(words[0]) + '</b><p>' + esc(words[1]) + '</p></div>';
 }
 
@@ -2076,9 +2079,10 @@ function jobsGroups(m) {
   const rows = (list, more) => list.map(v => jobRow(v, m.entry, at, more));
   const order = v => -STAGE_ORDER.indexOf(v.stage);
   const toSort = rest.filter(v => v.stage === 'to-sort').length;
-  const merged = historyRows(m.board).filter(v => v.mergedAt && new Date(Date.parse(v.mergedAt)).toDateString() === new Date(at).toDateString())
-    .sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt));
-  const day = Number.isNaN(at) ? 'Not known' : dayWords(m.entry.readAt, m.now);
+  // The newest day with merged jobs, whatever day that is: when nothing runs,
+  // Jobs still shows what the factory did last.
+  const ended = historyRows(m.board).filter(v => v.mergedAt).sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt));
+  const day = ended.length ? dayWords(ended[0].mergedAt, m.now) : '', merged = ended.filter(v => dayWords(v.mergedAt, m.now) === day);
   return [
     yours.length ? { key: 'need', title: 'Your actions', rows: rows(yours) } : { key: 'clear', title: 'Nothing waits for you', count: false, rows: [], keep: true },
     problems,
@@ -2157,10 +2161,18 @@ function settingSummary(key, m) {
   if (key === 'ci-runners') { return s.known && Array.isArray(s.doc.ciRunners) ? Array.from(new Set(s.doc.ciRunners.map(runnerWords))).join(', ') || 'None' : 'Not known'; }
   if (key === 'repository') { return m.entry ? m.entry.repository : 'Not known'; }
   if (key === 'connections') {
-    const n = connectionsOf(m.sourceKind, m.list, m.entry, m.now).filter(r => r.state === 'Not known').length;
-    return n ? n + ' Not known' : m.demo === true ? 'Example data' : 'Each read passed';
+    const all = connectionsOf(m.sourceKind, m.list, m.entry, m.now), n = all.filter(r => r.state === 'Not known').length;
+    // The first row is the source. The pause is no read of GitHub's lists, and
+    // the line says so while nobody read it.
+    return n ? n + ' Not known' : m.demo === true ? 'Example data' : all.slice(1).filter(r => r.state === 'Read').length + ' reads passed' + (typeof m.paused === 'boolean' ? '' : ', pause not read');
   }
-  return m.paused === true ? 'The factory is paused' : m.paused === false ? 'The factory is not paused' : 'Not known';
+  return m.paused === true ? 'The factory is paused' : m.paused === false ? 'The factory is not paused' : 'Not known. ' + pauseWhy(m);
+}
+
+/* Why the pause is Not known. Only the answer of an owner action gives it
+ * (SF-APP-PAUSE-STATE-1). */
+function pauseWhy(m) {
+  return m.pauseTried === true ? 'Not read after the last action' : 'Not read yet';
 }
 
 function settingsGroups(m) {
@@ -2255,7 +2267,7 @@ function footHTML(m) {
       : readAt ? 'The read of GitHub started at ' + esc(fmtTime(readAt)) + '.' : 'GitHub read: Not known.' + (m.readsAgain === true ? ' ' + esc(REFRESH.again) : '');
   const pause = m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known';
   return '<p>' + read + (m.readsAgain === true ? ' <button type="button" class="link" data-a="read">Read again</button>' : '') + '</p>' +
-    '<p>Source: ' + esc(source) + '. Pause: ' + pause + (pause !== 'Not known' && m.pausedAt ? ' at ' + esc(localTime(m.pausedAt, m.now)) : '') + '.</p>';
+    '<p>Source: ' + esc(source) + '. Pause: ' + pause + (pause !== 'Not known' && m.pausedAt ? ' at ' + esc(localTime(m.pausedAt, m.now)) : '') + '.' + (pause === 'Not known' ? ' ' + pauseWhy(m) + '.' : '') + '</p>';
 }
 
 /* The five steps of a job, one box each. */
@@ -2284,8 +2296,10 @@ function wrongHTML(v) {
 /* Your action: the merge command of a job that is ready to merge
  * (SF-READY-TO-MERGE-1), or why the job waits and where the owner acts.
  * copyFailed: the browser refused the clipboard, so the command is in a field
- * that the owner copies by hand. */
-function yourActionHTML(v, demo, copyFailed) {
+ * that the owner copies by hand. A merge that is Not known has no task on
+ * GitHub: a merge by hand there does not ask the guard. again: the page can
+ * read again. */
+function yourActionHTML(v, demo, copyFailed, again) {
   const m = v.ownerMerge, demoNote = words => (demo === true ? '<p class="quiet">' + esc(words) + '</p>' : '');
   if (!waitsForYou(v)) { return ''; }
   if (m && m.known) {
@@ -2294,9 +2308,14 @@ function yourActionHTML(v, demo, copyFailed) {
       (copyFailed ? '<label for="mergecommand">The browser did not copy the command. Copy it from this field.</label><input class="inp mono" type="text" id="mergecommand" readonly value="' + esc(m.command) + '">' : '') +
       demoNote(DEMO.readyToMerge), 'you need');
   }
-  const why = m ? readyWords(m) : v.ownerReason || (v.statusKnown ? 'The job waits for you. The status comment gives no reason.' : 'The job waits for you. The reason is Not known. ' + v.statusWhy);
+  if (m) {
+    const ticket = linkHTML(v.link, 'Open the job ticket on GitHub', demo);
+    return partOf('Your action', esc(readyWords(m)), '<p>Do not merge the pull request on GitHub. The guard does not check that merge.' + (demo === true || again === true ? '' : ' Reload the page to read the file again.') + '</p>' +
+      demoNote(DEMO.example) + '<p class="acts">' + (again === true ? '<button type="button" class="btn" data-a="read">Read again</button> ' : '') + (ticket || '') + '</p>', 'you need');
+  }
+  const why = v.ownerReason || (v.statusKnown ? 'The job waits for you. The status comment gives no reason.' : 'The job waits for you. The reason is Not known. ' + v.statusWhy);
   const link = linkHTML(v.link, 'Open the job ticket on GitHub', demo);
-  return partOf('Your action', esc(why), (demo === true ? demoNote(DEMO.yourAction) : '<p>Do this on GitHub.' + (m ? '' : ' Then remove the label factory:needs-owner from the job ticket.') + '</p>') +
+  return partOf('Your action', esc(why), (demo === true ? demoNote(DEMO.yourAction) : '<p>Do this on GitHub. Then remove the label factory:needs-owner from the job ticket.</p>') +
     (link ? '<p class="acts">' + link + '</p>' : ''), 'you need');
 }
 
@@ -2391,7 +2410,7 @@ function jobPage(v, m) {
   const head = '<div class="titles"><div><h1>' + esc(nameOf(v)) + '</h1><p class="ident"><span class="state' + (waitsForYou(v) || (v.stage === 'not-known' && !closed) ? ' you' : '') + '">' + esc(stateWords(v)) + '</span><span>Job ' + esc(v.issue) + '</span>' + (id ? '<span>' + esc(id) + '</span>' : '') + '</p></div>' + detailsButton(details) + '</div>' + stepsHTML(v);
   const story = historyHTML(v, m.entry, demo, now, details, m.event);
   const main = (closed ? partOf('Closed', 'The issue is closed. Its labels are from before it closed.', '<p>' + esc(lastLabelsWords(v)) + '.</p>') : '') +
-    wrongHTML(v) + yourActionHTML(v, demo, m.copyFailed === String(v.issue)) + (alone && !details ? '' : worker) + story;
+    wrongHTML(v) + yourActionHTML(v, demo, m.copyFailed === String(v.issue), m.readsAgain === true) + (alone && !details ? '' : worker) + story;
   if (!details) { return head + '<div class="one-col">' + main + '</div>'; }
   const link = (url, words) => linkHTML(url, esc(words), demo) || esc(words);
   return head + '<div class="two-col"><div>' + main +
@@ -2521,10 +2540,13 @@ function rulesPart(m) {
   const r = routingRows(m.entry), c = complexityRows(m.entry), v = versionLimitRows(m.entry), details = m.details === true;
   const bad = why => '<p>Not known. ' + esc(why) + '</p>', set = ok => (ok ? '' : ' Not set. The default applies.');
   const later = settingSets(m.entry, 'rules');
-  return partOf('Routing rules', 'The builder with the lowest order that is On and can take the job gets it.', '<p>A risky job goes only to a builder on your PC or in Anthropic\'s cloud. A feature goes to no builder. It waits for you.</p>' +
+  return partOf('Routing rules', 'The builder with the lowest order that is On and can take the job gets it.', '<p>A risky job goes only to a builder on your PC or in Anthropic\'s cloud. The builder must also run where the settings file lets the job&#39;s complexity run. A feature goes to no builder. It waits for you.</p>' +
       (r.known ? (r.rows.length ? setsHTML(r.rows.map(x => ({ name: (x.order === null ? 'Order Not known' : x.order) + '. ' + x.name, what: 'It can take: ' + (x.canDo.map(c => c[0].toLowerCase() + c.slice(1)).join(', ') || 'none') + '.' + (x.skipped ? ' ' + x.skipped : ''), value: x.skipped ? x.state : 'Gets jobs' })), details) : '<p>The registry names no builder.</p>') +
         (details ? '<p class="mono quiet">order, name, canDo, on, proof, ownerAcceptsUnproven</p>' : '') + fileHTML('registry') : bad(r.why))) +
-    partOf('Complexity of a job', '', c.known ? setsHTML(c.rows.map(x => ({ name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: x.places === null ? 'Not known' : x.places.concat(x.placesSet ? [] : ['Not set. The default applies.']) })), details) +
+    partOf('Complexity of a job', '', c.known ? setsHTML(c.rows.map(x => {
+      const places = x.places === null ? 'Not known' : x.places.concat(x.placesSet ? [] : ['Not set. The default applies.']);
+      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: places, html: '<small>Where a builder may run</small>' + valueHTML(places, details) };
+    }), details) +
       (details ? '<p class="mono quiet">complexity.simple.definition, complexity.simple.runsOn, complexity.complex.definition, complexity.complex.runsOn</p>' : '') + fileHTML('settings') : bad(c.why)) +
     partOf('Version rules', '', v.known ? '<p>The limits of one version. ' + esc(VALUE_WORDS.notUsed) + '.</p><table class="limits"><thead><tr><th scope="col">Limit</th><th scope="col">Patch</th><th scope="col">Minor</th></tr></thead><tbody>' +
       v.rows.map(x => '<tr><th scope="row">' + esc(x[0]) + (details ? '<small class="mono">versionLimits.patch.' + esc(x[3]) + ', versionLimits.minor.' + esc(x[3]) + '</small>' : '') + '</th><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>').join('') + '</tbody></table>' + setsHTML(later, details) + fileHTML('settings') : bad(v.why));
@@ -2533,11 +2555,13 @@ function rulesPart(m) {
 /* Settings, Repository: where the factory works, and its open pull requests. */
 function repositoryPart(m) {
   const s = docOf(m.entry, 'settings'), pub = s.known ? settingsRows(m.entry).rows.find(r => r[2] === 'release.publicRepository')[1] : 'Not known', prs = pullRows(m.entry);
+  // A job that the read holds opens; another number is text.
+  const job = n => (m.board.jobs.some(v => v.issue === n) ? '<button type="button" class="link" data-a="job" data-v="' + esc(n) + '">job ' + esc(n) + '</button>' : 'job ' + esc(n));
   const list = prs === null ? '<p>Not known. ' + esc(pullsWhyOf(m.entry)) + '</p>' : prs.length ? '<ul class="pulls">' + prs.map(x => '<li><b>' + (linkHTML(x.link, 'Pull request ' + esc(x.number), m.demo) || 'Pull request ' + esc(x.number)) + '</b> ' + esc(x.title) +
-    '<p class="quiet">' + esc((x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes job ' + x.closes.join(', ') + '. ' : '') + 'CI result runs: ' + x.runs + '. Mergeable: Not known.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
+    '<p class="quiet">' + (x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes ' + x.closes.map(job).join(', ') + '. ' : '') + esc('CI result runs: ' + x.runs + '. Mergeable: Not known.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
   return setsHTML([
     { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known', html: esc(m.entry ? m.entry.repository : 'Not known') + '<br><button type="button" class="link" data-open="picker">Choose a repository</button>' },
-    { name: 'Public repository', what: 'Each release goes here. The settings file names it.', value: pub, field: 'release.publicRepository' },
+    { name: 'Public repository', what: 'The settings file names this repository for a release.', value: pub, field: 'release.publicRepository' },
     { name: 'main', what: NOT_KNOWN_YET.main, value: 'Not known yet' },
     { name: 'Branches and worktrees', what: NOT_KNOWN_YET.worktrees, value: 'Not known yet' }
   ], m.details === true) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
@@ -2557,7 +2581,7 @@ function connectionsPart(m) {
 /* Settings, Pause. */
 function pausePart(m) {
   const what = m.demo === true ? DEMO.pauseChoose : m.sourceKind === 'server' ? 'Start-SfApp adds or removes the pause label on the control issue.' : 'Only the page of Start-SfApp can pause the factory.';
-  return setsHTML([{ name: 'The pause: ' + (m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known'), what: what + ' While the pause is On, the coordinator starts no worker, and the guard refuses each merge.', value: '',
+  return setsHTML([{ name: 'The pause: ' + (m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known'), what: (typeof m.paused === 'boolean' ? '' : pauseWhy(m) + '. ') + what + ' While the pause is On, the coordinator starts no worker, and the guard refuses each merge.', value: '',
     html: canPause(m) ? '<button type="button" class="btn" data-open="pause">' + (m.paused === true ? 'Remove the pause' : 'Pause') + '</button>' : 'Not possible here' }], m.details === true);
 }
 
@@ -2587,7 +2611,10 @@ function detailHTML(place, sel, m) {
   }
   if (sel === 'activity') { return activityPage(m); }
   if (sel && sel.startsWith('problem-')) { const r = problemRows(m).find(x => x.id === sel); if (r) { return problemPage(r, m); } }
-  if (!sel) { return '<p class="quiet">' + (place === 'history' ? 'No job ended in this read.' : 'No job is here now.') + '</p>'; }
+  if (!sel) {
+    return '<p class="quiet">' + (place === 'history' ? 'No job ended in this read.' : 'No job is here now.') + '</p>' +
+      (place === 'history' || m.board.jobs.some(isLive) ? '' : '<p>The coordinator makes a job ticket for each OPEN item file in docs/backlog on main. To add an item file, use a pull request.</p>');
+  }
   const v = m.board.jobs.find(j => String(j.issue) === sel);
   return v ? jobPage(v, m) : nkYet('Not known', 'The read holds no such job ticket.');
 }
@@ -2601,11 +2628,13 @@ const ui = {
   event: null, type: null, copyFailed: null, shown: 50, search: '',
   writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
   pausedAt: null, // when the app read ui.paused, in milliseconds
+  pauseTried: false, // an owner action ran for this choice of repository
   // The reads that the page starts by itself (SF-APP-ONE-JOB-1). serverRead is
   // the one read of Start-SfApp that runs; actions counts the owner actions.
   fresh: { running: false, fails: 0, less: 0, why: null, dueAt: null }, serverRead: null, actions: 0,
   // SF-APP-FIRST-LOAD-1: true from the first view until showRepository has
   // what the first read gave. While it is true, paint() keeps the first view.
+  // 'chosen': the read of another repository runs, and paint() says so.
   reading: false
 };
 
@@ -2623,19 +2652,21 @@ function modelNow() {
   };
   return {
     board, lists, entry: ui.entry, list: ui.list, repository: ui.repository, sourceKind: ui.source ? ui.source.kind : 'snapshot', now: Date.now(), demo: ui.demo, readsAgain: readsAgain(),
-    paused: ui.paused, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why,
+    paused: ui.paused, pauseTried: ui.pauseTried, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why,
     details: ui.open.includes('details'), event: ui.open.includes('event') ? ui.event : null, type: ui.open.includes('type') ? ui.type : null, copyFailed: ui.copyFailed
   };
 }
 
 /* The selection of one page: what the owner selected, else the first row. A
- * problem that went away is no selection. The first choice stays, so a new
- * read never moves the owner to another job. */
+ * problem that went away is no selection, and a number is one only on a page
+ * of jobs. The first choice stays, so a new read never moves the owner to
+ * another job. */
 function selectionOf(place, m) {
   const kept = ui.sel[place], rows = [].concat(...groupsOf(place, m).map(g => g.rows));
-  if (kept && (/^[0-9]+$/.test(kept) || rows.some(r => r.id === kept))) { return kept; }
+  const jobs = PLACES.find(p => p.key === place).find;
+  if (kept && ((jobs && /^[0-9]+$/.test(kept)) || rows.some(r => r.id === kept))) { return kept; }
   // With no job ticket read, the page itself says Not known and why.
-  ui.sel[place] = rows.length && (m.board.known || !PLACES.find(p => p.key === place).find) ? rows[0].id : null;
+  ui.sel[place] = rows.length && (m.board.known || !jobs) ? rows[0].id : null;
   return ui.sel[place];
 }
 
@@ -2644,6 +2675,7 @@ function paint(keep) {
   // SF-APP-FIRST-LOAD-1 (review): a new fragment while the first
   // read runs must not paint a page from empty state, which says Not known.
   // The first view stays; the read paints when it ends.
+  if (ui.reading === 'chosen') { paintReading(keep === true); return; }
   if (ui.reading) { return; }
   document.title = windowTitle(ui.repository);
   const m = modelNow(), sel = selectionOf(ui.place, m), place = PLACES.find(p => p.key === ui.place), at = id => document.getElementById(id);
@@ -2656,6 +2688,23 @@ function paint(keep) {
   at('work').className = 'work' + (ui.open.includes('detail') ? ' open' : '');
   put(at('detail'), '<div class="inner"><button type="button" class="btn back" data-close="detail">' + esc(place.back) + '</button>' + detailHTML(ui.place, sel, m) + '</div>');
   paintParts(keep === true);
+}
+
+/* The page while it reads another repository: what the app reads, as in the
+ * first view. The jobs of the old repository are gone, and nothing is Not
+ * known while the read runs (hard rule 13). */
+function paintReading(keep) {
+  document.title = windowTitle(ui.repository);
+  const m = modelNow(), at = id => document.getElementById(id);
+  put(at('nav'), navHTML(ui.place, 0));
+  put(at('tools'), toolsHTML(m));
+  put(at('bands'), bandsHTML(m));
+  at('find').hidden = !PLACES.find(p => p.key === ui.place).find;
+  put(at('rows'), ui.open.includes('search') ? searchHTML([], ui.search, ui.demo, true, null) : '');
+  put(at('foot'), '');
+  at('work').className = 'work open';
+  put(at('detail'), firstViewHTML(m.sourceKind === 'server' || m.demo ? m.sourceKind : 'chosen'));
+  paintParts(keep);
 }
 
 /* The parts that cover the page. */
@@ -2739,6 +2788,15 @@ function pick(sel) {
   if (el) { el.scrollTop = 0; if (isPhone() && typeof el.focus === 'function') { el.focus(); } }
 }
 
+/* Opens one job from another page, for example from its pull request in
+ * Settings. The button that was there is gone, so the job takes the focus. */
+function openJob(issue) {
+  go('jobs', issue);
+  if (isPhone()) { openPart('detail'); }
+  const el = document.getElementById('detail');
+  if (el && typeof el.focus === 'function') { el.focus(); }
+}
+
 /* Typing in Find a job looks at once; the field keeps the focus. */
 function onInput(ev) {
   const t = ev.target;
@@ -2786,6 +2844,7 @@ function onAction(a) {
   const name = a.getAttribute('data-a'), v = a.getAttribute('data-v');
   if (name === 'nav') { go(a.getAttribute('data-s')); return; }
   if (name === 'pick') { pick(v); return; }
+  if (name === 'job') { openJob(v); return; }
   if (name === 'copymerge') { return copyMergeCommand(); }
   if (name === 'details') { if (ui.open.includes('details')) { closePart('details'); } else { closeSelection(['event']); openPart('details'); } return; }
   if (name === 'event' || name === 'type') { toggle(name, v); return; }
@@ -2961,23 +3020,34 @@ async function showRepository(source, list, name) {
   ui.entry = null;
   // The pause was read for the choice before this one. The demo holds its own.
   if (!ui.demo) { ui.paused = null; ui.pausedAt = null; }
+  ui.pauseTried = false;
   // A read that runs for the choice before this one changes nothing now.
   ui.fresh = { running: false, fails: 0, less: 0, why: null, dueAt: null };
   // Another repository has other jobs: only the first choice of the address stays.
-  if (!ui.reading) { ui.sel = { jobs: null, backlog: null, releases: null, history: null, settings: ui.sel.settings }; closeSelection(['details', 'event', 'type', 'detail']); }
+  const first = ui.reading === true;
+  if (!first) { ui.sel = { jobs: null, backlog: null, releases: null, history: null, settings: ui.sel.settings }; closeSelection(['details', 'event', 'type', 'detail']); }
   const fresh = ui.fresh;
   ui.readWhy = list && list.result !== 'ok' ? list.reason : null;
   if (name) {
-    const read = await source.readRepository(name);
+    if (!first) { ui.reading = 'chosen'; repaint(); }
+    let read;
+    try {
+      read = await source.readRepository(name);
+    } catch (e) {
+      // startPage() says why the first read stopped. No other read may leave
+      // the page with a read that runs for ever.
+      if (first) { throw e; }
+      read = { result: 'not-known', reason: REFRESH.stopped };
+    }
+    // The owner chose again: the read of that choice paints the page.
+    if (ui.fresh !== fresh) { return; }
     ui.entry = read.result === 'ok' ? read.repository : null;
     ui.readWhy = read.result === 'ok' ? null : read.reason;
   }
   // The read ended: from here paint() shows what it gave (SF-APP-FIRST-LOAD-1).
   ui.reading = false;
-  if (ui.fresh === fresh) {
-    fresh.fails = ui.entry ? 0 : 1;
-    fresh.dueAt = Date.now() + refreshWait(ui.entry, fresh.fails);
-  }
+  fresh.fails = ui.entry ? 0 : 1;
+  fresh.dueAt = Date.now() + refreshWait(ui.entry, fresh.fails);
   paint();
 }
 
@@ -3033,7 +3103,7 @@ async function onClick(ev) {
     pause.alone = !ui.writes.length;
     ui.writes.push(pause);
     ui.actions++;
-    if (!ui.demo) { ui.paused = null; }
+    if (!ui.demo) { ui.paused = null; ui.pauseTried = true; }
     closePart('toast'); // the message can still say the old pause
     paint();
     let answer;

@@ -76,6 +76,7 @@ test('from the click to the answer the bar says Not known, then the pause read b
   const write = choose('pause');
   eq(page.writes.map(w => [w.url, w.action]), [['api/action', 'pause']], 'one write');
   eq(bar(page), 'Not known', 'while the write runs');
+  ok(page.els.foot.innerHTML.includes('Not known. Not read after the last action.'), 'and why');
   ok(page.els.parts.innerHTML.includes('Start-SfApp writes to GitHub.'), 'the part says that the write runs');
   page.writes[0].answer(ON);
   await write;
@@ -208,8 +209,10 @@ test('another repository or source starts at Not known', async () => {
   for (const [kind, name] of [['server', 'contoso/other'], ['snapshot', 'contoso/target'], ['live', null]]) {
     const page = openPage(true);
     eq(bar(page), 'On', kind + ': before');
+    global.ui.pauseTried = true;
     await app.showRepository(source(kind), LIST, name);
     eq(bar(page), 'Not known', kind + ': after');
+    ok(page.els.foot.innerHTML.includes('Not known. Not read yet.'), kind + ': why, with no action of before');
   }
 });
 

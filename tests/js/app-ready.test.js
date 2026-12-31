@@ -162,6 +162,27 @@ for (const [name, change] of REFUSED) {
   });
 }
 
+// Fix round of SF-APP-DESIGN-A-1: one sentence was shared by two states. "Do
+// this on GitHub" is right for a job that waits, and wrong here: it can lead
+// the owner to merge by hand, and no guard checks that merge.
+test('a merge that is Not known tells the owner to read again and not to merge on GitHub; a job that waits says what to do there', () => {
+  const entry = ready(with1(COMMAND + ' -Force')), at = extra => app.yourActionHTML(viewOf(entry), extra.demo === true, false, extra.again === true);
+  for (const again of [true, false]) {
+    const html = at({ again });
+    ok(!html.includes('Do this on GitHub') && !html.includes('factory:needs-owner'), 'no task that is not there');
+    ok(html.includes('Do not merge the pull request on GitHub. The guard does not check that merge.'), 'what not to do');
+    eq(/data-a="read">Read again</.test(html), again, 'the button, only when the page can read again');
+    eq(html.includes('Reload the page to read the file again.'), !again, 'the way for a file');
+  }
+  ok(app.jobPage(viewOf(entry), modelOf(app, entry, { readsAgain: true })).includes('data-a="read">Read again<'), 'the job view gives it what it needs');
+  const demo = at({ demo: true, again: false });
+  ok(demo.includes('This is an example.') && !demo.includes('act on this job on GitHub'), 'the demo does not send the owner to GitHub either');
+  const waits = viewOf(ready(p => { p.doc.ownerMerge = null; p.job.labels.push('factory:needs-owner'); }));
+  const html = app.yourActionHTML(waits, false, false, true);
+  ok(html.includes('<p>Do this on GitHub. Then remove the label factory:needs-owner from the job ticket.</p>'), 'a job that waits for the owner');
+  ok(!html.includes('Do not merge') && !html.includes('Read again'), 'and not the words of the merge');
+});
+
 test('a pull request of the job that is Not known and one that is another have their own reasons', () => {
   const why = change => viewOf(ready(change)).ownerMerge.why;
   eq(why(p => { delete p.job.pullRequest; }), 'The app does not know the pull request of this job.', 'Not known');

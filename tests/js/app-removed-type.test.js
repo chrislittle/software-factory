@@ -73,6 +73,12 @@ test('the opened work type says the slots in use, or that they are Not known', (
   ok(!/Slots in use \d/.test(lost), 'no count');
 });
 
+test('a limit above 8 still says how many slots are in use', () => {
+  const e = entryOf({ running: { 'claude-code-pc-builder': 2 } });
+  for (const t of e.registry.document.workTypes) { if (t.limit && t.limit.scope === 'shared') { t.limit.max = 12; } }
+  ok(app.detailHTML('settings', 'work-types', modelOf(app, e, { type: 'claude-code-pc-builder' })).includes('<dd>2 of 12</dd>'), 'the known count');
+});
+
 test('a closed job ticket uses no slot, and a job with no work type label counts by its status', () => {
   const e = entryOf({ issues: [['factory:building', 'worker:old-pc-builder', 'round:1'], ['factory:building', 'round:1']] });
   e.jobs[0].open = false;

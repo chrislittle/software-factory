@@ -133,6 +133,84 @@ test('a dialog takes the focus when it opens, and a new read does not move it', 
   eq(first.focused, 1, 'a read paints, and the focus stays where the owner put it');
 });
 
+test('"It closes job N" of a pull request opens that job, and is text when the read does not hold it', () => {
+  for (const phone of [false, true]) {
+    const p = setup(phone), pull = global.ui.entry.pullRequests.find(x => x.state === 'open' && x.closesIssues.length), n = pull.closesIssues[0];
+    pull.closesIssues = [n, 9999];
+    p.click({ 'data-a': 'nav', 'data-s': 'settings' });
+    p.click(pick('repository'));
+    ok(p.els.detail.innerHTML.includes('It closes <button type="button" class="link" data-a="job" data-v="' + n + '">job ' + n + '</button>, job 9999.'), 'the sentence, with its button');
+    p.click({ 'data-a': 'job', 'data-v': String(n) });
+    ok(p.els.detail.innerHTML.includes('<span>Job ' + n + '</span>'), 'the job is open');
+    eq([global.ui.place, global.ui.sel.settings, global.window.location.hash, p.els.work.className], ['jobs', 'repository', '#jobs/' + n, phone ? 'work open' : 'work'], 'the page, the part of Settings that stays, the address, the phone');
+    ok(p.els.detail.focused > 0, 'the focus goes to the job');
+    if (phone) { p.escape(); eq(p.els.work.className, 'work', 'Escape goes back to the list'); }
+  }
+});
+
+// ---- another repository ------------------------------------------------------------
+
+/* Two repositories that both have a job 109, with another title. */
+const TWO = { result: 'ok', reason: null, repositories: [DEMO.repository, 'contoso/other'] };
+function other() {
+  const e = JSON.parse(JSON.stringify(DEMO));
+  e.repository = 'contoso/other';
+  e.jobs.find(j => j.issue === 109).title = 'APP-99: the job of the other repository';
+  return e;
+}
+const switchTo = (readRepository, kind) => app.showRepository({ kind: kind || 'snapshot', readRepository }, TWO, 'contoso/other');
+
+test('another repository starts with its own first row, also when it has a job with the same number', async () => {
+  const p = setup(false);
+  p.click(pick(109));
+  p.click({ 'data-a': 'details' });
+  await switchTo(async () => ({ result: 'ok', reason: null, repository: other() }));
+  eq(global.ui.sel.jobs === '109', false, 'the number of the old job is no selection now');
+  ok(!p.els.detail.innerHTML.includes('<span>Job 109</span>') && p.els.detail.innerHTML.includes('>Show details<'), 'the first row, in its simple view');
+  p.click(pick(109));
+  ok(p.els.detail.innerHTML.includes('the job of the other repository'), 'job 109 is the one of the other repository');
+});
+
+test('while another repository is read, no job of the old one stays on the page', async () => {
+  for (const [kind, words] of [['snapshot', 'The app reads the repository'], ['server', 'Start-SfApp reads GitHub']]) {
+    const p = setup(false);
+    p.click(pick(109));
+    let end = null;
+    const read = switchTo(() => new Promise(r => { end = r; }), kind);
+    ok(p.els.detail.innerHTML.includes(words) && p.els.detail.innerHTML.includes('class="readbox"'), kind + ': the words of a read that runs');
+    const all = ['nav', 'bands', 'rows', 'foot', 'detail'].map(id => p.els[id].innerHTML).join('');
+    ok(!/data-a="pick"|Not known|Job 109/.test(all), kind + ': no old job, and nothing is Not known yet');
+    ok(p.els.tools.innerHTML.includes('contoso/other'), 'the new repository');
+    p.type('export');
+    ok(p.els.rows.innerHTML.includes(global.SEARCH_WORDS.reading), 'the search says that the read runs');
+    p.type('');
+    p.click({ 'data-a': 'nav', 'data-s': 'history' });
+    ok(/aria-current="page">History</.test(p.els.nav.innerHTML) && p.els.detail.innerHTML.includes('class="readbox"'), 'another page keeps the words, and the top bar follows');
+    end({ result: 'ok', reason: null, repository: other() });
+    await read;
+    ok(p.els.rows.innerHTML.includes('Activity') && !p.els.detail.innerHTML.includes('class="readbox"'), 'then the page of the new repository');
+  }
+});
+
+test('a read of another repository that stops with an error says Not known, never a read that runs for ever', async () => {
+  const p = setup(false);
+  await switchTo(async () => { throw new Error('planted'); });
+  ok(p.els.detail.innerHTML.includes('Not known') && p.els.detail.innerHTML.includes(global.REFRESH.stopped), 'Not known, with why');
+  ok(!p.els.detail.innerHTML.includes('class="readbox"'), 'no read runs');
+});
+
+test('the answer of an older choice never shows under the newer repository', async () => {
+  const p = setup(false), ends = [];
+  const read = () => new Promise(r => { ends.push(r); });
+  const first = switchTo(read), second = app.showRepository({ kind: 'snapshot', readRepository: read }, TWO, DEMO.repository);
+  ends[0]({ result: 'ok', reason: null, repository: other() });
+  await first;
+  ok(p.els.detail.innerHTML.includes('class="readbox"') && global.ui.entry === null, 'the newer read still runs');
+  ends[1]({ result: 'ok', reason: null, repository: JSON.parse(JSON.stringify(DEMO)) });
+  await second;
+  eq(global.ui.entry.repository, DEMO.repository, 'the newer choice');
+});
+
 test('Read again starts one read, and says why when the last one is new', () => {
   let reads = 0;
   const server = readAt => {
