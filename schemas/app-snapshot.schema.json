@@ -95,7 +95,7 @@
         "commit": { "description": "started: the start commit. verdict: the commit that the worker reviewed.", "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ] },
         "tests": { "description": "ended only: the text after Tests: in the end record. It is the worker's own, untrusted text.", "type": ["string", "null"], "maxLength": 300 },
         "session": { "description": "The page of the worker's session on claude.ai, or null when the claim comment names none.", "type": ["string", "null"], "pattern": "^https://claude\\.ai/code/session_[A-Za-z0-9]{8,128}$" },
-        "model": { "description": "The Claude model that the worker's session used at its start, from the claim comment, or null when the claim comment names none (SF-MODEL-NEWEST-1). Only a worker in Anthropic's cloud names it.", "type": ["string", "null"], "maxLength": 64, "pattern": "^claude(-[a-z0-9]+)+$" },
+        "model": { "description": "The Claude model that the worker's session used at its start, from the claim comment, or null when the claim comment names none (SF-MODEL-NEWEST-1). Only a worker in Anthropic's cloud names it.", "type": ["string", "null"], "maxLength": 64, "pattern": "^claude(-[a-z0-9]+)+(?![\\s\\S])" },
         "findings": { "description": "verdict only: null when the factory cannot count the findings.", "type": ["array", "null"], "items": { "$ref": "#/$defs/finding" } },
         "facts": {
           "description": "sorted only: the decider's four answers (schema job-facts-answer).",

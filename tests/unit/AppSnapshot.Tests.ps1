@@ -130,7 +130,7 @@ Describe 'app snapshot: the schema refuses what it must' {
         @{ What = 'a not-known document with no reason'; Change = { param($d) $d.repositories[0].registry.reason = $null } }
         @{ What = 'a none status with a document'; Change = { param($d) $d.repositories[0].jobs[3].status.document = @{ schemaVersion = 1 } } }
         @{ What = 'a field it does not know on a job'; Change = { param($d) $d.repositories[0].jobs[0]['stage'] = 'review' } }
-        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 4 } }
+        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 5 } }
         @{ What = 'version 2, which has no events'; Change = { param($d) $d.schemaVersion = 2 } }
         @{ What = 'a job with no events field'; Change = { param($d) $d.repositories[0].jobs[0].Remove('events') } }
         @{ What = 'an event of a kind that nobody writes'; Change = { param($d) $d.repositories[0].jobs[0].events[0].kind = 'merged' } }
