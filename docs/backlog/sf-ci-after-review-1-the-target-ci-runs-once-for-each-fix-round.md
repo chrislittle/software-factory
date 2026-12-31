@@ -102,7 +102,7 @@ pull request after the verdict), `CloudWorkerRoutine.Tests.ps1`,
 `CloudReviewerRoutine.Tests.ps1`, `RecordWrite.Tests.ps1`,
 `WorkerJobText.Tests.ps1` and `app-one-job.test.js`.
 
-Mutation checks: @N@ applied, @N@ caught. The guard's own tests hold "no merge
+Mutation checks: 43 applied, 43 caught (four survived at first, and each got a test). The guard's own tests hold "no merge
 with no `CI result` on the exact commit" (`Guard` tests, not changed).
 
 Not done here:
