@@ -5,32 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Software Factory</title>
 <!--
-  The Software Factory app (design section 11; SF-APP-1, SF-APP-LOCAL-1, and
-  SF-APP-MOCKUP-1: the layout, look and navigation of the approved mock-up).
+  The Software Factory app (design section 11). SF-APP-DESIGN-A-1: five
+  pages, a list on the left and what is open on the right, a simple view first
+  and the rest under Show details. The names come from docs/app-names.md.
 
   DESIGN RULE 1: the app is only the user interface. It reads state and shows
   it. Nothing that moves a job runs here, and the factory runs the same with
   the app closed. The one write is the pause, and only when Start-SfApp serves
   the page (SF-APP-LOCAL-1, design section 11, The local server):
   Start-SfApp makes the GitHub call. SF-APP-ACTIONS-1 adds the other owner
-  actions; until then the page shows no button for them, or a disabled one
-  with the reason.
+  actions; until then the page shows no button for them, and says what the
+  owner does on GitHub.
 
-  REAL DATA ONLY (SF-APP-MOCKUP-1). Every number and state on screen comes
+  REAL DATA ONLY (SF-APP-MOCKUP-1). Every number and state of the page comes
   from the app snapshot (schemas/app-snapshot.schema.json). A part that the
   snapshot cannot fill says "Not known" or "Not known yet" with why, never
   example data (hard rule 13). The one exception is the demo mode
   (SF-APP-DEMO-1, design section 11): with ?demo in the address the page
-  shows the example data of src/app/demo, says so on every screen, sends no
+  shows the example data of src/app/demo, says so on every page, sends no
   owner action, and its pause changes only this page.
 
   Every read that leaves the page lives in external/data.js (CLAUDE.md hard
-  rule 2). This page holds the screens and plain functions that the node tests
+  rule 2). This page holds the pages and plain functions that the node tests
   in tests/js lift and run (tests/js/_harness.js): each function that a test
   lifts starts at the left edge and ends with a brace at the left edge, and
   each table a test lifts is a const whose last line is "};" or "];".
 
-  The fonts: the mock-up names IBM Plex. Start-SfApp's Content-Security-Policy
+  The fonts: the design names IBM Plex. Start-SfApp's Content-Security-Policy
   loads no font from the web (default-src 'none'), so the page asks for IBM
   Plex only when it is installed on the PC, then the system fonts
   (SF-APP-FONTS-1).
@@ -252,7 +253,7 @@ const STAGE_ORDER = [
   'to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped'
 ];
 
-/* The words for each state on screen. A label name never goes into a sentence
+/* The words for each state. A label name never goes into a sentence
  * as it is (owner-words skill). */
 const STATE_WORDS = {
   'to-sort': 'To sort', ready: 'Ready', building: 'Building', review: 'Review', ci: 'CI', merged: 'Merged',
@@ -283,7 +284,7 @@ const RUN_WORDS = {
   }
 };
 
-/* The name of each source on screen. */
+/* The name of each source. */
 const SOURCE_WORDS = {
   snapshot: 'Snapshot file',
   server: 'Start-SfApp on this PC',
@@ -311,7 +312,7 @@ const SEARCH_WORDS = {
 };
 
 /* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode): the
- * notice at the top of every screen, and the words of the pause, which
+ * notice at the top of every page, and the words of the pause, which
  * changes only this page. */
 const DEMO = {
   notice: 'Demo: example data. Nothing here reads or writes GitHub.',
@@ -384,7 +385,7 @@ const RUNS_ON_WORDS = {
   'to-prove': 'Not measured yet'
 };
 
-/* The roles of the work-types schema, grouped as the Work types screen shows
+/* The roles of the work-types schema, grouped as the page Work types shows
  * them. */
 const ROLE_GROUPS = [
   { key: 'builder', label: 'Builders', roles: ['builder'] },
@@ -437,8 +438,8 @@ const RISKY_PATH_FLOOR = [
   '.mcp.json', '.cursor/**', '.agents/**', '.codex/**', '.windsurfrules', '.windsurf/**', '.devin/**'
 ];
 
-/* The words of the risky paths, the same on the Settings screen and the
- * Routing rules screen. A path that needs the layer-2 scan needs the security
+/* The words of the risky paths, the same in each part of
+ * Settings. A path that needs the layer-2 scan needs the security
  * pass too (the module's Test-SfRiskyPath). So the first row names one list of
  * the settings file, and its words for an empty list name what still needs the
  * security pass. They are true whatever the layer-2 list holds. */
@@ -470,7 +471,7 @@ const NOT_KNOWN_YET = {
   itemFile: 'The item file: Not known yet. The snapshot holds the item ID only, not the file name.'
 };
 
-/* The files that hold what the Set up screens show (SF-APP-HONEST-1). The app
+/* The files that hold what Settings shows (SF-APP-HONEST-1). The app
  * changes neither: it can only pause and resume (schemas/app-action). */
 const VALUE_FILES = {
   settings: '.factory/settings.json',
@@ -896,7 +897,7 @@ function ownerMergeOf(job, st, doc, pulls, repository) {
 
 /* True when the owner must act on a job that is open: the label "Waits for the
  * owner", or a merge command (SF-READY-TO-MERGE-1), also one that is Not known.
- * Your actions, the Live view, the job view and each count read this one
+ * Your actions, the lists, the job view and each count read this one
  * answer. */
 function waitsForYou(v) {
   return v.open !== false && (v.needsOwner || !!v.ownerMerge);
@@ -1178,8 +1179,8 @@ function lastLabelsWords(v) {
   return 'Last labels: ' + STATE_WORDS[v.stage] + (v.needsOwner ? ', waits for the owner' : '');
 }
 
-/* The limit line and the slots of one builder station (the mock-up's
- * "Running now", here "Jobs at Build", and its pips). running: the open jobs at Build of this work
+/* The limit line and the slots of one builder, for its
+ * "Slots in use". running: the open jobs at Build of this work
  * type. A shared limit counts every work type of its group. With no registry
  * the limit is Not known, and no slot is drawn. A job on a type that is not a
  * builder in the registry can use a slot of a shared limit, so the free slots
@@ -1235,7 +1236,7 @@ function isBuilder(t) {
   return Array.isArray(t.roles) && t.roles.includes('builder');
 }
 
-/* The Work types screen: the registry, grouped by role, with the open jobs
+/* The page Work types: the registry, grouped by role, with the open jobs
  * that each work type holds now. */
 function workTypeRows(entry, board) {
   const reg = registryOf(entry);
@@ -1273,7 +1274,7 @@ function workTypeRows(entry, board) {
  * takes every job with no special need; "None" beside "Gets jobs" read as
  * "takes no job" (review round 2 of SF-JOB-FACTS-1). Only a builder gets a job
  * from routing: a work type that is not a builder keeps an empty list, and
- * the work type panel says why. A builder whose place may not take a risky
+ * the opened work type says why. A builder whose place may not take a risky
  * job never gets one, so its list shows no risky job, whatever canDo says
  * (SF-ROUTE-BUILDER-HOST-1). */
 function canDoWords(list, builder, runsOn) {
@@ -1364,7 +1365,7 @@ function trustedSourceWords(x) {
   return wordOf(SOURCE_KIND_WORDS, t.kind) + ': ' + textWord(t.login) + ', ' + by;
 }
 
-/* The Settings screen: the settings file, one row for each fact: [words,
+/* The settings file, one row for each fact: [words,
  * value, field]. A value is text, or a list with one line for each entry. A
  * required value that is missing, and a value of a wrong form, is Not known.
  * A field that the file may leave out says "Not set" (SF-APP-HONEST-1). */
@@ -1421,7 +1422,7 @@ function settingsRows(entry) {
   return { known: true, why: null, rows };
 }
 
-/* The Version rules screen: the limits of each version from the settings
+/* The version rules: the limits of each version from the settings
  * file: [words, patch, minor, field]. A limit the file does not give is Not
  * set. The reader has a default, but no code uses a limit yet (SF-VERSIONS-1),
  * so the page claims none. */
@@ -1490,7 +1491,7 @@ function searchFacts(board, entry, q) {
   };
 }
 
-/* ---- The screens. Each takes one model and gives HTML; nothing here reads
+/* ---- The pages. Each takes one model and gives HTML; nothing here reads
  * the page or GitHub. ---- */
 
 /* The notice of the demo mode, in the band on every page and in each dialog (SF-APP-DEMO-1). */
@@ -1507,7 +1508,7 @@ function firstViewHTML(kind) {
   return '<div class="readbox" role="status"><b>' + esc(words[0]) + '</b><p>' + esc(words[1]) + '</p></div>';
 }
 
-/* Where a job is, as the mock-up's job view says it: the stage and the
+/* Where a job is, as the details of a job say it: the stage and the
  * station. A closed issue is closed, whatever labels it kept. */
 function whereWords(v, entry) {
   if (v.open === false && isOpenStage(v.stage)) { return 'Closed'; }
@@ -1781,7 +1782,7 @@ function readyWords(m) {
 
 /* True when a job matches the words of Find a job: its name, item ID, number
  * and pull requests, and also its state, its builder, its round and "Risky
- * path", which the filters of the old screens gave. */
+ * path", in place of a filter for each. */
 function matchJob(v, words, entry) {
   const q = typeof words === 'string' ? words.trim().toLowerCase() : '';
   if (!q) { return true; }
@@ -2245,8 +2246,7 @@ function bandsHTML(m) {
 }
 
 /* The foot of the list, on every page: the source, the age of the read, and
- * the pause. The pause is Not known
- * until Start-SfApp answers an action, and again while an action runs or after
+ * the pause. The pause is Not known until Start-SfApp answers an action, and again while an action runs or after
  * the owner applies a repository, also the same one (SF-APP-PAUSE-STATE-1). */
 function footHTML(m) {
   const source = SOURCE_WORDS[m.sourceKind] || SOURCE_WORDS.snapshot, readAt = m.entry ? m.entry.readAt : null;
@@ -2641,7 +2641,7 @@ function selectionOf(place, m) {
 
 /* keep true: a read painted, not the owner. The focus then does not move. */
 function paint(keep) {
-  // SF-APP-FIRST-LOAD-1 (review): a resize or a new fragment while the first
+  // SF-APP-FIRST-LOAD-1 (review): a new fragment while the first
   // read runs must not paint a page from empty state, which says Not known.
   // The first view stays; the read paints when it ends.
   if (ui.reading) { return; }
@@ -3020,7 +3020,7 @@ async function onClick(ev) {
   const act = t.closest('[data-action]');
   if (act && ui.pause && ui.pause.state === 'choose') {
     // The part can close (Close or Escape) while Start-SfApp writes: then
-    // the answer is not shown, and the status bar stays Not known.
+    // the answer is not shown, and the pause stays Not known.
     const pause = ui.pause;
     pause.state = 'sending';
     // SF-APP-PAUSE-STATE-1: a write can change the pause at any time until it
@@ -3052,14 +3052,14 @@ async function onClick(ev) {
     pause.state = 'answer';
     pause.answer = answer;
     paintParts();
-    // The status bar shows the pause that Start-SfApp read back, and only
+    // The foot and the band show the pause that Start-SfApp read back, and only
     // that: an answer with no pause read leaves it Not known. Start-SfApp
     // answers for its own repository, so another source stays Not known.
     const read = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
     ui.paused = ui.demo || (ui.source && ui.source.kind === 'server') ? read : null;
     ui.pausedAt = ui.paused === null ? null : Date.now();
-    // The status bar shows the new pause at once (SF-APP-DEMO-1: the demo
-    // switches between paused and running, and the bar must follow).
+    // The page shows the new pause at once (SF-APP-DEMO-1: the demo
+    // switches between paused and running, and the page must follow).
     paint();
     showToast(pauseToastText(read, ui.demo));
     return;
@@ -3110,7 +3110,7 @@ async function start() {
   // never Not known: a read that runs is not unknown. Every read ends at its
   // time limit, and showRepository then paints what was read, or Not known.
   // Until the read ends, paint() keeps this view: the listeners below can
-  // fire while the read runs (a resize, a new fragment).
+  // fire while the read runs (a new fragment).
   ui.reading = true;
   document.getElementById('detail').innerHTML = firstViewHTML(firstSourceKind(window.location));
   if (ui.demo) { document.getElementById('bands').innerHTML = bandsHTML({ demo: true }); }

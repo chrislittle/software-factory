@@ -8331,8 +8331,9 @@ left. What the owner selects in the list is open on the right.
 - The field Find a job is on Jobs, Backlog and History. It looks in all job
   tickets: name, item ID, number, pull request, state, builder, round and
   "risky path".
-- The foot of the list says the source, the age of the read, a failed newest
-  read with its reason, and the pause.
+- The foot of the list says the source, the age of the read, and the
+  pause. A newest read that failed has a band under the top bar, with its
+  reason, on each page.
 - The top bar holds the repository and the button Pause. A band under it says
   that the factory is paused, and has the button Remove the pause.
 - At 860 pixels or less, the page shows the list or what is open, never both.
@@ -8537,8 +8538,8 @@ source Start-SfApp only. A snapshot file and the demo do not change.
   the newest read failed, and why. When 3 such reads gave an answer, the
   page shows the newest answer, with its parts that are Not
   known. So one part that GitHub refuses does not keep the page old.
-- The button "Read again" starts a read at once. It does nothing when the last
-  read is less than 30 seconds old.
+- The button "Read again" starts a read at once. When the last read is
+  less than 30 seconds old, no read starts, and a message says so.
 - A new view keeps what is selected, what is open, the place on the page, the
   focus and the typed text.
 
