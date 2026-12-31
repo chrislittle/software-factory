@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-31 by SF-APP-ONE-JOB-1. Kind: design.
 
-> **Open board** | Open work | 163 | **SF-APP-UX-REVIEW-1** | **The main screen of the app is busy and confusing. The owner wants the clear, simple quality of the job panel on each screen** |
+> **Open board** | Open work | 163 | **SF-APP-UX-REVIEW-1** | **The app has the design that the owner approved. The owner did not walk its pages with real data yet** |
 
 ## What is wrong
 
@@ -26,9 +26,8 @@ What the owner said about each screen:
 
 1. Open the app with `Start-SfApp` on a target that has a real job. The demo
    is not enough: its data has no surprise.
-2. Walk each screen with the owner: Live view, Backlog, Versions, Releases,
-   Repository, History, Trends, Work types, Routing rules, Version rules,
-   Compute, Connections and Settings.
+2. Walk each page with the owner: Jobs, one job and its details, Backlog,
+   Releases, History, and the nine parts of Settings.
 3. Write down in this item each part that confuses the owner, in the owner's
    own words, and what the owner wanted to know there.
 4. Make a picture of each change. The owner approves it before a build.
@@ -36,8 +35,14 @@ What the owner said about each screen:
 
 ## What it must prove
 
-- This item names each screen, and what the owner said about it, or that
+- This item names each page, and what the owner said about it, or that
   nothing confuses the owner there.
 - Each change has a picture that the owner approved, with its date, before
   its code.
 - Each approved picture has its own item. No change is only in this file.
+
+## Added 2026-12-31 (SF-APP-DESIGN-A-1)
+
+The owner approved design A after four rounds of pictures, and
+SF-APP-DESIGN-A-1 built it. The 13 screens are five pages now. What is left is
+the walk with a target that has real jobs.

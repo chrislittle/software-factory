@@ -15,7 +15,7 @@ them.
 ## The approach (recommended 2026-11-30, the owner's to confirm when the freeze ends)
 
 The `.factory/` files stay the only source. The app gets a "Propose a change"
-dialog on the Settings, Work types, Routing rules and Version rules screens:
+dialog in Settings: Work types, Rules, and the parts of the settings file:
 
 - fixed fields only (on or off, order, limit, model and effort from an
   allowed list, version in work, version limits, the definitions of

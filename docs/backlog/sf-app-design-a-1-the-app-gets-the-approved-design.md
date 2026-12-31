@@ -120,7 +120,7 @@ bar and of the job panel. "Details" is what Show details opens.
 | Connections | Source, five reads with time and reason, coordinator, counts | Settings, Connections |
 | Connections | How the page reads again; sign-ins, Not known yet | Settings, Connections |
 | Settings | The pause and its button | Settings, Pause |
-| Settings | Merge: who merges, merge call | Settings, Merging |
+| Settings | Merge: who merges, merge call | Settings, Merge |
 | Settings | Owners, trusted sources, control issue, gaming check, test record | Settings, Safety |
 | Settings | Lock issue, Azure region of the coordinator | Settings, Connections |
 | Settings | Version in work, release workflow, later steps | Releases |

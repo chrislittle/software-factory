@@ -39,17 +39,10 @@ Two things can go wrong:
   local file, or `Start-SfApp -Demo`), with a planted test.
 - One run of the tool on a changed screen gives a new picture, and the
   owner sees the change in the pull request.
-- `docs/images/guide/routing-rules.png` shows the Routing rules screen
-  after SF-ROUTE-BUILDER-HOST-1: the risky job sentence, and the complex
-  places of the PC and Anthropic's cloud.
-- Every picture that SF-APP-HONEST-1 (2026-12-24) left out of date shows the
-  screen of today: `live-view.png`, `versions.png`, `releases.png`,
-  `repository.png`, `work-types.png`, `work-type-panel.png`,
-  `routing-rules.png`, `version-rules.png`, `compute.png`, `settings.png` and
-  `job-panel.png`. Those screens now name the file and the field of each
-  value, and say which values the factory does not use yet.
-- Every picture shows the words of SF-APP-WORDS-1 (2026-12-24). The top bar
-  says "In work" and "The example data has the date", where each picture of a whole
-  screen says "Working on" and "The example data is dated". A builder station
-  says "Jobs at Build", the Versions screen says "In work", and the pause
-  dialog says that the factory does not merge while the label is there.
+
+## Changed 2026-12-31 (SF-APP-DESIGN-A-1)
+
+The app has five pages now, so each picture is new: 19 pictures, made again by
+hand from the demo, in the light theme. The old pictures, and the list of those
+that were out of date, are gone. The tool is still not there, and no test sees a
+picture that is old.

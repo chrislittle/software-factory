@@ -46,8 +46,9 @@ runs. If it cannot, remove the check.
 - **The factory's own nouns** (from `docs/design.md`): job, job ticket,
   backlog item, item file, work type, step table, guard, decider, coordinator,
   builder, reviewer, security reviewer, cloud scheduled task, round, version, Must, May,
-  feature, parent, child item, Your actions, Problems, Activity, Live view,
+  feature, parent, child item, Your actions, Problems, Activity, In work,
   Not known, Waits for the owner. A new noun goes into `docs/design.md` first.
+  `docs/app-names.md` lists each name of the app and the wrong names.
 - **The loop terms** (design section 3b, from the source it names): inner
   loop, seam, outer loop, memory loop, verifier, fingerprint, feedback
   source, memory note, proposed rule, judgement question. "Worker agent" is

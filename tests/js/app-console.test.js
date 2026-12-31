@@ -246,7 +246,44 @@ test('a pull request whose CI result runs read failed shows Not known, and one w
   eq(rows.map(r => [r.number, r.runs]), [[open[0].number, 'Not known'], [open[1].number, 'None yet']], 'null is Not known; an empty list is None yet');
 });
 
-// ---- Set up screens from the registry and the settings file ---------------------------
+// ---- a part whose own read failed (SF-APP-ACTIVITY-NOT-KNOWN-1, SF-APP-PULLS-HEADING-1, SF-APP-ITEM-WORDS-1) ----
+
+test('Activity says that the merges are Not known, with why, when the read of the pull requests failed', () => {
+  const page = change => { const e = repo(true); change(e); return app.detailHTML('history', 'activity', modelOf(e)); };
+  const failed = page(e => { e.pullRequests = null; e.reads.pullRequests = { result: 'failed', readAt: e.readAt, reason: 'GitHub answered HTTP 502.' }; });
+  ok(failed.includes('The merges: Not known') && failed.includes('GitHub answered HTTP 502.'), 'Not known, with why');
+  ok(/The guard|Job #/.test(failed), 'the status comments still show');
+  ok(!page(() => { }).includes('The merges: Not known'), 'a read that worked');
+  const none = page(e => { e.pullRequests = []; e.jobs.forEach(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }); });
+  ok(none.includes('The app read no status comment and no merge.') && !none.includes('The merges: Not known'), 'a read with no merge');
+  const nothing = page(e => { e.pullRequests = null; e.jobs.forEach(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }); });
+  ok(nothing.includes('The merges: Not known') && !nothing.includes('no merge'), 'no status comment and a failed read: nothing says that there is no merge');
+});
+
+test('Repository does not call a pull request one of a job ticket when the job tickets were not read', () => {
+  const e = repo(true);
+  ok(app.detailHTML('settings', 'repository', modelOf(e)).includes('<h2>Open pull requests of job tickets: 2</h2>'), 'a read that worked');
+  e.jobs = null;
+  e.reads.issues = { result: 'failed', readAt: e.readAt, reason: 'GitHub answered HTTP 403.' };
+  const html = app.detailHTML('settings', 'repository', modelOf(e));
+  ok(html.includes('<h2>Open pull requests: 2</h2>') && html.includes('Pull request 50'), 'the pull requests still show');
+  ok(html.includes('Their job tickets: Not known') && html.includes('GitHub answered HTTP 403.'), 'and what is not known, with why');
+  ok(!html.includes('of job tickets'), 'nothing says that they are of job tickets');
+  e.pullRequests = [];
+  ok(!app.detailHTML('settings', 'repository', modelOf(e)).includes('No pull request of a job ticket is open.'), 'also with no pull request');
+});
+
+test('the item file says that the comment gives no item ID only when the comment was read', () => {
+  const part = change => { const e = repo(true), j = e.jobs.find(x => x.issue === 42); change(j); return app.detailHTML('jobs', '42', modelOf(e, { details: true })).match(/<h2>Item file<\/h2>(.*?)<\/section>/)[1]; };
+  const gives = 'The status comment gives no item ID.';
+  ok(part(j => { j.status.document.item = null; }).includes(gives), 'a comment that was read');
+  const refused = part(j => { j.status = { result: 'not-known', document: null, reason: 'The status block is not valid JSON.', commentLink: null, updatedAt: null }; });
+  ok(!refused.includes(gives) && refused.includes('The status block is not valid JSON.'), 'a comment that the app cannot read: ' + refused);
+  const none = part(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; });
+  ok(!none.includes(gives) && none.includes('The job ticket has no status comment.'), 'no comment');
+});
+
+// ---- Settings, from the registry and the settings file ---------------------------
 
 test('Work types come from the registry, grouped by role, with the open jobs of each', () => {
   const entry = repo(true);

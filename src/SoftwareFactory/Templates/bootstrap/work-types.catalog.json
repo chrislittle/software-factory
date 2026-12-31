@@ -86,11 +86,11 @@
     },
     {
       "key": "copilot-coding-agent",
-      "name": "GitHub Copilot coding agent",
+      "name": "GitHub Copilot cloud agent",
       "roles": [
         "builder"
       ],
-      "product": "GitHub Copilot coding agent, which starts from an issue assignment",
+      "product": "GitHub Copilot cloud agent, which starts from an issue assignment",
       "model": "GPT-6.1 Sol",
       "runsOn": "github-hosted-runner",
       "canDo": [],
@@ -123,7 +123,7 @@
       "roles": [
         "builder"
       ],
-      "product": "A Claude Code routine or Claude Managed Agents",
+      "product": "A Claude Code cloud scheduled task or Claude Managed Agents",
       "model": "Newest Claude Opus",
       "runsOn": "anthropic-cloud",
       "canDo": [
@@ -343,11 +343,11 @@
     },
     {
       "key": "routines-coordinator",
-      "name": "Claude Code routines coordinator",
+      "name": "Claude Code cloud scheduled tasks coordinator",
       "roles": [
         "coordinator"
       ],
-      "product": "Claude Code routines",
+      "product": "Claude Code cloud scheduled tasks",
       "model": "Newest Claude Opus",
       "runsOn": "anthropic-cloud",
       "canDo": [],
@@ -437,11 +437,11 @@
     },
     {
       "key": "routine-decider",
-      "name": "Claude Code routine decider",
+      "name": "Claude Code cloud scheduled task decider",
       "roles": [
         "decider"
       ],
-      "product": "A Claude Code routine",
+      "product": "A Claude Code cloud scheduled task",
       "model": "Newest Claude Opus",
       "runsOn": "anthropic-cloud",
       "canDo": [],

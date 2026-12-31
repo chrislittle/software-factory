@@ -2395,7 +2395,7 @@ function jobPage(v, m) {
   if (!details) { return head + '<div class="one-col">' + main + '</div>'; }
   const link = (url, words) => linkHTML(url, esc(words), demo) || esc(words);
   return head + '<div class="two-col"><div>' + main +
-    partOf('Item file', '', '<p>Item ID: ' + esc(v.item || 'Not known') + '. ' + (v.item ? 'It comes from the status comment of the job ticket.' : 'The status comment gives no item ID.') + '</p><p class="quiet">' + esc(NOT_KNOWN_YET.itemFile) + '</p>') +
+    partOf('Item file', '', '<p>Item ID: ' + esc(v.item || 'Not known') + '. ' + esc(v.item ? 'It comes from the status comment of the job ticket.' : v.statusKnown ? 'The status comment gives no item ID.' : v.statusWhy) + '</p><p class="quiet">' + esc(NOT_KNOWN_YET.itemFile) + '</p>') +
     partOf('GitHub issue', '', '<h3>Labels</h3><p>' + esc(v.labels ? v.labels.map(l => labelWords(l, m.entry)).join(', ') || 'None' : 'Not known') + '</p>' +
       '<h3>Status comment of the factory</h3><div class="comment">' + statusRecord(v).map(l => '<p>' + esc(l) + '</p>').join('') + '</div>' +
       '<p class="quiet">' + (v.statusAt ? 'Written ' + esc(fmtTime(v.statusAt)) + '. ' : '') + (href(v.statusLink) ? link(v.statusLink, 'Open the status comment on GitHub') + '. ' : '') + 'Last change of the issue: ' + esc(fmtTime(v.updatedAt)) + '.</p>') +
@@ -2421,12 +2421,13 @@ function factsHTML(list) {
 
 /* History, Activity: the counts of the read, and the newest changes. */
 function activityPage(m) {
-  const b = m.board, all = historyRows(b), n = f => String(all.filter(v => v.result === f).length);
+  const pullsWhy = pullsWhyOf(m.entry), b = m.board, all = historyRows(b), n = f => String(all.filter(v => v.result === f).length);
   const rows = m.lists.activity.map(a => { const link = m.demo ? '' : linkHTML(a.link, 'Open on GitHub', false); return '<li class="e-' + (a.kind === 'merged' ? 'ok' : 'idle') + '"><div class="ev"><time datetime="' + esc(a.time) + '">' + esc(localTime(a.time, m.now)) + '</time>' + ic(a.kind === 'merged' ? 'ok' : 'dot', a.kind === 'merged' ? 'ok' : 'idle') +
     '<span class="what">' + esc(shortReason(a.text)) + '</span><span class="took">' + (link || '') + '</span></div></li>'; }).join('');
   return '<h1>Activity</h1><div class="one-col">' + partOf('Job tickets in this read', '', factsHTML([['Open', String(b.jobs.filter(isLive).length)], ['Waits for you', String(b.jobs.filter(waitsForYou).length)], ['Merged', n('Merged')], ['Stopped', n('Stopped')], ['Closed', n('Closed')]]) +
       '<p class="quiet">' + esc(NOT_KNOWN_YET.trends) + ' ' + esc(NOT_KNOWN_YET.history) + '</p>') +
-    partOf('Newest changes', '', rows ? '<ol class="evs">' + rows + '</ol>' : '<p>The app read no status comment and no merge.</p>', 'story') + '</div>';
+    partOf('Newest changes', '', (pullsWhy === null ? '' : nkYet('The merges: Not known', pullsWhy)) +
+      (rows ? '<ol class="evs">' + rows + '</ol>' : '<p>The app read no status comment' + (pullsWhy === null ? ' and no merge' : '') + '.</p>'), 'story') + '</div>';
 }
 
 /* The value of one setting. In the simple view a long list shows its first
@@ -2533,13 +2534,13 @@ function rulesPart(m) {
 function repositoryPart(m) {
   const s = docOf(m.entry, 'settings'), pub = s.known ? settingsRows(m.entry).rows.find(r => r[2] === 'release.publicRepository')[1] : 'Not known', prs = pullRows(m.entry);
   const list = prs === null ? '<p>Not known. ' + esc(pullsWhyOf(m.entry)) + '</p>' : prs.length ? '<ul class="pulls">' + prs.map(x => '<li><b>' + (linkHTML(x.link, 'Pull request ' + esc(x.number), m.demo) || 'Pull request ' + esc(x.number)) + '</b> ' + esc(x.title) +
-    '<p class="quiet">' + esc((x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes job ' + x.closes.join(', ') + '. ' : '') + 'CI result runs: ' + x.runs + '. Mergeable: Not known.') + '</p></li>').join('') + '</ul>' : '<p>No pull request of a job ticket is open.</p>';
+    '<p class="quiet">' + esc((x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes job ' + x.closes.join(', ') + '. ' : '') + 'CI result runs: ' + x.runs + '. Mergeable: Not known.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
   return setsHTML([
     { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known', html: esc(m.entry ? m.entry.repository : 'Not known') + '<br><button type="button" class="link" data-open="picker">Choose a repository</button>' },
     { name: 'Public repository', what: 'Each release goes here. The settings file names it.', value: pub, field: 'release.publicRepository' },
     { name: 'main', what: NOT_KNOWN_YET.main, value: 'Not known yet' },
     { name: 'Branches and worktrees', what: NOT_KNOWN_YET.worktrees, value: 'Not known yet' }
-  ], m.details === true) + partOf('Open pull requests of job tickets' + (prs ? ': ' + prs.length : ''), '', list);
+  ], m.details === true) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
 }
 
 /* Settings, Connections: the source, each read with its time, and the

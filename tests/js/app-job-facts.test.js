@@ -190,7 +190,7 @@ test('an empty canDo says the builder takes any job with no special need, never 
   const pc = app.routingRows(e).rows.find(x => x.key === 'claude-code-pc-builder');
   ok(!pc.canDo.includes(WORDS), 'a builder with special needs lists them, not the words');
   const html = rules(e);
-  const at = html.indexOf('. GitHub Copilot coding agent</b>');
+  const at = html.indexOf('. GitHub Copilot cloud agent</b>');
   ok(at > 0, 'the row of the agent is on the page');
   const row = html.slice(at, html.indexOf('</div></div>', at));
   ok(row.includes('It can take: any job with no special need.'), 'the row shows the words');

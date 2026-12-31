@@ -22,3 +22,10 @@ record for its return path counts, so the two items share it.
 - node tests drive each chart from the record; a week with no read is Not
   known, never 0.
 - A chart keeps its size when the number of jobs grows (design section 11).
+
+## Added 2026-12-31 (SF-APP-DESIGN-A-1)
+
+- Trends is a line in History, Activity now. It says "Not known yet".
+- From SF-APP-LIVE-2: the counts over time of the jobs that a reviewer or CI sent
+  back, and of the items that a worker found. A node test proves that each count
+  comes from the records, and that a count with no record says Not known.

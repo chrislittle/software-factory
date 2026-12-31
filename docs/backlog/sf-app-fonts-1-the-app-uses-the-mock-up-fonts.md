@@ -6,7 +6,7 @@
 
 ## What it is
 
-The approved mock-up loads IBM Plex Sans, IBM Plex Sans Condensed and IBM
+Design A asks for IBM Plex too (SF-APP-DESIGN-A-1). The first approved mock-up loads IBM Plex Sans, IBM Plex Sans Condensed and IBM
 Plex Mono from Google Fonts. The page that `Start-SfApp` serves has a
 Content-Security-Policy with `default-src 'none'` and no `font-src`, and the
 server serves a fixed list of files (design section 11). So the page loads

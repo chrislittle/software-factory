@@ -1,8 +1,8 @@
 # SF-APP-FILTER-NOT-KNOWN-1: the find fields of three screens say that no job matches after a failed read
 
-**OPEN.** Filed 2026-12-24 by SF-APP-SEARCH-NOT-KNOWN-1. Kind: code.
+**DONE 2026-12-31.** PR: feat/sf-app-design-a-1-the-app-gets-the-approved-design. Filed 2026-12-24 by SF-APP-SEARCH-NOT-KNOWN-1. Kind: code.
 
-> **Open board** | Open work | 146 | **SF-APP-FILTER-NOT-KNOWN-1** | **The find fields of the Live view, Backlog and History say that no job matches when the app could not read the pull requests** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-APP-FILTER-NOT-KNOWN-1** | 2026-12-31. **The three find fields are one search now, and it says which read is Not known** |
 
 ## What is wrong
 
@@ -30,3 +30,12 @@ issue number or pull request number.
   matches, not that no job ended.
 - After reads that worked, each screen still says that no job matches.
 - A mutation check for each case.
+
+## Done (2026-12-31)
+
+SF-APP-DESIGN-A-1 took the three find fields away. Jobs, Backlog and History
+have one field, Find a job, and it is the search. It takes the place of the
+list, so no page can say that no job ended because a filter hides the jobs. It
+uses `searchFacts`, so it says which read is Not known, with why.
+`tests/js/app-first-load.test.js` holds each case: the read of the job tickets
+failed, the read of the pull requests failed, both failed, and both worked.
