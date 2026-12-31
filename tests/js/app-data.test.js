@@ -22,7 +22,7 @@ const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'sn
 test('no file beside the page is missing; a file that the app cannot read is not', async () => {
   const at = async get => (await data.openSnapshotSource('snapshot.json', get)).missing === true;
   const said = (status, text) => async () => ({ ok: status === 200, status, text: async () => text });
-  eq(await at(async () => { throw new Error('no such file'); }), true, 'a page from the disk: the browser gives no file');
+  eq(await at(async () => { throw new Error('no such file'); }), true, 'a page that opens as a local file: the browser gives no file');
   eq(await at(said(404, '')), true, 'HTTP 404');
   eq([await at(said(500, '')), await at(said(403, '')), await at(said(200, '{ not json')), await at(said(200, SAMPLE_TEXT))], [false, false, false, false], 'each other answer');
   eq((await data.openSnapshotFile({ text: async () => { throw new Error('gone'); } })).missing, false, 'a file that the owner chose is there');

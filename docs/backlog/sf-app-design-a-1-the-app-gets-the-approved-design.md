@@ -256,4 +256,5 @@ guard was removed. The other, a CI run with a bad address, had no test. It has o
 now, and its second run was caught.
 
 **Looked at.** The demo in both looks at 1440 and 390 pixels wide, and the page
-with no file beside it.
+with no file beside it. A live read of the public sandbox through `Start-SfApp`,
+with one merged job: its details, each page and the phone width.

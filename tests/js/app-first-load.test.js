@@ -430,7 +430,7 @@ async function openedPage(get, hash) {
 
 test('with no file, the page says one sentence and has one button; with a file that is wrong, it also says why', async () => {
   for (const [what, get, why] of [
-    ['no file', async () => answer(404, ''), ''], ['a page from the disk', async () => { throw new Error('refused'); }, ''],
+    ['no file', async () => answer(404, ''), ''], ['a page that opens as a local file', async () => { throw new Error('refused'); }, ''],
     ['a file that is wrong', async () => answer(200, '{ not json'), ' The file is not valid JSON.'],
     ['an answer that is an error', async () => answer(500, ''), ' The app could not read the file. The answer was HTTP 500.'],
     ['a file with no repository', async () => answer(200, fileWith(0)), ' The file holds no repository.'],
