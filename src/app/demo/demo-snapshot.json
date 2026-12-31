@@ -1,9 +1,10 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "repositories": [
     {
       "repository": "contoso/example-app",
       "readAt": "2026-11-28T12:00:00Z",
+      "gitHubRequests": 61,
       "reads": {
         "issues": {
           "result": "ok",
@@ -84,7 +85,30 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/112#issuecomment-11200",
             "updatedAt": "2026-11-28T11:52:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:51:30Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "feature",
+                "complexity": "not-sure",
+                "risk": "normal"
+              }
+            }
+          ]
         },
         {
           "issue": 111,
@@ -105,7 +129,62 @@
             "reason": "Not known: the status block is not valid JSON.",
             "commentLink": "https://github.com/contoso/example-app/issues/111#issuecomment-11100",
             "updatedAt": "2026-11-28T11:35:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:33:05Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:34:10Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:34:40Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 110,
@@ -160,7 +239,110 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/110#issuecomment-11000",
             "updatedAt": "2026-11-28T11:10:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:19:10Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:20:15Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:20:45Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:28:05Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:20:15Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:29:10Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "4444444444444444444444444444444444444444",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example110R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:29:40Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example110R1",
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 109,
@@ -215,7 +397,341 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/109#issuecomment-10900",
             "updatedAt": "2026-11-28T11:25:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T10:35:10Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "complex",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T10:36:15Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T10:36:45Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T10:44:05Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T10:36:15Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T10:45:10Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "1111111111111111111111111111111111111111",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T10:45:40Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T10:49:20Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "FIX FIRST",
+              "startedAt": "2026-11-28T10:45:10Z",
+              "commit": "1111111111111111111111111111111111111111",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R1",
+              "findings": [
+                {
+                  "impact": "Medium",
+                  "text": "The new switch has no effect when the output folder is missing."
+                },
+                {
+                  "impact": "Low",
+                  "text": "The help text does not name the default value."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T10:50:25Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "copilot-coding-agent",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "1111111111111111111111111111111111111111",
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T10:50:55Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T10:59:15Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T10:50:25Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 46 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:00:20Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "2222222222222222222222222222222222222222",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:00:50Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:04:30Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "FIX FIRST",
+              "startedAt": "2026-11-28T11:00:20Z",
+              "commit": "2222222222222222222222222222222222222222",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R2",
+              "findings": [
+                {
+                  "impact": "Medium",
+                  "text": "The new switch has no effect when the output folder is missing."
+                },
+                {
+                  "impact": "Low",
+                  "text": "The help text does not name the default value."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:05:35Z",
+              "worker": "builder",
+              "round": 3,
+              "workType": "copilot-coding-agent",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "2222222222222222222222222222222222222222",
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:06:05Z",
+              "worker": "builder",
+              "round": 3,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:15:25Z",
+              "worker": "builder",
+              "round": 3,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:05:35Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 49 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:16:30Z",
+              "worker": "reviewer",
+              "round": 3,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "9999999999999999999999999999999999999999",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R3",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:17:00Z",
+              "worker": "reviewer",
+              "round": 3,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R3",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:20:40Z",
+              "worker": "reviewer",
+              "round": 3,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T11:16:30Z",
+              "commit": "9999999999999999999999999999999999999999",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example109R3",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 108,
@@ -271,7 +787,179 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/108#issuecomment-10800",
             "updatedAt": "2026-11-28T11:45:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:20:45Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "risky"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:21:50Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:22:20Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:29:40Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:21:50Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:30:45Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "8888888888888888888888888888888888888888",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example108R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:31:15Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example108R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:34:55Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T11:30:45Z",
+              "commit": "8888888888888888888888888888888888888888",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example108R1",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:36:00Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "8888888888888888888888888888888888888888",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example108S1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:36:30Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example108S1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:40:40Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "CLEAN",
+              "startedAt": "2026-11-28T11:36:00Z",
+              "commit": "8888888888888888888888888888888888888888",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example108S1",
+              "findings": [],
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 107,
@@ -325,7 +1013,236 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/107#issuecomment-10700",
             "updatedAt": "2026-11-28T11:40:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:06:20Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:07:25Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:07:55Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:15:15Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:07:25Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": "https://claude.ai/code/session_Example107B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:16:20Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "3333333333333333333333333333333333333333",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:16:50Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:20:30Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "FIX FIRST",
+              "startedAt": "2026-11-28T11:16:20Z",
+              "commit": "3333333333333333333333333333333333333333",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107R1",
+              "findings": [
+                {
+                  "impact": "Medium",
+                  "text": "The new switch has no effect when the output folder is missing."
+                },
+                {
+                  "impact": "Low",
+                  "text": "The help text does not name the default value."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:21:35Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "3333333333333333333333333333333333333333",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:22:05Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:30:25Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:21:35Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 46 tests.",
+              "session": "https://claude.ai/code/session_Example107B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:31:30Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "7777777777777777777777777777777777777777",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107R2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:32:00Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107R2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:35:40Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T11:31:30Z",
+              "commit": "7777777777777777777777777777777777777777",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example107R2",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 106,
@@ -380,7 +1297,163 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/106#issuecomment-10600",
             "updatedAt": "2026-11-28T11:20:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:03:55Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "risky"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:05:00Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:05:30Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:12:50Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:05:00Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:13:55Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "6666666666666666666666666666666666666666",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example106R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:14:25Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example106R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:18:05Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T11:13:55Z",
+              "commit": "6666666666666666666666666666666666666666",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example106R1",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:19:10Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "6666666666666666666666666666666666666666",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example106S1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:19:40Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example106S1",
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 105,
@@ -434,7 +1507,199 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/105#issuecomment-10500",
             "updatedAt": "2026-11-28T11:15:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T10:58:53Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T10:59:58Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:00:28Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "extra-session",
+              "at": "2026-11-28T11:00:29Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105X1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:07:49Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T10:59:58Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": "https://claude.ai/code/session_Example105B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:08:54Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "5555555555555555555555555555555555555555",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:09:24Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:13:04Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "FIX FIRST",
+              "startedAt": "2026-11-28T11:08:54Z",
+              "commit": "5555555555555555555555555555555555555555",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105R1",
+              "findings": [
+                {
+                  "impact": "Medium",
+                  "text": "The new switch has no effect when the output folder is missing."
+                },
+                {
+                  "impact": "Low",
+                  "text": "The help text does not name the default value."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:14:09Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "5555555555555555555555555555555555555555",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:14:39Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "extra-session",
+              "at": "2026-11-28T11:14:40Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example105X2",
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 104,
@@ -488,7 +1753,62 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/104#issuecomment-10400",
             "updatedAt": "2026-11-28T11:05:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:03:05Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:04:10Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:04:40Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 103,
@@ -544,7 +1864,62 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/103#issuecomment-10300",
             "updatedAt": "2026-11-28T11:50:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:48:05Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:49:10Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:49:40Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 102,
@@ -598,7 +1973,30 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/102#issuecomment-10200",
             "updatedAt": "2026-11-28T10:40:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T10:39:30Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            }
+          ]
         },
         {
           "issue": 101,
@@ -615,7 +2013,8 @@
             "reason": null,
             "commentLink": null,
             "updatedAt": null
-          }
+          },
+          "events": []
         },
         {
           "issue": 99,
@@ -669,7 +2068,110 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/99#issuecomment-9900",
             "updatedAt": "2026-11-27T14:00:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-27T14:49:10Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-27T14:50:15Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-27T14:50:45Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-27T14:58:05Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-27T14:50:15Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-27T14:59:10Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "running",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example99R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-27T14:59:40Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example99R1",
+              "findings": null,
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 98,
@@ -727,7 +2229,236 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/98#issuecomment-9800",
             "updatedAt": "2026-11-28T09:30:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T08:55:20Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T08:56:25Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T08:56:55Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T09:04:15Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T08:56:25Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": "https://claude.ai/code/session_Example98B1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T09:05:20Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T09:05:50Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T09:09:30Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "FIX FIRST",
+              "startedAt": "2026-11-28T09:05:20Z",
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98R1",
+              "findings": [
+                {
+                  "impact": "Medium",
+                  "text": "The new switch has no effect when the output folder is missing."
+                },
+                {
+                  "impact": "Low",
+                  "text": "The help text does not name the default value."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T09:10:35Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T09:11:05Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T09:19:25Z",
+              "worker": "builder",
+              "round": 2,
+              "workType": "claude-cloud-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T09:10:35Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 46 tests.",
+              "session": "https://claude.ai/code/session_Example98B2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T09:20:30Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98R2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T09:21:00Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98R2",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T09:24:40Z",
+              "worker": "reviewer",
+              "round": 2,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T09:20:30Z",
+              "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example98R2",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 97,
@@ -779,7 +2510,8 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/97#issuecomment-9700",
             "updatedAt": "2026-11-27T16:00:00Z"
-          }
+          },
+          "events": []
         },
         {
           "issue": 96,
@@ -837,7 +2569,131 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/96#issuecomment-9600",
             "updatedAt": "2026-11-28T08:10:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T07:50:30Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "normal"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T07:51:35Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T07:52:05Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T07:59:25Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-coding-agent",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T07:51:35Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T08:00:30Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example96R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T08:01:00Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example96R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T08:04:40Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T08:00:30Z",
+              "commit": "cccccccccccccccccccccccccccccccccccccccc",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example96R1",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            }
+          ]
         },
         {
           "issue": 95,
@@ -896,7 +2752,179 @@
             "reason": null,
             "commentLink": "https://github.com/contoso/example-app/issues/95#issuecomment-9500",
             "updatedAt": "2026-11-27T17:20:00Z"
-          }
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-27T16:54:45Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "risky"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-27T16:55:50Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-27T16:56:20Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-27T17:03:40Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "claude-code-pc-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-27T16:55:50Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-27T17:04:45Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "dddddddddddddddddddddddddddddddddddddddd",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example95R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-27T17:05:15Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example95R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-27T17:08:55Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-27T17:04:45Z",
+              "commit": "dddddddddddddddddddddddddddddddddddddddd",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example95R1",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more."
+                }
+              ],
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-27T17:10:00Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "dddddddddddddddddddddddddddddddddddddddd",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example95S1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-27T17:10:30Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example95S1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-27T17:14:40Z",
+              "worker": "security-reviewer",
+              "round": 1,
+              "workType": "claude-cloud-security-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "CLEAN",
+              "startedAt": "2026-11-27T17:10:00Z",
+              "commit": "dddddddddddddddddddddddddddddddddddddddd",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example95S1",
+              "findings": [],
+              "facts": null
+            }
+          ]
         }
       ],
       "leftOutIssues": [],
@@ -917,7 +2945,8 @@
               "status": "completed",
               "conclusion": "failure",
               "commit": "9999999999999999999999999999999999999999",
-              "link": "https://github.com/contoso/example-app/actions/runs/7109"
+              "link": "https://github.com/contoso/example-app/actions/runs/7109",
+              "completedAt": "2026-11-28T11:24:00Z"
             }
           ]
         },
@@ -937,7 +2966,8 @@
               "status": "completed",
               "conclusion": "success",
               "commit": "8888888888888888888888888888888888888888",
-              "link": "https://github.com/contoso/example-app/actions/runs/7108"
+              "link": "https://github.com/contoso/example-app/actions/runs/7108",
+              "completedAt": "2026-11-28T11:44:00Z"
             }
           ]
         },
@@ -957,7 +2987,8 @@
               "status": "completed",
               "conclusion": "failure",
               "commit": "7777777777777777777777777777777777777777",
-              "link": "https://github.com/contoso/example-app/actions/runs/7107"
+              "link": "https://github.com/contoso/example-app/actions/runs/7107",
+              "completedAt": "2026-11-28T11:39:00Z"
             }
           ]
         },
@@ -977,7 +3008,8 @@
               "status": "in_progress",
               "conclusion": null,
               "commit": "6666666666666666666666666666666666666666",
-              "link": "https://github.com/contoso/example-app/actions/runs/7106"
+              "link": "https://github.com/contoso/example-app/actions/runs/7106",
+              "completedAt": null
             }
           ]
         },
@@ -1010,7 +3042,8 @@
               "status": "completed",
               "conclusion": "cancelled",
               "commit": "4444444444444444444444444444444444444444",
-              "link": "https://github.com/contoso/example-app/actions/runs/7110"
+              "link": "https://github.com/contoso/example-app/actions/runs/7110",
+              "completedAt": "2026-11-28T11:29:00Z"
             }
           ]
         },
@@ -1030,7 +3063,8 @@
               "status": "completed",
               "conclusion": "success",
               "commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-              "link": "https://github.com/contoso/example-app/actions/runs/798"
+              "link": "https://github.com/contoso/example-app/actions/runs/798",
+              "completedAt": "2026-11-28T09:28:00Z"
             }
           ]
         },
@@ -1050,7 +3084,8 @@
               "status": "completed",
               "conclusion": "success",
               "commit": "cccccccccccccccccccccccccccccccccccccccc",
-              "link": "https://github.com/contoso/example-app/actions/runs/796"
+              "link": "https://github.com/contoso/example-app/actions/runs/796",
+              "completedAt": "2026-11-28T08:08:00Z"
             }
           ]
         },
@@ -1070,7 +3105,8 @@
               "status": "completed",
               "conclusion": "success",
               "commit": "dddddddddddddddddddddddddddddddddddddddd",
-              "link": "https://github.com/contoso/example-app/actions/runs/795"
+              "link": "https://github.com/contoso/example-app/actions/runs/795",
+              "completedAt": "2026-11-27T17:18:00Z"
             }
           ]
         }

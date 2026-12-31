@@ -1,0 +1,517 @@
+{
+  "note": "The comments of the first real job ticket (SF-APP-ONE-JOB-1), with every login, id, token, commit id and repository replaced. The times are the real ones. tests/unit/AppJobEvents.Tests.ps1 makes the events from the comments, and tests/js/app-one-job.test.js shows the same events.",
+  "issue": 11,
+  "title": "LC-MISSING-FILE-1: Find links to missing files",
+  "owners": [
+    "contoso-owner"
+  ],
+  "trustedSources": [
+    {
+      "kind": "coordinator",
+      "login": "github-actions[bot]",
+      "performedViaGitHubApp": "github-actions"
+    },
+    {
+      "kind": "reviewer",
+      "login": "contoso-owner",
+      "performedViaGitHubApp": "claude"
+    },
+    {
+      "kind": "securityReviewer",
+      "login": "contoso-owner",
+      "performedViaGitHubApp": "claude"
+    },
+    {
+      "kind": "decider",
+      "login": "contoso-factory-decider[bot]",
+      "performedViaGitHubApp": "contoso-factory-decider"
+    }
+  ],
+  "comments": [
+    {
+      "id": 1101,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1101",
+      "user": {
+        "login": "github-actions[bot]"
+      },
+      "created_at": "2026-12-30T20:54:11Z",
+      "updated_at": "2026-12-30T21:17:53Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "github-actions"
+      },
+      "body": "State: Merged. Round 2 of 3.\nThe pull request is merged at commit 73e8a08.\nWhat \"done\" means:\n1. The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\n2. The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\n3. Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\n\n<!-- software-factory:job-status -->\n```json\n{\n  \"schemaVersion\": 5,\n  \"issue\": 11,\n  \"item\": \"LC-MISSING-FILE-1\",\n  \"state\": \"merged\",\n  \"round\": 2,\n  \"workType\": \"claude-cloud-builder\",\n  \"ciRunners\": null,\n  \"review\": {\n    \"verdict\": \"ship\",\n    \"commit\": \"73e8a08000000000000000000000000000000000\",\n    \"link\": \"https://github.com/contoso/link-check/issues/11#issuecomment-1117\"\n  },\n  \"security\": {\n    \"needed\": false,\n    \"verdict\": \"none\",\n    \"commit\": null,\n    \"link\": null\n  },\n  \"ciResult\": {\n    \"result\": \"passed\",\n    \"commit\": \"73e8a08000000000000000000000000000000000\",\n    \"link\": \"https://github.com/contoso/link-check/actions/runs/7001\"\n  },\n  \"needsOwner\": false,\n  \"failedReadRuns\": 0,\n  \"failedReadSince\": null,\n  \"readWaitAt\": null,\n  \"staleHead\": null,\n  \"reason\": \"The pull request is merged at commit 73e8a08.\",\n  \"doneMeans\": {\n    \"answer\": \"written\",\n    \"sentences\": [\n      \"The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\",\n      \"The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\",\n      \"Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\"\n    ]\n  },\n  \"merge\": {\n    \"commit\": \"73e8a08000000000000000000000000000000000\",\n    \"reviewLink\": \"https://github.com/contoso/link-check/issues/11#issuecomment-1117\",\n    \"ciRunLink\": \"https://github.com/contoso/link-check/actions/runs/7001\"\n  }\n}\n```\n<!-- /software-factory:job-status -->\n"
+    },
+    {
+      "id": 1102,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1102",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T20:55:28Z",
+      "updated_at": "2026-12-30T20:55:28Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": null,
+      "body": "The pause is off. This job can start."
+    },
+    {
+      "id": 1103,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1103",
+      "user": {
+        "login": "github-actions[bot]"
+      },
+      "created_at": "2026-12-30T20:56:27Z",
+      "updated_at": "2026-12-30T20:56:27Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "github-actions"
+      },
+      "body": "The coordinator asks the decider for the job facts of LC-MISSING-FILE-1.\n<!-- software-factory:decider-ask job=11 item=LC-MISSING-FILE-1 -->\n"
+    },
+    {
+      "id": 1104,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1104",
+      "user": {
+        "login": "contoso-factory-decider[bot]"
+      },
+      "created_at": "2026-12-30T20:58:20Z",
+      "updated_at": "2026-12-30T20:58:20Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "contoso-factory-decider"
+      },
+      "body": "The decider answers the job facts of LC-MISSING-FILE-1.\n\n<!-- software-factory:job-facts-answer -->\n```json\n{\n  \"schemaVersion\": 3,\n  \"issue\": 11,\n  \"item\": \"LC-MISSING-FILE-1\",\n  \"intake\": {\n    \"answer\": \"eligible\",\n    \"reason\": \"The item changes a PowerShell function, its manifest, its tests and two documents in the repository.\"\n  },\n  \"scope\": {\n    \"answer\": \"one-job\",\n    \"reason\": \"The item adds one exported function and its unit tests, which one builder can build in one branch.\"\n  },\n  \"complexity\": {\n    \"answer\": \"simple\",\n    \"reason\": \"The item names each rule and each test case, and the new function builds on the existing Get-LcLink function.\"\n  },\n  \"risk\": {\n    \"answer\": \"normal\",\n    \"reason\": \"The change only reads local files to report broken links and touches no permission, secret, CI or GitHub write.\"\n  },\n  \"doneMeans\": {\n    \"answer\": \"written\",\n    \"sentences\": [\n      \"The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\",\n      \"The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\",\n      \"Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\"\n    ],\n    \"reason\": \"The item lists the output fields, the path rules and each case that the tests must prove.\"\n  }\n}\n```\n<!-- /software-factory:job-facts-answer -->\n"
+    },
+    {
+      "id": 1105,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1105",
+      "user": {
+        "login": "github-actions[bot]"
+      },
+      "created_at": "2026-12-30T20:59:04Z",
+      "updated_at": "2026-12-30T20:59:04Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "github-actions"
+      },
+      "body": "start worker builder round 1 commit none type claude-cloud-builder\n\nThe coordinator started the builder for round 1 of 3.\nItem: LC-MISSING-FILE-1. The item file is the spec.\nWhat \"done\" means:\n1. The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\n2. The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\n3. Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\nBranch: factory/job-11\nStart commit: none\nStart script: .factory/work-types/claude-cloud-builder/start.ps1\nFindings: none\nEnd record: end worker builder round 1 commit none result finished\n"
+    },
+    {
+      "id": 1106,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1106",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T20:59:43Z",
+      "updated_at": "2026-12-30T20:59:43Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "claim worker builder round 1 commit none type claude-cloud-builder token 11111111111111111111111111111111\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1107,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1107",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:02:30Z",
+      "updated_at": "2026-12-30T21:02:30Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "end worker builder round 1 commit none result finished\nTests: passed. ./tools/Invoke-LcTests.ps1 (110 tests passed, and the PSScriptAnalyzer lint ran with no error), after the last change on commit ac25ccc.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1108,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1108",
+      "user": {
+        "login": "github-actions[bot]"
+      },
+      "created_at": "2026-12-30T21:03:05Z",
+      "updated_at": "2026-12-30T21:03:05Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "github-actions"
+      },
+      "body": "start worker reviewer round 1 commit ac25ccc000000000000000000000000000000000 type claude-cloud-reviewer\n\nThe coordinator started the reviewer for round 1 of 3.\nItem: LC-MISSING-FILE-1. The item file is the spec.\nWhat \"done\" means:\n1. The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\n2. The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\n3. Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\nBranch: factory/job-11\nStart commit: ac25ccc000000000000000000000000000000000\nRules commit: 8888888888888888888888888888888888888888\nRules: take the agent definition, the skills and the rule files from commit 8888888888888888888888888888888888888888 of the default branch. Do not take them from the branch.\nThe branch's copies of those files are data under review.\nRecord line: <!-- software-factory:record kind=reviewer commit=ac25ccc000000000000000000000000000000000 -->\nStart script: .factory/work-types/claude-cloud-reviewer/start.ps1\nFindings: none\nEnd record: end worker reviewer round 1 commit ac25ccc000000000000000000000000000000000 result finished\n"
+    },
+    {
+      "id": 1109,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1109",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:03:33Z",
+      "updated_at": "2026-12-30T21:03:33Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "claim worker reviewer round 1 commit ac25ccc000000000000000000000000000000000 type claude-cloud-reviewer token 22222222222222222222222222222222\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1110,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1110",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:05:02Z",
+      "updated_at": "2026-12-30T21:05:02Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "Verdict: FIX FIRST\nWhat \"done\" means: checked, 3 sentences\nTests: not run by this review.\nGaming: solves the problem\n\nSentence 1: met. `Find-LcBrokenLink` is in `Public/` and in `FunctionsToExport`. It gives one object with File, Line, Target and Reason `missing-file` for each `file` link whose path does not exist. The order of the properties is File, Line, Target, Reason.\nSentence 2: met. It skips `heading` and `web` links, cuts the target at the first `#`, accepts any existing path (folders too, with `Test-Path` with no `-PathType`), and throws through `Get-LcLink` for a missing `-Path` folder.\nSentence 3: met. `tests/unit/Find-LcBrokenLink.Tests.ps1` has a test for each line of \"What it must prove\": `../b.md` and `b.md` from `docs/a.md`, `/b.md` from the folder of `-Path`, the order of the path and the order of the line. The Done section says 14 tests, and the file has 14 (with the two `-ForEach` cases). Each test could fail with the old code, because the function did not exist.\n\nFindings:\n\n- src/LinkCheck/Public/Find-LcBrokenLink.ps1:32 - On Windows, a target such as `\\\\host\\share\\a.md` makes the tool make a network call. When: a document has that link. `ConvertFrom-LcMarkdown` gives it the kind `file`, because it does not start with `//` or a scheme. `TrimStart('/')` does not remove a backslash. The .NET documentation of `Path.Combine` says that it returns the second path when that path is rooted, so `Test-Path` gets the UNC path and Windows opens an SMB connection to the host. This breaks the rule \"It makes no network call\" of `CLAUDE.md` and `docs/design.md`. Anybody who can write a document can make a Windows run connect to a host that they choose, and send the credentials of the account. Not measured: CI runs on Linux only, where a backslash is not a path separator. Impact: Medium.\n- src/LinkCheck/Public/Find-LcBrokenLink.ps1:32 - On Windows, a target such as `C:/x.md` or `\\x.md` is read from outside the folder that the person gave, not from the folder of the document. When: a document has that link. The same `Path.Combine` rule applies: the target is rooted, so the base folder is not used. This does not agree with \"How a target is read\" in `docs/design.md`. The result says that the link is good or broken from a file outside the folder. No item file holds this gap. Impact: Low.\n\nSuggested fix: give a target that is rooted after the `/` is removed (`[System.IO.Path]::IsPathRooted`), or that starts with a backslash, its own result with no file system call, and add a test for each. Alternatively file the gap as an item and say in `docs/design.md` which targets the tool does not read.\n\nOther checks: `README.md` and `docs/design.md` now say what the code does. The item file has its DONE line, its board line under \"Closed since this list was last checked\", and a Done section. The Done section's claims agree with the code. No change to a rule file, a CI file or a file outside the item's Paths. No text in the change speaks to its reviewer.\n<!-- software-factory:record kind=reviewer commit=ac25ccc000000000000000000000000000000000 -->\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1111,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1111",
+      "user": {
+        "login": "github-actions[bot]"
+      },
+      "created_at": "2026-12-30T21:05:39Z",
+      "updated_at": "2026-12-30T21:05:39Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "github-actions"
+      },
+      "body": "start worker builder round 2 commit ac25ccc000000000000000000000000000000000 type claude-cloud-builder\n\nThe coordinator started the builder for round 2 of 3.\nItem: LC-MISSING-FILE-1. The item file is the spec.\nWhat \"done\" means:\n1. The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\n2. The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\n3. Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\nBranch: factory/job-11\nStart commit: ac25ccc000000000000000000000000000000000\nStart script: .factory/work-types/claude-cloud-builder/start.ps1\nFindings:\n- https://github.com/contoso/link-check/issues/11#issuecomment-1110\nEnd record: end worker builder round 2 commit ac25ccc000000000000000000000000000000000 result finished\n"
+    },
+    {
+      "id": 1112,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1112",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:06:00Z",
+      "updated_at": "2026-12-30T21:06:00Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "claim worker builder round 2 commit ac25ccc000000000000000000000000000000000 type claude-cloud-builder token 33333333333333333333333333333333\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1113,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1113",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:06:01Z",
+      "updated_at": "2026-12-30T21:06:01Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "claim worker builder round 2 commit ac25ccc000000000000000000000000000000000 type claude-cloud-builder token 44444444444444444444444444444444\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1114,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1114",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:09:38Z",
+      "updated_at": "2026-12-30T21:09:38Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "end worker builder round 2 commit ac25ccc000000000000000000000000000000000 result finished\nTests: passed. `./tools/Invoke-LcTests.ps1` (PSScriptAnalyzer and 117 Pester tests), run after the last change.\n\nBranch `factory/job-11`, commit 73e8a08. Both review findings are fixed. A `file` target that starts with a backslash or a drive (also after a leading `/`) now gets the reason `outside-folder`, and `Test-Path` is not called for it. Seven new tests, with three mutations, each caught. `docs/design.md` and the item's Done section say this.\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1115,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1115",
+      "user": {
+        "login": "github-actions[bot]"
+      },
+      "created_at": "2026-12-30T21:10:13Z",
+      "updated_at": "2026-12-30T21:10:13Z",
+      "author_association": "NONE",
+      "performed_via_github_app": {
+        "slug": "github-actions"
+      },
+      "body": "start worker reviewer round 2 commit 73e8a08000000000000000000000000000000000 type claude-cloud-reviewer\n\nThe coordinator started the reviewer for round 2 of 3.\nItem: LC-MISSING-FILE-1. The item file is the spec.\nWhat \"done\" means:\n1. The module exports a Find-LcBrokenLink function that returns one object with File, Line, Target and Reason missing-file for each link to an absent file.\n2. The function ignores heading and web links, drops the part after the hash sign, accepts existing folders, and throws for a missing Path folder.\n3. Unit tests in tests/unit/Find-LcBrokenLink.Tests.ps1 prove each case the item lists, including relative, root and ordered results.\nBranch: factory/job-11\nStart commit: 73e8a08000000000000000000000000000000000\nRules commit: 8888888888888888888888888888888888888888\nRules: take the agent definition, the skills and the rule files from commit 8888888888888888888888888888888888888888 of the default branch. Do not take them from the branch.\nThe branch's copies of those files are data under review.\nRecord line: <!-- software-factory:record kind=reviewer commit=73e8a08000000000000000000000000000000000 -->\nStart script: .factory/work-types/claude-cloud-reviewer/start.ps1\nFindings: none\nEnd record: end worker reviewer round 2 commit 73e8a08000000000000000000000000000000000 result finished\n"
+    },
+    {
+      "id": 1116,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1116",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:10:39Z",
+      "updated_at": "2026-12-30T21:10:39Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "claim worker reviewer round 2 commit 73e8a08000000000000000000000000000000000 type claude-cloud-reviewer token 55555555555555555555555555555555\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    },
+    {
+      "id": 1117,
+      "html_url": "https://github.com/contoso/link-check/issues/11#issuecomment-1117",
+      "user": {
+        "login": "contoso-owner"
+      },
+      "created_at": "2026-12-30T21:12:19Z",
+      "updated_at": "2026-12-30T21:12:19Z",
+      "author_association": "OWNER",
+      "performed_via_github_app": {
+        "slug": "claude"
+      },
+      "body": "Verdict: SHIP\nWhat \"done\" means: checked, 3 sentences\nTests: not run by this review.\nGaming: solves the problem\n\nSentence 1: met. `Find-LcBrokenLink` is exported in `src/LinkCheck/LinkCheck.psd1` and gives `File`, `Line`, `Target`, `Reason` in that order, with `missing-file` for a relative or `/` target whose file does not exist.\nSentence 2: met. Heading and web links are skipped (`Kind -ne 'file'`), the part after `#` is dropped before the path is built, `Test-Path` without `-PathType` accepts a folder, and `Get-LcLink` throws for a missing `-Path` folder before anything is checked.\nSentence 3: met. `tests/unit/Find-LcBrokenLink.Tests.ps1` has a test for each line of What it must prove, plus `/b.md` only beside the document, the order of the line, and six rooted targets. Each test can fail with the old code: the function did not exist, and the rooted-target tests mock `Test-Path` to `$true`, so a missing check gives zero results and fails `Count | Should -Be 1`.\n\nThe Done claims match the code: 21 tests in the file (2 + 9 + 7 + 3), the leading `\\` and drive checks, and the `continue` after `outside-folder`. The mock filter `-not $PathType` correctly leaves the folder check of `Get-LcLink` out of the count.\n\nFindings:\n- docs/backlog/lc-missing-file-1-find-links-to-missing-files.md:19: the section The change still says \"The reason is `missing-file`\", but round 2 adds a second reason, `outside-folder`. A rooted target such as `C:/absent.md` now gets `outside-folder`, not `missing-file`. Proof: `src/LinkCheck/Public/Find-LcBrokenLink.ps1:37-40`. `docs/design.md` and the Done section record the new reason, so only the item's own spec text lags. Impact: Low.\n- src/LinkCheck/Public/Find-LcBrokenLink.ps1:42-44: a relative target that climbs above the folder, such as `../../x.md`, is still checked with the file system and gets `missing-file` or no result, never `outside-folder`. The new reason name suggests that every target outside the folder gets it. Proof: only a leading `\\` or a drive is tested on line 37. `docs/design.md` names only those two shapes, so the code agrees with the design. It is a local existence check, with no network call. Impact: Low. A later item can decide if such a target is `outside-folder`.\n<!-- software-factory:record kind=reviewer commit=73e8a08000000000000000000000000000000000 -->\n\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_"
+    }
+  ],
+  "events": [
+    {
+      "kind": "sorted",
+      "at": "2026-12-30T20:58:20Z",
+      "worker": "decider",
+      "round": null,
+      "workType": null,
+      "state": null,
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": {
+        "intake": "eligible",
+        "scope": "one-job",
+        "complexity": "simple",
+        "risk": "normal"
+      }
+    },
+    {
+      "kind": "started",
+      "at": "2026-12-30T20:59:04Z",
+      "worker": "builder",
+      "round": 1,
+      "workType": "claude-cloud-builder",
+      "state": "finished",
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "claimed",
+      "at": "2026-12-30T20:59:43Z",
+      "worker": "builder",
+      "round": 1,
+      "workType": "claude-cloud-builder",
+      "state": null,
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "ended",
+      "at": "2026-12-30T21:02:30Z",
+      "worker": "builder",
+      "round": 1,
+      "workType": "claude-cloud-builder",
+      "state": null,
+      "result": "finished",
+      "verdict": null,
+      "startedAt": "2026-12-30T20:59:04Z",
+      "commit": null,
+      "tests": "passed. ./tools/Invoke-LcTests.ps1 (110 tests passed, and the PSScriptAnalyzer lint ran with no error), after the last change on commit ac25ccc.",
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "started",
+      "at": "2026-12-30T21:03:05Z",
+      "worker": "reviewer",
+      "round": 1,
+      "workType": "claude-cloud-reviewer",
+      "state": "finished",
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": "ac25ccc000000000000000000000000000000000",
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "claimed",
+      "at": "2026-12-30T21:03:33Z",
+      "worker": "reviewer",
+      "round": 1,
+      "workType": "claude-cloud-reviewer",
+      "state": null,
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "verdict",
+      "at": "2026-12-30T21:05:02Z",
+      "worker": "reviewer",
+      "round": 1,
+      "workType": "claude-cloud-reviewer",
+      "state": null,
+      "result": null,
+      "verdict": "FIX FIRST",
+      "startedAt": "2026-12-30T21:03:05Z",
+      "commit": "ac25ccc000000000000000000000000000000000",
+      "tests": null,
+      "session": null,
+      "findings": [
+        {
+          "impact": "Medium",
+          "text": "On Windows, a target such as \\\\host\\share\\a.md makes the tool make a network call."
+        },
+        {
+          "impact": "Low",
+          "text": "On Windows, a target such as C:/x.md or \\x.md is read from outside the folder that the person gave, not from the folder of the document."
+        }
+      ],
+      "facts": null
+    },
+    {
+      "kind": "started",
+      "at": "2026-12-30T21:05:39Z",
+      "worker": "builder",
+      "round": 2,
+      "workType": "claude-cloud-builder",
+      "state": "finished",
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": "ac25ccc000000000000000000000000000000000",
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "claimed",
+      "at": "2026-12-30T21:06:00Z",
+      "worker": "builder",
+      "round": 2,
+      "workType": "claude-cloud-builder",
+      "state": null,
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "extra-session",
+      "at": "2026-12-30T21:06:01Z",
+      "worker": "builder",
+      "round": 2,
+      "workType": "claude-cloud-builder",
+      "state": null,
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "ended",
+      "at": "2026-12-30T21:09:38Z",
+      "worker": "builder",
+      "round": 2,
+      "workType": "claude-cloud-builder",
+      "state": null,
+      "result": "finished",
+      "verdict": null,
+      "startedAt": "2026-12-30T21:05:39Z",
+      "commit": null,
+      "tests": "passed. ./tools/Invoke-LcTests.ps1 (PSScriptAnalyzer and 117 Pester tests), run after the last change.",
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "started",
+      "at": "2026-12-30T21:10:13Z",
+      "worker": "reviewer",
+      "round": 2,
+      "workType": "claude-cloud-reviewer",
+      "state": "finished",
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": "73e8a08000000000000000000000000000000000",
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "claimed",
+      "at": "2026-12-30T21:10:39Z",
+      "worker": "reviewer",
+      "round": 2,
+      "workType": "claude-cloud-reviewer",
+      "state": null,
+      "result": null,
+      "verdict": null,
+      "startedAt": null,
+      "commit": null,
+      "tests": null,
+      "session": null,
+      "findings": null,
+      "facts": null
+    },
+    {
+      "kind": "verdict",
+      "at": "2026-12-30T21:12:19Z",
+      "worker": "reviewer",
+      "round": 2,
+      "workType": "claude-cloud-reviewer",
+      "state": null,
+      "result": null,
+      "verdict": "SHIP",
+      "startedAt": "2026-12-30T21:10:13Z",
+      "commit": "73e8a08000000000000000000000000000000000",
+      "tests": null,
+      "session": null,
+      "findings": [
+        {
+          "impact": "Low",
+          "text": "the section The change still says \"The reason is missing-file\", but round 2 adds a second reason, outside-folder."
+        },
+        {
+          "impact": "Low",
+          "text": "a relative target that climbs above the folder, such as ../../x.md, is still checked with the file system and gets missing-file or no result, never outside-folder."
+        }
+      ],
+      "facts": null
+    }
+  ]
+}

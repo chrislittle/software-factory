@@ -7339,7 +7339,9 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   while nobody can say if it has one (section 14.1).
 - **Two events at once start one worker.** Each run posts one claim
   comment on the job ticket. Its first line is `claim worker <kind> round
-  <n> commit <commit or none> type <work type> token <token>`. The run
+  <n> commit <commit or none> type <work type> token <token>`. In
+  Anthropic's cloud, a second line can be `Session: <address>`, the page of
+  the session on claude.ai (The session line, below). The run
   waits 10 seconds (the claim wait of the coordinator) and reads the job
   ticket again. Only the run whose claim has the lowest comment id starts
   the worker. A claim counts only when it comes after the start record,
@@ -7350,6 +7352,22 @@ Built in SF-WORKER-START-CLOUD-1. The run in the sandbox is done (below):
   claim lost looks for another start record. One run posts at most 3
   claims. A claim is never taken over: when its run stops before the worker ends, the time limit of
   the work type ends the wait (section 14.3).
+- **The session line** (SF-APP-ONE-JOB-1). A cloud session has its own id in
+  the environment variable `CLAUDE_CODE_REMOTE_SESSION_ID`, with the prefix
+  `cse_`. Its page is `https://claude.ai/code/` and the same id with the
+  prefix `session_` (the page "Cloud environments" of Claude Code, section
+  "Link output back to the session", read 2026-12-31). The command writes the
+  line only when the id is `cse_` and 8 to 128 letters and digits. With no id
+  or another form, it writes no line, and the start goes on. The line decides
+  nothing: no reader of a claim uses it to start a worker. The control panel
+  shows it as a link.
+  - The job ticket of a public target shows this address to everybody. The
+    address alone opens nothing: a session is private until its owner shares
+    it, and a shared session still needs a sign-in to claude.ai (the page
+    "Share a cloud or Remote Control session" of Claude Code, read
+    2026-12-31). If the owner shares a session, a person with the address can
+    read all of it. That the sandbox session of another account stays closed
+    is not measured.
 - **The start script** comes from the default branch: the command reads
   its text with the GitHub REST interface, and runs it in a new process
   with a time limit of 120 seconds. With `started`, the session is the
@@ -8132,6 +8150,85 @@ the read that fails. A closed, merged or stopped job shows no read wait. A job
 that waits because its title has no item ID (section 4) shows none too: the
 hourly run does not look at that job, so the mark can be old.
 
+**One job from its start to its merge (SF-APP-ONE-JOB-1).** Decided
+2026-12-31: the owner approved a picture. The job panel is the one place to
+follow a job. The top of its Overview has these parts, in this order:
+
+- **The step bar:** Sort, Build, Review, CI, Merge. The state label gives the
+  present step. The steps before it are done. If the job waits for the owner,
+  the present step has the warn colour. The step Merge has it when the merge
+  waits for the owner. A job whose state is Not known has no marked step, and
+  the bar says Not known.
+- **Your action**, when the job waits for the owner.
+- **The worker now:** which worker runs, since when, its session link, and
+  what happens next. When nothing waits for the owner, it says so. A worker
+  whose state is Not known shows Not known.
+- **What happened to this job:** one line for each event, newest first, with
+  the local time of the PC.
+
+The parts Now, Checks before the merge and On GitHub stay below them.
+
+The events come from the comments of the job ticket that the snapshot reads
+already. The snapshot holds them as `events` (`Get-SfAppJobEvent`):
+
+| Event | What it comes from | Who must have written it |
+|---|---|---|
+| The decider sorted the job | the decider's answer (section 6) | a decider source |
+| A worker started | the start record (section 7) | a coordinator source |
+| A session took the work | the first claim comment of that worker (section 7) | an account that may end that kind of worker |
+| An extra session opened | each later claim comment of that worker | the same |
+| A worker ended | the end record, with its result and its `Tests:` line | the same |
+| A review or a security pass gave a verdict | the record comment (section 5), with its findings | a reviewer or security reviewer source |
+| A record is Not known | a record from one of these accounts that changed after it was made, or that the reader cannot read | the same |
+
+- The factory's own readers read each record. So one rule says what counts,
+  for the coordinator and for the app. A comment of any other account is
+  never an event.
+- The end of `CI result` and the merge come from the pull request, not from
+  a comment. The app reads the `CI result` of the head commit only. So the
+  list does not show the `CI result` of an older commit.
+- An extra session is not needed. Only the lowest claim starts the worker. A
+  run whose claim lost does no work for that worker (section 7).
+- Any text that a worker or a reviewer wrote is untrusted. The snapshot holds
+  one short line of it, the page escapes it, and no link in it becomes a link.
+- `events` is null when GitHub did not give the comments or when the settings
+  file is not known. The factory then cannot tell who wrote a comment. The
+  page says Not known.
+
+**The session link.** The claim comment of a cloud worker can name its
+session (section 7, Claude Code cloud scheduled tasks). The reader takes only
+`https://claude.ai/code/session_<letters and digits>`, on the second line of a
+claim that counts and that nobody changed. A job from before this change has
+no such line, and the page then shows no link.
+
+**The page reads again by itself (SF-APP-ONE-JOB-1).** This is true for the
+source Start-SfApp only. A snapshot file and the demo do not change.
+
+- The snapshot counts the pages that it asked GitHub for (`gitHubRequests`).
+  GitHub lets an account make 5,000 requests in an hour, and the apps that act
+  for that account share them (GitHub's page "Rate limits for the REST API",
+  read 2026-12-31). The page uses at most half: it waits
+  `gitHubRequests` x 3600 / 2500 seconds between two reads, and at least 30
+  seconds. For 40 requests, that is 58 seconds.
+- When no job is open, it waits 4 times as long, and at least 5 minutes.
+- After a failed read, each wait is twice as long as the one before, up to 15
+  minutes.
+- It reads only while the browser shows the page. When the page shows again
+  and a read is due, it reads at once.
+- One read runs at a time. No read starts while an owner action runs, or while
+  the Pause part or the repository picker is open. After an owner action, the
+  page reads at once. It drops a read that ran at the same time as an owner
+  action.
+- The status bar says "Last read <n> seconds ago". The age is the age of what
+  the page shows.
+- A read that fails, or that knows less than the view on the page, does not
+  replace that view. The page keeps the view with its age, and it says that
+  the newest read failed, and why. After 3 such reads in a row that still gave
+  an answer, the page shows the newest answer, with its parts that are Not
+  known. So one part that GitHub refuses does not keep the page old.
+- A new view keeps the open panel, its tab, the place on the page, the focus,
+  the filters and the typed text.
+
 **The look (SF-APP-MOCKUP-1).** The page follows the mock-up that the owner
 approved: a dark status bar and navigation rail, the stages with their
 stations and job tokens, a side panel, table screens, a panel at the side for
@@ -8207,6 +8304,11 @@ for an owner with only GitHub Copilot.
   4096 bytes and a time limit of 3 seconds. A body that does not come in time
   gets HTTP 408, and the action never starts. A request with a body that the
   server did not read gets its answer with `Connection: close`.
+- An owner action does not wait behind a read (SF-APP-ONE-JOB-1). While the
+  server builds a snapshot, it looks at the requests that wait. If one of
+  them is an owner action that passed the checks, the server stops the read.
+  The read gets HTTP 503, and the server does the action next. It stops
+  nothing for any other request, and it never stops an action.
 - It serves a fixed list of files of `src/app`: the page and
   `external/data.js`. Any other path gets HTTP 404. No path can reach another
   file.

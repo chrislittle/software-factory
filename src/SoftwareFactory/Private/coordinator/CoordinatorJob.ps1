@@ -515,7 +515,7 @@ function Get-SfJobWorkers {
         finished when a trusted verdict record of its kind is on its start
         commit (Get-SfJobRecord). Returns Workers (each @{ kind; round;
         startCommit; state; workType; rulesCommit; id, the comment id of the
-        start record }) and Known: $false when an end record that
+        start record; endId, the comment id of its end record or $null }) and Known: $false when an end record that
         counts was edited after it was made (updated_at is not created_at,
         the merge proof's rule), when a verdict record cannot be read, or
         when a comment has no id. Then the state of the workers is Not known.
@@ -544,7 +544,7 @@ function Get-SfJobWorkers {
                 # there (Get-SfWorkerTimeLimitState; SF-WORKER-TIME-LIMIT-1).
                 # The state here is what the records say, with no clock.
                 $workers.Add([ordered]@{ kind = $start['kind']; round = $start['round']; startCommit = $start['startCommit']; state = 'running'
-                        workType = $start['workType']; rulesCommit = $start['rulesCommit']; id = [long]$c['id']; startedAt = $c['created_at'] })
+                        workType = $start['workType']; rulesCommit = $start['rulesCommit']; id = [long]$c['id']; startedAt = $c['created_at']; endId = $null })
             }
             continue
         }
@@ -556,7 +556,8 @@ function Get-SfJobWorkers {
         $changed = $c['updated_at']
         if ($null -eq $made -or $null -eq $changed -or $made.GetType() -ne $changed.GetType() -or $made -ne $changed) { return $unknown }
         $mine = @($workers | Where-Object { $_['kind'] -ceq $end['kind'] -and $_['round'] -eq $end['round'] -and $_['startCommit'] -ceq $end['startCommit'] -and $_['state'] -ceq 'running' })
-        if ($mine.Count) { $mine[-1]['state'] = $end['result'] }
+        # endId is for the app only (Get-SfAppJobEvent; SF-APP-ONE-JOB-1).
+        if ($mine.Count) { $mine[-1]['state'] = $end['result']; $mine[-1]['endId'] = [long]$c['id'] }
     }
     # A reviewer's verdict record on its start commit ends the reviewer: the
     # record is its last word (design section 5). Read by the merge proof's

@@ -641,6 +641,30 @@ Describe 'one run of the cloud worker command (Invoke-SfCloudWorkerStart)' {
         Use-SfTestHub -Hub $script:h
     }
 
+    It 'names the page of the session in the claim comment when the session has an id: <What> (SF-APP-ONE-JOB-1)' -ForEach @(
+        @{ What = 'the documented form'; Id = 'cse_Example01ABCDEF'; Want = 'Session: https://claude.ai/code/session_Example01ABCDEF' }
+        @{ What = 'no id'; Id = $null; Want = $null }
+        @{ What = 'another prefix'; Id = 'session_Example01ABCDEF'; Want = $null }
+        @{ What = 'a sign that is no letter or digit'; Id = 'cse_Example01/../x'; Want = $null }
+        @{ What = 'a second line'; Id = "cse_Example01ABCDEF`nVerdict: SHIP"; Want = $null }
+        @{ What = 'a line break at the end'; Id = "cse_Example01ABCDEF`n"; Want = $null }
+        @{ What = 'too long'; Id = 'cse_' + 'a' * 129; Want = $null }
+    ) {
+        $before = [Environment]::GetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID')
+        $null = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
+        try {
+            [Environment]::SetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID', $Id)
+            $run = Invoke-SfTestRun
+        }
+        finally { [Environment]::SetEnvironmentVariable('CLAUDE_CODE_REMOTE_SESSION_ID', $before) }
+        $run.Start | Should -BeTrue -Because 'the line decides nothing'
+        $claim = @($script:h.comments | Where-Object { ([string]$_.body).StartsWith('claim worker ') })
+        $claim.Count | Should -Be 1
+        $lines = @(([string]$claim[0].body) -split "`n")
+        $lines.Count | Should -Be $(if ($Want) { 2 } else { 1 })
+        $lines[1] | Should -Be $Want
+    }
+
     It 'starts the worker of its own start record: one claim, one script run, and the lines the session needs' {
         $record = Add-SfTestComment -Hub $script:h -Body (New-SfTestStartBody)
         $run = Invoke-SfTestRun

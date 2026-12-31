@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required": ["schemaVersion", "repositories"],
   "properties": {
-    "schemaVersion": { "const": 2 },
+    "schemaVersion": { "const": 3 },
     "repositories": {
       "description": "One entry for each repository, each repository once. The app's repository picker lists them.",
       "type": "array",
@@ -66,11 +66,54 @@
         }
       ]
     },
+    "finding": {
+      "description": "One finding of a verdict record: its impact, and the first sentence of its text in one short line. The text is untrusted: the app escapes it and makes no link from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["impact", "text"],
+      "properties": {
+        "impact": { "enum": ["High", "Medium", "Low"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
+    "event": {
+      "description": "One thing that happened to a job, from one record on the job ticket that an account of the settings file wrote (design section 11, One job from its start to its merge). A field that the kind does not have is null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "at", "worker", "round", "workType", "state", "result", "verdict", "startedAt", "commit", "tests", "session", "findings", "facts"],
+      "properties": {
+        "kind": { "description": "sorted: the decider's answer. started: a start record. claimed: the first claim comment of a worker. extra-session: a later claim comment of that worker. ended: an end record. verdict: a record of a reviewer or a security reviewer. unreadable: a record that changed after it was made, or that the factory cannot read.", "enum": ["sorted", "started", "claimed", "extra-session", "ended", "verdict", "unreadable"] },
+        "at": { "description": "When GitHub got the comment.", "$ref": "#/$defs/time" },
+        "worker": { "enum": ["decider", "builder", "reviewer", "security-reviewer"] },
+        "round": { "type": ["integer", "null"], "minimum": 1, "maximum": 3 },
+        "workType": { "type": ["string", "null"] },
+        "state": { "description": "started only: the state of the worker at the read, with the time limit of its work type.", "enum": ["running", "finished", "failed", "past-limit", "not-known", null] },
+        "result": { "description": "ended only.", "enum": ["finished", "failed", null] },
+        "verdict": { "description": "verdict only: the word of the record.", "type": ["string", "null"], "maxLength": 40 },
+        "startedAt": { "description": "ended and verdict: when the start record of that worker was made, or null when the job ticket has none.", "$ref": "#/$defs/timeOrNull" },
+        "commit": { "description": "started: the start commit. verdict: the commit that the worker reviewed.", "oneOf": [ { "$ref": "#/$defs/commit" }, { "type": "null" } ] },
+        "tests": { "description": "ended only: the text after Tests: in the end record. It is the worker's own, untrusted text.", "type": ["string", "null"], "maxLength": 300 },
+        "session": { "description": "The page of the worker's session on claude.ai, or null when the claim comment names none.", "type": ["string", "null"], "pattern": "^https://claude\\.ai/code/session_[A-Za-z0-9]{8,128}$" },
+        "findings": { "description": "verdict only: null when the factory cannot count the findings.", "type": ["array", "null"], "items": { "$ref": "#/$defs/finding" } },
+        "facts": {
+          "description": "sorted only: the decider's four answers (schema job-facts-answer).",
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["intake", "scope", "complexity", "risk"],
+          "properties": {
+            "intake": { "type": "string", "minLength": 1 },
+            "scope": { "type": "string", "minLength": 1 },
+            "complexity": { "type": "string", "minLength": 1 },
+            "risk": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
     "job": {
       "description": "One job ticket: an issue with at least one factory: label that the settings file does not name as the control issue or the lock issue. When the settings file is not known, no issue is left out, so one of these can be the control issue or the lock issue.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["issue", "title", "link", "open", "labels", "updatedAt", "status"],
+      "required": ["issue", "title", "link", "open", "labels", "updatedAt", "status", "events"],
       "properties": {
         "issue": { "type": "integer", "minimum": 1 },
         "title": { "type": "string", "maxLength": 300 },
@@ -91,7 +134,8 @@
             "updatedAt": { "$ref": "#/$defs/timeOrNull" }
           },
           "allOf": [ { "$ref": "#/$defs/documentRules" } ]
-        }
+        },
+        "events": { "description": "What happened to the job, oldest first. Null when GitHub did not give the comments, or when the settings file is not known.", "type": ["array", "null"], "items": { "$ref": "#/$defs/event" } }
       }
     },
     "leftOutIssue": {
@@ -109,12 +153,13 @@
       "description": "One job named CI result of a workflow run of the head commit, as GitHub gives it. Its link is the page of the job. The app shows the words; it decides nothing from them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["status", "conclusion", "commit", "link"],
+      "required": ["status", "conclusion", "commit", "link", "completedAt"],
       "properties": {
         "status": { "type": "string", "minLength": 1 },
         "conclusion": { "type": ["string", "null"] },
         "commit": { "$ref": "#/$defs/commit" },
-        "link": { "$ref": "#/$defs/link" }
+        "link": { "$ref": "#/$defs/link" },
+        "completedAt": { "description": "When the job ended, or null when it did not end or GitHub gave no time.", "$ref": "#/$defs/timeOrNull" }
       }
     },
     "pullRequest": {
@@ -141,10 +186,11 @@
     "repository": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["repository", "readAt", "reads", "jobs", "leftOutIssues", "pullRequests", "settings", "registry"],
+      "required": ["repository", "readAt", "gitHubRequests", "reads", "jobs", "leftOutIssues", "pullRequests", "settings", "registry"],
       "properties": {
         "repository": { "description": "<owner>/<name>.", "type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+$" },
         "readAt": { "description": "When the read of this repository started.", "$ref": "#/$defs/time" },
+        "gitHubRequests": { "description": "How many requests to GitHub the read of this repository made, one for each page. A retry is not in the count. Null in an entry that moved from version 1 or 2.", "type": ["integer", "null"], "minimum": 0 },
         "reads": {
           "type": "object",
           "additionalProperties": false,

@@ -126,7 +126,12 @@ Describe 'app snapshot: the schema refuses what it must' {
         @{ What = 'a not-known document with no reason'; Change = { param($d) $d.repositories[0].registry.reason = $null } }
         @{ What = 'a none status with a document'; Change = { param($d) $d.repositories[0].jobs[3].status.document = @{ schemaVersion = 1 } } }
         @{ What = 'a field it does not know on a job'; Change = { param($d) $d.repositories[0].jobs[0]['stage'] = 'review' } }
-        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 3 } }
+        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 4 } }
+        @{ What = 'version 2, which has no events'; Change = { param($d) $d.schemaVersion = 2 } }
+        @{ What = 'a job with no events field'; Change = { param($d) $d.repositories[0].jobs[0].Remove('events') } }
+        @{ What = 'an event of a kind that nobody writes'; Change = { param($d) $d.repositories[0].jobs[0].events[0].kind = 'merged' } }
+        @{ What = 'a session link to another host'; Change = { param($d) $d.repositories[0].jobs[0].events[1].session = 'https://example.com/code/session_Example01ABCDEF' } }
+        @{ What = 'a finding with a text that is too long'; Change = { param($d) $d.repositories[0].jobs[0].events[0].findings = @(@{ impact = 'Low'; text = 'x' * 301 }) } }
         @{ What = 'version 1, which has no leftOutIssues'; Change = { param($d) $d.schemaVersion = 1 } }
         @{ What = 'an entry with no leftOutIssues'; Change = { param($d) $d.repositories[0].Remove('leftOutIssues') } }
         @{ What = 'an issue left out with no reason'; Change = { param($d) $d.repositories[0].leftOutIssues = @(@{ issue = 42; link = 'https://github.com/contoso/target/issues/42' }) } }
@@ -354,6 +359,33 @@ Describe 'app snapshot: one repository from the reads' {
         $entry.registry.reason | Should -BeLike 'Not known: *schema version 9*'
     }
 
+    It 'the end of a CI result job is GitHub''s completed_at, or null while it runs (SF-APP-ONE-JOB-1)' {
+        $sha = '2222222222222222222222222222222222222222'
+        $run = { param($at) @{ result = 'ok'; reason = $null
+                workflowRuns = @(@{ id = 5; path = '.github/workflows/ci.yml'; event = 'pull_request'; head_sha = $sha; status = 'completed'; conclusion = 'success'; run_attempt = 1 })
+                runJobs = @{ '5' = @(@{ id = 9; run_id = 5; run_attempt = 1; head_sha = $sha; name = 'CI result'; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/contoso/target/actions/runs/5/job/9'; completed_at = $at }) } } }
+        foreach ($at in '2026-11-28T11:58:00Z', $null) {
+            $reads = New-SfReads
+            $reads.ciResultRuns.bySha = @{ $sha = (& $run $at) }
+            $entry = ConvertTo-SfEntry $reads
+            $entry.pullRequests[0].ciResultRuns[0].completedAt | Should -Be $at
+            Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+        }
+    }
+
+    It 'the events come from the comments with the trusted sources and the registry of the target (SF-APP-ONE-JOB-1)' {
+        $reads = New-SfReads
+        $reads.registry.text = $script:registryText
+        $start = New-SfComment -Id 1002 -Body 'start worker builder round 1 commit none type claude-cloud-builder'
+        $start['created_at'] = [DateTime]::UtcNow.AddMinutes(-5)
+        $reads.comments[42].items = @($reads.comments[42].items) + @($start)
+        $entry = ConvertTo-SfEntry $reads
+        @($entry.jobs[0].events).Count | Should -Be 1
+        $entry.jobs[0].events[0].kind | Should -BeExactly 'started'
+        $entry.jobs[0].events[0].state | Should -BeExactly 'running' -Because 'the registry gives the time limit'
+        Test-SfSnapshotJson (Merge-SfSnapshot $null $entry) | Should -BeTrue
+    }
+
     It 'a failed settings read is a failed read and a Not known document' {
         $reads = New-SfReads
         $reads.settings = @{ result = 'failed'; readAt = '2026-11-28T12:00:04Z'; reason = 'GitHub refused the read: HTTP 500.'; text = $null }
@@ -556,10 +588,10 @@ Describe 'app snapshot: one file for several repositories' {
     }
 
     It 'refuses to write over a file of another schema version, by name' {
-        { Merge-SfSnapshot '{ "schemaVersion": 3, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 3. This tool writes version 2*'
+        { Merge-SfSnapshot '{ "schemaVersion": 4, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 4. This tool writes version 3*'
     }
 
-    It 'moves a version 1 file to version 2, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
+    It 'moves a version 1 file to version 3, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
         # The tool that wrote version 1 left no issue out: an empty list where
         # the jobs are known, and null where the issues were not read.
         $old = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
@@ -570,7 +602,7 @@ Describe 'app snapshot: one file for several repositories' {
         $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
         Test-SfSnapshotJson $json | Should -BeTrue
         $doc = $json | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion | Should -Be 2
+        $doc.schemaVersion | Should -Be 3
         @($doc.repositories.repository) | Should -Be @('contoso/target', 'contoso/second-target', 'contoso/third-target')
         @($doc.repositories[0].jobs).Count | Should -Be 8
         $null -eq $doc.repositories[0].leftOutIssues | Should -BeFalse
@@ -578,13 +610,36 @@ Describe 'app snapshot: one file for several repositories' {
         $null -eq $doc.repositories[1].leftOutIssues | Should -BeTrue
     }
 
-    It 'keeps the issues left out of another repository in a version 2 file' {
+    It 'keeps the issues left out of another repository in a file of this version' {
         $first = ConvertTo-SfEntry (New-SfReads)
         $first.leftOutIssues = @([ordered]@{ issue = 9; link = 'https://github.com/contoso/target/issues/9'; reason = 'Why.' })
         $other = ConvertTo-SfEntry (New-SfReads)
         $other.repository = 'contoso/second-target'
         $doc = (Merge-SfSnapshot (Merge-SfSnapshot $null $first) $other) | ConvertFrom-Json -AsHashtable
         @($doc.repositories[0].leftOutIssues.issue) | Should -Be @(9)
+    }
+
+    It 'moves a version 2 file to version 3: what that version did not hold is null, and a version 3 entry keeps it (SF-APP-ONE-JOB-1)' {
+        $sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json'))
+        $old = $sample | ConvertFrom-Json -AsHashtable
+        $old.schemaVersion = 2
+        foreach ($r in $old.repositories) {
+            $r.Remove('gitHubRequests')
+            foreach ($j in @($r.jobs)) { if ($j) { $j.Remove('events') } }
+            foreach ($q in @($r.pullRequests)) { if ($q) { foreach ($run in @($q.ciResultRuns)) { if ($run) { $run.Remove('completedAt') } } } }
+        }
+        $entry = ConvertTo-SfEntry (New-SfReads)
+        $entry.repository = 'contoso/third-target'
+        $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
+        Test-SfSnapshotJson $json | Should -BeTrue
+        $doc = $json | ConvertFrom-Json -AsHashtable
+        $doc.repositories[0].Contains('gitHubRequests') | Should -BeTrue
+        $doc.repositories[0].gitHubRequests | Should -BeNullOrEmpty
+        @($doc.repositories[0].jobs | Where-Object { $null -ne $_.events }).Count | Should -Be 0
+        @($doc.repositories[0].pullRequests.ciResultRuns | Where-Object { $null -ne $_.completedAt }).Count | Should -Be 0
+        $kept = (Merge-SfSnapshot $sample $entry) | ConvertFrom-Json -AsHashtable
+        @($kept.repositories[0].jobs[0].events).Count | Should -BeGreaterThan 5
+        $kept.repositories[0].gitHubRequests | Should -Be 27
     }
 
     It 'refuses to write over a file that is not JSON' {
@@ -658,6 +713,18 @@ Describe 'app snapshot: the tool, with a stand-in for gh' {
     It 'asks for every page of each list' {
         @($global:SfFakeGhAsked | Where-Object { $_ -like '*issues?state=all*' }) | Should -BeLike '*--paginate --slurp*'
         @($script:doc.repositories[0].jobs.issue) | Should -Be @(42, 43)
+    }
+
+    It 'counts the requests to GitHub, one for each page (SF-APP-ONE-JOB-1)' {
+        # The issues list has two pages, so one request more than gh calls.
+        $script:doc.repositories[0].gitHubRequests | Should -Be 10
+    }
+
+    It 'gives the events of each job, and null when GitHub did not give its comments (SF-APP-ONE-JOB-1)' {
+        $jobs = $script:doc.repositories[0].jobs
+        $null -eq $jobs[0].events | Should -BeFalse
+        @($jobs[0].events).Count | Should -Be 0
+        $null -eq $jobs[1].events | Should -BeTrue
     }
 
     It 'reads only GitHub: every call is gh api with a GET' {

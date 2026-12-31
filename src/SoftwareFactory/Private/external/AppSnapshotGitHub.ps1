@@ -33,6 +33,9 @@ function Invoke-SfAppSnapshotRead {
         failed read (ConvertFrom-SfPagedList). A failed call never
         throws for an answer: the reason names GitHub's HTTP status, or says
         that GitHub did not answer, with what gh said.
+        It adds its requests to the count of the snapshot
+        ($script:SfAppReadRequests): one for each page. A retry of
+        Invoke-SfGitHubCall is not in the count (SF-APP-ONE-JOB-1).
     #>
     [CmdletBinding()]
     param(
@@ -46,6 +49,7 @@ function Invoke-SfAppSnapshotRead {
     # pass the request's time limit is not made (Set-SfGitHubDeadline).
     $ErrorActionPreference = 'Continue'
     $answer = Invoke-SfGitHubCall -Method GET -Path $Path -Paginate:$Paginate
+    $script:SfAppReadRequests++
     if (-not $answer.Ok) {
         $reason = if ($answer.Status) { "GitHub refused the read: HTTP $($answer.Status)." } else { ("GitHub did not answer the read. $($answer.Said)").Trim() }
         return [pscustomobject]@{ Ok = $false; NotFound = ($answer.Status -eq 404); Reason = $reason; Data = $null }
@@ -53,6 +57,8 @@ function Invoke-SfAppSnapshotRead {
     $outText = $answer.Text
     try { $data = $outText | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 100 -ErrorAction Stop }
     catch { return [pscustomobject]@{ Ok = $false; NotFound = $false; Reason = 'GitHub gave an answer that is not JSON.'; Data = $null } }
+    # With --slurp, the outer list has one item for each page.
+    if ($Paginate) { $script:SfAppReadRequests += [Math]::Max(0, @($data).Count - 1) }
     if ($Paginate -and $PageField) {
         # Each page is an object that holds the items in one field (workflow
         # runs: workflow_runs; jobs: jobs). The merge proof's rule
@@ -176,6 +182,8 @@ function Read-SfAppSnapshotReads {
     )
 
     $reads = @{ repository = $Repository; readAt = (Get-SfAppNowText) }
+    # The page chooses the time to its next read from this count.
+    $script:SfAppReadRequests = 0
 
     # The settings file first: it names the coordinator account, which tells
     # the status comment from other comments, and the control issue and the
@@ -213,5 +221,6 @@ function Read-SfAppSnapshotReads {
             $reads.ciResultRuns.bySha[$sha] = Read-SfAppCiResultRuns -Repository $Repository -Commit $sha
         }
     }
+    $reads.gitHubRequests = [int]$script:SfAppReadRequests
     $reads
 }

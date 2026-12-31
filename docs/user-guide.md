@@ -143,6 +143,12 @@ The top bar has these parts, from the left:
 After the source, the top bar says when the page read GitHub.
 In the demo, it says the date of the example data.
 
+**The page reads again by itself.** This is true for the page of `Start-SfApp -Repository`.
+The top bar says "Last read <n> seconds ago". The page waits at least 30 seconds between two reads.
+It waits longer when the target has many jobs, or when no job is open.
+It reads only while your browser shows the page.
+If the newest read fails, the page keeps the last good view. It says that the newest read failed, and why.
+
 **The pause in the real page.** The page does not read the pause when it opens.
 So the pause shows Not known until you click Pause and choose an action.
 While the action runs, the pause shows Not known. Then it shows the answer.
@@ -361,7 +367,12 @@ The panel opens at the side of the page. Click **Close**, or press Escape, to cl
 The panel has three tabs:
 
 1. **Overview.**
+   - **The steps** are Sort, Build, Review, CI and Merge. The page marks the step where the job is now. The step has the warn colour when it waits for you.
    - **Your action** shows when the job waits for you, with the reason.
+   - **The worker now** shows which worker runs, since when, and what happens next. It says so when nothing waits for you.
+   - **What happened to this job** shows each event, the newest first, with the time of your PC. It shows each worker, each verdict with its findings, the CI result and the merge. It shows the CI result of the newest commit only.
+   - **Open the session** opens the session of a worker in Anthropic's cloud. You must sign in to Claude. A job from an older factory has no such link.
+   - **An extra session** is a session that no worker needs. It stops by itself, and you do nothing.
    - **Now** shows the stage, where the job is, the round, the builder, the model, the CI runners, the item, the risky path and the reason.
    - The model is the label of the work type. It is not a record of the model that ran.
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
@@ -445,7 +456,8 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 1. Open the control panel with `Start-SfApp -Repository <owner>/<repo>`.
 2. Open the Live view. Find each job at its stage.
 3. Look at the top bar. Problems and Your actions tell you what needs you.
-4. Reload the page to read GitHub again. The page does not read again by itself.
+4. Open a job to follow it from its start to its merge.
+5. Keep the page open. It reads GitHub again by itself.
 
 ### Do Your actions
 
