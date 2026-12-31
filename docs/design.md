@@ -4466,6 +4466,11 @@ never ends the run for the jobs after it. The rules:
   owner and that the reason is Not known. The run's line has both errors.
   The hourly run then leaves the job alone, so the same error does not come
   back each hour with no word to the owner.
+- Before that one label, the run reads the job ticket again. A closed job
+  ticket does not get the label (section 7, The event of a closed job
+  ticket). If this read fails too, the run adds the label: an open job must
+  not lose its wait for the owner, and more waiting is always safe. The cost
+  is one wrong label on a closed job ticket, which moves nothing.
 - The run's line says that the job waits for the owner only when the owner
   label is on the job ticket: the run wrote it, or a read after a stop that
   failed shows it. If not, the line says that the coordinator could not make

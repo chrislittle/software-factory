@@ -1174,7 +1174,8 @@ function Stop-SfCoordinatorJob {
     $ownerLabel = $false
     $read = Read-SfCoordinatorJob -Context $Context -Job $Job
     # A closed job ticket waits for nobody (ClosedJob.ps1).
-    if ($read.Closed) { return [pscustomobject]@{ Written = $true; OwnerLabel = $false; CountWords = ''; ClosedWords = (Remove-SfClosedJobLabel -Context $Context -Job $Job -Read $read) } }
+    $closed = { param($from) [pscustomobject]@{ Written = $true; OwnerLabel = $false; CountWords = ''; ClosedWords = (Remove-SfClosedJobLabel -Context $Context -Job $Job -Read $from) } }
+    if ($read.Closed) { return (& $closed $read) }
     if ($read.PostedMissing) { return [pscustomobject]@{ Written = $false; OwnerLabel = $false } }
     # With no comment list the status comment is not known: a new one would
     # be a second (design section 14.1). Nothing is written.
@@ -1187,6 +1188,7 @@ function Stop-SfCoordinatorJob {
             $read = Read-SfCoordinatorJob -Context $Context -Job $Job
         }
         catch { $all = $false }
+        if ($read.Closed) { return (& $closed $read) }
     }
     $doc = [ordered]@{}
     foreach ($k in $read.Job.Keys) { $doc[$k] = $read.Job[$k] }
@@ -1221,7 +1223,10 @@ function Invoke-SfCoordinatorJobStop {
         section 5, One job that throws; SF-RUN-JOB-ISOLATION-1): an error in
         the stop never hides the first error, and never ends the round before
         its release. After such an error the job ticket could not be read as
-        a job, so the one write left is the needs-owner label. Returns
+        a job, so the one write left is the needs-owner label. A job ticket
+        that a fresh read shows as closed does not get it (ClosedJob.ps1).
+        When that read fails too, the label goes on: an open job must not
+        lose its wait, and more waiting is always safe. Returns
         Written ($true when every write of the stop worked) and Words (the
         sentences for the run's line, with a space before them). The words
         say that the job waits only when the label is on the job ticket: the
@@ -1240,6 +1245,12 @@ function Invoke-SfCoordinatorJobStop {
     }
     catch {
         $stopError = " The stop of the job also failed. $(Get-SfCoordinatorErrorWords -ErrorRecord $_)"
+        $issue = $null
+        try { $issue = Read-SfCoordinatorIssue -Repository $Context.Repository -Issue $Job } catch { $issue = $null }
+        if ($issue -is [System.Collections.IDictionary] -and $issue['state'] -ceq 'closed') {
+            $words = Remove-SfClosedJobLabel -Context $Context -Job $Job -Read ([pscustomobject]@{ Job = @{ labels = [string[]](Get-SfAppLabelName -Issue $issue) } })
+            return [pscustomobject]@{ Written = $true; Words = " $words$stopError" }
+        }
         try { Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Add @('factory:needs-owner'); $waits = $true }
         catch { $waits = $false }
     }

@@ -1835,7 +1835,7 @@ function statusRecord(v) {
     'security pass: ' + v.security,
     'CI result: ' + v.ciResult,
     // From the label: the status can say false while the reason is not found.
-    'waits for the owner: ' + (!v.labels ? 'Not known' : v.needsOwner ? 'yes' : 'no'),
+    'label factory:needs-owner: ' + (!v.labels ? 'Not known' : v.needsOwner ? 'on the job ticket' : 'not on the job ticket'),
     'reason: ' + d.reason
   ];
 }

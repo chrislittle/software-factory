@@ -11467,6 +11467,54 @@ Describe 'Invoke-SfCoordinatorRun: the label ready-to-merge on the job ticket (S
             @($g.calls | Where-Object { $_ -like 'POST *' }).Count | Should -Be 0
         }
 
+        # The read of the job throws, and the read of the stop throws too. The
+        # one write left was the owner label, also on a closed job ticket.
+        It 'the job reader throws on a closed job ticket (lock <Lock>): no owner label, and the line says that the ticket is closed' -ForEach @(
+            @{ Lock = 'comments' }
+            @{ Lock = 'none' }
+        ) {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+            Close-SfReadyJob $g
+            Mock -ModuleName SoftwareFactory ConvertTo-SfCoordinatorJob { throw 'planted' }
+            $line = (Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock $Lock).Summary
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+            $line | Should -BeLike '*The job ticket is closed. The coordinator removed these labels: ready-to-merge. The stop of the job also failed.*'
+            $line | Should -Not -BeLike '*wait for the owner*'
+            @($g.calls | Where-Object { $_ -like 'POST */issues/7/*' }).Count | Should -Be 0
+        }
+
+        It 'the job reader throws and <What>: the job waits for the owner, because more waiting is always safe' -ForEach @(
+            @{ What = 'GitHub does not answer the read of the job ticket'; Read = { throw 'planted read' } }
+            @{ What = 'the read has no state'; Read = { @{ number = 7; labels = @(@{ name = 'factory:ci' }, @{ name = 'ready-to-merge' }) } } }
+            @{ What = 'the job ticket is open'; Read = { @{ number = 7; state = 'open'; labels = @(@{ name = 'factory:ci' }) } } }
+        ) {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            $ctx = @{ Repository = 'contoso/target' }
+            $script:rdRead = $Read
+            Mock -ModuleName SoftwareFactory Stop-SfCoordinatorJob { throw 'planted' }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue { & $script:rdRead }
+            $stop = InModuleScope SoftwareFactory -Parameters @{ c = $ctx } { param($c) Invoke-SfCoordinatorJobStop -Context $c -Job 7 -Reason 'x' }
+            $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+            $stop.Words | Should -BeLike ' The job waits for the owner.*'
+            $stop.Written | Should -BeFalse
+        }
+
+        It 'the job ticket closes while the stop repairs its labels: no owner label' {
+            $g = New-SfReadyGitHub -More 'factory:review'
+            Use-SfReadyGitHub $g
+            $script:rdReads = 0
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorJob {
+                $script:rdReads++
+                [pscustomobject]@{ Closed = ($script:rdReads -gt 1); PostedMissing = $false; CommentsRead = $true; Repair = @('factory:review'); Job = @{ labels = @('factory:ci', 'round:1') } }
+            }
+            $stop = InModuleScope SoftwareFactory { Invoke-SfCoordinatorJobStop -Context @{ Repository = 'contoso/target' } -Job 7 -Reason 'x' }
+            $stop.Words | Should -BeExactly ' The job ticket is closed. Nothing to do.'
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        }
+
         It 'GitHub refuses the removal: the line says so, the job does not wait for the owner, and the next event tries again' {
             $g = New-SfReadyGitHub -More 'ready-to-merge'
             $g.failOn = { param($m, $p) $m -eq 'DELETE' }

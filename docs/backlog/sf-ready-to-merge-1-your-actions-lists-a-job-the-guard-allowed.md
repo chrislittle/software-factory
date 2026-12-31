@@ -121,7 +121,15 @@ such label yet, and the copy in the page of `Start-SfApp`.
 4. **The Live view, its filter and the counts left out a ready job.** One
    function, `waitsForYou`, now answers for all of them.
 
-Mutation checks of this round: 28 applied, 28 caught. Three survived the first
+5. **The second look: two errors in a row still put `factory:needs-owner` on a
+   closed job ticket.** The stop now reads the job ticket before that label. If
+   that read fails too, the label goes on (design section 5, One job that
+   throws). The stop also looks again after a label repair. Each other write of
+   that label comes after a read that shows no closed job ticket.
+6. **The status record said "waits for the owner: no" for a ready job.** It now
+   names the label that it reports.
+
+Mutation checks of this round: 34 applied, 34 caught. Three survived the first
 run, and three new tests catch them.
 
 Not measured yet, for the sandbox: that a merge by hand takes the label off, on
