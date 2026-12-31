@@ -369,7 +369,7 @@ test('the Pause part and the page Settings of the demo say that the pause change
   const body = app.pauseBody({ state: 'choose', answer: null }, true);
   ok(body.includes(global.DEMO.pauseChoose), 'the demo words');
   ok(!/Start-SfApp/.test(body), 'no word of Start-SfApp in the demo part');
-  ok(app.pauseBody({ state: 'choose', answer: null }, false).includes('Start-SfApp adds the pause label'), 'outside the demo, the old words');
+  ok(app.pauseBody({ state: 'choose', answer: null }, false).includes(global.PAUSE_WORDS.choose), 'outside the demo, what the pause does');
   const settings = app.detailHTML('settings', 'pause', modelOf(demoEntry()));
   ok(settings.includes('data-open="pause"') && settings.includes(global.DEMO.pauseChoose), 'the page Settings offers the demo pause');
 });

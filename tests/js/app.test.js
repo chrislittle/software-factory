@@ -109,7 +109,7 @@ test('a status the reader accepted is shown', () => {
 test('a missing status comment is Not known, with why', () => {
   const s = app.statusOf({ result: 'none', document: null, reason: null });
   eq(s.known, false, 'known');
-  eq(s.why, 'The job ticket has no status comment.', 'why');
+  eq(s.why, 'The job ticket has no status yet.', 'why');
 });
 
 test('a status the reader refused is Not known, with the reader\'s reason', () => {
@@ -288,7 +288,7 @@ test('a status that names another state than the label is a problem', () => {
   job.labels = ['factory:ci', 'round:2'];
   const v = app.jobView(job, entry.pullRequests);
   eq(v.stage, 'ci', 'the label holds the state (design section 4)');
-  eq(v.disagree, 'The status comment says Review. The labels say CI.', 'disagree');
+  eq(v.disagree, 'The status says Review. The labels say CI.', 'disagree');
 });
 
 // SF-OWNER-WAIT-REASON-1: the status keeps needsOwner false beside the label
@@ -385,7 +385,7 @@ test('a job that waits with no readable status still reaches Your actions', () =
   const acts = app.actionsOf(app.boardOf(entry));
   const a = acts.find(x => x.issue === 45);
   ok(a, 'job #45 is in Your actions');
-  eq(a.text, 'The job waits for the owner. The reason is Not known: the job ticket has no status comment.', 'text');
+  eq(a.text, 'The job waits for the owner. The reason is Not known: the job ticket has no status yet.', 'text');
 });
 
 // SF-SECURITY-PASS-STALL-1: a guard refusal that no later run clears makes the
@@ -503,8 +503,13 @@ test('the count of Your actions says Not known when the jobs could not be read',
 
 test('Activity lists the status writes and merges, newest first', () => {
   const acts = app.activityOf(repo());
-  eq(acts.map(a => a.time), ['2026-11-28T11:40:00Z', '2026-11-28T11:20:00Z', '2026-11-28T10:15:00Z', '2026-11-28T10:14:00Z', '2026-11-28T09:30:00Z'], 'times');
-  eq(acts[3].text, 'Pull request #51 is merged.', 'the merge');
+  // A merge and the status that records it are one event (the owner's walk of 2026-12-31).
+  eq(acts.map(a => a.time), ['2026-11-28T11:40:00Z', '2026-11-28T11:20:00Z', '2026-11-28T10:14:00Z', '2026-11-28T09:30:00Z'], 'times');
+  eq(acts[2].text, 'Job #43 merged, with pull request #51.', 'the merge');
+  const of = change => { const e = repo(); change(e, e.jobs.find(j => j.issue === 43)); return app.activityOf(e).filter(a => /43|51/.test(a.text)).map(a => a.text); };
+  eq(of((e, j) => { j.status.document.state = 'ci'; j.status.document.reason = 'CI runs.'; }), ['Job #43: CI runs.', 'Job #43 merged, with pull request #51.'], 'a status from before the merge is another event');
+  eq(of((e, j) => { j.status.document.needsOwner = true; j.status.document.reason = 'Look here.'; }), ['Job #43: Look here.', 'Job #43 merged, with pull request #51.'], 'a merged job that waits for the owner keeps its reason');
+  eq(of((e, j) => { j.pullRequest = { result: 'not-known', number: null }; })[1], 'Pull request #51 is merged.', 'a pull request of no known job');
 });
 
 // ---- Connections ----------------------------------------------------------------
@@ -514,12 +519,12 @@ test('Connections gives each read its time, and Not known for a failed read', ()
   const rows = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z'));
   const by = Object.fromEntries(rows.map(r => [r.name, r]));
   eq(by['The read of GitHub'].state, 'Read', 'snapshot');
-  eq(by['The read of GitHub'].detail, 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
-  eq(by['Issues'].state, 'Read', 'issues');
+  eq(by['The read of GitHub'].detail, 'The read of GitHub started at ' + app.localTime(entry.readAt, Date.parse('2026-11-28T12:30:00Z')) + ', 30 minutes ago.', 'snapshot detail');
+  eq([by['Issues'].state, by['Issues'].detail], ['Read', ''], 'issues: the time is said one time, at the top');
   eq(by['Work-type registry'].state, 'Not known', 'registry');
   eq(by['Work-type registry'].detail, 'GitHub answered HTTP 502 for the work-type registry.', 'registry detail');
   eq(by['Coordinator'].state, 'Wrote in the last hour', 'coordinator');
-  eq(by['Coordinator'].detail, 'The newest write of a status comment was at 2026-11-28 11:40 UTC, 20 minutes before the read.', 'coordinator detail');
+  eq(by['Coordinator'].detail, 'It last wrote on a job ticket at ' + app.localTime('2026-11-28T11:40:00Z', Date.parse('2026-11-28T12:30:00Z')) + ', 20 minutes before the read.', 'coordinator detail');
 });
 
 test('the coordinator with no write in the last hour says so', () => {
@@ -534,7 +539,7 @@ test('the coordinator is Not known when no status comment was read', () => {
   for (const j of entry.jobs) { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }
   const c = app.connectionsOf('snapshot', null, entry, Date.now()).find(r => r.name === 'Coordinator');
   eq(c.state, 'Not known', 'state');
-  eq(c.detail, 'The app read no status comment.', 'detail');
+  eq(c.detail, 'The app read no status of a job.', 'detail');
 });
 
 test('a read that gave nothing shows Not known with why', () => {
@@ -677,7 +682,7 @@ test('no read wait shows without its mark, for a status that shows the wait for 
     'a version 3 document': j => { delete j.status.document.readWaitAt; delete j.status.document.failedReadSince; j.status.document.schemaVersion = 3; },
     'a status that says the job waits for the owner': j => { j.status.document.needsOwner = true; },
     'a closed issue': j => { j.open = false; },
-    'a merged job': j => { j.labels = ['factory:merged']; j.status.document.state = 'merged'; },
+    'a merged job': j => { j.labels = ['factory:merged']; Object.assign(j.status.document, { state: 'merged', merge: { commit: 'a'.repeat(40), reviewLink: j.link, ciRunLink: j.link } }); },
     'a stopped job': j => { j.labels = ['factory:stopped']; j.status.document.state = 'stopped'; }
   };
   for (const [name, change] of Object.entries(cases)) {
@@ -696,7 +701,7 @@ test('a job with the owner label and the read wait mark is in Your actions and i
   const both = readWaitEntry(j => { j.labels.push('factory:needs-owner'); });
   const board = app.boardOf(both);
   const v = board.jobs.find(j => j.issue === 47);
-  eq(app.actionsOf(board).filter(a => a.issue === 47).map(a => a.text), ['The job waits for the owner. The status comment gives no reason.'], 'Your actions: the reason of that wait is not found yet');
+  eq(app.actionsOf(board).filter(a => a.issue === 47).map(a => a.text), ['The job waits for the owner. The job ticket gives no reason.'], 'Your actions: the reason of that wait is not found yet');
   eq(app.problemsOf(board, both).filter(p => p.issue === 47).map(p => p.text), ['Job #47: ' + READ_WAIT], 'Problems: the read that fails');
   eq(inProblems(both, 47), true, 'the list of the page');
   const html = jobHTML(both, 47);

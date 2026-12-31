@@ -199,7 +199,11 @@ test('a field of the registry is marked as not used exactly when no code of the 
   ok(unread.length > 0 && unread.length < 8, 'fields with no reader: ' + unread.join(', '));
   eq(TYPE_FIELDS.filter(f => app.notUsedYet('registry', f)), unread, 'the marks');
   eq(unread.flatMap(f => typeMentions(f, files).map(n => f + ' in ' + n)), [], MENTION_HELP);
-  const panel = typeOf(repo(), 'claude-code-pc-builder');
+  // A value that is not set and that nothing uses has no row (SF-APP-DESIGN-A-1).
+  eq(typeOf(repo(), 'claude-code-pc-builder').includes('<dt>Probes</dt>'), false, 'no probe in the registry');
+  const full = copy(REGISTRY);
+  full.workTypes.find(t => t.key === 'claude-code-pc-builder').measuredBy = ['SF-X-1'];
+  const panel = typeOf(repo(null, full), 'claude-code-pc-builder');
   const words = { product: 'Product', ciRunners: 'CI runners', paidBy: 'Paid by', measuredBy: 'Probes', model: 'Model' };
   for (const f of unread) {
     const at = panel.indexOf('<dt>' + words[f] + '</dt>');
@@ -294,7 +298,9 @@ test('a field name that only starts like a marked one is not marked', () => {
 });
 
 test('the pages say it beside each value that nothing uses', () => {
-  const rows = PARTS_OF_SETTINGS.concat('releases').flatMap(k => screen(k).split('<div class="set').slice(1));
+  const set = copy(SETTINGS);
+  set.coordinator = { lockIssue: 12, azureRegion: 'eastus2' };
+  const rows = PARTS_OF_SETTINGS.concat('releases').flatMap(k => screen(k, repo(set)).split('<div class="set').slice(1));
   const label = Object.fromEntries(app.settingsRows(repo()).rows.map(([name, , field]) => [field, name]));
   const row = f => rows.find(r => r.includes('<b>' + label[f] + '</b>')) || '';
   for (const f of ['spendLimits.azureUsdPerMonth', 'laterVersionBuilderShare', 'paidTests', 'ciRunners', 'release.workflow', 'coordinator.azureRegion']) {
@@ -306,7 +312,7 @@ test('the pages say it beside each value that nothing uses', () => {
   ok(!row('spendLimits.claudeApiUsdPerMonth').includes(NOT_USED), 'the Claude API limit is not marked');
   ok(text(row('spendLimits.claudeApiUsdPerMonth')).includes('With 0, the decider starts no model with an API key. Nothing counts the spend yet.'), 'the Claude API limit says what reads it');
   eq(rows.filter(r => r.includes('Nothing counts the spend yet.')).length, 1, 'only that row says it');
-  const marks = key => text(screen(key)).split(NOT_USED).length - 1;
+  const marks = key => text(screen(key, repo(set))).split(NOT_USED).length - 1;
   for (const key of ['spend-limits', 'ci-runners', 'connections', 'releases', 'rules']) { ok(marks(key) > 0, key + ' has marks'); }
   const rules = text(screen('rules'));
   ok(rules.includes('The limits of one version. ' + NOT_USED + '.'), 'the version limits');
@@ -324,7 +330,7 @@ test('Settings shows the trusted sources, the paid tests, the lock issue, the Az
   s.coordinator = { lockIssue: 12, azureRegion: 'eastus2' };
   s.controlIssue = 3;
   const by = settingsBy(s);
-  eq(by['Trusted sources'], ['The coordinator: contoso-owner, through the GitHub App claude', 'The layer-2 scan record: contoso-deputy, with no GitHub App'], 'one line for each source');
+  eq(by['Trusted sources'], ['The coordinator: contoso-owner, through the GitHub App claude', 'The Claude Security scan record: contoso-deputy, with no GitHub App'], 'one line for each source');
   eq(by['Paid tests'], ['paid-service-check: ' + SETTINGS.paidTests[0].what], 'paid tests');
   eq(by['Lock issue of the coordinator'], '#12', 'lock issue, not the control issue');
   eq(by['Azure region of the coordinator'], 'eastus2', 'region');
@@ -360,11 +366,11 @@ test('the opened work type shows what the entry needs, its agent file, its probe
   for (const w of ['Claude Code or a Claude plan', '.claude/agents/factory-builder.md', '.factory/work-types/claude-code-pc-builder/stop.ps1']) { ok(body.includes(w), 'the page shows ' + w); }
 });
 
-test('Safety shows the paths that need your layer-2 scan, apart from the security pass paths', () => {
+test('Safety shows the paths that need your Claude Security scan, apart from the security pass paths', () => {
   const s = copy(SETTINGS);
   s.risk = { securityPassPaths: ['src/a/**'], layer2ScanPaths: ['infra/b/**'] };
   const html = screen('safety', repo(s));
-  const at = html.indexOf('layer-2 scan</b>');
+  const at = html.indexOf('Claude Security scan</b>');
   ok(at > 0, 'the row');
   ok(html.indexOf('src/a/**') < at && html.indexOf('infra/b/**') > at, 'each list is in its own row');
 });
@@ -374,7 +380,7 @@ test('Safety shows the paths that need your layer-2 scan, apart from the securit
 test('a required setting that is missing is Not known, never None or a default', () => {
   const by = settingsBy({ schemaVersion: 9 });
   for (const k of ['Who merges', 'Control issue', 'Owners', 'Version in work', 'Release workflow', 'Runners for CI', 'Paths that need the security pass',
-    'Paths that need the security pass and your layer-2 scan', 'Trusted sources', 'Paid tests', 'Azure: cost limit each month']) { eq(by[k], 'Not known', k); }
+    'Paths that need the security pass and your Claude Security scan', 'Trusted sources', 'Paid tests', 'Azure: cost limit each month']) { eq(by[k], 'Not known', k); }
   for (const k of ['Public repository', 'Later release steps', 'Builder slots kept for later versions', 'Lock issue of the coordinator', 'Azure region of the coordinator',
     'Paths that need no test record', 'Test command of the test record', 'Test files of the test record']) { ok(/^Not set/.test(by[k]), k + ': ' + by[k]); }
   eq(app.versionFacts(repo({ schemaVersion: 9 })).inWork, 'Not known', 'version in work');
@@ -427,7 +433,7 @@ test('an empty list in the file says None: the owner wrote it', () => {
   s.release.publicRepository = null;
   s.release.laterSteps = [];
   const by = settingsBy(s);
-  for (const k of ['Paid tests', 'Trusted sources', 'Version in work', 'Paths that need the security pass and your layer-2 scan', 'Public repository', 'Later release steps']) { eq(by[k], 'None', k); }
+  for (const k of ['Paid tests', 'Trusted sources', 'Version in work', 'Paths that need the security pass and your Claude Security scan', 'Public repository', 'Later release steps']) { eq(by[k], 'None', k); }
 });
 
 test('a work type with no value for on, needs or model says Not known, on every page', () => {

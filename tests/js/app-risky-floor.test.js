@@ -74,8 +74,8 @@ test('Safety shows each path of the floor, whatever the settings file says', () 
  * path of the layer-2 list needs the security pass too, so an empty security
  * pass list never reads as "no path of the settings file needs it". */
 const LIST = 'Paths that need the security pass A change to one of these paths needs the security pass.';
-const LAYER2 = 'Paths that need the security pass and your layer-2 scan You run this scan in your Claude Code session.';
-const NO_PATH = "No path in this list. The factory's own risky paths and the layer-2 scan paths always need the security pass.";
+const LAYER2 = 'Paths that need the security pass and your Claude Security scan You run this scan in your Claude Code session.';
+const NO_PATH = "No path in this list. The factory's own risky paths and the Claude Security scan paths always need the security pass.";
 const ONLY_LAYER2 = { securityPassPaths: [], layer2ScanPaths: ['infra/b/**'] };
 const ONLY_SECURITY = { securityPassPaths: ['src/a/**'], layer2ScanPaths: [] };
 

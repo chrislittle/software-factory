@@ -213,11 +213,11 @@ for (const [name, o, want, not] of [
   ['past its time limit', { labels: ['factory:building', 'round:1'], events: running('builder', { state: 'past-limit' }) }, 'The builder started at 3:59 PM. Its time limit is over.', 'works since'],
   ['with a state that is not known', { labels: ['factory:building', 'round:1'], events: running('builder', { state: 'not-known' }) }, 'Its state is Not known.', 'works since'],
   ['with records that are not known', { labels: ['factory:building', 'round:1'], events: null }, 'Not known The app does not know if a worker runs.', 'No worker runs now'],
-  ['none', { doc: status({ ownerMerge: null }) }, 'No worker runs now. The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'works since'],
+  ['none', { doc: status({ ownerMerge: null }) }, 'No worker runs now. The job waits for its CI result. Nothing waits for you.', 'works since'],
   ['one that runs, and the job waits for the owner', { labels: ['factory:building', 'round:1', 'factory:needs-owner'], events: running('builder') }, 'The builder works since 3:59 PM. Claude cloud builder, round 1 of 3. The job waits for you.', 'Nothing waits'],
   ['records that are not known, and the merge waits for the owner', { events: null, doc: status({ ownerMerge: mergeNow() }) }, 'The app does not know if a worker runs. The merge waits for you.', 'Nothing waits'],
   ['records that are not known, and the merge command is Not known', { events: null, doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }, 'The job waits for you.', 'The merge waits'],
-  ['none, after a new commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, 'The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'The merge waits'],
+  ['none, after a new commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, 'The job waits for its CI result. Nothing waits for you.', 'The merge waits'],
   ['none, after the merge', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, 'The pull request merged. The coordinator does the next step when it runs. Nothing waits for you.', 'CI result'],
 ]) {
   test('the worker now, ' + name, () => {
@@ -551,7 +551,7 @@ for (const [name, o] of [
 const CALM = {
   'to-sort': ['Next, the decider sorts the job.', true], ready: ['Next, the coordinator starts a builder.', true],
   building: ['The coordinator does the next step when it runs.', true], review: ['The coordinator does the next step when it runs.', true],
-  ci: ['The job waits for its CI result and for the checks of the merge.', true],
+  ci: ['The job waits for its CI result.', true],
   merged: null, stopped: null, // the job ended: no part "The worker now"
   'not-known': ['Correct the labels on GitHub.', false],
 };

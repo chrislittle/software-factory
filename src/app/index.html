@@ -344,8 +344,7 @@ const DEMO = {
   pauseOn: 'The demo pause is on. Nothing went to GitHub.',
   pauseOff: 'The demo pause is off. Nothing went to GitHub.',
   noAction: 'The demo has no such action. It changed nothing.',
-  reads: 'The demo holds example data for this read. The app read nothing from GitHub.',
-  connectionsNote: 'The demo shows example data. It reads nothing from GitHub. A reload starts the demo again.',
+  connectionsNote: 'A reload starts the demo again.',
   exampleLink: 'example link, not on GitHub',
   exampleLinks: 'These are example links. They are not on GitHub.',
   sending: 'The demo changes the pause on this page.',
@@ -354,6 +353,16 @@ const DEMO = {
   readyToMerge: 'This is an example. The command has no real job to merge.',
   search: 'Demo: example data.',
   source: 'The app read nothing from GitHub. The example data has the date '
+};
+
+/* What the pause does for the owner. The step table starts no worker while the
+ * pause is on (Build-SfNextStepResult), and the guard refuses each merge. No
+ * code stops a worker that runs. */
+const PAUSE_WORDS = {
+  choose: 'The factory starts no new worker and merges nothing until you remove the pause.',
+  runs: 'A worker that runs now does not stop.',
+  on: 'The factory starts no new worker and merges nothing while the pause is On.',
+  off: 'The pause stops no worker and no merge now.'
 };
 
 /* How long a pause write counts as one that still runs (SF-APP-PAUSE-STATE-1).
@@ -471,8 +480,8 @@ const RISKY_PATH_FLOOR = [
  * security pass. They are true whatever the layer-2 list holds. */
 const RISK_WORDS = {
   security: 'Paths that need the security pass',
-  layer2: 'Paths that need the security pass and your layer-2 scan',
-  noPath: 'No path in this list. The factory\'s own risky paths and the layer-2 scan paths always need the security pass.'
+  layer2: 'Paths that need the security pass and your Claude Security scan',
+  noPath: 'No path in this list. The factory\'s own risky paths and the Claude Security scan paths always need the security pass.'
 };
 
 /* The places a builder of a job of one complexity may run. Only the places
@@ -485,7 +494,7 @@ const COMPLEXITY_PLACES = [
  * without the words. A part that nothing reads does not show at all: its open
  * item has the work (SF-APP-DESIGN-A-1, decision of the owner). */
 const NOT_KNOWN_YET = {
-  backlog: 'This list holds the job tickets. The app does not read the item files yet.',
+  backlog: 'The app does not read the item files yet.',
   releaseButton: 'The app cannot start a release. Run the release workflow on GitHub.'
 };
 
@@ -527,7 +536,9 @@ const PART_USED = {
 /* The words about a value that the app shows and cannot change. */
 const VALUE_WORDS = {
   notUsed: 'Not used by the factory yet',
-  how: 'To change a value, change that file with a pull request.'
+  how: 'To change a value, change that file with a pull request.',
+  // How the owner gives the factory work (CoordinatorIntake.ps1).
+  add: 'To add work, add an item file with a pull request. The factory makes a job from it.'
 };
 
 /* The model of a work type is text until SF-MODEL-CHOICE-1 is done (design
@@ -543,7 +554,7 @@ const SOURCE_KIND_WORDS = {
   coordinator: 'The coordinator',
   reviewer: 'The reviewer',
   securityReviewer: 'The security reviewer',
-  layer2ScanRecord: 'The layer-2 scan record',
+  layer2ScanRecord: 'The Claude Security scan record',
   testRecord: 'The test record',
   decider: 'The decider'
 };
@@ -816,16 +827,16 @@ function plainReason(reason) {
  * written. The app does not show doneMeans (SF-DONE-MEANS-OWNER-1). */
 function statusOf(status) {
   if (!status || typeof status !== 'object') {
-    return { known: false, doc: null, why: 'The app could not read the status comment.' };
+    return { known: false, doc: null, why: 'The app could not read the status of the job.' };
   }
-  if (status.result === 'none') { return { known: false, doc: null, why: 'The job ticket has no status comment.' }; }
+  if (status.result === 'none') { return { known: false, doc: null, why: 'The job ticket has no status yet.' }; }
   if (status.result !== 'ok') {
-    return { known: false, doc: null, why: plainReason(status.reason) || 'The app could not read the status comment.' };
+    return { known: false, doc: null, why: plainReason(status.reason) || 'The app could not read the status of the job.' };
   }
   const d = status.document;
   if (!d || typeof d !== 'object' || ![1, 2, 3, 4, 5, 6].includes(d.schemaVersion) || !STAGE_ORDER.includes(d.state) ||
       typeof d.reason !== 'string' || typeof d.needsOwner !== 'boolean' || !Number.isInteger(d.round)) {
-    return { known: false, doc: null, why: 'The status comment does not have the shape this app reads.' };
+    return { known: false, doc: null, why: 'The status of the job does not have the form that this app reads.' };
   }
   return { known: true, doc: d, why: null };
 }
@@ -903,7 +914,7 @@ function ownerMergeOf(job, st, doc, pulls, repository) {
   const m = doc ? doc.ownerMerge : null;
   if (m === null || m === undefined || job.open === false || st.stage !== 'ci' || st.needsOwner || doc.state !== 'ci' || doc.needsOwner) { return null; }
   const no = why => ({ known: false, why, commit: null, command: null });
-  const shape = no('The app cannot read the merge command in the status comment.');
+  const shape = no('The app cannot read the merge command on the job ticket.');
   if (typeof m !== 'object' || !/^[0-9a-f]{40}$/.test(m.commit) || typeof m.command !== 'string') { return shape; }
   const c = /^tools\/Merge-SfJob\.ps1 -Repository ([A-Za-z0-9-]+\/[A-Za-z0-9._-]+) -Job ([1-9][0-9]*) -PullRequest ([1-9][0-9]*)$/.exec(m.command);
   if (!c) { return shape; }
@@ -928,6 +939,45 @@ function waitsForYou(v) {
   return v.open !== false && (v.needsOwner || !!v.ownerMerge);
 }
 
+/* The commit whose answers count: the commit that merged, else the head of the
+ * job's pull request. null: the app did not read one, for example before the
+ * pull request opens. */
+function headOf(doc, pull) {
+  const at = doc && doc.merge && typeof doc.merge === 'object' ? doc.merge.commit : pull ? pull.headCommit : null;
+  return shortCommit(at) ? at : null;
+}
+
+/* What one answer of the status is about (AGENTS.md section 5: a review covers
+ * the commit it read). head: the answer counts. old: another commit has it, so
+ * it says nothing about the head. unread: the app cannot tell. An answer with
+ * no verdict is about no commit. */
+function answerAbout(answer, said, head) {
+  if (['None yet', 'Not known', 'Not needed', 'Running'].includes(said)) { return 'head'; }
+  const commit = answer && shortCommit(answer.commit) ? answer.commit : null;
+  return !head || !commit ? 'unread' : commit === head ? 'head' : 'old';
+}
+
+/* The CI result on the head from the runs that the app read, by the rule of the
+ * coordinator (Get-SfCiResultOnCommit): one failed run is a fail, then one that
+ * did not end. The status is as old as the last coordinator run, so a run on the
+ * head goes before it. null: no run was read. */
+function ciOnHead(pull, head) {
+  const runs = (pull && Array.isArray(pull.ciResultRuns) ? pull.ciResultRuns : []).filter(r => r && head && r.commit === head);
+  if (!runs.length) { return null; }
+  if (runs.some(r => r.status === 'completed' && r.conclusion === 'failure')) { return CI_WORDS.failed; }
+  if (runs.some(r => ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(r.status))) { return CI_WORDS.running; }
+  return runs.every(r => r.status === 'completed' && r.conclusion === 'success') ? CI_WORDS.passed : CI_WORDS['not-known'];
+}
+
+/* Why a job with the label Merged is not known to be merged, or null. The label
+ * alone is no proof: the pull request on GitHub says it, or with no pull request
+ * read, the merge record of the status. */
+function mergeDoubtOf(stage, doc, own) {
+  if (stage !== 'merged' || (own.pull ? own.pull.state === 'merged' : !!(doc && doc.merge))) { return null; }
+  return 'The labels say Merged. ' + (own.pull ? 'The pull request is ' + (own.pull.state === 'open' ? 'open' : own.pull.state === 'closed' ? 'closed, and not merged' : 'in a state that the app does not know') + '.'
+    : own.known ? 'The job has no pull request and no record of a merge.' : 'The app could not read the pull request, and the job has no record of a merge.');
+}
+
 /* What the app shows for one job ticket. */
 function jobView(job, pulls, repository) {
   const labels = Array.isArray(job.labels) ? job.labels : null;
@@ -937,6 +987,12 @@ function jobView(job, pulls, repository) {
   const own = ownPullOf(job, pulls);
   const others = (Array.isArray(pulls) ? pulls : []).filter(p => p && p !== own.pull && Array.isArray(p.closesIssues) && p.closesIssues.includes(job.issue));
   const sec = doc && doc.security && typeof doc.security === 'object' ? doc.security : null;
+  const head = headOf(doc, own.pull), ran = ciOnHead(own.pull, head);
+  const said = {
+    ci: ran || (doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known'),
+    review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
+    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict)
+  };
   return {
     issue: job.issue,
     title: String(job.title === undefined || job.title === null ? '' : job.title),
@@ -963,12 +1019,16 @@ function jobView(job, pulls, repository) {
     ownerReason: ownerReasonOf(doc, st.needsOwner, job.title, st.stage, job.status && typeof job.status === 'object' ? job.status.result : null),
     readWait: readWaitOf(job, st, doc),
     ownerMerge: ownerMergeOf(job, st, doc, pulls, repository),
-    ciResult: doc ? wordOf(CI_WORDS, doc.ciResult && doc.ciResult.result) : 'Not known',
-    review: doc ? wordOf(REVIEW_WORDS, doc.review && doc.review.verdict) : 'Not known',
-    security: !doc ? 'Not known' : sec && sec.needed === false ? 'Not needed' : wordOf(SECURITY_WORDS, sec && sec.verdict),
-    merged: !!(doc && doc.merge),
+    ciResult: said.ci,
+    review: said.review,
+    security: said.security,
+    securityCommit: sec ? shortCommit(sec.commit) : null,
+    // Each answer with the commit that it is about: no reader may show an answer
+    // about another commit as the answer now.
+    about: { ci: ran ? 'head' : answerAbout(doc && doc.ciResult, said.ci, head), review: answerAbout(doc && doc.review, said.review, head), security: answerAbout(sec, said.security, head) },
+    mergeDoubt: mergeDoubtOf(st.stage, doc, own),
     disagree: doc && st.stage !== 'not-known' && doc.state !== st.stage
-      ? 'The status comment says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
+      ? 'The status says ' + STATE_WORDS[doc.state] + '. The labels say ' + STATE_WORDS[st.stage] + '.'
       : null,
     // pulls holds the job's own pull request only. otherPulls holds each other
     // one whose text says that it closes this job ticket, from anybody.
@@ -1016,7 +1076,7 @@ function actionsOf(board) {
     command: j.ownerMerge ? j.ownerMerge.command : null,
     text: j.ownerMerge ? readyWords(j.ownerMerge) : j.ownerReason ||
       (j.statusKnown
-        ? 'The job waits for the owner. The status comment gives no reason.'
+        ? 'The job waits for the owner. The job ticket gives no reason.'
         : 'The job waits for the owner. The reason is Not known: ' + j.statusWhy.charAt(0).toLowerCase() + j.statusWhy.slice(1))
   }));
 }
@@ -1061,29 +1121,32 @@ function problemsOf(board, entry) {
     }
     if (j.readWait) { out.push({ text: 'Job #' + j.issue + ': ' + j.readWait, link: j.link, issue: j.issue }); }
     if (j.disagree) { out.push({ text: 'Job #' + j.issue + ': ' + j.disagree, link: j.link, issue: j.issue }); }
+    if (j.mergeDoubt) { out.push({ text: 'Job #' + j.issue + ': the merge is Not known. ' + j.mergeDoubt, link: j.link, issue: j.issue }); }
   }
   return out;
 }
 
-/* Activity: each status comment write and each merge, newest first. */
+/* Activity: each change of a job and each merge, newest first. A merge and the
+ * status that records it are one event. */
 function activityOf(entry) {
   if (!entry) { return []; }
-  const events = [];
+  const events = [], pulls = (Array.isArray(entry.pullRequests) ? entry.pullRequests : []).filter(p => p && typeof p.mergedAt === 'string');
   for (const j of Array.isArray(entry.jobs) ? entry.jobs : []) {
     const s = j.status;
-    if (s && typeof s.updatedAt === 'string') {
-      const st = statusOf(s);
+    const st = statusOf(s), own = ownPullOf(j, pulls).pull;
+    if (own) { events.push({ time: own.mergedAt, link: own.link, issue: j.issue, kind: 'merged', text: 'Job #' + j.issue + ' merged, with pull request #' + own.number + '.' }); }
+    if (s && typeof s.updatedAt === 'string' && !(own && st.known && st.doc.state === 'merged' && !st.doc.needsOwner)) {
       events.push({
         time: s.updatedAt,
         link: s.commentLink || j.link,
         issue: j.issue,
         kind: 'move',
-        text: st.known ? 'Job #' + j.issue + ': ' + st.doc.reason : 'Job #' + j.issue + ': the status comment changed. Its status is Not known.'
+        text: st.known ? 'Job #' + j.issue + ': ' + st.doc.reason : 'Job #' + j.issue + ': the status changed. It is Not known.'
       });
     }
   }
-  for (const p of Array.isArray(entry.pullRequests) ? entry.pullRequests : []) {
-    if (p && typeof p.mergedAt === 'string') {
+  for (const p of pulls) {
+    if (!events.some(e => e.kind === 'merged' && e.link === p.link)) {
       events.push({ time: p.mergedAt, link: p.link, issue: null, kind: 'merged', text: 'Pull request #' + p.number + ' is merged.' });
     }
   }
@@ -1111,7 +1174,7 @@ function connectionsOf(kind, list, entry, now) {
     const why = (list && list.reason) || 'The app has no chosen repository.';
     rows.push({ name: sourceName, state: 'Not known', detail: why });
     for (const [, name] of reads) { rows.push({ name, state: 'Not known', detail: 'The app has no read of it.' }); }
-    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'The app read no status comment.' });
+    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'The app read no status of a job.' });
     return rows;
   }
   // The demo read nothing from GitHub: its rows say example data, never Read.
@@ -1119,11 +1182,11 @@ function connectionsOf(kind, list, entry, now) {
   const age = ageWords(entry.readAt, now);
   rows.push(demo ? { name: sourceName, state: 'Example data', detail: DEMO.source + fmtTime(entry.readAt) + '.' } : {
     name: sourceName, state: 'Read',
-    detail: 'The read of GitHub started at ' + fmtTime(entry.readAt) + (age ? ', ' + age + ' ago.' : '.')
+    detail: 'The read of GitHub started at ' + localTime(entry.readAt, now) + (age ? ', ' + age + ' ago.' : '.')
   });
   for (const [key, name] of reads) {
     const read = entry.reads && entry.reads[key];
-    if (demo) { rows.push({ name, state: 'Example data', detail: DEMO.reads }); continue; }
+    if (demo) { rows.push({ name, state: 'Example data', detail: '' }); continue; }
     if (!read || read.result !== 'ok') {
       rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The app does not know if this read of GitHub worked.' });
       continue;
@@ -1132,21 +1195,21 @@ function connectionsOf(kind, list, entry, now) {
     if (doc && doc.result === 'not-known') {
       rows.push({ name, state: 'Not known', detail: plainReason(doc.reason) || 'The reader refused it.' });
     } else if (doc && doc.result === 'none') {
-      rows.push({ name, state: 'Read', detail: 'Read at ' + fmtTime(read.readAt) + '. The file is not in the repository.' });
+      rows.push({ name, state: 'Read', detail: 'The file is not in the repository.' });
     } else {
-      rows.push({ name, state: 'Read', detail: 'Read at ' + fmtTime(read.readAt) + '.' });
+      rows.push({ name, state: 'Read', detail: '' });
     }
   }
   const newest = newestStatusWrite(entry.jobs);
   if (!newest) {
-    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'The app read no status comment.' });
+    rows.push({ name: 'Coordinator', state: 'Not known', detail: 'The app read no status of a job.' });
   } else {
     const gap = (Date.parse(entry.readAt) - Date.parse(newest)) / 1000;
     const since = ageWords(newest, Date.parse(entry.readAt));
     rows.push({
       name: 'Coordinator',
       state: gap <= LIMITS.quietSeconds ? 'Wrote in the last hour' : 'No write in the last hour',
-      detail: 'The newest write of a status comment was at ' + fmtTime(newest) + (since ? ', ' + since + ' before the read.' : '.')
+      detail: 'It last wrote on a job ticket at ' + localTime(newest, now) + (since ? ', ' + since + ' before the read.' : '.')
     });
   }
   return rows;
@@ -1476,7 +1539,7 @@ function historyRows(board) {
   if (!board.known) { return []; }
   return board.jobs.filter(v => !isLive(v)).map(v => {
     const merged = v.pulls.find(p => p.state === 'merged' && p.mergedAt);
-    const result = v.stage === 'merged' ? 'Merged' : v.stage === 'stopped' ? 'Stopped' : 'Closed';
+    const result = v.stage === 'merged' ? (v.mergeDoubt ? 'Merge: Not known' : 'Merged') : v.stage === 'stopped' ? 'Stopped' : 'Closed';
     return Object.assign({}, v, { result, mergedAt: merged ? merged.mergedAt : null });
   }).sort((a, b) => b.issue - a.issue);
 }
@@ -1686,19 +1749,18 @@ function pauseBody(p, demo, paused) {
       choice;
   }
   if (p.state === 'sending') {
-    return demo === true ? '<p>' + esc(DEMO.sending) + '</p>' : '<p>Start-SfApp writes to GitHub. The answer comes here.</p>';
+    return demo === true ? '<p>' + esc(DEMO.sending) + '</p>' : '<p>The app changes the pause on GitHub. The answer comes here.</p>';
   }
   if (p.state === 'answer') {
     const a = p.answer || { result: 'not-known', paused: null, lines: [] };
     const words = a.paused === true ? 'On' : a.paused === false ? 'Off' : 'Not known';
+    // An action that is done says what it does for the owner. Another answer
+    // has the reason of Start-SfApp, for example the account that gh uses.
+    const lines = demo !== true && a.result === 'done' && typeof a.paused === 'boolean' ? [a.paused ? PAUSE_WORDS.on : PAUSE_WORDS.off] : a.lines;
     return '<p><strong>The pause: ' + words + '.</strong></p>' +
-      a.lines.map(line => '<p>' + esc(line) + '</p>').join('');
+      lines.map(line => '<p>' + esc(line) + '</p>').join('');
   }
-  return '<p>The factory does not merge while the control issue has the pause label.</p>' +
-    '<p>Pause: Start-SfApp adds the pause label to the control issue. The guard then refuses every merge.</p>' +
-    '<p>Remove the pause: Start-SfApp removes the pause label from the control issue.</p>' +
-    '<p>Start-SfApp writes with the GitHub account that gh uses. That account must be in owners in the settings file.</p>' +
-    choice;
+  return '<p>' + esc(PAUSE_WORDS.choose) + '</p><p>' + esc(PAUSE_WORDS.runs) + '</p>' + choice;
 }
 
 /* The answer of the demo pause: the page's own pause changes, and nothing is
@@ -1833,7 +1895,11 @@ function nextWords(v, worker) {
   if (v.stage === 'to-sort') { return 'Next, the decider sorts the job.'; }
   if (v.stage === 'ready') { return 'Next, the coordinator starts a builder.'; }
   if (v.pulls.some(p => p.mergedAt)) { return 'The pull request merged. The coordinator does the next step when it runs.'; }
-  if (v.stage === 'ci') { return 'The job waits for its CI result and for the checks of the merge.'; }
+  if (v.stage === 'ci' && ciRowWords(v) === 'CI result failed') {
+    return 'The CI result failed. Next, the coordinator starts the builder again.';
+  }
+  if (v.stage === 'ci' && ciRowWords(v) === 'CI result passed') { return 'The CI result passed. Next, the guard checks the merge.'; }
+  if (v.stage === 'ci') { return 'The job waits for its CI result.'; }
   return 'The coordinator does the next step when it runs.';
 }
 
@@ -1962,6 +2028,7 @@ function stateWords(v) {
   if (v.open === false && isOpenStage(v.stage)) { return 'Closed'; }
   if (waitsForYou(v)) { return !v.ownerMerge ? 'Waits for you' : v.ownerMerge.known ? 'Ready to merge' : 'Ready to merge: Not known'; }
   if (v.stage === 'ready') { return 'Ready, waits for a builder'; }
+  if (v.mergeDoubt) { return 'Merge: Not known'; }
   return v.stage === 'review' && activeOf(v).some(e => e.worker === 'security-reviewer') ? 'Security pass' : STATE_WORDS[v.stage];
 }
 
@@ -1973,8 +2040,8 @@ function firstSentence(text) {
 
 /* The CI state of a job, as its row says it. */
 function ciRowWords(v) {
-  const runs = [].concat(...v.pulls.map(p => p.ciRuns));
-  if (runs.length && runs.some(r => ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(r.status))) { return 'The CI workflow runs'; }
+  if (v.about.ci === 'old') { return 'Waits for its CI result'; }
+  if (v.about.ci === 'unread') { return 'CI result: Not known'; }
   return { Passed: 'CI result passed', Failed: 'CI result failed', Running: 'The CI workflow runs', 'None yet': 'Waits for its CI result' }[v.ciResult] || 'CI result: Not known';
 }
 
@@ -2069,8 +2136,8 @@ function backlogGroups(m) {
   const row = v => ({ id: String(v.issue), name: nameOf(v), small: 'Job ' + v.issue + (complexityOf(v) ? ', ' + complexityOf(v).toLowerCase() : ''), side: waitsForYou(v) ? 'Waits for you' : '', you: waitsForYou(v) });
   const of = stage => m.board.jobs.filter(v => isLive(v) && v.stage === stage).sort((a, b) => b.issue - a.issue).map(row);
   const groups = [{ key: 'sort', title: 'To sort', rows: of('to-sort') }, { key: 'ready', title: 'Ready', rows: of('ready') }].filter(g => g.rows.length);
-  return (groups.length ? groups : [{ key: 'none', title: 'Backlog', count: false, rows: [], note: 'No job ticket waits.' }])
-    .concat({ key: 'files', title: 'Item files', count: false, rows: [], note: NOT_KNOWN_YET.backlog + ' To add an item, add an item file with a pull request.' });
+  return (groups.length ? groups : [{ key: 'none', title: 'Backlog', count: false, rows: [], note: 'No job waits here.' }])
+    .concat({ key: 'files', title: 'Item files', count: false, rows: [], note: NOT_KNOWN_YET.backlog + (groups.length ? ' ' + VALUE_WORDS.add : '') });
 }
 
 function releasesGroups(m) {
@@ -2091,7 +2158,7 @@ function historyGroups(m) {
     if (last.title === title) { last.rows.push(r); } else { groups.push({ key: 'day', title, rows: [r] }); }
   }
   const rest = all.filter(v => !v.mergedAt);
-  for (const [result, title] of [['Merged', 'Merged, time Not known'], ['Stopped', 'Stopped'], ['Closed', 'Closed']]) {
+  for (const [result, title] of [['Merge: Not known', 'Merge: Not known'], ['Merged', 'Merged, time Not known'], ['Stopped', 'Stopped'], ['Closed', 'Closed']]) {
     groups.push({ key: 'ended', title, rows: rest.filter(v => v.result === result).map(v => row(v, result === 'Closed' ? lastLabelsWords(v) : '', '')) });
   }
   const out = groups.filter(g => g.rows.length);
@@ -2224,7 +2291,7 @@ function bandsHTML(m) {
   const readAt = m.entry ? m.entry.readAt : null;
   return (m.demo === true ? demoNoticeHTML() : '') +
     (m.failed && readAt ? '<div class="paused" role="status"><p><b>' + esc(REFRESH.failed) + '</b> ' + esc(m.failed) + ' This is the view before it. <span data-age="' + esc(readAt) + '">' + esc(lastReadWords(readAt, m.now)) + '</span>.</p></div>' : '') +
-    (m.paused === true ? '<div class="paused" role="status"><p><b>The factory is paused.</b> The coordinator starts no worker, and the guard refuses each merge.</p>' +
+    (m.paused === true ? '<div class="paused" role="status"><p><b>The factory is paused.</b> It starts no new worker and merges nothing.</p>' +
     (canPause(m) ? '<button type="button" class="btn" data-open="pause">Remove the pause</button>' : '') + '</div>' : '');
 }
 
@@ -2254,19 +2321,29 @@ function startAppHTML(m) {
 }
 
 /* The word of one step box, and true when it is a warning. The boxes Review,
- * CI and Merge carry the answer (SF-APP-DESIGN-A-1). A step that is over with
- * no answer that the app read is Not known (hard rule 13). An answer that sent
- * the job back stays in its box while the builder works again. */
+ * CI and Merge carry the answer (SF-APP-DESIGN-A-1). An answer counts only when
+ * it is about the head commit. For another commit the box says what is needed,
+ * and with no head read it is Not known (hard rule 13). A step that is over with
+ * no answer is Not known too. An answer that sent the job back stays in its box
+ * while the builder works again. A job with no active step shows its last
+ * answers, never as a pass. */
 function stepAnswer(v, step, none) {
-  const said = step.label === 'Review' ? v.review : step.label === 'CI' ? v.ciResult : '';
+  const ci = step.label === 'CI', said = step.label === 'Review' ? v.review : ci ? v.ciResult : '', about = ci ? v.about.ci : v.about.review;
   const bad = said === 'FIX FIRST' || said === 'Failed', answer = bad || said === 'SHIP' || said === 'Passed' ? said : '';
-  if (none) { return [answer, bad]; }
+  if (none) { return [answer && 'Last answer: ' + answer, bad]; }
+  const needed = ci ? 'New CI run needed' : 'New review needed';
   if (step.state === 'done') {
-    if (step.label === 'Merge') { return ['Merged', false]; }
-    return step.label === 'Review' || step.label === 'CI' ? [answer || 'Not known', bad || !answer] : [STEP_WORDS.done, false];
+    if (step.label === 'Merge') { return v.mergeDoubt ? ['Not known', true] : ['Merged', false]; }
+    if (step.label !== 'Review' && !ci) { return [STEP_WORDS.done, false]; }
+    return answer && about === 'old' ? [needed, true] : answer && about === 'head' ? [answer, bad] : ['Not known', true];
   }
-  const now = bad && (step.state === 'next' || (step.label === 'CI' && ciRowWords(v) === 'CI result failed'));
-  return now ? [said, true] : [STEP_WORDS[step.state], false];
+  if (bad && step.state === 'next') { return about === 'head' ? [said, true] : about === 'old' ? [needed, false] : ['Last answer: ' + said, true]; }
+  if (ci && step.state !== 'next') {
+    if (ciRowWords(v) === 'CI result failed') { return [said, true]; }
+    // The app could not read the runs: no claim that one is needed.
+    if (answer && about === 'old' && v.pulls.every(p => p.runs !== null)) { return [needed, step.state === 'wait']; }
+  }
+  return [STEP_WORDS[step.state], false];
 }
 
 /* The five steps of a job, one box each. */
@@ -2290,14 +2367,15 @@ function wrongHTML(v) {
   if (v.open !== false && v.stage === 'not-known') { lines.push(['The state is Not known.', v.stageWhy]); }
   if (!v.statusKnown && v.statusResult !== 'none') { lines.push(['The status is Not known.', v.statusWhy]); }
   if (v.readWait) { lines.push(['The reads of this job fail.', v.readWait]); }
-  if (v.disagree) { lines.push(['The labels and the status comment do not agree.', v.disagree]); }
+  if (v.disagree) { lines.push(['The labels and the status do not agree.', v.disagree]); }
+  if (v.mergeDoubt) { lines.push(['The merge is Not known.', v.mergeDoubt]); }
   return lines.length ? partOf('What is wrong', '', lines.map(([a, b]) => '<p><b>' + esc(a) + '</b> ' + esc(b) + '</p>').join(''), 'you') : '';
 }
 
 /* Why a job stopped, when Your action does not say it. */
 function stoppedHTML(v) {
   if (v.stage !== 'stopped' || waitsForYou(v)) { return ''; }
-  return partOf('Why the job stopped', '', '<p>' + esc(v.reason ? shortReason(v.reason) : 'Not known. ' + (v.statusWhy || 'The status comment gives no reason.')) + '</p>');
+  return partOf('Why the job stopped', '', '<p>' + esc(v.reason ? shortReason(v.reason) : 'Not known. ' + (v.statusWhy || 'The job ticket gives no reason.')) + '</p>');
 }
 
 /* Your action: the merge command of a job that is ready to merge
@@ -2320,7 +2398,7 @@ function yourActionHTML(v, demo, copyFailed, again) {
     return partOf('Your action', esc(readyWords(m)), '<p>Do not merge the pull request on GitHub. The guard does not check that merge.' + (demo === true || again === true ? '' : ' Reload the page to read the file again.') + '</p>' +
       demoNote(DEMO.example) + '<p class="acts">' + (again === true ? '<button type="button" class="btn" data-a="read">Read again</button> ' : '') + (ticket || '') + '</p>', 'you need');
   }
-  const why = v.ownerReason || (v.statusKnown ? 'The job waits for you. The status comment gives no reason.' : 'The job waits for you. The reason is Not known. ' + v.statusWhy);
+  const why = v.ownerReason || (v.statusKnown ? 'The job waits for you. The job ticket gives no reason.' : 'The job waits for you. The reason is Not known. ' + v.statusWhy);
   const link = linkHTML(v.link, 'Open the job ticket on GitHub', demo);
   return partOf('Your action', esc(why), (demo === true ? demoNote(DEMO.yourAction) : '<p>Do this on GitHub. Then remove the label factory:needs-owner from the job ticket.</p>') +
     (link ? '<p class="acts">' + link + '</p>' : ''), 'you need');
@@ -2381,6 +2459,14 @@ function shortReason(text) {
   return String(text).replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g, '$1').replace(/ Run: tools\/Merge-SfJob\.ps1 .*$/, '');
 }
 
+/* The security pass of a job, with the same rule as the step boxes: an answer
+ * about another commit is no answer now. */
+function securityWords(v) {
+  if (v.about.security === 'old') { return 'New security pass needed'; }
+  const last = v.about.security === 'unread' || (v.stage === 'stopped' && ['PASS', 'FIX FIRST'].includes(v.security));
+  return last ? 'Last answer: ' + v.security + (v.securityCommit ? ', commit ' + v.securityCommit : '') : v.security;
+}
+
 /* Show details, first part: each fact of the job one time. */
 function jobFactsHTML(v, entry) {
   const workers = workersOf(v), of = kind => workers.find(x => x[0] === kind);
@@ -2393,7 +2479,7 @@ function jobFactsHTML(v, entry) {
   const facts = [['Builder', esc(name('builder'))], ['Reviewer', reviewers.map(esc).join('<br>')],
     ['Model asked for', eachWorker(workers, x => askedModelOf(entry, x[1]))], ['Model used', eachWorker(workers, x => usedModelOf(x[2]) || 'Not known')],
     ['Round', v.round ? v.round + ' of 3' : 'Not known'], ['CI runners', esc(ciRunnerWords(v, entry))],
-    ['Risky path', v.risky ? 'Yes' : v.labels ? 'No' : 'Not known'], ['Security pass', esc(v.security)]];
+    ['Risky path', v.risky ? 'Yes' : v.labels ? 'No' : 'Not known'], ['Security pass', esc(securityWords(v))]];
   return partOf('Details', '', '<dl class="pairs">' + facts.map(([k, x]) => '<div><dt>' + esc(k) + '</dt><dd>' + x + '</dd></div>').join('') + '</dl>' + changed);
 }
 
@@ -2419,7 +2505,7 @@ function jobPage(v, m) {
   // Your action says it all when no worker runs, except how to correct a state that is Not known.
   const worker = workerNowHTML(v, m.entry, demo, now), alone = waitsForYou(v) && v.stage !== 'not-known' && v.events !== null && !activeOf(v).length;
   const id = v.item || itemOfTitle(v.title);
-  return '<div class="titles"><div><h1>' + esc(nameOf(v)) + '</h1><p class="ident"><span class="state' + (waitsForYou(v) || (v.stage === 'not-known' && !closed) ? ' you' : '') + '">' + esc(stateWords(v)) + '</span><span>Job ' + esc(v.issue) + '</span>' + (id ? '<span>' + esc(id) + '</span>' : '') + '</p></div>' + detailsButton(details) + '</div>' + stepsHTML(v) +
+  return '<div class="titles"><div><h1>' + esc(nameOf(v)) + '</h1><p class="ident"><span class="state' + (waitsForYou(v) || (v.stage === 'not-known' && !closed) || v.mergeDoubt ? ' you' : '') + '">' + esc(stateWords(v)) + '</span><span>Job ' + esc(v.issue) + '</span>' + (id ? '<span>' + esc(id) + '</span>' : '') + '</p></div>' + detailsButton(details) + '</div>' + stepsHTML(v) +
     '<div class="one-col">' + (closed ? partOf('Closed', 'The issue is closed. Its labels are from before it closed.', '<p>' + esc(lastLabelsWords(v)) + '.</p>') : '') +
     wrongHTML(v) + stoppedHTML(v) + yourActionHTML(v, demo, m.copyFailed === String(v.issue), m.readsAgain === true) + (alone ? '' : worker) + historyHTML(v, m.entry, demo, now, m.event) +
     (details ? jobFactsHTML(v, m.entry) + jobLinksHTML(v, demo) : '') + '</div>';
@@ -2448,9 +2534,9 @@ function activityPage(m) {
   const pullsWhy = pullsWhyOf(m.entry), b = m.board, all = historyRows(b), n = f => String(all.filter(v => v.result === f).length);
   const rows = m.lists.activity.map(a => { const link = m.demo ? '' : linkHTML(a.link, 'Open on GitHub', false); return '<li class="e-' + (a.kind === 'merged' ? 'ok' : 'idle') + '"><div class="ev"><time datetime="' + esc(a.time) + '">' + esc(localTime(a.time, m.now)) + '</time>' + ic(a.kind === 'merged' ? 'ok' : 'dot', a.kind === 'merged' ? 'ok' : 'idle') +
     '<span class="what">' + esc(shortReason(a.text)) + '</span><span class="took">' + (link || '') + '</span></div></li>'; }).join('');
-  return '<h1>Activity</h1><div class="one-col">' + partOf('Job tickets in this read', '', factsHTML([['Open', String(b.jobs.filter(isLive).length)], ['Waits for you', String(b.jobs.filter(waitsForYou).length)], ['Merged', n('Merged')], ['Stopped', n('Stopped')], ['Closed', n('Closed')]])) +
+  return '<h1>Activity</h1><div class="one-col">' + partOf('Job tickets in this read', '', factsHTML([['Open', String(b.jobs.filter(isLive).length)], ['Waits for you', String(b.jobs.filter(waitsForYou).length)], ['Merged', n('Merged')]].concat(all.some(v => v.mergeDoubt) ? [['Merge: Not known', n('Merge: Not known')]] : [], [['Stopped', n('Stopped')], ['Closed', n('Closed')]]))) +
     partOf('Newest changes', '', (pullsWhy === null ? '' : nkYet('The merges: Not known', pullsWhy)) +
-      (rows ? '<ol class="evs">' + rows + '</ol>' : '<p>The app read no status comment' + (pullsWhy === null ? ' and no merge' : '') + '.</p>'), 'story') + '</div>';
+      (rows ? '<ol class="evs">' + rows + '</ol>' : '<p>The app read no change of a job' + (pullsWhy === null ? ' and no merge' : '') + '.</p>'), 'story') + '</div>';
 }
 
 /* The value of one setting. A list of more than four lines shows three, with
@@ -2466,7 +2552,7 @@ function valueHTML(value, key, open) {
  * that nothing uses yet says so (SF-APP-HONEST-1). open: the names of the long
  * lists that the owner opened. */
 function setsHTML(rows, open) {
-  return '<div class="sets">' + rows.map(r => {
+  return !rows.length ? '' : '<div class="sets">' + rows.map(r => {
     const unused = r.field && notUsedYet(r.file || 'settings', r.field) ? VALUE_WORDS.notUsed + '.' : r.field && PART_USED[r.field] ? PART_USED[r.field] : '';
     const long = Array.isArray(r.value) ? r.value.some(x => String(x).length > 42) : String(r.value).length > 48;
     return '<div class="set' + (long ? ' long' : '') + '"><div><b>' + esc(r.name) + '</b>' + (r.what || unused ? '<p>' + esc([r.what, unused].filter(Boolean).join(' ')) + '</p>' : '') + '</div>' +
@@ -2474,9 +2560,25 @@ function setsHTML(rows, open) {
   }).join('') + '</div>';
 }
 
+/* True for a row that says nothing to the owner (decision of the owner,
+ * SF-APP-DESIGN-A-1): a value that is not set and that nothing uses, a value of
+ * the test record check while that check is off, and the lock issue that is not
+ * set while the coordinator that needs one is not On (routines-coordinator,
+ * Get-SfCoordinatorSettingsProblem). With no registry read, the lock issue
+ * shows. A value that the app cannot read always shows. */
+function saysNothing(entry, field, value) {
+  const s = docOf(entry, 'settings'), unset = value === 'Not set' || value === 'None';
+  if (field.startsWith('testRecord.')) { return s.known && s.doc.testRecord === undefined; }
+  if (field === 'coordinator.lockIssue') {
+    const r = registryOf(entry);
+    return unset && r.known && !r.types.some(t => t.key === 'routines-coordinator' && t.on !== false);
+  }
+  return unset && notUsedYet('settings', field);
+}
+
 /* The rows of settingsRows for one part, as setsHTML reads them. */
 function settingSets(entry, part) {
-  return settingsOf(entry, part).rows.map(([name, value, field]) => ({ name, value, field, what: SETTING_PLACES[field][1] }));
+  return settingsOf(entry, part).rows.filter(([, value, field]) => !saysNothing(entry, field, value)).map(([name, value, field]) => ({ name, value, field, what: SETTING_PLACES[field][1] }));
 }
 
 /* The last line of a part: the file that holds its values, and how the owner
@@ -2513,7 +2615,7 @@ function releasePage(m) {
 /* The opened work type: each value of the registry about it. field says which
  * one, for the mark of a value that nothing uses (SF-APP-HONEST-1). */
 function typeHTML(r, m) {
-  const row = (words, field, value) => '<dt>' + esc(words) + '</dt><dd>' + (Array.isArray(value) ? value.map(esc).join('<br>') : esc(value)) +
+  const row = (words, field, value) => field && notUsedYet('registry', field) && ['Not set', 'None in the registry'].includes(value) ? '' : '<dt>' + esc(words) + '</dt><dd>' + (Array.isArray(value) ? value.map(esc).join('<br>') : esc(value)) +
     (field && notUsedYet('registry', field) ? '<span class="quiet">' + esc(VALUE_WORDS.notUsed) + '.</span>' : '') + '</dd>';
   const roles = ROLE_GROUPS.filter(g => g.roles.some(x => r.roles.includes(x))).map(g => g.label).join(', ') || 'Not known';
   const slots = r.roles.includes('builder') ? builderLimit(registryOf(m.entry), r.key, m.board) : null;
@@ -2542,17 +2644,17 @@ function workTypesPart(m) {
 /* Settings, Rules: which builder gets a job, the complexity, the versions. */
 function rulesPart(m) {
   const r = routingRows(m.entry), c = complexityRows(m.entry), v = versionLimitRows(m.entry);
-  const bad = why => '<p>Not known. ' + esc(why) + '</p>', set = ok => (ok ? '' : ' Not set. The default applies.');
-  const later = settingSets(m.entry, 'rules');
+  const bad = why => '<p>Not known. ' + esc(why) + '</p>', unset = 'Not set. The default applies.';
+  const later = settingSets(m.entry, 'rules'), limits = v.rows.filter(x => x[1] !== 'Not set' || x[2] !== 'Not set');
   return partOf('Routing rules', 'The builder with the lowest order that is On and can take the job gets it.', '<p>A risky job goes only to a builder on your PC or in Anthropic\'s cloud. The builder must also run where the settings file lets the job&#39;s complexity run. A feature goes to no builder. It waits for you.</p>' +
       (r.known ? (r.rows.length ? setsHTML(r.rows.map(x => ({ name: (x.order === null ? 'Order Not known' : x.order) + '. ' + x.name, what: 'It can take: ' + (x.canDo.map(c => c[0].toLowerCase() + c.slice(1)).join(', ') || 'none') + '.' + (x.skipped ? ' ' + x.skipped : ''), value: x.skipped ? x.state : 'Gets jobs' })), m.values) : '<p>The registry names no builder.</p>') +
         fileHTML('registry') : bad(r.why))) +
     partOf('Complexity of a job', '', c.known ? setsHTML(c.rows.map(x => {
-      const places = x.places === null ? 'Not known' : x.places.concat(x.placesSet ? [] : ['Not set. The default applies.']);
-      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: places, html: '<span class="quiet">Where a builder may run</span><br>' + valueHTML(places, x.name, m.values) };
+      const places = x.places === null ? 'Not known' : x.places.concat(x.placesSet || !x.definitionSet ? [] : [unset]);
+      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + (x.definitionSet ? '' : ' ' + (x.placesSet ? 'The definition is not set. Its default applies.' : unset)), value: places, html: '<span class="quiet">Where a builder may run</span><br>' + valueHTML(places, x.name, m.values) };
     }), m.values) + fileHTML('settings') : bad(c.why)) +
-    partOf('Version rules', '', v.known ? '<p>The limits of one version. ' + esc(VALUE_WORDS.notUsed) + '.</p><table class="limits"><thead><tr><th scope="col">Limit</th><th scope="col">Patch</th><th scope="col">Minor</th></tr></thead><tbody>' +
-      v.rows.map(x => '<tr><th scope="row">' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>').join('') + '</tbody></table>' + setsHTML(later, m.values) + fileHTML('settings') : bad(v.why));
+    (v.known && !limits.length && !later.length ? '' : partOf('Version rules', '', v.known ? (limits.length ? '<p>The limits of one version. ' + esc(VALUE_WORDS.notUsed) + '.</p><table class="limits"><thead><tr><th scope="col">Limit</th><th scope="col">Patch</th><th scope="col">Minor</th></tr></thead><tbody>' +
+      limits.map(x => '<tr><th scope="row">' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>').join('') + '</tbody></table>' : '') + setsHTML(later, m.values) + fileHTML('settings') : bad(v.why)));
 }
 
 /* Settings, Repository: where the factory works, and its open pull requests. */
@@ -2563,26 +2665,29 @@ function repositoryPart(m) {
   const list = prs === null ? '<p>Not known. ' + esc(pullsWhyOf(m.entry)) + '</p>' : prs.length ? '<ul class="pulls">' + prs.map(x => '<li><b>' + (linkHTML(x.link, 'Pull request ' + esc(x.number), m.demo) || 'Pull request ' + esc(x.number)) + '</b> ' + esc(x.title) +
     '<p class="quiet">' + (x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes ' + x.closes.map(job).join(', ') + '. ' : '') + esc('CI result runs: ' + x.runs + '.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
   return setsHTML([
-    { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known', },
+    { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known' },
     { name: 'Public repository', what: 'The settings file names this repository for a release.', value: pub, field: 'release.publicRepository' }
-  ], m.values) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
+  ].filter(r => !r.field || !saysNothing(m.entry, r.field, r.value)), m.values) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
 }
 
 /* Settings, Connections: the source, each read with its time, and the
  * coordinator. Not known is its own state: it does not mean connected. */
 function connectionsPart(m) {
   const good = x => x === 'Read' || x === 'Wrote in the last hour';
-  const rows = connectionsOf(m.sourceKind || 'snapshot', m.list, m.entry, m.now).map(r => ({ name: r.name, what: r.detail, value: r.state, html: '<span' + (good(r.state) ? ' class="good"' : r.state === 'Not known' ? ' class="amber"' : '') + '>' + esc(r.state) + '</span>' }));
+  const all = connectionsOf(m.sourceKind || 'snapshot', m.list, m.entry, m.now), read = all[0].state !== 'Not known';
+  // A read that worked has one line with its time. Only a failed one is a row.
+  const rows = all.slice(read ? 1 : 0).map(r => ({ name: r.name, what: r.detail, value: r.state, html: '<span' + (good(r.state) ? ' class="good"' : r.state === 'Not known' ? ' class="amber"' : '') + '>' + esc(r.state) + '</span>' }));
   const s = docOf(m.entry, 'settings');
-  return setsHTML(rows, m.values) +
-    '<p class="file">' + (m.demo === true ? esc(DEMO.connectionsNote) : 'The app shows what GitHub said at the read time. ' + esc(m.readsAgain === true ? REFRESH.again : m.sourceKind === 'server' ? '' : 'Reload the page to read the file again.')) + '</p>' +
-    partOf('Coordinator', '', s.known ? setsHTML(settingSets(m.entry, 'connections'), m.values) + fileHTML('settings') : '<p>Not known. ' + esc(s.why) + '</p>');
+  const again = m.demo === true ? DEMO.connectionsNote : m.readsAgain === true ? REFRESH.again : m.sourceKind === 'server' ? '' : 'Reload the page to read the file again.';
+  const sets = settingSets(m.entry, 'connections');
+  return (read ? '<p class="intro">' + esc(all[0].detail) + '</p>' : '') + setsHTML(rows, m.values) + (again ? '<p class="file">' + esc(again) + '</p>' : '') +
+    (s.known && !sets.length ? '' : partOf('Coordinator', '', s.known ? setsHTML(sets, m.values) + fileHTML('settings') : '<p>Not known. ' + esc(s.why) + '</p>'));
 }
 
 /* Settings, Pause. */
 function pausePart(m) {
-  const what = m.demo === true ? DEMO.pauseChoose : m.sourceKind === 'server' ? 'Start-SfApp adds or removes the pause label on the control issue.' : 'Only the page of Start-SfApp can pause the factory.';
-  return setsHTML([{ name: 'The pause: ' + (m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known'), what: (typeof m.paused === 'boolean' ? '' : pauseWhy(m) + '. ') + what + ' While the pause is On, the coordinator starts no worker, and the guard refuses each merge.', value: '',
+  const what = m.demo === true ? DEMO.pauseChoose : m.sourceKind === 'server' ? '' : 'Only the page of Start-SfApp can pause the factory.';
+  return setsHTML([{ name: 'The pause: ' + (m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known'), what: [typeof m.paused === 'boolean' ? '' : pauseWhy(m) + '.', what, PAUSE_WORDS.on].filter(Boolean).join(' '), value: '',
     html: canPause(m) ? '<button type="button" class="btn" data-open="pause">' + (m.paused === true ? 'Remove the pause' : 'Pause') + '</button>' : 'Not possible here' }], m.values);
 }
 
@@ -2621,8 +2726,9 @@ function detailHTML(place, sel, m) {
   if (sel === 'activity') { return activityPage(m); }
   if (sel && sel.startsWith('problem-')) { const r = problemRows(m).find(x => x.id === sel); if (r) { return problemPage(r, m); } }
   if (!sel) {
-    return '<p class="quiet">' + (place === 'history' ? 'No job ended in this read.' : 'No job is here now.') + '</p>' +
-      (place === 'history' || m.board.jobs.some(isLive) ? '' : '<p>The coordinator makes a job ticket for each OPEN item file in docs/backlog on main. To add an item file, use a pull request.</p>');
+    // The list of the backlog says that no job waits. The page adds what to do.
+    return (place === 'backlog' ? '' : '<p class="quiet">' + (place === 'history' ? 'No job ended in this read.' : 'No job is here now.') + '</p>') +
+      (place === 'history' || (place !== 'backlog' && m.board.jobs.some(isLive)) ? '' : '<p>' + esc(VALUE_WORDS.add) + '</p>');
   }
   const v = m.board.jobs.find(j => String(j.issue) === sel);
   return v ? jobPage(v, m) : nkYet('Not known', 'The read holds no such job ticket.');

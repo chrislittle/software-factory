@@ -78,7 +78,7 @@ test('from the click to the answer the bar says Not known, then the pause read b
   eq(page.writes.map(w => [w.url, w.action]), [['api/action', 'pause']], 'one write');
   eq(bar(page), 'Not known', 'while the write runs');
   ok(page.els.foot.innerHTML.includes('Not known. Not read after the last action.'), 'and why');
-  ok(page.els.parts.innerHTML.includes('Start-SfApp writes to GitHub.'), 'the part says that the write runs');
+  ok(page.els.parts.innerHTML.includes('The app changes the pause on GitHub.'), 'the part says that the write runs');
   page.writes[0].answer(ON);
   await write;
   eq(bar(page), 'On', 'after the answer');

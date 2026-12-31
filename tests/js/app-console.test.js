@@ -175,14 +175,20 @@ test('no job that waits: "Nothing waits for you", only when the job tickets were
 });
 
 test('no job at all: the page says how a job starts, and only a page with no open job says it', () => {
-  const how = 'The coordinator makes a job ticket for each OPEN item file in docs/backlog on main.';
+  const how = global.VALUE_WORDS.add;
   const entry = repo(true);
   entry.jobs = [];
   entry.pullRequests = [];
   for (const place of ['jobs', 'backlog']) {
     const html = app.detailHTML(place, null, modelOf(entry));
-    ok(html.includes('No job is here now.') && html.includes(how), place + ': ' + html);
+    ok(html.includes(how), place + ': ' + html);
+    // The list of the backlog says it already: the page says one thing one time.
+    const all = app.listHTML(app.groupsOf(place, modelOf(entry)), null, 50) + html;
+    eq([all.split('No job is here now.').length, all.split('No job waits here.').length], place === 'jobs' ? [2, 1] : [1, 2], place + ': that no job is here');
+    eq(all.split(how).length, 2, place + ': how to add work, one time');
+    eq(/docs\/backlog|OPEN|on main/.test(all), false, place + ': no words of the code');
   }
+  ok(app.listHTML(app.groupsOf('backlog', modelOf(repo(true))), null, 50).includes(how), 'a backlog with jobs says how to add work');
   const sorting = repo(true);
   sorting.jobs = sorting.jobs.filter(j => j.issue === 49);
   ok(!app.detailHTML('jobs', null, modelOf(sorting)).includes(how), 'a job ticket waits at To sort: a job did start');
@@ -246,7 +252,7 @@ test('the Backlog has the jobs that did not start, newest first, and says the it
   ok(app.listHTML(groups, null, 50).includes(global.NOT_KNOWN_YET.backlog), 'the item files with no job ticket are Not known yet');
   const none = repo(true);
   none.jobs = none.jobs.filter(j => ![45, 49].includes(j.issue));
-  eq(app.backlogGroups(modelOf(none))[0].note, 'No job ticket waits.', 'no job');
+  eq(app.backlogGroups(modelOf(none))[0].note, 'No job waits here.', 'no job');
   const failed = app.backlogGroups(modelOf(SAMPLE.repositories[1]));
   eq([failed.length, failed[0].note.startsWith('Not known. ')], [1, true], 'a failed read: Not known, never an empty backlog');
 });
@@ -326,10 +332,10 @@ test('Activity says that the merges are Not known, with why, when the read of th
   const page = change => { const e = repo(true); change(e); return app.detailHTML('history', 'activity', modelOf(e)); };
   const failed = page(e => { e.pullRequests = null; e.reads.pullRequests = { result: 'failed', readAt: e.readAt, reason: 'GitHub answered HTTP 502.' }; });
   ok(failed.includes('The merges: Not known') && failed.includes('GitHub answered HTTP 502.'), 'Not known, with why');
-  ok(/The guard|Job #/.test(failed), 'the status comments still show');
+  ok(/The guard|Job #/.test(failed), 'the changes of the jobs still show');
   ok(!page(() => { }).includes('The merges: Not known'), 'a read that worked');
   const none = page(e => { e.pullRequests = []; e.jobs.forEach(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }); });
-  ok(none.includes('The app read no status comment and no merge.') && !none.includes('The merges: Not known'), 'a read with no merge');
+  ok(none.includes('The app read no change of a job and no merge.') && !none.includes('The merges: Not known'), 'a read with no merge');
   const nothing = page(e => { e.pullRequests = null; e.jobs.forEach(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }); });
   ok(nothing.includes('The merges: Not known') && !nothing.includes('no merge'), 'no status comment and a failed read: nothing says that there is no merge');
 });
@@ -472,19 +478,117 @@ test('the step boxes have the answer of the review, of CI and of the merge, and 
   const entry = repo(true);
   const board = app.boardOf(entry);
   const boxes = v => [...app.stepsHTML(v).matchAll(/<li class="([^"]*)"[^>]*><b>([^<]*)<\/b><span>([^<]*)</g)].map(x => [x[2], x[3], /s-bad/.test(x[1])]);
-  const of = (labels, more, runs) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42); e.pullRequests.find(x => x.number === 50).ciResultRuns = runs || []; j.labels = labels; Object.assign(j.status.document, more); return boxes(app.boardOf(e).jobs.find(v => v.issue === 42)); };
+  // The answers are about commit a, the head of the pull request, except where a case says so.
+  const of = (labels, more, runs, pull) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42), p = e.pullRequests.find(x => x.number === 50); Object.assign(p, { ciResultRuns: runs === undefined ? [] : runs, headCommit: 'a'.repeat(40), state: labels[0] === 'factory:merged' ? 'merged' : 'open' }, pull); if (pull === null) { j.pullRequest = { result: 'none', number: null }; } j.labels = labels; Object.assign(j.status.document, more); return boxes(app.boardOf(e).jobs.find(v => v.issue === 42)); };
   const ship = { verdict: 'ship', commit: 'a'.repeat(40), link: 'https://github.com/contoso/target/issues/42' }, back = Object.assign({}, ship, { verdict: 'fix' });
   const ci = result => ({ result, commit: 'a'.repeat(40), link: 'https://github.com/contoso/target/actions/runs/1' });
   eq(of(['factory:merged'], { state: 'merged', review: ship, ciResult: ci('passed') }), [['Sort', 'Done', false], ['Build', 'Done', false], ['Review', 'SHIP', false], ['CI', 'Passed', false], ['Merge', 'Merged', false]], 'a merged job');
   eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') })[3], ['CI', 'Failed', true], 'a CI result that failed');
-  const again = [{ status: 'in_progress', conclusion: null, commit: '2'.repeat(40), link: null, completedAt: null }];
+  const again = [{ status: 'in_progress', conclusion: null, commit: 'a'.repeat(40), link: null, completedAt: null }];
   eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') }, again)[3], ['CI', 'Now', false], 'the workflow runs again: the old answer is no answer now');
   eq(of(['factory:building', 'round:2'], { state: 'building', review: back, ciResult: null })[2], ['Review', 'FIX FIRST', true], 'the builder fixes the findings');
   eq(of(['factory:merged'], { state: 'merged', review: null, ciResult: null }).slice(2), [['Review', 'Not known', true], ['CI', 'Not known', true], ['Merge', 'Merged', false]], 'a merged job whose status gives no answer');
   eq(boxes(board.jobs.find(v => v.issue === 43)).pop(), ['Merge', 'Merged', false], 'the merged job of the sample');
+  // An answer about another commit is no answer (review of 2026-12-31).
+  const pushed = { headCommit: 'b'.repeat(40) }, run = { status: 'completed', conclusion: 'success', commit: 'b'.repeat(40), link: null, completedAt: '2026-11-28T11:50:00Z' };
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('passed') }, [], pushed).slice(2, 4), [['Review', 'New review needed', true], ['CI', 'New CI run needed', false]], 'a new commit after both answers');
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') }, [Object.assign({}, again[0], { commit: pushed.headCommit })], pushed).slice(2, 4), [['Review', 'New review needed', true], ['CI', 'Now', false]], 'a new commit, and its CI run works');
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') }, [run], pushed)[3], ['CI', 'Now', false], 'the run of the new commit ended, and the status is older');
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') }, null, pushed)[3], ['CI', 'Now', false], 'the runs were not read: no claim that one is needed');
+  eq(of(['factory:ci', 'round:2', 'factory:needs-owner'], { state: 'ci', review: ship, ciResult: ci('passed') }, [], pushed)[3], ['CI', 'New CI run needed', true], 'the job waits for the owner');
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') }, [], { headCommit: null }).slice(2, 4), [['Review', 'Not known', true], ['CI', 'Now', false]], 'the head was not read');
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: Object.assign({}, ship, { commit: null }), ciResult: ci('passed') })[2], ['Review', 'Not known', true], 'an answer with no commit');
+  eq(of(['factory:building', 'round:2'], { state: 'building', review: back, ciResult: null }, [], pushed)[2], ['Review', 'New review needed', false], 'the builder pushed after the findings');
+  eq(of(['factory:building', 'round:2'], { state: 'building', review: back, ciResult: null }, [], null)[2], ['Review', 'Last answer: FIX FIRST', true], 'no pull request yet: the last answer');
+  eq(of(['factory:building', 'round:2'], { state: 'building', review: ship, ciResult: ci('failed') })[3], ['CI', 'Failed', true], 'CI failed, and the builder works on it');
+  // A job that stopped has its last answers, and no box of it is green.
+  eq(of(['factory:stopped'], { state: 'stopped', review: ship, ciResult: ci('failed') }), [['Review', 'Last answer: SHIP', false], ['CI', 'Last answer: Failed', true]], 'a stopped job');
+  const stopped = repo(true).jobs.find(x => x.issue === 42);
+  stopped.labels = ['factory:stopped'];
+  eq(/s-done/.test(app.stepsHTML(app.jobView(stopped, repo(true).pullRequests))), false, 'a stopped job: no green box');
+  // Merged needs the merged pull request, or the record of the merge.
+  const m = (more, pull) => of(['factory:merged'], Object.assign({ state: 'merged', review: ship, ciResult: ci('passed') }, more), [], pull)[4];
+  const record = { merge: { commit: 'a'.repeat(40), reviewLink: ship.link, ciRunLink: ship.link } };
+  eq(m({}, { state: 'open' }), ['Merge', 'Not known', true], 'the label alone, and an open pull request');
+  eq(m(record, { state: 'open' }), ['Merge', 'Not known', true], 'a record, and an open pull request: they do not agree');
+  eq(m({}, null), ['Merge', 'Not known', true], 'the label alone, and no pull request');
+  eq(m(record, null), ['Merge', 'Merged', false], 'the record of the merge');
+  eq(of(['factory:merged'], Object.assign({ state: 'merged', review: ship, ciResult: ci('passed') }, record), [], { headCommit: 'b'.repeat(40) })[2], ['Review', 'SHIP', false], 'the commit that merged, not a later one');
   // The security pass stays, as a fact of the details.
   const fact = issue => /<dt>Security pass<\/dt><dd>([^<]*)</.exec(app.detailHTML('jobs', String(issue), modelOf(entry, { details: true })))[1];
   eq([fact(42), fact(43), fact(45)], ['None yet', 'Not needed', 'Not known'], 'the security pass');
+});
+
+test('a job with the label Merged and no proof of a merge says so on each page, and is in no count of merged jobs', () => {
+  const e = repo(true), job = e.jobs.find(j => j.issue === 43), pull = e.pullRequests.find(p => p.number === 51);
+  Object.assign(pull, { state: 'open', mergedAt: null });
+  const m = modelOf(e), html = app.detailHTML('jobs', '43', m);
+  ok(html.includes('The merge is Not known.') && html.includes('The labels say Merged. The pull request is open.'), 'What is wrong: ' + html);
+  ok(html.includes('<span class="state you">Merge: Not known</span>'), 'the state');
+  eq(app.historyRows(m.board).find(v => v.issue === 43).result, 'Merge: Not known', 'the result');
+  ok(app.historyGroups(m).some(g => g.title === 'Merge: Not known' && idsOf(g).includes('43')), 'History');
+  ok(/<dt>Merged<\/dt><dd>0<\/dd><dt>Merge: Not known<\/dt><dd>1<\/dd>/.test(app.detailHTML('history', 'activity', m)), 'the counts');
+  eq(m.lists.problems.some(p => p.issue === 43), false, 'a closed issue is history');
+  job.open = true;
+  eq(modelOf(e).lists.problems.filter(p => p.issue === 43).map(p => p.text), ['Job #43: the merge is Not known. The labels say Merged. The pull request is open.'], 'an open issue is in Problems');
+  const words = change => { const x = repo(true), j = x.jobs.find(y => y.issue === 43); change(x, j); return app.boardOf(x).jobs.find(y => y.issue === 43).mergeDoubt; };
+  ok(/closed, and not merged\.$/.test(words(x => { Object.assign(x.pullRequests.find(p => p.number === 51), { state: 'closed', mergedAt: null }); })), 'a closed pull request');
+  ok(/could not read the pull request/.test(words((x, j) => { x.pullRequests = null; j.status.document.merge = null; })), 'a failed read');
+  ok(/has no pull request/.test(words((x, j) => { j.pullRequest = { result: 'none', number: null }; j.status.document.merge = null; })), 'no pull request');
+  eq(words(() => { }), null, 'a merge with its proof');
+});
+
+test('the security pass in the details follows the head commit too', () => {
+  const said = (labels, commit, head) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42), p = e.pullRequests.find(x => x.number === 50); j.labels = labels.concat('risk:src'); j.status.document.security = { needed: true, verdict: 'pass', commit, link: null }; p.headCommit = head; return app.securityWords(app.jobView(j, e.pullRequests)); };
+  const a = 'a'.repeat(40), b = 'b'.repeat(40);
+  eq(said(['factory:ci'], a, a), 'PASS', 'the head');
+  eq(said(['factory:ci'], a, b), 'New security pass needed', 'another commit');
+  eq(said(['factory:ci'], a, null), 'Last answer: PASS, commit aaaaaaa', 'a head that was not read');
+  eq(said(['factory:stopped'], a, a), 'Last answer: PASS, commit aaaaaaa', 'a stopped job');
+});
+
+test('a job at CI says in its row and in The worker now what its CI result is, and what comes next', () => {
+  const at = (result, commit, runs) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42), p = e.pullRequests.find(x => x.number === 50); j.labels = ['factory:ci', 'round:3']; Object.assign(j.status.document, { state: 'ci', ciResult: { result, commit, link: null } }); Object.assign(p, { headCommit: 'a'.repeat(40), ciResultRuns: runs || [] }); const v = app.jobView(j, e.pullRequests); return [app.ciRowWords(v), app.nextWords(v, null)]; };
+  const a = 'a'.repeat(40), b = 'b'.repeat(40), waits = 'The job waits for its CI result.';
+  // A CI failure keeps the round, also round 3 (Get-SfNextStep, back-to-builder).
+  eq(at('failed', a), ['CI result failed', 'The CI result failed. Next, the coordinator starts the builder again.'], 'failed');
+  eq(at('passed', a), ['CI result passed', 'The CI result passed. Next, the guard checks the merge.'], 'passed');
+  eq(at('failed', b), ['Waits for its CI result', waits], 'an answer about another commit');
+  eq(at('passed', null), ['CI result: Not known', waits], 'an answer with no commit');
+  // The runs on the head are newer than the status, by the coordinator's rule
+  // (Get-SfCiResultOnCommit).
+  const run = (status, conclusion, commit) => ({ status, conclusion, commit: commit || a, link: null, completedAt: null });
+  const bad = run('completed', 'failure'), good = run('completed', 'success'), runs = run('queued', null);
+  eq(at('failed', a, [runs])[0], 'The CI workflow runs', 'the workflow runs again');
+  eq(at('running', a, [bad]), at('failed', a), 'CI failed after the status was written');
+  eq(at('none', null, [good, good]), at('passed', a), 'CI passed after the status was written');
+  eq(at('passed', a, [good, runs, bad])[0], 'CI result failed', 'one failed run is a fail');
+  eq(at('passed', a, [good, runs])[0], 'The CI workflow runs', 'one run did not end');
+  eq(at('passed', a, [good, run('completed', 'cancelled')])[0], 'CI result: Not known', 'a run with another end');
+  eq(at('passed', a, [run('odd', 'success')])[0], 'CI result: Not known', 'a run in a state that the app does not know');
+  eq(at('none', null, [run('completed', 'success', b)])[0], 'Waits for its CI result', 'a run on another commit');
+});
+
+test('a row that says nothing does not show, and a row that acts or is Not known does', () => {
+  const page = (key, change, reg) => { const e = repo(true); change(e.settings.document, e); if (reg) { e.registry = { result: 'ok', document: { schemaVersion: 1, workTypes: reg }, reason: null }; e.reads.registry = { result: 'ok', readAt: e.readAt, reason: null }; } return app.detailHTML(key === 'releases' ? 'releases' : 'settings', key, modelOf(e)); };
+  const has = (html, words) => html.includes('<b>' + words + '</b>');
+  const other = [{ key: 'actions-coordinator', on: true }], routine = [{ key: 'routines-coordinator', on: true }];
+  for (const key of ['releases', 'repository']) {
+    eq([undefined, null, 'contoso/public', 7].map(v => has(page(key, s => { s.release.publicRepository = v; }), 'Public repository')), [false, false, true, true], key + ': the public repository');
+  }
+  eq([undefined, [], 7].map(v => has(page('releases', s => { s.release.laterSteps = v; }), 'Later release steps')), [false, false, true], 'the later steps');
+  ok(has(page('releases', () => { }), 'Release workflow'), 'a set value that nothing uses keeps its row');
+  const lock = (issue, reg) => has(page('connections', s => { s.coordinator = { lockIssue: issue }; }, reg), 'Lock issue of the coordinator');
+  eq([lock(undefined, other), lock(12, other), lock(undefined, routine), lock(undefined, [Object.assign({}, routine[0], { on: false })]), lock(undefined), lock('x', other)], [false, true, true, false, true, true], 'the lock issue: hidden only when no coordinator needs it');
+  eq([undefined, 'eastus2', 7].map(v => has(page('connections', s => { s.coordinator = { azureRegion: v }; }, other), 'Azure region of the coordinator')), [false, true, true], 'the Azure region');
+  ok(!page('connections', () => { }, other).includes('<h2>Coordinator</h2>'), 'no heading with nothing under it');
+  const record = change => ['The test record check', 'Paths that need no test record', 'Test command of the test record', 'Test files of the test record'].map(w => has(page('safety', change), w));
+  eq(record(() => { }), [true, false, false, false], 'the check is off: only the check itself');
+  eq(record(s => { s.testRecord = {}; }), [true, true, true, true], 'the check is on');
+  eq(record(s => { s.testRecord = null; }), [true, true, true, true], 'a check that the app cannot read');
+  eq(page('rules', s => { delete s.versionLimits; delete s.laterVersionBuilderShare; }).includes('Version rules'), false, 'no version limit');
+  const one = page('rules', s => { s.versionLimits = { patch: { mustItems: 15 } }; });
+  eq([one.includes('Must items</th>'), one.includes('Items that owe a paid test')], [true, false], 'one version limit');
 });
 
 test('the details of a job show the GitHub links, all escaped, and no copy of the labels or of the status comment', () => {

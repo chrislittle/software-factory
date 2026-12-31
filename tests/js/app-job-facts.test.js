@@ -148,8 +148,9 @@ test('"Not set" follows a definition that takes the default, and only that value
     complex: { definition: 'Anything else.', runsOn: ['pc'] }
   };
   let html = rules(repo(defOnly));
-  ok(html.includes(app.esc(global.COMPLEXITY_DEFAULTS.simple.definition) + ' ' + NOTE), 'the default definition, then the note');
-  eq(count(html), 1, 'one note: only the simple definition takes the default');
+  const DEF = 'The definition is not set. Its default applies.';
+  ok(html.includes(app.esc(global.COMPLEXITY_DEFAULTS.simple.definition) + ' ' + DEF), 'the default definition, then the note');
+  eq([count(html), html.split(DEF).length - 1], [0, 1], 'one note: only the simple definition takes the default');
   ok(!html.includes('Anything else. ' + NOTE), 'no note after a definition that the file sets');
   const placesOnly = JSON.parse(JSON.stringify(SETTINGS));
   placesOnly.complexity = {
@@ -160,6 +161,10 @@ test('"Not set" follows a definition that takes the default, and only that value
   ok(!html.includes('A one-line fix. ' + NOTE), 'no note after a definition that the file sets');
   ok(html.includes(app.esc('Anthropic\'s cloud') + '<br>' + NOTE), 'the default places, then the note');
   eq(count(html), 1, 'one note: only the simple places take the default');
+  // The owner's walk of 2026-12-31: a row says it one time, also with both not set.
+  const none = JSON.parse(JSON.stringify(SETTINGS));
+  delete none.complexity;
+  eq(count(rules(repo(none))), 2, 'one note for Simple and one for Complex');
   const both = JSON.parse(JSON.stringify(SETTINGS));
   both.complexity = { simple: { definition: 'A one-line fix.', runsOn: ['pc'] }, complex: { definition: 'Anything else.', runsOn: ['pc'] } };
   eq(count(rules(repo(both))), 0, 'no note when the file sets every value');
