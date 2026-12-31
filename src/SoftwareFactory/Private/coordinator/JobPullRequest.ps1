@@ -91,12 +91,12 @@ function Get-SfJobPullRequestNote {
     #>
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object[]]$Comments, [Parameter()][AllowNull()][object[]]$TrustedSources, [Parameter(Mandatory)][string]$HeadCommit, [Parameter(Mandatory)][ValidateSet('open', 'not-opened', IgnoreCase = $false)][string]$Result)
-    $sources = [ordered]@{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }
+    $sources = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }
     foreach ($c in @($Comments)) {
         if ($c -isnot [System.Collections.IDictionary] -or $c['body'] -isnot [string]) { continue }
         if ($c['created_at'] -ne $c['updated_at']) { continue }
         $lines = @($c['body'] -split '\r?\n' | ForEach-Object { $_.Trim() })
-        foreach ($by in $sources.get_Keys()) {
+        foreach ($by in 'reviewer', 'security-reviewer') {
             if ($lines -ccontains "<!-- software-factory:pull-request result=$Result by=$by commit=$HeadCommit -->" -and
                 (Test-SfTrustedCommentAuthor -Comment $c -Sources @($TrustedSources) -Kind $sources[$by])) { @{ kind = $by; at = $c['created_at'] } }
         }

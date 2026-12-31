@@ -124,6 +124,9 @@ The independent review of commit d57c04ac said FIX FIRST. What was done:
 
 Mutation checks of this round: 21 applied, 21 caught.
 
+The full suite then found one call that the no-merge gate does not allow
+(`get_Keys` in the read of the notes). The code changed, and the gate did not.
+
 Not done here:
 
 - The sandbox run with one fix round and its run ids. It is now the steps of
