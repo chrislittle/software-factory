@@ -130,8 +130,8 @@ for you." and promised a next step. Now each state has its own words, and one
 test holds the list to the step table. With wrong labels, the page says what is
 wrong and names the Problems tab. The app also said nothing about the claim of a
 worker on the PC, because its comment said that the PC writes none. The PC does,
-so the app now says when no session took that work yet. Mutation checks: @N@
-applied, @N@ caught.
+so the app now says when no session took that work yet. Mutation checks: 14
+applied, 14 caught.
 
 **Not measured.** The session line in a real cloud session. A read of a real
 target by the page itself, and its count of requests.
