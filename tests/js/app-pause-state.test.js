@@ -58,8 +58,9 @@ function openPage(paused, demo) {
   return page;
 }
 const bar = page => {
-  const m = page.els.foot.innerHTML.match(/Pause: (On|Off|Not known)[ .]/);
-  if (!m) { throw new Error('the foot of the list shows no pause'); }
+  // SF-APP-DESIGN-A-1: the foot has no pause exactly when the pause is Off.
+  const m = page.els.foot.innerHTML.match(/Pause: (On|Not known)[ .]/) || (page.els.foot.innerHTML.includes('Pause') ? null : [null, 'Off']);
+  if (!m) { throw new Error('the foot of the list has other words for the pause'); }
   // SF-APP-DESIGN-A-1: the band shows the pause too, and only a pause that is On.
   if (page.els.bands.innerHTML.includes('The factory is paused.') !== (m[1] === 'On')) { throw new Error('the band and the foot do not agree'); }
   return m[1];

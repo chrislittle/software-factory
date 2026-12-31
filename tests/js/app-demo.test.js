@@ -30,7 +30,6 @@ const DEMO_JSON = JSON.parse(fs.readFileSync(path.join(REPO, 'src/app/demo/demo-
 const DEMO_JS = fs.readFileSync(path.join(REPO, 'src/app/demo/demo-snapshot.js'), 'utf8');
 const NOTICE = 'Demo: example data. Nothing here reads or writes GitHub.';
 
-global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
 global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
 // SF-APP-FIRST-LOAD-1: every read of data.js ends at READ_LIMIT, and
@@ -155,7 +154,7 @@ test('the demo source is Not known when the script does not load or holds no dat
     const list = await source.listRepositories();
     eq(list.result, 'not-known', mode + ': Not known');
     eq(list.repositories, [], mode + ': no repository');
-    ok(/demo-snapshot\.js/.test(list.reason), mode + ': the reason names the file');
+    ok(/could not load the example data of the demo/.test(list.reason), mode + ': the reason says what is missing');
   }
 });
 
@@ -200,7 +199,7 @@ test('the session keeps ?demo in the address when it removes the launch token', 
 
 test('the notice is the one sentence of the demo, from the page table', () => {
   eq(global.DEMO.notice, NOTICE, 'the notice');
-  eq(global.SOURCE_WORDS.demo, 'Demo, example data', 'the source name');
+  eq(global.SOURCE_WORDS.demo, 'Demo, example data', 'the first row of Connections');
 });
 
 test('every page shows the notice in the demo, and no page shows it outside the demo', () => {
@@ -218,9 +217,9 @@ test('every page shows the notice in the demo, and no page shows it outside the 
   ok(counted > 60, 'pages checked: ' + counted);
 });
 
-test('the foot of the list names the demo as the source and says no GitHub read, and the top bar offers the pause', () => {
+test('the foot of the list says no GitHub read, and the top bar offers the pause', () => {
   const m = modelOf(demoEntry()), foot = app.footHTML(m);
-  ok(foot.includes('Source: Demo, example data. Pause: Off.'), 'the source: ' + foot);
+  eq(foot, '<p>The example data has the date 2026-11-28 12:00 UTC.</p>', 'the date, and nothing of a pause that is Off');
   ok(!/read of GitHub/.test(foot) && !foot.includes('Read again'), 'no GitHub read is claimed or offered');
   ok(app.toolsHTML(m).includes('data-open="pause"'), 'the Pause button');
   ok(!app.toolsHTML(modelOf(demoEntry(), { demo: false, sourceKind: 'snapshot' })).includes('data-open="pause"'), 'no Pause button on a snapshot file');
@@ -254,17 +253,15 @@ test('every claim shape finds its planted sentence', () => {
 
 /* Every part of the demo that a person can see: each row of the five pages,
  * with and without its details, each line of What happened open, each work
- * type open, the repository picker, the Pause part in each state, the search
+ * type open, the Pause part in each state, the search
  * results and the message at the bottom. */
 function demoParts(demo) {
   const entry = demoEntry(), board = app.boardOf(entry), out = [];
   const model = extra => modelOf(entry, Object.assign({ demo, sourceKind: demo ? 'demo' : 'snapshot' }, extra));
   const add = (place, sel, extra, name) => out.push({ kind: 'page', name: place + ' ' + sel + (name || ''), html: pageHTML(place, sel, model(extra)) });
   for (const details of [false, true]) { for (const [place, sel] of allPages(model())) { add(place, sel, { details }, details ? ', details' : ''); } }
-  for (const v of board.jobs) { for (const x of app.historyOf(v, entry, 0)) { add('jobs', String(v.issue), { event: app.eventKey(x) }, ', ' + x.title); } }
+  for (const v of board.jobs) { for (const x of app.historyOf(v, entry, 0)) { add('jobs', String(v.issue), { event: [app.eventKey(x)] }, ', ' + x.title); } }
   for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { add('settings', 'work-types', { type: r.key }, ', ' + r.key); } }
-  const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
-  out.push({ kind: 'dialog', name: 'picker', html: app.partHTML('picker', app.pickerBody({ sourceKind: 'demo', list, chosen: 'contoso/example-app', serverOffered: false, demo }), false, demo) });
   for (const p of [{ state: 'choose', answer: null }, { state: 'sending', answer: null }, { state: 'answer', answer: app.demoOwnerAction('pause', false) }]) {
     out.push({ kind: 'dialog', name: 'pause ' + p.state, html: app.partHTML('pause', app.pauseBody(p, demo, false), p.state !== 'choose', demo) });
   }
@@ -283,17 +280,16 @@ test('no page and no part that opens claims a GitHub read, a write or a real lin
 
 test('each dialog of the demo shows the notice: it covers the band of the page', () => {
   const parts = demoParts(true).filter(p => p.kind === 'dialog');
-  eq(parts.length, 4, 'parts checked');
+  eq(parts.length, 3, 'parts checked');
   eq(parts.filter(p => !p.html.includes(NOTICE)).map(p => p.name), [], 'parts with no notice');
   ok(app.pauseToastText(true, true).includes('demo'), 'the message names the demo');
 });
 
 test('the page paints the demo notice, and no claim and no link, through paint', () => {
   const els = setupPage();
-  const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
   const cases = [
     ['a job', [], {}], ['the details of a job', ['details'], {}], ['the search', ['search'], { search: 'the' }], ['a work type', ['type'], { place: 'settings', type: 'claude-code-pc-builder' }],
-    ['picker', ['picker'], { pending: { source: { kind: 'demo' }, list, chosen: 'contoso/example-app' } }], ['pause', ['pause'], { pause: { state: 'sending', answer: null } }],
+    ['pause', ['pause'], { pause: { state: 'sending', answer: null } }],
   ];
   for (const [name, open, extra] of cases) {
     global.ui = Object.assign(liftConst(PAGE, 'ui'), { demo: true, source: { kind: 'demo' }, entry: demoEntry(), paused: false, open, openers: open.map(() => null) }, extra);
@@ -302,7 +298,7 @@ test('the page paints the demo notice, and no claim and no link, through paint',
     ok(els.bands.innerHTML.includes(NOTICE), name + ': the notice');
     const html = Object.values(els).map(e => e.innerHTML).join('');
     eq(CLAIMS_GITHUB.filter(re => re.test(html)).map(String), [], name + ': no claim and no link');
-    if (name === 'picker' || name === 'pause') { ok(els.parts.innerHTML.includes(NOTICE), name + ': the notice in the dialog'); }
+    if (name === 'pause') { ok(els.parts.innerHTML.includes(NOTICE), name + ': the notice in the dialog'); }
   }
 });
 
@@ -353,7 +349,7 @@ test('the pause in the demo changes only the page, and sends nothing', async () 
   await app.onClick(clickOn('resume'));
   eq(fetched, [], 'fetches after resume');
   eq(global.ui.paused, false, 'the pause is off again');
-  ok(els.foot.innerHTML.includes('Pause: Off') && !els.bands.innerHTML.includes('is paused'), 'the page shows the pause off');
+  ok(!els.foot.innerHTML.includes('Pause:') && !els.bands.innerHTML.includes('is paused'), 'the page shows the pause off');
 });
 
 test('the same click outside the demo sends one action to api/action', async () => {
@@ -378,31 +374,19 @@ test('the Pause part and the page Settings of the demo say that the pause change
   ok(settings.includes('data-open="pause"') && settings.includes(global.DEMO.pauseChoose), 'the page Settings offers the demo pause');
 });
 
-// ---- the repository picker of the demo --------------------------------------------------
+// ---- the repository of the demo ---------------------------------------------------------
 
-test('the picker of the demo offers only the demo source, and a source change in the demo reads nothing', async () => {
-  const list = { result: 'ok', reason: null, repositories: ['contoso/example-app'] };
-  const html = app.pickerBody({ sourceKind: 'demo', list, chosen: 'contoso/example-app', serverOffered: true, demo: true });
-  ok(html.includes('value="demo"'), 'the demo source');
-  for (const other of ['value="server"', 'value="snapshot"', 'value="live"', 'data-snapshot-file']) { ok(!html.includes(other), 'no ' + other); }
-  const real = app.pickerBody({ sourceKind: 'snapshot', list, chosen: null, serverOffered: false, demo: false });
-  ok(real.includes('value="snapshot"') && real.includes('data-snapshot-file') && !real.includes('value="demo"'), 'outside the demo, the old sources');
-
+test('the demo has one repository: its name is text, and nothing opens or reads a file', async () => {
+  const list = { result: 'ok', reason: null, repositories: ['contoso/example-app', 'contoso/other'] };
+  const m = modelOf(demoEntry(), { list });
+  ok(app.toolsHTML(m).startsWith('<p class="repo"><span>contoso/example-app</span></p>'), 'the name: ' + app.toolsHTML(m));
+  ok(!/data-open="picker"|data-snapshot-file/.test(app.toolsHTML(m) + app.detailHTML('settings', 'repository', m) + app.footHTML(m)), 'no dialog and no file');
   setupPage();
-  const asked = [];
-  global.openSnapshotSource = async (u) => { asked.push(u); return { kind: 'snapshot', listRepositories: async () => list }; };
-  global.liveSource = () => { asked.push('live'); return { kind: 'live', listRepositories: async () => list }; };
-  global.openServerSource = async () => { asked.push('server'); return { kind: 'server', listRepositories: async () => list }; };
-  const demoSource = { kind: 'demo' };
-  Object.assign(global.ui, { demo: true, pending: { source: demoSource, list, chosen: 'contoso/example-app', snapshot: demoSource } });
-  for (const value of ['snapshot', 'live', 'server']) {
-    await app.onChange({ target: { name: 'source', value, getAttribute: () => null, hasAttribute: () => false } });
-  }
-  eq(asked, [], 'reads in the demo');
-  eq(global.ui.pending.source.kind, 'demo', 'the source stays the demo');
-  Object.assign(global.ui, { demo: false, pending: { source: demoSource, list, chosen: null, snapshot: null } });
-  await app.onChange({ target: { name: 'source', value: 'live', getAttribute: () => null, hasAttribute: () => false } });
-  eq(asked, ['live'], 'outside the demo, a source change reads that source');
+  let asked = 0;
+  global.openSnapshotFile = async () => { asked++; return { kind: 'snapshot', listRepositories: async () => list }; };
+  Object.assign(global.ui, { demo: true, source: { kind: 'demo' }, list, entry: null });
+  await app.openFile({});
+  eq(asked, 0, 'a file in the demo is not read');
 });
 
 run('app-demo');

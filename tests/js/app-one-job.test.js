@@ -80,19 +80,21 @@ for (const [name, o, want] of [
   test('the step bar: ' + name, () => { eq(steps(o), want, 'the steps'); });
 }
 
-test('a job that is ready to merge: the steps, then the action with its button, then the worker now, then what happened', () => {
+// SF-APP-DESIGN-A-1: the part "The worker now" said "The merge waits for you"
+// below an action that says the same. It shows only when it adds something.
+test('a job that is ready to merge: the steps, then the action with its button, then what happened, then the details', () => {
   const html = panel({ doc: status({ ownerMerge: mergeNow() }) });
-  const order = ['class="steps"', '<h2>Your action</h2>', 'data-a="copymerge"', '<h2>The worker now</h2>', '<h2>What happened</h2>', '<h2>Item file</h2>'].map(x => html.indexOf(x));
+  const order = ['class="steps"', '<h2>Your action</h2>', 'data-a="copymerge"', '<h2>What happened</h2>', '<h2>Details</h2>', '<h2>On GitHub</h2>'].map(x => html.indexOf(x));
   ok(order.every(i => i > 0), 'each part is there: ' + order);
   eq(order, order.slice().sort((a, b) => a - b), 'the order');
-  eq(count(html, '<h2>Your action</h2>'), 1, 'one action');
+  eq([count(html, '<h2>Your action</h2>'), count(html, 'The worker now')], [1, 0], 'one action, and nothing says it again');
   ok(/<\/ol><div class="one-col"><section class="part you need"><h2>Your action/.test(simple({ doc: status({ ownerMerge: mergeNow() }) })), 'the action is directly below the steps');
 });
 
 for (const [name, o, history] of [
   ['a new commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, null],
-  ['the merge', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, 'Pull request 12 merged into main.'],
-  ['the merge, with the job at Merged', { merged: '2026-12-30T21:12:00Z', labels: ['factory:merged', 'round:2'], doc: status({ state: 'merged', ownerMerge: null }) }, 'Pull request 12 merged into main.'],
+  ['the merge', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, 'Merged into main'],
+  ['the merge, with the job at Merged', { merged: '2026-12-30T21:12:00Z', labels: ['factory:merged', 'round:2'], doc: status({ state: 'merged', ownerMerge: null }) }, 'Merged into main'],
 ]) {
   test('after ' + name + ', no part says that the merge waits', () => {
     const [v] = viewOf(o), html = panel(o);
@@ -121,7 +123,6 @@ function waitAnswers(o, change) {
     activity: /<dt>Waits for you<\/dt><dd>1</.test(app.activityPage(m)),
     state: /<span class="state you">(Waits for you|Ready to merge)/.test(html),
     steps: bar.why ? null : bar.steps.some(s => s.state === 'wait'),
-    where: app.whereWords(v, e).includes('waits for you'),
     now: now ? /The (merge|job) waits for you\./.test(now) : null,
     box: html.includes('<h2>Your action</h2>'),
   };
@@ -142,7 +143,7 @@ for (const [name, want, o, change] of [
   test('one answer says if a job waits for you, on each screen: ' + name, () => {
     const got = waitAnswers(o, change);
     eq(Object.entries(got).filter(([, x]) => x !== null && x !== want).map(([k]) => k), [], 'the places that say something else');
-    ok(Object.values(got).filter(x => x !== null).length > 10, 'the places that were asked');
+    ok(Object.values(got).filter(x => x !== null).length > 9, 'the places that were asked');
   });
 }
 
@@ -162,27 +163,31 @@ test('the steps name the present step for a screen reader, and say Not known whe
 
 /* ---- the simple view and the details ---- */
 
-test('Show details adds each part below and beside the simple view, and takes nothing away', () => {
+test('Show details adds its parts below the simple view, and changes nothing above them', () => {
   const o = { labels: ['factory:building', 'round:1', 'factory:needs-owner'], events: running('builder'), doc: status({ state: 'building', needsOwner: true, reason: 'Waits.' }) };
   const html = panel(o), first = simple(o);
-  const at = ['class="steps"', '<h2>Your action</h2>', '<h2>The worker now</h2>', '<h2>What happened</h2>', '<h2>Item file</h2>', '<h2>GitHub issue</h2>', '<h2>Checks before the merge</h2>', '<h2>Details</h2>', '<h2>On GitHub</h2>'].map(x => html.indexOf(x));
+  const at = ['class="steps"', '<h2>Your action</h2>', '<h2>The worker now</h2>', '<h2>What happened</h2>', '<h2>Details</h2>', '<h2>On GitHub</h2>'].map(x => html.indexOf(x));
   ok(at.every(x => x >= 0), 'every part is there: ' + at);
   eq(at, at.slice().sort((a, b) => a - b), 'in this order');
   const parts = h => [...h.matchAll(/<h2>(.*?)<\/h2>/g)].map(x => x[1]);
   eq(parts(first), ['Your action', 'The worker now', 'What happened'], 'the simple view has these parts only');
-  ok(parts(first).every(x => parts(html).includes(x)), 'and the details keep them');
+  eq(parts(html), parts(first).concat('Details', 'On GitHub'), 'and the details add two parts below them');
+  eq(html.split('<h2>Details</h2>')[0].replace('aria-expanded="true">Hide details', 'aria-expanded="false">Show details').replace(/<section[^>]*>$/, ''), first.slice(0, first.lastIndexOf('</section>') + 10), 'all that is above them stays the same');
   ok(first.includes('aria-expanded="false">Show details<') && html.includes('aria-expanded="true">Hide details<'), 'the button, and its way back');
 });
 
-test('what happened: one short line, and its whole text when the owner opens it or the details', () => {
+test('what happened: one short line with its own button, and the same list with and without the details', () => {
   const e = entryOf({}), key = app.eventKey(app.historyOf(app.jobView(e.jobs[0], e.pullRequests, e.repository), e, NOW).find(x => x.title.startsWith('The reviewer says FIX FIRST')));
-  const closed = simple({}), open = pageOf(e, { details: false, event: key }), finding = JOB.events[6].findings[0].text;
+  const closed = simple({}), open = pageOf(e, { details: false, event: [key] }), finding = JOB.events[6].findings[0].text;
   ok(!text(closed).includes(finding), 'the short line has no finding');
-  ok(/aria-expanded="false">(?:(?!<\/button>).)*FIX FIRST(?:(?!<\/button>).)*<span class="cue">Read the findings</.test(closed), 'it says how to read them');
+  ok(/<button type="button" class="ev"[^>]*aria-expanded="false">(?:(?!<\/button>).)*FIX FIRST(?:(?!<\/button>).)*class="ic turn"/.test(closed), 'the line is a button with a caret: ' + closed);
+  ok(!/Read the findings/.test(closed), 'and no second link says it');
   ok(text(open).includes(finding), 'the open line has it');
   eq(count(open, 'aria-expanded="true"'), 1, 'one line is open');
-  ok(/<span class="cue">Close</.test(open), 'with its way back');
-  ok(text(panel({})).includes(finding), 'the details have each line open');
+  const list = html => /<h2>What happened<\/h2>.*?<\/section>/.exec(html)[0];
+  eq(list(panel({})), list(closed), 'the details open no line');
+  eq(list(pageOf(e, { event: [key] })), list(open), 'and close none');
+  ok(/<li class="e-ok"><div class="ev">(?:(?!<\/li>).)*The decider sorted the job/.test(closed), 'a line with nothing more is no button');
 });
 
 /* ---- the worker now ---- */
@@ -209,9 +214,9 @@ for (const [name, o, want, not] of [
   ['with a state that is not known', { labels: ['factory:building', 'round:1'], events: running('builder', { state: 'not-known' }) }, 'Its state is Not known.', 'works since'],
   ['with records that are not known', { labels: ['factory:building', 'round:1'], events: null }, 'Not known The app does not know if a worker runs.', 'No worker runs now'],
   ['none', { doc: status({ ownerMerge: null }) }, 'No worker runs now. The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'works since'],
-  ['none, and the job waits for the owner', { labels: ['factory:ci', 'round:2', 'factory:needs-owner'] }, 'The job waits for you.', 'Nothing waits'],
-  ['none, and the merge waits for the owner', { doc: status({ ownerMerge: mergeNow() }) }, 'No worker runs now. The merge waits for you.', 'Nothing waits'],
-  ['none, and the merge command is Not known', { doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }, 'No worker runs now. The job waits for you.', 'The merge waits'],
+  ['one that runs, and the job waits for the owner', { labels: ['factory:building', 'round:1', 'factory:needs-owner'], events: running('builder') }, 'The builder works since 3:59 PM. Claude cloud builder, round 1 of 3. The job waits for you.', 'Nothing waits'],
+  ['records that are not known, and the merge waits for the owner', { events: null, doc: status({ ownerMerge: mergeNow() }) }, 'The app does not know if a worker runs. The merge waits for you.', 'Nothing waits'],
+  ['records that are not known, and the merge command is Not known', { events: null, doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }, 'The job waits for you.', 'The merge waits'],
   ['none, after a new commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, 'The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'The merge waits'],
   ['none, after the merge', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, 'The pull request merged. The coordinator does the next step when it runs. Nothing waits for you.', 'CI result'],
 ]) {
@@ -221,6 +226,22 @@ for (const [name, o, want, not] of [
     ok(!words.includes(not), 'not "' + not + '": ' + words);
   });
 }
+
+test('no worker runs and the job waits for the owner: Your action says it, and no part says it again', () => {
+  for (const o of [{ labels: ['factory:ci', 'round:2', 'factory:needs-owner'] }, { doc: status({ ownerMerge: mergeNow() }) }, { doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }]) {
+    for (const html of [simple(o), panel(o)]) { ok(html.includes('<h2>Your action</h2>') && !html.includes('The worker now'), JSON.stringify(o)); }
+  }
+});
+
+test('a job that stopped has its reason in both views, and Not known when nothing gives one', () => {
+  const part = (o, change) => { const e = entryOf(o); if (change) { change(e.jobs[0].status); } return [false, true].map(details => text((/<h2>Why the job stopped<\/h2>(.*?)<\/section>/.exec(pageOf(e, { details })) || [''])[1] || '')); };
+  const stopped = { labels: ['factory:stopped', 'round:3'] }, says = reason => Object.assign({ doc: status({ state: 'stopped', round: 3, reason }) }, stopped);
+  eq(part(says('The owner stopped the job.')), ['The owner stopped the job.', 'The owner stopped the job.'], 'the reason of the status comment');
+  ok(part(stopped)[0].startsWith('Not known.'), 'no status comment: ' + part(stopped)[0]);
+  ok(part(stopped, s => { Object.assign(s, { result: 'not-known', reason: 'The status block is not valid JSON.' }); })[1].includes('The status block is not valid JSON.'), 'a comment that the app cannot read');
+  eq(part({ doc: status({}) }), ['', ''], 'a job that did not stop has no such part');
+  ok(!text(panel({ doc: status({ reason: 'All checks run.' }) })).includes('All checks run.'), 'and a job with no problem shows no reason');
+});
 
 test('a merged, a stopped and a closed job have no worker now', () => {
   for (const o of [{ labels: ['factory:merged'] }, { labels: ['factory:stopped'] }, { open: false }]) { ok(!panel(o).includes('The worker now'), JSON.stringify(o)); }
@@ -235,16 +256,10 @@ test('the real job, newest first: every question of the owner has its line', () 
   eq(list.map(x => x.title), [
     'Merged into main', 'CI result passed', 'The reviewer says SHIP: 2 findings, Low', 'The builder finished round 2, tests passed', 'An extra cloud session opened',
     'The reviewer says FIX FIRST: 2 findings', 'The builder finished round 1, tests passed', 'The decider sorted the job: simple, one job'], 'the short lines');
-  eq(list.map(x => x.full), [
-    'Pull request 12 merged into main.', 'CI result passed on commit 73e8a08.',
-    'The reviewer says SHIP on commit 73e8a08, after 2 minutes.',
-    'The builder finished round 2 in 4 minutes.', 'An extra cloud session opened.',
-    'The reviewer says FIX FIRST: 2 findings, after 2 minutes.',
-    'The builder finished round 1 in 3 minutes.',
-    'The decider sorted the job: simple, one job.'], 'the whole sentences');
+  eq([list[0].linkText, list[1].lines[0], list[2].lines[3]], ['Open pull request 12', 'The run was on commit 73e8a08.', 'The review was on commit 73e8a08.'], 'the pull request and the commits, in the opened lines');
   eq(list.map(x => x.ran), [null, null, '2 minutes', '4 minutes', null, '2 minutes', '3 minutes', null], 'how long each worker ran');
-  eq(list[2].lines[0], '2 findings, Low. Nothing must change.', 'the findings of a SHIP');
-  ok(/^Medium: /.test(list[5].lines.find(l => /^(Medium|Low): /.test(l))) && list[5].lines.some(l => /^Low: /.test(l)), 'each finding with its impact');
+  eq([list[2].lines[0], list[2].lines.filter(Array.isArray).map(l => l[0])], ['Nothing must change.', ['Low', 'Low']], 'the findings of a SHIP');
+  eq(list[5].lines.filter(Array.isArray).map(l => l[0]), ['Medium', 'Low'], 'each finding with its impact');
   ok(list[3].lines[0].includes('117 Pester tests'), 'the tests line');
   eq(list[4].lines, ['The job does not need it. It stops by itself.'], 'the extra session');
   eq(list.filter(x => x.kind === 'warn').length, 1, 'one line in the warn colour');
@@ -254,9 +269,9 @@ test('the real job, newest first: every question of the owner has its line', () 
 });
 
 test('a CI result shows only its end, with GitHub\'s own word for a result that is no pass and no fail', () => {
-  const one = r => rows({ ci: [Object.assign({}, CI[0], r)] }).filter(x => x.title.startsWith('CI result')).map(x => [x.kind, x.title, x.full]);
-  eq(one({ conclusion: 'failure' }), [['bad', 'CI result failed', 'CI result failed on commit 73e8a08.']], 'failure');
-  eq(one({ conclusion: 'cancelled' }), [['unk', 'CI result ended: Cancelled', 'CI result ended: Cancelled on commit 73e8a08.']], 'cancelled');
+  const one = r => rows({ ci: [Object.assign({}, CI[0], r)] }).filter(x => x.title.startsWith('CI result')).map(x => [x.kind, x.title, x.lines[0]]);
+  eq(one({ conclusion: 'failure' }), [['bad', 'CI result failed', 'The run was on commit 73e8a08.']], 'failure');
+  eq(one({ conclusion: 'cancelled' }), [['unk', 'CI result ended: Cancelled', 'The run was on commit 73e8a08.']], 'cancelled');
   eq(one({ status: 'in_progress', conclusion: null, completedAt: null }), [], 'a run that did not end');
   eq(one({ completedAt: null }), [], 'an end with no time');
 });
@@ -272,38 +287,51 @@ test('records that are not known are not an empty list, and an empty list is not
   ok(!none.includes('The records of this job: Not known'), 'and known');
 });
 
-// want: the kind, the short line, the whole sentence, the lines below it.
+// want: the kind, the line, and what is below it: a sentence, or [impact, text].
 for (const [name, change, want] of [
-  ['a security pass with no finding', { kind: 'verdict', worker: 'security-reviewer', verdict: 'CLEAN', commit: HEAD, findings: [] }, ['ok', 'The security reviewer says CLEAN: no findings', 'The security reviewer says CLEAN on commit 73e8a08.', ['No findings.']]],
-  ['a SHIP with a finding that is not Low', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: [{ impact: 'Medium', text: 'A.' }] }, ['ok', 'The reviewer says SHIP: 1 finding', 'The reviewer says SHIP.', ['1 finding. Nothing must change.', 'Medium: A.']]],
-  ['a SHIP whose findings nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: null }, ['ok', 'The reviewer says SHIP', 'The reviewer says SHIP.', ['The count of findings is Not known.']]],
-  ['findings that nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: null }, ['warn', 'The reviewer says FIX FIRST', 'The reviewer says FIX FIRST.', ['The count of findings is Not known.']]],
+  ['a security pass with no finding', { kind: 'verdict', worker: 'security-reviewer', verdict: 'CLEAN', commit: HEAD, findings: [] }, ['ok', 'The security reviewer says CLEAN: no findings', ['The review was on commit 73e8a08.']]],
+  ['a SHIP with a finding that is not Low', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: [{ impact: 'Medium', text: 'A.' }] }, ['ok', 'The reviewer says SHIP: 1 finding', ['Nothing must change.', ['Medium', 'A.']]]],
+  ['a SHIP whose findings nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: null }, ['ok', 'The reviewer says SHIP', ['The count of findings is Not known.']]],
+  ['findings that nobody can count', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: null }, ['warn', 'The reviewer says FIX FIRST', ['The count of findings is Not known.']]],
   ['a report that says what must change', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', commit: HEAD, findings: [{ impact: 'High', text: 'A.', part: 'must-fix' }, { impact: 'Low', text: 'B.', part: 'note' }, { impact: 'Low', text: 'C.', part: 'already-there' }] },
-    ['warn', 'The reviewer says FIX FIRST: 1 finding', 'The reviewer says FIX FIRST: 1 finding.', ['The review was on commit 73e8a08.', 'High: A.', 'The report also has 2 findings, Low. They need no change.', 'Low: B.', 'Low: C.']]],
+    ['warn', 'The reviewer says FIX FIRST: 1 finding', [['High', 'A.'], 'The report also has 2 findings, Low. They need no change.', ['Low', 'B.'], ['Low', 'C.'], 'The review was on commit 73e8a08.']]],
   ['a report that says it for some items only', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: [{ impact: 'High', text: 'A.', part: 'must-fix' }, { impact: 'Low', text: 'B.', part: null }] },
-    ['warn', 'The reviewer says FIX FIRST: 2 findings', 'The reviewer says FIX FIRST: 2 findings.', ['High: A.', 'Low: B.']]],
+    ['warn', 'The reviewer says FIX FIRST: 2 findings', [['High', 'A.'], ['Low', 'B.']]]],
   ['a FIX FIRST with no item that must change', { kind: 'verdict', worker: 'reviewer', verdict: 'FIX FIRST', findings: [{ impact: 'Low', text: 'B.', part: 'note' }] },
-    ['warn', 'The reviewer says FIX FIRST', 'The reviewer says FIX FIRST.', ['The count of findings is Not known.', 'The report also has 1 finding, Low. It needs no change.', 'Low: B.']]],
+    ['warn', 'The reviewer says FIX FIRST', ['The count of findings is Not known.', 'The report also has 1 finding, Low. It needs no change.', ['Low', 'B.']]]],
   // In the warn colour (SF-APP-DESIGN-A-1): the simple view shows one line, and
   // the owner must see that this report does not agree with its verdict.
   ['a SHIP whose report says that something must change', { kind: 'verdict', worker: 'reviewer', verdict: 'SHIP', findings: [{ impact: 'High', text: 'A.', part: 'must-fix' }] },
-    ['warn', 'The reviewer says SHIP: 1 finding', 'The reviewer says SHIP.', ['The report also says that something must change.', 'High: A.']]],
-  ['a verdict word that the app does not know', { kind: 'verdict', worker: 'reviewer', verdict: 'MAYBE', findings: [] }, ['unk', 'The reviewer gave a verdict that the app does not know', 'The reviewer gave a verdict that the app does not know.', []]],
-  ['a builder that failed', { kind: 'ended', worker: 'builder', round: 2, result: 'failed', startedAt: '2026-12-30T19:00:00Z' }, ['bad', 'The builder failed in round 2', 'The builder failed in round 2, after 2 hours 12 minutes.', []]],
-  ['a builder that finished, with tests that failed', { kind: 'ended', worker: 'builder', round: 1, result: 'finished', tests: 'failed. 2 of 90.' }, ['ok', 'The builder finished round 1, tests failed', 'The builder finished round 1.', ['Tests: failed. 2 of 90.']]],
-  ['a builder whose words on the tests are no pass and no fail', { kind: 'ended', worker: 'builder', round: 1, result: 'finished', tests: 'not run' }, ['ok', 'The builder finished round 1', 'The builder finished round 1.', ['Tests: not run']]],
-  ['an end with a result that nobody knows', { kind: 'ended', worker: 'builder', round: 1, result: 'other' }, ['unk', 'The builder ended. The result is Not known', 'The builder ended. The result is Not known.', []]],
-  ['an end with no start', { kind: 'ended', worker: 'builder', round: 2, result: 'finished' }, ['ok', 'The builder finished round 2', 'The builder finished round 2.', []]],
-  ['a record that changed', { kind: 'unreadable', worker: 'reviewer' }, ['unk', 'A record of the reviewer is Not known', 'A record of the reviewer is Not known.', ['It changed after its first write, or the factory cannot read it.']]],
-  ['a feature that is risky', { kind: 'sorted', worker: 'decider', facts: { intake: 'eligible', scope: 'feature', complexity: 'complex', risk: 'risky' } }, ['ok', 'The decider sorted the job: complex, a feature that needs a design, risky', 'The decider sorted the job: complex, a feature that needs a design, risky.', []]],
-  ['a decider that is not sure', { kind: 'sorted', worker: 'decider', facts: { intake: 'eligible', scope: 'one-job', complexity: 'not-sure', risk: 'normal' } }, ['warn', 'The decider sorted the job: not sure if simple or complex, one job', 'The decider sorted the job: not sure if simple or complex, one job.', []]],
+    ['warn', 'The reviewer says SHIP: 1 finding', ['The report also says that something must change.', ['High', 'A.']]]],
+  ['a verdict word that the app does not know', { kind: 'verdict', worker: 'reviewer', verdict: 'MAYBE', findings: [] }, ['unk', 'The reviewer gave a verdict that the app does not know', []]],
+  ['a builder that failed', { kind: 'ended', worker: 'builder', round: 2, result: 'failed', startedAt: '2026-12-30T19:00:00Z' }, ['bad', 'The builder failed in round 2', []]],
+  ['a builder that finished, with tests that failed', { kind: 'ended', worker: 'builder', round: 1, result: 'finished', tests: 'failed. 2 of 90.' }, ['ok', 'The builder finished round 1, tests failed', ['Tests: failed. 2 of 90.']]],
+  ['a builder whose words on the tests are no pass and no fail', { kind: 'ended', worker: 'builder', round: 1, result: 'finished', tests: 'not run' }, ['ok', 'The builder finished round 1', ['Tests: not run']]],
+  ['an end with a result that nobody knows', { kind: 'ended', worker: 'builder', round: 1, result: 'other' }, ['unk', 'The builder ended. The result is Not known', []]],
+  ['an end with no start', { kind: 'ended', worker: 'builder', round: 2, result: 'finished' }, ['ok', 'The builder finished round 2', []]],
+  ['a record that changed', { kind: 'unreadable', worker: 'reviewer' }, ['unk', 'A record of the reviewer is Not known', ['It changed after its first write, or the factory cannot read it.']]],
+  ['a feature that is risky', { kind: 'sorted', worker: 'decider', facts: { intake: 'eligible', scope: 'feature', complexity: 'complex', risk: 'risky' } }, ['ok', 'The decider sorted the job: complex, a feature that needs a design, risky', []]],
+  ['a decider that is not sure', { kind: 'sorted', worker: 'decider', facts: { intake: 'eligible', scope: 'one-job', complexity: 'not-sure', risk: 'normal' } }, ['warn', 'The decider sorted the job: not sure if simple or complex, one job', []]],
 ]) {
   test('one event: ' + name, () => {
     const e = Object.assign({ at: '2026-12-30T21:12:19Z', round: null, workType: null }, change);
     const w = app.eventWords(e, entryOf({}));
-    eq([w.kind, w.title, w.full, w.lines], want, 'the words');
+    eq([w.kind, w.title, w.lines], want, 'the words');
   });
 }
+
+test('a worker that failed shows how long it ran', () => {
+  const w = app.eventWords({ kind: 'ended', worker: 'builder', round: 2, result: 'failed', startedAt: '2026-12-30T19:00:00Z', at: '2026-12-30T21:12:19Z' }, entryOf({}));
+  eq(w.ran, '2 hours 12 minutes', 'how long');
+});
+
+test('a finding has its impact in one column and its text beside it, both escaped', () => {
+  const x = { lines: ['Nothing must change.', ['Low', '<b>A</b>']], link: null, session: null };
+  eq(app.moreHTML(x, false), '<p>Nothing must change.</p><dl class="find-row"><dt>Low</dt><dd>&lt;b&gt;A&lt;/b&gt;</dd></dl>', 'the row');
+  eq(app.moreHTML({ lines: [], link: null, session: null }, false), '', 'nothing more');
+  const e = entryOf({}), v = viewOf({})[0], html = pageOf(e, { event: app.historyOf(v, e, NOW).map(app.eventKey) });
+  eq(count(html, '<dl class="find-row">'), JOB.events.reduce((n, x2) => n + (x2.findings || []).length, 0), 'each finding of the job has its own row');
+});
 
 /* ---- the model of each worker (SF-MODEL-NEWEST-1) ---- */
 
@@ -313,37 +341,36 @@ const withModel = (worker, model) => copy(JOB.events).map(e => (e.worker === wor
 function modelText(o, earlier) {
   const e = entryOf(o);
   e.jobs = e.jobs.concat(earlier || []);
-  return text((/<dt>Model of the .*(?=<dt>CI runners<\/dt>)/.exec(pageOf(e)) || [''])[0]);
+  const html = pageOf(e).split('<h2>Details</h2>')[1].split('</section>')[0];
+  return text(/<dt>Model asked for<\/dt>.*?<dt>Round<\/dt>/.exec(html)[0] + ' ' + (/<\/dl>(.*)/.exec(html) || ['', ''])[1]).replace(' Round', '');
 }
 
 test('the details say the model asked for and the model used, for the newest worker of each kind', () => {
   const words = modelText({ events: withModel('builder', NEW) });
-  ok(words.includes('Model of the builder Asked for: Newest Claude Opus. Used: ' + NEW + '.'), words);
-  ok(words.includes('Model of the reviewer Asked for: Newest Claude Opus. Used: Not known.'), 'a reviewer whose claim names no model: ' + words);
-  ok(!/security reviewer/.test(words), 'no word of a worker that did not start');
-  ok(text(panel({})).includes("Only a Claude worker in Anthropic's cloud says which model it used."), 'why it can be Not known');
+  // SF-APP-DESIGN-A-1: one answer when the workers have the same, else each one.
+  eq(words, 'Model asked for Newest Claude Opus Model used Builder: ' + NEW + ' Reviewer: Not known', 'a reviewer whose claim names no model');
+  eq(modelText({ events: copy(JOB.events).map(e => (e.kind === 'started' ? Object.assign(e, { model: NEW }) : e)) }), 'Model asked for Newest Claude Opus Model used ' + NEW, 'the same model is there once');
   const rounds = copy(JOB.events).map(e => (e.kind === 'started' && e.worker === 'builder' ? Object.assign(e, { model: e.round === 1 ? OLD : NEW }) : e));
-  ok(modelText({ events: rounds }).includes('Used: ' + NEW), 'the newest worker, not the first one');
+  ok(modelText({ events: rounds }).includes('Model used Builder: ' + NEW), 'the newest worker, not the first one');
 });
 
 test('the model asked for is the one of the work type of that worker, not of the job', () => {
   const events = withModel('builder', NEW).map(e => (e.worker === 'builder' ? Object.assign(e, { workType: 'claude-code-pc-builder' }) : e));
   const words = modelText({ events });
-  ok(words.includes('Model of the builder Asked for: Claude Opus 5.6.'), words);
-  ok(words.includes('Model of the reviewer Asked for: Newest Claude Opus.'), words);
+  ok(words.startsWith('Model asked for Builder: Claude Opus 5.6 Reviewer: Newest Claude Opus Model used'), words);
 });
 
 test('a job with no worker yet names the model asked for, and used is Not known', () => {
-  ok(modelText({ events: [] }).includes('Model of the builder Asked for: Newest Claude Opus. Used: Not known.'), 'no event');
-  ok(modelText({ events: null }).includes('Model of the builder Asked for: Newest Claude Opus. Used: Not known.'), 'events that are not known');
-  ok(modelText({ events: [], labels: ['factory:to-sort'] }).includes('Model of the builder Asked for: Not known. Used: Not known.'), 'no work type');
+  ok(modelText({ events: [] }).startsWith('Model asked for Newest Claude Opus Model used Not known'), 'no event');
+  ok(modelText({ events: null }).startsWith('Model asked for Newest Claude Opus Model used Not known'), 'events that are not known');
+  ok(modelText({ events: [], labels: ['factory:to-sort'] }).startsWith('Model asked for Not known Model used Not known'), 'no work type');
 });
 
 test('a model in another form is Not known, and never on the page', () => {
   for (const bad of ['Claude Opus 5.6', '<img src=x>', 'claude-' + 'a'.repeat(58), 7, 'constructor', NEW + '\n']) {
     const words = modelText({ events: withModel('builder', bad) });
-    ok(words.includes('Model of the builder Asked for: Newest Claude Opus. Used: Not known.'), String(bad) + ': ' + words);
-    ok(!rows({ events: withModel('builder', bad) }).some(x => x.lines.some(l => l.startsWith('Model used'))), 'no line for ' + bad);
+    eq(words, 'Model asked for Newest Claude Opus Model used Not known', String(bad));
+    ok(!rows({ events: withModel('builder', bad) }).some(x => x.lines.some(l => String(l).startsWith('Model used'))), 'no line for ' + bad);
   }
 });
 
@@ -357,7 +384,7 @@ test('the page and the module take the same form of a model id', () => {
 
 const AT = '2026-12-30T10:00:00Z', EARLIER = '2026-12-30T09:00:00Z', LATER = '2026-12-30T23:00:00Z';
 for (const [name, earlier, want] of [
-  ['another model', [usedBy(9, AT, OLD)], 'The model changed. Job 9 used ' + OLD + '.'],
+  ['another model', [usedBy(9, AT, OLD)], 'The model of the builder changed. Job 9 used ' + OLD + '.'],
   ['the same model', [usedBy(9, AT, NEW)], null],
   ['no other job', [], null],
   ['a job whose model is not known', [usedBy(9, AT, null)], null],
@@ -371,7 +398,7 @@ for (const [name, earlier, want] of [
 ]) {
   test('one line says that the model changed: ' + name, () => {
     const words = modelText({ events: withModel('builder', NEW) }, earlier);
-    if (want) { ok(words.includes(want), words); eq(count(words, 'The model changed.'), 1, 'one line'); } else { ok(!words.includes('changed'), words); }
+    if (want) { ok(words.includes(want), words); eq(count(words, 'changed.'), 1, 'one line'); } else { ok(!words.includes('changed'), words); }
   });
 }
 
@@ -393,7 +420,7 @@ test('the row of a worker names the model that it used, when it is known', () =>
 
 /* ---- one row for each worker ---- */
 
-const titles = events => rows({ events, own: { result: 'none', number: null } }).map(x => [x.full].concat(x.lines).join(' '));
+const titles = events => rows({ events, own: { result: 'none', number: null } }).map(x => [x.title + '.'].concat(x.ran ? 'It ran ' + x.ran + '.' : [], x.lines).join(' '));
 
 test('a worker with no end has one row: when it started, and if a session took the work', () => {
   const start = JOB.events[1], claim = JOB.events[2];
@@ -415,7 +442,7 @@ test('a second worker of the same round keeps its own row, and never takes the e
   const list = titles([start, claim, failed, again, claim2]);
   eq(list.length, 2, JSON.stringify(list));
   ok(list[0].startsWith('The builder started round 1.') && list[0].endsWith('A session took the work at 4:10 PM.'), list[0]);
-  ok(list[1].startsWith('The builder failed in round 1, after 3 minutes.'), list[1]);
+  ok(list[1].startsWith('The builder failed in round 1. It ran 3 minutes.'), list[1]);
 });
 
 test('a reviewer with a verdict and an end record has one row, except when the end says failed', () => {
@@ -452,10 +479,18 @@ test('the pull request of a stranger puts nothing in the history, in a table or 
   }
 });
 
+test('On GitHub has the CI workflow run that is not over, else the one that ended last', () => {
+  const run = (n, completedAt) => Object.assign({}, CI[0], { link: 'https://github.com/contoso/target/actions/runs/' + n, completedAt });
+  const link = ci => (/<a href="([^"]*)"[^>]*>CI workflow run</.exec(panel({ ci }).split('<h2>On GitHub</h2>')[1]) || [null, null])[1];
+  eq(link([run(1, '2026-12-30T20:00:00Z'), run(2, '2026-12-30T21:00:00Z'), run(3, '2026-12-30T20:30:00Z')]), run(2).link, 'the newest end');
+  eq(link([run(1, '2026-12-30T20:00:00Z'), run(4, null), run(2, '2026-12-30T21:00:00Z')]), run(4).link, 'a run that is not over');
+  eq([link([]), link([Object.assign(run(1, null), { link: 'javascript:alert(1)' })])], [null, null], 'no run, and an address that is no link');
+});
+
 test('On GitHub names a pull request that is not the factory\'s as such', () => {
   const part = o => text(panel(o).split('<h2>On GitHub</h2>')[1]);
   const words = part({ more: [STRANGER] });
-  ok(words.includes('Pull request 12 CI result runs: None yet'), words);
+  ok(words.startsWith('Job ticket 11 Pull request 12 Pull request 99'), words);
   ok(words.includes('Pull request 99 This is not the pull request of the factory. Its text says that it closes this job ticket.'), words);
   eq(count(words, 'Pull request 12'), 1, 'the pull request of the job is there once: ' + words);
   const unknown = part({ own: { result: 'not-known', number: null } });
@@ -563,7 +598,7 @@ test('the text of a worker is escaped and is never a link', () => {
   const events = copy(JOB.events);
   events[3].tests = bad;
   events[6].findings[0].text = bad;
-  const html = panel({ events });
+  const e = entryOf({ events }), html = pageOf(e, { event: app.historyOf(app.jobView(e.jobs[0], e.pullRequests, e.repository), e, NOW).map(app.eventKey) });
   ok(!html.includes('<img'), 'no element');
   eq(count(html, '&lt;img src=x onerror=alert(1)&gt;'), 2, 'escaped, two times');
   ok(!html.includes('href="https://example.com'), 'no link');
@@ -724,7 +759,7 @@ async function openFailed(session) {
 test('after a first read that failed, the page reads again by itself, says so, and then shows the job', async () => {
   const page = await openFailed();
   eq(global.ui.fresh.dueAt, page.now + 60000, 'soon');
-  ok(barWords(page).includes('GitHub read: Not known. The page reads again by itself.'), barWords(page));
+  ok(barWords(page).includes('Last read: Not known. The page reads again by itself.'), barWords(page));
   app.refreshTick(); eq(page.reads.length, 0, 'not before its time');
   page.now += 60000; app.refreshTick();
   eq(page.reads.length, 1, 'the second read');
@@ -734,7 +769,7 @@ test('after a first read that failed, the page reads again by itself, says so, a
   page.now += 120000; app.refreshTick();
   page.reads[1].answer(entryOf({ readAt: new Date(page.now).toISOString() })); await settle();
   eq(global.ui.repository, 'contoso/target', 'the repository that Start-SfApp serves');
-  ok(text(page.els.tools.innerHTML).includes('contoso/target') && !barWords(page).includes('GitHub read: Not known'), barWords(page));
+  ok(text(page.els.tools.innerHTML).includes('contoso/target') && !barWords(page).includes('Last read: Not known'), barWords(page));
   eq(global.ui.fresh.fails, 0, 'a good read');
 });
 

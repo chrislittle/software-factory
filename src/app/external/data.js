@@ -5,7 +5,8 @@
  * tests can drive.
  *
  * ONE INTERFACE. The app reads through a source with two methods, both async
- * so that a live source can read GitHub later with no change to the app:
+ * so that another source can come later with no change to the app
+ * (SF-APP-PROBE-1: how an artifact reads GitHub is not proven):
  *
  *   listRepositories() -> { result: 'ok' | 'not-known', reason, repositories: [<owner>/<name>] }
  *   readRepository(name) -> { result: 'ok' | 'not-known', reason, repository: <app-snapshot entry> | null }
@@ -17,16 +18,13 @@
  * the load of the demo script, ends at READ_LIMIT: a read past it is
  * stopped and is 'not-known' with why (SF-APP-FIRST-LOAD-1).
  *
- * Four sources:
+ * Three sources:
  * - snapshot: a document that tools/Export-SfAppSnapshot.ps1 wrote, read from
  *   a file published beside the page or opened by the owner;
  * - server: the snapshot that Start-SfApp builds fresh from GitHub for each
  *   GET api/snapshot, when Start-SfApp serves the page on 127.0.0.1
  *   (SF-APP-LOCAL-1, design section 11, The local server). gh holds the
  *   GitHub sign-in on the PC; the page never sees a token;
- * - live: GitHub itself. How an installed Claude desktop artifact reads
- *   GitHub is not proven yet (SF-APP-PROBE-1), so this source answers Not
- *   known for everything and says why;
  * - demo: the example data of the demo mode, from a script file beside the
  *   page, when the address has ?demo (SF-APP-DEMO-1). It reads nothing from
  *   GitHub, and the page sends no owner action in the demo.
@@ -37,10 +35,6 @@
  * in that shape is Not known, never done.
  */
 'use strict';
-
-const LIVE = {
-  reason: 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.',
-};
 
 /* What the page needs to talk to Start-SfApp. The actions are the enum of
  * schemas/app-action.schema.json; a node test holds the two lists equal. */
@@ -67,14 +61,14 @@ const SERVER = {
  * says it reads. Start-SfApp stops each request at 120 seconds and answers
  * HTTP 504 (design section 11, The local server). The page waits 10 seconds
  * more, so the 504 usually comes first, and the page shows "Start-SfApp could
- * not give the snapshot. The answer was HTTP 504." Start-SfApp answers one
+ * not give what it read from GitHub. The answer was HTTP 504." Start-SfApp answers one
  * request at a time, so a request that waits behind another one can reach the
  * page's limit first; then the page shows READ_LIMIT.server. Both are Not
  * known. A node test holds the two limits in that order. */
 const READ_LIMIT = {
   ms: 130 * 1000,
   server: 'Start-SfApp did not answer in 130 seconds. The app stopped the read. Start Start-SfApp again.',
-  file: 'The app did not get the snapshot file in 130 seconds. The app stopped the read.',
+  file: 'The app did not get the file in 130 seconds. The app stopped the read.',
 };
 
 /* One read, raced against READ_LIMIT. When the read ends first, its answer
@@ -102,7 +96,7 @@ function readStopper() {
  * version first, by name, then the list of repositories. The app's own
  * readers check each part they show. noun names where the document came from. */
 function checkSnapshot(doc, noun) {
-  const name = noun || 'The snapshot file';
+  const name = noun || 'The file';
   if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
     return { ok: false, reason: name + ' is not one JSON object.' };
   }
@@ -123,9 +117,11 @@ function checkSnapshot(doc, noun) {
   return { ok: true, reason: null };
 }
 
-/* A source that could not read anything: every answer is Not known. */
-function failedSource(reason, kind) {
+/* A source that could not read anything: every answer is Not known. missing
+ * true: there is no file to read, so nothing is wrong with one. */
+function failedSource(reason, kind, missing) {
   return {
+    missing: missing === true,
     kind: kind || 'snapshot',
     async listRepositories() { return { result: 'not-known', reason, repositories: [] }; },
     async readRepository() { return { result: 'not-known', reason, repository: null }; },
@@ -136,7 +132,7 @@ function failedSource(reason, kind) {
  * nothing the app does can change what was read. */
 function snapshotSource(doc, kind) {
   const sourceKind = kind || 'snapshot';
-  const where = sourceKind === 'server' ? 'The snapshot from Start-SfApp' : sourceKind === 'demo' ? 'The example data of the demo' : 'The snapshot file';
+  const where = sourceKind === 'server' ? 'The answer of Start-SfApp' : sourceKind === 'demo' ? 'The example data of the demo' : 'The file';
   const checked = checkSnapshot(doc, where);
   if (!checked.ok) { return failedSource(checked.reason, sourceKind); }
   const text = JSON.stringify(doc);
@@ -156,15 +152,6 @@ function snapshotSource(doc, kind) {
   };
 }
 
-/* The live source. It reads nothing until SF-APP-PROBE-1 proves how. */
-function liveSource() {
-  return {
-    kind: 'live',
-    async listRepositories() { return { result: 'not-known', reason: LIVE.reason, repositories: [] }; },
-    async readRepository() { return { result: 'not-known', reason: LIVE.reason, repository: null }; },
-  };
-}
-
 /* The demo mode (SF-APP-DEMO-1, design section 11, The demo mode). The
  * example data is the app snapshot src/app/demo/demo-snapshot.json, and the
  * page reads it from the script demo/demo-snapshot.js, which
@@ -173,7 +160,7 @@ function liveSource() {
 const DEMO_DATA = {
   scriptPath: 'demo/demo-snapshot.js',
   globalName: 'SF_DEMO_SNAPSHOT',
-  notLoaded: 'Not known: the page could not load the example data of the demo (demo/demo-snapshot.js).',
+  notLoaded: 'Not known: the page could not load the example data of the demo.',
 };
 
 /* True when the address asks for the demo: a query parameter named demo
@@ -210,7 +197,7 @@ async function snapshotSourceFromText(text, kind) {
   const sourceKind = kind || 'snapshot';
   let doc;
   try { doc = JSON.parse(text); } catch (e) {
-    return failedSource((sourceKind === 'server' ? 'The snapshot from Start-SfApp' : 'The snapshot file') + ' is not valid JSON.', sourceKind);
+    return failedSource((sourceKind === 'server' ? 'The answer of Start-SfApp' : 'The file') + ' is not valid JSON.', sourceKind);
   }
   return snapshotSource(doc, sourceKind);
 }
@@ -225,12 +212,12 @@ async function openSnapshotSource(url, fetchImpl) {
   // SF-APP-FIRST-LOAD-1: the fetch and the body together end at READ_LIMIT.
   return withTimeLimit((async () => {
     let answer;
-    try { answer = await get(url, init); } catch (e) { return failedSource('The app could not read the snapshot file.'); }
+    try { answer = await get(url, init); } catch (e) { return failedSource('The app could not read the file.', 'snapshot', true); }
     if (!answer || !answer.ok) {
-      return failedSource('The app could not read the snapshot file. The answer was HTTP ' + String(answer && answer.status) + '.');
+      return failedSource('The app could not read the file. The answer was HTTP ' + String(answer && answer.status) + '.', 'snapshot', !!answer && answer.status === 404);
     }
     let text;
-    try { text = await answer.text(); } catch (e) { return failedSource('The app could not read the snapshot file.'); }
+    try { text = await answer.text(); } catch (e) { return failedSource('The app could not read the file.'); }
     return snapshotSourceFromText(text);
   })(), () => failedSource(READ_LIMIT.file), stop);
 }
@@ -238,7 +225,7 @@ async function openSnapshotSource(url, fetchImpl) {
 /* The snapshot source from a file the owner opened with the file control. */
 async function openSnapshotFile(file) {
   let text;
-  try { text = await file.text(); } catch (e) { return failedSource('The app could not read the snapshot file.'); }
+  try { text = await file.text(); } catch (e) { return failedSource('The app could not read the file.'); }
   return snapshotSourceFromText(text);
 }
 
@@ -321,7 +308,7 @@ async function openServerSource(session, fetchImpl) {
     // SF-APP-ONE-JOB-1: Start-SfApp stops a read for an owner action.
     if (answer && answer.status === 503) { return failedSource(SERVER.readStopped, 'server'); }
     if (!answer || !answer.ok) {
-      return failedSource('Start-SfApp could not give the snapshot. The answer was HTTP ' + String(answer && answer.status) + '.', 'server');
+      return failedSource('Start-SfApp could not give what it read from GitHub. The answer was HTTP ' + String(answer && answer.status) + '.', 'server');
     }
     let text;
     try { text = await answer.text(); } catch (e) { return failedSource(SERVER.noAnswer, 'server'); }

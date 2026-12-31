@@ -347,14 +347,14 @@ test('Repository does not call a pull request one of a job ticket when the job t
   ok(!app.detailHTML('settings', 'repository', modelOf(e)).includes('No pull request of a job ticket is open.'), 'also with no pull request');
 });
 
-test('the item file says that the comment gives no item ID only when the comment was read', () => {
-  const part = change => { const e = repo(true), j = e.jobs.find(x => x.issue === 42); change(j); return app.detailHTML('jobs', '42', modelOf(e, { details: true })).match(/<h2>Item file<\/h2>(.*?)<\/section>/)[1]; };
-  const gives = 'The status comment gives no item ID.';
-  ok(part(j => { j.status.document.item = null; }).includes(gives), 'a comment that was read');
-  const refused = part(j => { j.status = { result: 'not-known', document: null, reason: 'The status block is not valid JSON.', commentLink: null, updatedAt: null }; });
-  ok(!refused.includes(gives) && refused.includes('The status block is not valid JSON.'), 'a comment that the app cannot read: ' + refused);
-  const none = part(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; });
-  ok(!none.includes(gives) && none.includes('The job ticket has no status comment.'), 'no comment');
+test('a status comment that the app cannot read is the problem of the job, in both views, and no comment is none', () => {
+  const part = (change, details) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42); change(j); return (app.detailHTML('jobs', '42', modelOf(e, { details })).match(/<h2>What is wrong<\/h2>(.*?)<\/section>/) || ['', ''])[1]; };
+  for (const details of [false, true]) {
+    const refused = part(j => { j.status = { result: 'not-known', document: null, reason: 'The status block is not valid JSON.', commentLink: null, updatedAt: null }; }, details);
+    ok(refused.includes('The status is Not known.') && refused.includes('The status block is not valid JSON.'), 'a comment that the app cannot read: ' + refused);
+    eq(part(j => { j.status = { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null }; }, details), '', 'no comment');
+    eq(part(j => { j.status.document.item = null; }, details), '', 'a comment that was read');
+  }
 });
 
 // ---- Settings, from the registry and the settings file ---------------------------
@@ -466,40 +466,46 @@ test('a sentence beside a value of the settings file says only what the file doe
 
 // ---- the job view, the search and the parts that open ------------------------------------
 
-test('the gates of a job come from its status comment, and Not known without one', () => {
+// SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: the table "Checks
+// before the merge" is gone. The step boxes have the answers.
+test('the step boxes have the answer of the review, of CI and of the merge, and Not known without one', () => {
   const entry = repo(true);
   const board = app.boardOf(entry);
-  const gates = issue => Object.fromEntries(app.gatesOf(board.jobs.find(v => v.issue === issue)).map(g => [g[0], g[1]]));
-  const g42 = gates(42);
-  eq(g42, { 'Independent review': 'SHIP', 'Security pass': 'None yet', 'CI result': 'None yet', 'Merge': 'Not yet' }, 'job 42');
-  const g43 = gates(43);
-  eq(g43['Security pass'], 'Not needed', 'no risky path');
-  eq(g43['Merge'], 'Merged', 'merged');
-  const g45 = gates(45);
-  eq(Object.values(g45), ['Not known', 'Not known', 'Not known', 'Not known'], 'no status comment');
-  const review = app.gatesOf(board.jobs.find(v => v.issue === 42))[0], doc = entry.jobs.find(j => j.issue === 42).status.document.review;
-  eq(review.slice(2), [doc.commit.slice(0, 7), doc.link], 'the commit of the review, and its link');
-  ok(app.jobSideHTML(board.jobs.find(v => v.issue === 42), entry, false).includes('SHIP on ' + doc.commit.slice(0, 7)), 'the details say both');
+  const boxes = v => [...app.stepsHTML(v).matchAll(/<li class="([^"]*)"[^>]*><b>([^<]*)<\/b><span>([^<]*)</g)].map(x => [x[2], x[3], /s-bad/.test(x[1])]);
+  const of = (labels, more, runs) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42); e.pullRequests.find(x => x.number === 50).ciResultRuns = runs || []; j.labels = labels; Object.assign(j.status.document, more); return boxes(app.boardOf(e).jobs.find(v => v.issue === 42)); };
+  const ship = { verdict: 'ship', commit: 'a'.repeat(40), link: 'https://github.com/contoso/target/issues/42' }, back = Object.assign({}, ship, { verdict: 'fix' });
+  const ci = result => ({ result, commit: 'a'.repeat(40), link: 'https://github.com/contoso/target/actions/runs/1' });
+  eq(of(['factory:merged'], { state: 'merged', review: ship, ciResult: ci('passed') }), [['Sort', 'Done', false], ['Build', 'Done', false], ['Review', 'SHIP', false], ['CI', 'Passed', false], ['Merge', 'Merged', false]], 'a merged job');
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') })[3], ['CI', 'Failed', true], 'a CI result that failed');
+  const again = [{ status: 'in_progress', conclusion: null, commit: '2'.repeat(40), link: null, completedAt: null }];
+  eq(of(['factory:ci', 'round:2'], { state: 'ci', review: ship, ciResult: ci('failed') }, again)[3], ['CI', 'Now', false], 'the workflow runs again: the old answer is no answer now');
+  eq(of(['factory:building', 'round:2'], { state: 'building', review: back, ciResult: null })[2], ['Review', 'FIX FIRST', true], 'the builder fixes the findings');
+  eq(of(['factory:merged'], { state: 'merged', review: null, ciResult: null }).slice(2), [['Review', 'Not known', true], ['CI', 'Not known', true], ['Merge', 'Merged', false]], 'a merged job whose status gives no answer');
+  eq(boxes(board.jobs.find(v => v.issue === 43)).pop(), ['Merge', 'Merged', false], 'the merged job of the sample');
+  // The security pass stays, as a fact of the details.
+  const fact = issue => /<dt>Security pass<\/dt><dd>([^<]*)</.exec(app.detailHTML('jobs', String(issue), modelOf(entry, { details: true })))[1];
+  eq([fact(42), fact(43), fact(45)], ['None yet', 'Not needed', 'Not known'], 'the security pass');
 });
 
-test('the details of a job show the labels, the status comment and the GitHub links, all escaped', () => {
+test('the details of a job show the GitHub links, all escaped, and no copy of the labels or of the status comment', () => {
   const entry = repo(true);
   entry.jobs.find(j => j.issue === 42).title = '<img src=x onerror=alert(1)>';
   const html = app.detailHTML('jobs', '42', modelOf(entry, { details: true }));
   ok(html.includes('https://github.com/contoso/target/issues/42'), 'the issue link');
   ok(html.includes('https://github.com/contoso/target/pull/50'), 'the pull request link');
-  ok(html.includes('<h3>Labels</h3><p>Review, pc-claude, Round 2'), 'the labels, in plain words');
-  ok(html.includes('The security reviewer runs on the head commit.'), 'the status comment reason');
+  const gone = ['Stage', 'Where', 'Item', 'Item file', 'Labels', 'Reason', 'GitHub issue', 'Checks before the merge'];
+  eq([...html.matchAll(/<(?:h2|h3|dt)>([^<]*)</g)].map(x => x[1]).filter(x => gone.includes(x)), [], 'the parts that the owner removed');
+  ok(!html.includes('The security reviewer runs on the head commit.'), 'no reason for a job with no problem');
   eq((html + app.listHTML(jobsOf(entry), '42', 50)).includes('<img'), false, 'no tag from a title');
   ok(/<button[^>]*data-a="details" aria-expanded="true">Hide details<\/button>/.test(html), 'the details have their way back');
 });
 
 test('every part that opens has its button, and Escape closes the one on top', () => {
   // Review round 1: the message after the pause answer is a part too (Close and Escape).
-  eq(Object.keys(global.PARTS).sort(), ['detail', 'details', 'event', 'pause', 'picker', 'search', 'toast', 'type'], 'the parts');
+  eq(Object.keys(global.PARTS).sort(), ['detail', 'details', 'event', 'pause', 'picker', 'search', 'toast', 'type', 'values'], 'the parts');
   for (const id of ['event', 'type', 'search', 'toast']) { eq(global.PARTS[id].button, 'Close', id + ' only shows information'); }
   eq(global.PARTS.picker.button, 'Cancel', 'the picker holds a choice');
-  eq(global.PARTS.details.button, 'Hide details', 'the details');
+  eq([global.PARTS.details.button, global.PARTS.values.button], ['Hide details', 'Show fewer'], 'the details, and a long list');
   const m = modelOf(repo(true), { type: 'claude-code-pc-builder' });
   ok(/<button[^>]*data-close="type"[^>]*>Close<\/button>/.test(app.detailHTML('settings', 'work-types', m)), 'the button of a work type');
   const search = q => app.searchHTML(app.searchJobs(m.board, q, m.entry), q, false, false, app.searchFacts(m.board, m.entry, q), m, null, 50);
@@ -539,12 +545,21 @@ test('the top bar has the count of Your actions at Jobs, and says Not known when
   eq([true, false].map(paused => app.settingSummary('connections', modelOf(repo(true), { paused }))), ['5 reads passed', '5 reads passed'], 'the pause is known');
 });
 
-test('what the snapshot does not hold says Not known yet, with what it needs', () => {
-  const m = modelOf(repo(true)), all = (place, sel) => app.listHTML(app.groupsOf(place, m), sel, 50) + app.detailHTML(place, sel, m);
-  for (const [place, sel, key] of [['history', 'activity', 'trends'], ['history', 'activity', 'history'], ['releases', 'version-in-work', 'releases'], ['releases', 'version-in-work', 'versions'],
-    ['settings', 'repository', 'main'], ['settings', 'repository', 'worktrees'], ['settings', 'ci-runners', 'machines'], ['settings', 'connections', 'signins']]) {
-    ok(all(place, sel).includes(app.esc(global.NOT_KNOWN_YET[key])), place + ' says Not known yet: ' + key);
+/* SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: a part that can only
+ * say "Not known yet" does not show. Each one keeps its open item. */
+test('no page has a part that can only say Not known yet', () => {
+  const m = modelOf(repo(true)), gone = /Not known yet|Trends|Time to merge|Branches|Worktrees|Sign-ins|Checks before a release|Released versions|\bSF-APP-/i;
+  let n = 0;
+  for (const p of global.PLACES) {
+    for (const id of app.groupsOf(p.key, m).flatMap(g => g.rows).map(r => r.id)) {
+      const html = app.listHTML(app.groupsOf(p.key, m), id, 50) + app.detailHTML(p.key, id, m) + app.footHTML(m);
+      ok(!gone.test(html), p.key + ' ' + id + ': ' + (html.match(gone) || [''])[0]);
+      n++;
+    }
   }
+  ok(n > 20, 'pages: ' + n);
+  eq(Object.keys(global.NOT_KNOWN_YET), ['backlog', 'releaseButton'], 'the sentences that stay');
+  ok(app.listHTML(app.groupsOf('backlog', m), null, 50).includes(app.esc(global.NOT_KNOWN_YET.backlog)), 'the Backlog says that it is not the item files');
 });
 
 test('Releases has no button that starts a release, and says what the owner does', () => {

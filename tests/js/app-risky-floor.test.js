@@ -38,7 +38,9 @@ function repo(risk) {
   e.settings = { result: 'ok', document: Object.assign(copy(SETTINGS), { risk }), reason: null };
   return e;
 }
-const screen = (risk, details) => app.detailHTML('settings', 'safety', modelOf(app, repo(risk), { sourceKind: 'server', details: details !== false }));
+// SF-APP-DESIGN-A-1: a long list opens with its own button. all false: closed.
+const screen = (risk, all) => app.detailHTML('settings', 'safety', modelOf(app, repo(risk), { sourceKind: 'server', values: all === false ? [] : ['The risky paths of the factory'] }));
+const BUTTON = open => '<button type="button" class="link" data-a="values" data-v="The risky paths of the factory" aria-expanded="' + open + '">' + (open ? 'Show fewer' : 'Show all ' + FLOOR.length) + '<span class="sr">: The risky paths of the factory</span></button>';
 
 /* The row of the floor, and its paths. */
 const NAME = '<b>The risky paths of the factory</b>';
@@ -60,8 +62,8 @@ test('Safety shows each path of the floor, whatever the settings file says', () 
   let n = 0;
   for (const [name, risk] of [['empty lists', EMPTY], ['filled lists', FILLED], ['settings not read', undefined]]) {
     const part = floorPart(screen(risk), name), short = floorPart(screen(risk, false), name);
-    eq(pathsIn(part), FLOOR, name);
-    eq(pathsIn(short), FLOOR.slice(0, 3).concat('<span class="quiet">and ' + (FLOOR.length - 3) + ' more</span>'), name + ', the simple view counts the others');
+    eq(pathsIn(part), FLOOR.concat(BUTTON(true)), name);
+    eq(pathsIn(short), FLOOR.slice(0, 3).concat(BUTTON(false)), name + ', closed: three paths, and the button counts all');
     for (const x of [part, short]) { ok(text(x).includes('A change to one of them always needs the security pass. The settings file cannot remove one.'), name + ': the words'); }
     n++;
   }
@@ -81,7 +83,7 @@ test('the rows of the settings file are true for each combination of the two lis
   let n = 0;
   for (const [name, risk, list, layer2] of [['both empty', EMPTY, NO_PATH, 'None'], ['both filled', FILLED, 'src/a/**', 'infra/b/**'],
     ['only the layer-2 list', ONLY_LAYER2, NO_PATH, 'infra/b/**'], ['only the security pass list', ONLY_SECURITY, 'src/a/**', 'None']]) {
-    ok(text(screen(risk)).includes(LIST + ' risk.securityPassPaths ' + list + ' ' + LAYER2 + ' risk.layer2ScanPaths ' + layer2 + ' '), name + ': ' + text(screen(risk)));
+    ok(text(screen(risk)).includes(LIST + ' ' + list + ' ' + LAYER2 + ' ' + layer2 + ' '), name + ': ' + text(screen(risk)));
     n++;
   }
   eq(n, 4, 'every combination ran');
@@ -90,13 +92,13 @@ test('the rows of the settings file are true for each combination of the two lis
 test('a list that is missing or wrong is Not known, never an empty list', () => {
   for (const bad of [undefined, null, 'src/**']) {
     const words = text(screen({ securityPassPaths: bad, layer2ScanPaths: [] }));
-    ok(words.includes(LIST + ' risk.securityPassPaths Not known '), String(bad));
+    ok(words.includes(LIST + ' Not known '), String(bad));
     ok(!words.includes(NO_PATH), String(bad) + ': not an empty list');
   }
 });
 
-test('the floor adds no control to the page', () => {
-  ok(!/<(?:button|input|select|textarea|a)\b/.test(floorPart(screen(EMPTY), 'the page')), 'no control');
+test('the floor adds no control to the page but the button that shows the list', () => {
+  ok(!/<(?:button|input|select|textarea|a)\b/.test(floorPart(screen(EMPTY), 'the page').replace(BUTTON(true), '')), 'no other control');
 });
 
 run('app-risky-floor');

@@ -82,7 +82,6 @@ test('the job counts as "Waits for you" at each place that says it, the same as 
   };
   const want = n => ({ actions: n, search: n, columns: n, steps: n, list: n, bar: n, activity: n });
   eq(count(entry), want(2), 'one job with the label and one job that is ready');
-  ok(app.whereWords(app.boardOf(entry).jobs[0], entry).includes('waits for you'), 'the details say it too');
   entry.pullRequests[0].headCommit = 'b'.repeat(40);
   eq(count(entry), want(1), 'a command for an old commit counts nowhere');
 });

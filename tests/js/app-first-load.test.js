@@ -31,12 +31,11 @@ const DATA = 'src/app/external/data.js';
 const PAGE = 'src/app/index.html';
 const SAMPLE_TEXT = fs.readFileSync(path.join(REPO, 'schemas/samples/app-snapshot.json'), 'utf8');
 
-global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
 global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
 global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
-const DATA_NAMES = ['checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
-  'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
+const DATA_NAMES = ['checkSnapshot', 'snapshotSource', 'failedSource', 'snapshotSourceFromText',
+  'openSnapshotSource', 'openSnapshotFile', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
   'demoAsked', 'openDemoSource', 'firstSourceKind', 'openFirstSource', 'withTimeLimit', 'readStopper'];
 const data = liftAll(DATA, DATA_NAMES);
 
@@ -99,7 +98,7 @@ test('the static first view of the page says what the page does, and no read end
 test('the first view of each source says what the app reads, with no Not known, no pass and no fail', () => {
   const want = {
     server: [/Start-SfApp reads GitHub/, /can take up to 2 minutes/],
-    snapshot: [/The app reads the snapshot file/],
+    snapshot: [/The app reads the file beside the page/],
     demo: [/The app reads the example data/],
   };
   for (const kind of Object.keys(want)) {
@@ -108,7 +107,7 @@ test('the first view of each source says what the app reads, with no Not known, 
     ok(/class="readbox"/.test(html) && /role="status"/.test(html), kind + ': the box of a read that runs, said to a screen reader');
     for (const re of want[kind]) { ok(re.test(html), kind + ': ' + re); }
   }
-  ok(!/GitHub/.test(app.firstViewHTML('snapshot')), 'the snapshot file view does not say that the app reads GitHub');
+  ok(!/GitHub/.test(app.firstViewHTML('snapshot')), 'the view of a file does not say that the app reads GitHub');
   ok(!/Start-SfApp/.test(app.firstViewHTML('demo')), 'the demo view does not name Start-SfApp');
   eq(app.firstViewHTML('other'), app.firstViewHTML('snapshot'), 'a kind the page does not know: the snapshot file, the source openFirstSource reads then');
 });
@@ -140,7 +139,7 @@ function setupPage(loc) {
     addEventListener(name, fn) { (els.on[name] = els.on[name] || []).push(fn); },
     sessionStorage: { getItem: () => TOKEN, setItem() { } },
   };
-  Object.assign(global.ui, { open: [], openers: [], entry: null, readWhy: null, demo: false, session: null, snapshot: null, repository: null,
+  Object.assign(global.ui, { open: [], openers: [], entry: null, readWhy: null, demo: false, session: null, repository: null,
     place: 'jobs', sel: { jobs: null, backlog: null, releases: null, history: null, settings: null }, search: '', reading: false });
   for (const name of DATA_NAMES) { global[name] = data[name]; }
   return els;
@@ -159,10 +158,10 @@ test('start() paints the first view before its first read, and keeps it while th
   await turns();
   ok(finish, 'the first read runs');
   eq(els.detail.innerHTML, app.firstViewHTML('server'), 'the first view of Start-SfApp while the read runs');
-  finish(data.failedSource('Start-SfApp could not give the snapshot. The answer was HTTP 502.', 'server'));
+  finish(data.failedSource('Start-SfApp did not answer.', 'server'));
   await started;
   ok(/Not known/.test(els.detail.innerHTML), 'Not known after the read failed');
-  ok(els.detail.innerHTML.includes('Start-SfApp could not give the snapshot. The answer was HTTP 502.'), 'with the read that failed');
+  ok(els.detail.innerHTML.includes('Start-SfApp did not answer.'), 'with the read that failed');
   ok(!els.detail.innerHTML.includes('Start-SfApp reads GitHub'), 'the first view is gone');
 });
 
@@ -250,9 +249,9 @@ test('start() takes the look that the browser keeps, so Settings shows the choic
 
 test('an error after start() painted what it read keeps that page', async () => {
   stillClock();
-  const els = setupPage(SERVED());
-  // The sample has two repositories, so start() paints, then opens the
-  // picker, and the picker's focus step throws.
+  const els = setupPage(FILE());
+  // A file with two repositories: start() paints, then opens the picker, and
+  // the picker's focus step throws.
   global.fetch = async () => answer(200, SAMPLE_TEXT);
   global.document.querySelector = () => { throw new Error('a defect in the picker'); };
   const keep = console.error;
@@ -415,10 +414,73 @@ test('a first read of Start-SfApp that failed opens no picker, and the page read
   eq(global.ui.open, [], 'the picker would stop the next read');
   ok(global.ui.fresh.dueAt > 0 && global.ui.fresh.fails === 1, 'the next read has its time');
   ok(els.foot.innerHTML.includes('The page reads again by itself.'), 'the foot says so');
-  // A snapshot file does not read again: there the owner chooses.
-  setupPage(FILE());
+});
+
+// ---- the page that Start-SfApp did not open (SF-APP-DESIGN-A-1) ----------------------------
+
+const plain = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const fileWith = n => { const doc = JSON.parse(SAMPLE_TEXT); doc.repositories = doc.repositories.slice(0, n); return JSON.stringify(doc); };
+async function openedPage(get, hash) {
+  stillClock();
+  const els = setupPage(at('https:', 'claude.ai', '', '', hash));
+  global.fetch = get;
   await app.start();
-  eq(global.ui.open, ['picker'], 'a snapshot file');
+  return els;
+}
+
+test('with no file, the page says one sentence and has one button; with a file that is wrong, it also says why', async () => {
+  for (const [what, get, why] of [
+    ['no file', async () => answer(404, ''), ''], ['a page from the disk', async () => { throw new Error('refused'); }, ''],
+    ['a file that is wrong', async () => answer(200, '{ not json'), ' The file is not valid JSON.'],
+    ['an answer that is an error', async () => answer(500, ''), ' The app could not read the file. The answer was HTTP 500.'],
+    ['a file with no repository', async () => answer(200, fileWith(0)), ' The file holds no repository.'],
+  ]) {
+    const els = await openedPage(get);
+    eq(plain(els.detail.innerHTML), 'Start the app with Start-SfApp.' + why + ' Open a snapshot file', what);
+    eq((els.detail.innerHTML.match(/data-snapshot-file/g) || []).length, 1, what + ': one button');
+    eq([els.rows.innerHTML, els.foot.innerHTML, els.tools.innerHTML, els.find.hidden, els.work.className, global.ui.open], ['', '', '', true, 'work open alone', []], what + ': nothing beside it, and no dialog');
+  }
+  // Appearance needs no data.
+  const els = await openedPage(async () => answer(404, ''), '#settings/appearance');
+  ok(els.detail.innerHTML.includes('<h1>Appearance</h1>') && !els.detail.innerHTML.includes('data-snapshot-file'), 'Settings');
+});
+
+test('a file with one repository opens; with two, the page offers only their names, with Cancel', async () => {
+  let els = await openedPage(async () => answer(200, fileWith(1)));
+  ok(els.tools.innerHTML.startsWith('<p class="repo"><span>contoso/target</span></p>') && els.rows.innerHTML.includes('Your actions'), 'one: its name is text, and its jobs show');
+  els = await openedPage(async () => answer(200, fileWith(2)));
+  eq(global.ui.open, ['picker'], 'two: the names');
+  const dialog = els.parts.innerHTML;
+  eq([...dialog.matchAll(/value="([^"]+)"/g)].map(m => m[1]), ['contoso/target', 'contoso/second-target'], 'the names');
+  ok(/>Cancel</.test(dialog) && !/snapshot|Source|GitHub/.test(plain(dialog)), 'and nothing about where they come from: ' + plain(dialog));
+  await app.onChange({ target: { name: 'repo', value: 'contoso/second-target', getAttribute: () => null, hasAttribute: () => false } });
+  eq(global.ui.pending.chosen, 'contoso/second-target', 'the choice, not saved yet');
+  eq(app.keyAction(global.ui.open, 'Escape'), 'picker', 'Escape does the same as Cancel');
+  app.closePart('picker');
+  eq([global.ui.open, global.ui.pending, global.ui.repository], [[], null, null], 'Cancel changes nothing');
+  ok(/<button[^>]*data-open="picker"[^>]*><span>Choose a repository</.test(els.tools.innerHTML), 'the header still offers the names');
+});
+
+test('the file that the owner opens shows, and a wrong one says why and lets the owner open another', async () => {
+  const els = await openedPage(async () => answer(404, ''));
+  const open = text => app.onChange({ target: { getAttribute: () => null, hasAttribute: k => k === 'data-snapshot-file', files: [{ text: async () => text }] } });
+  await open('[]');
+  ok(plain(els.detail.innerHTML).startsWith('Start the app with Start-SfApp. The file ') && els.detail.innerHTML.includes('data-snapshot-file'), plain(els.detail.innerHTML));
+  await open(fileWith(1));
+  eq(global.ui.repository, 'contoso/target', 'the repository of the file');
+  ok(els.rows.innerHTML.includes('Your actions') && !els.detail.innerHTML.includes('data-snapshot-file'), 'its jobs');
+  await open(fileWith(2));
+  eq(global.ui.repository, 'contoso/target', 'a page with data takes no other file');
+});
+
+test('of two files that the owner opens, the one that was read first shows', async () => {
+  await openedPage(async () => answer(404, ''));
+  const ends = [], slow = () => ({ text: () => new Promise(r => { ends.push(r); }) });
+  const one = app.openFile(slow()), two = app.openFile(slow());
+  ends[1](fileWith(1)); await two;
+  const second = JSON.parse(SAMPLE_TEXT); second.repositories = [second.repositories[1]];
+  ends[0](JSON.stringify(second)); await one;
+  eq(global.ui.repository, 'contoso/target', 'the late file changes nothing');
 });
 
 test('Repository says why the pull requests are Not known when their read failed', async () => {

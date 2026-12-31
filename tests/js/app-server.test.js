@@ -34,13 +34,12 @@ const SESSION_DOC = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/
 const ACTION_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-action.schema.json'), 'utf8'));
 const ANSWER_SCHEMA = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/app-action-answer.schema.json'), 'utf8'));
 
-global.LIVE = liftConst(DATA, 'LIVE');
 global.SERVER = liftConst(DATA, 'SERVER');
 global.DEMO_DATA = liftConst(DATA, 'DEMO_DATA');
 // SF-APP-DEMO-1: openFirstSource asks demoAsked first.
 // SF-APP-FIRST-LOAD-1: through firstSourceKind; every read ends at READ_LIMIT.
 global.READ_LIMIT = liftConst(DATA, 'READ_LIMIT');
-const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'liveSource', 'failedSource', 'snapshotSourceFromText',
+const data = liftAll(DATA, ['withTimeLimit', 'readStopper', 'checkSnapshot', 'snapshotSource', 'failedSource', 'snapshotSourceFromText',
   'openSnapshotSource', 'servedByStartSfApp', 'launchTokenFrom', 'browserStore', 'openServerSession', 'openServerSource',
   'demoAsked', 'openDemoSource', 'firstSourceKind', 'openFirstSource', 'checkActionAnswer', 'sendOwnerAction']);
 
@@ -203,7 +202,7 @@ test('a refused or failed answer from Start-SfApp is Not known with the HTTP sta
     const src = await data.openServerSource(SESSION, async () => answer(status, 'Start-SfApp refused the request.'));
     const list = await src.listRepositories();
     eq(list.result, 'not-known', 'result ' + status);
-    eq(list.reason, 'Start-SfApp could not give the snapshot. The answer was HTTP ' + status + '.', 'reason ' + status);
+    eq(list.reason, 'Start-SfApp could not give what it read from GitHub. The answer was HTTP ' + status + '.', 'reason ' + status);
     eq(list.repositories, [], 'never an empty list as an answer');
   }
 });
@@ -216,11 +215,11 @@ test('no answer from Start-SfApp is Not known, and says why', async () => {
 
 test('a snapshot from Start-SfApp that is not JSON, or of another version, is Not known by its own name', async () => {
   let src = await data.openServerSource(SESSION, async () => answer(200, '{ not json'));
-  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp is not valid JSON.', 'not JSON');
+  eq((await src.listRepositories()).reason, 'The answer of Start-SfApp is not valid JSON.', 'not JSON');
   const doc = JSON.parse(SAMPLE_TEXT);
   doc.schemaVersion = 5;
   src = await data.openServerSource(SESSION, async () => answer(200, JSON.stringify(doc)));
-  eq((await src.listRepositories()).reason, 'The snapshot from Start-SfApp has schema version 5. This app reads versions 1, 2, 3 and 4.', 'version');
+  eq((await src.listRepositories()).reason, 'The answer of Start-SfApp has schema version 5. This app reads versions 1, 2, 3 and 4.', 'version');
   // SF-APP-ONE-JOB-1: Start-SfApp stopped the read for an owner action.
   src = await data.openServerSource(SESSION, async () => answer(503, 'Not known: stopped'));
   eq((await src.listRepositories()).reason, 'Start-SfApp stopped the read, because an owner action came first.', 'stopped for an action');
@@ -228,7 +227,7 @@ test('a snapshot from Start-SfApp that is not JSON, or of another version, is No
 
 test('the snapshot file keeps its own words', async () => {
   const src = await data.snapshotSourceFromText('{ not json');
-  eq((await src.listRepositories()).reason, 'The snapshot file is not valid JSON.', 'reason');
+  eq((await src.listRepositories()).reason, 'The file is not valid JSON.', 'reason');
   eq(src.kind, 'snapshot', 'kind');
 });
 
@@ -301,10 +300,10 @@ test('no answer to an owner action is Not known, and says GitHub may have the wr
 
 // ---- the page --------------------------------------------------------------------
 
-test('the foot of the list names the source, and the top bar offers Pause only when Start-SfApp serves the page', () => {
-  for (const [sourceKind, words, pause] of [['server', 'Source: Start-SfApp on this PC.', true], ['snapshot', 'Source: Snapshot file.', false], ['live', 'Source: ', false]]) {
+// SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: no page says a source.
+test('the top bar offers Pause only when Start-SfApp serves the page', () => {
+  for (const [sourceKind, pause] of [['server', true], ['snapshot', false]]) {
     const m = modelOf(app, JSON.parse(SAMPLE_TEXT).repositories[0], { sourceKind });
-    ok(app.footHTML(m).includes(words), sourceKind + ': the source');
     eq(/data-open="pause"/.test(app.toolsHTML(m)), pause, sourceKind + ': the Pause button');
     // A pause that is on: the band says it, and removes it only where the page can write.
     eq(/data-open="pause"/.test(app.bandsHTML(Object.assign(m, { paused: true }))), pause, sourceKind + ': Remove the pause');
@@ -315,16 +314,15 @@ test('Connections names the server source', () => {
   const entry = JSON.parse(SAMPLE_TEXT).repositories[0];
   const rows = app.connectionsOf('server', null, entry, Date.parse('2026-11-28T12:30:00Z'));
   eq(rows[0], { name: 'Start-SfApp on this PC', state: 'Read', detail: 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.' }, 'first row');
-  const failed = app.connectionsOf('server', { result: 'not-known', reason: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.', repositories: [] }, null, Date.now());
-  eq(failed[0], { name: 'Start-SfApp on this PC', state: 'Not known', detail: 'Start-SfApp could not give the snapshot. The answer was HTTP 502.' }, 'Not known');
+  const failed = app.connectionsOf('server', { result: 'not-known', reason: 'Start-SfApp did not answer.', repositories: [] }, null, Date.now());
+  eq(failed[0], { name: 'Start-SfApp on this PC', state: 'Not known', detail: 'Start-SfApp did not answer.' }, 'Not known');
 });
 
-test('the picker offers the server source only when Start-SfApp serves the page', () => {
-  const list = { result: 'ok', reason: null, repositories: ['contoso/target'] };
-  const servedHtml = app.pickerBody({ sourceKind: 'server', list, chosen: 'contoso/target', serverOffered: true });
-  ok(/name="source" value="server" checked/.test(servedHtml), 'the server source, chosen');
-  const file = app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target', serverOffered: false });
-  eq(/value="server"/.test(file), false, 'no server source');
+// SF-APP-DESIGN-A-1: Start-SfApp serves one repository, so there is no choice.
+test('the page of Start-SfApp shows the repository as text, with nothing to open', () => {
+  const m = modelOf(app, JSON.parse(SAMPLE_TEXT).repositories[0], { sourceKind: 'server', list: { result: 'ok', reason: null, repositories: ['contoso/target', 'contoso/other'] } });
+  ok(app.toolsHTML(m).startsWith('<p class="repo"><span>contoso/target</span></p>'), app.toolsHTML(m));
+  eq(/data-open="picker"/.test(app.toolsHTML(m) + app.detailHTML('settings', 'repository', m)), false, 'no dialog, in the top bar or in Settings');
 });
 
 test('the Pause part holds a choice, says what Start-SfApp writes, and says Cancel', () => {

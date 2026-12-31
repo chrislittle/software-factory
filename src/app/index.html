@@ -18,9 +18,10 @@
   owner does on GitHub.
 
   REAL DATA ONLY (SF-APP-MOCKUP-1). Every number and state of the page comes
-  from the app snapshot (schemas/app-snapshot.schema.json). A part that the
-  snapshot cannot fill says "Not known" or "Not known yet" with why, never
-  example data (hard rule 13). The one exception is the demo mode
+  from the app snapshot (schemas/app-snapshot.schema.json). A value that the
+  snapshot can hold and does not hold now says "Not known" with why, never
+  example data (hard rule 13). A part that no snapshot can fill yet does not
+  show, and it has its own open item (SF-APP-DESIGN-A-1). The one exception is the demo mode
   (SF-APP-DEMO-1, design section 11): with ?demo in the address the page
   shows the example data of src/app/demo, says so on every page, sends no
   owner action, and its pause changes only this page.
@@ -81,18 +82,19 @@ svg.ok { stroke: var(--green); } svg.warn, svg.bad, svg.unk { stroke: var(--ambe
 .top nav .n { color: var(--amber); font-weight: 600; margin-left: .4375rem; }
 .tools { margin-left: auto; padding-left: 1rem; display: flex; gap: .625rem; align-items: center; min-width: 0; }
 .btn { border: 1px solid var(--control); background: transparent; border-radius: 6px; padding: .4rem 1rem; font-weight: 500; white-space: nowrap; color: var(--text); }
-.btn:hover { background: var(--well); }
+.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; } .btn:hover { background: var(--well); }
 .btn.main { background: var(--button); border-color: var(--button); color: #fff; font-weight: 600; padding: .55rem 1.375rem; }
 .btn.main:hover { background: var(--button-hover); }
 .repo { display: flex; align-items: center; gap: .5rem; min-width: 0; border-color: transparent; color: var(--soft); font-weight: 400; }
-.repo span { overflow: hidden; text-overflow: ellipsis; }
+.repo span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .paused { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .625rem 1.5rem; background: var(--amber-well); border-bottom: 1px solid var(--amber-line); }
 .paused b { font-weight: 600; color: var(--amber); }
 .demo-note { padding: .3125rem 1.5rem; border-bottom: 1px solid var(--line); background: var(--well); color: var(--soft); font-size: 1rem; }
 
 /* the list */
 .work { display: grid; grid-template-columns: var(--list) minmax(0, 1fr); min-height: 0; }
-.list { overflow-y: auto; min-height: 0; padding: .375rem 0 1.25rem; box-shadow: inset -1px 0 var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.list { position: relative; overflow-y: auto; min-height: 0; padding: .375rem 0 1.25rem; box-shadow: inset -1px 0 var(--line); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.work.alone { grid-template-columns: minmax(0, 1fr); } .alone .list { display: none; }
 .find { padding: 1.125rem 1.5rem 0; }
 input[type=search], .inp { color: var(--text); background: var(--base); border: 1px solid var(--control); border-radius: 6px; width: 100%; padding: .4375rem .75rem; }
 ::placeholder { color: var(--soft); opacity: 1; }
@@ -117,7 +119,7 @@ input[type=search], .inp { color: var(--text); background: var(--base); border: 
 .foot { margin: 1.5rem 1.5rem 0; padding-top: .75rem; border-top: 1px solid var(--line); color: var(--soft); font-size: .9375rem; } .foot p + p { margin-top: .25rem; } .foot .amber { color: var(--amber); }
 
 /* what is selected */
-.detail { background: var(--raised); overflow-y: auto; min-height: 0; padding: 2rem 2.5rem 3rem; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.detail { position: relative; background: var(--raised); overflow-y: auto; min-height: 0; padding: 2rem 2.5rem 3rem; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .detail:focus { outline: none; }
 .inner { max-width: 57rem; }
 .back { display: none; }
@@ -126,19 +128,18 @@ input[type=search], .inp { color: var(--text); background: var(--base); border: 
 .ident { display: flex; flex-wrap: wrap; gap: 0 1.125rem; margin-top: .25rem; color: var(--soft); }
 .state { color: var(--text); font-weight: 600; } .state.you { color: var(--amber); }
 .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: .375rem; margin-top: 1.375rem; }
-.steps.n3 { grid-template-columns: repeat(3, 1fr); }
 .steps li { background: var(--well); border: 1px solid transparent; border-radius: 6px; padding: .5rem .875rem .5625rem; line-height: 1.35; }
 .steps b { display: block; font-weight: 600; } .steps span { color: var(--soft); font-size: 1rem; }
 .steps .s-done span { color: var(--green); }
 .steps .s-now { border-color: var(--accent); } .steps .s-now span { color: var(--accent); }
 .steps .s-wait { background: var(--amber-well); border-color: var(--amber-line); } .steps .s-wait span { color: var(--amber); }
 .steps .s-next { background: none; border-color: var(--line); } .steps .s-next b { font-weight: 400; color: var(--soft); }
+.steps .s-bad span { color: var(--amber); }
 .steps + .quiet { margin-top: .5rem; }
-.one-col, .two-col { margin-top: 1.75rem; }
-.two-col { display: grid; grid-template-columns: minmax(0, 1fr) 16.25rem; gap: 2.25rem; }
+.one-col { margin-top: 1.75rem; }
 .part + .part, .part + .sets, .sets + .part, .file + .part { margin-top: 1.875rem; }
 .titles + .part, .titles + .sets, .titles + .nk { margin-top: 1.625rem; }
-.part h2, .side-col h2 { font-size: 1rem; font-weight: 400; color: var(--soft); }
+.part h2 { font-size: 1rem; font-weight: 400; color: var(--soft); }
 .part.you > h2 { color: var(--amber); font-weight: 600; }
 .part h3 { margin-top: .125rem; font-size: 1.0625rem; font-weight: 600; } .part.need > h3 { font-size: 1.25rem; line-height: 1.35; } .part h3 + p { margin-top: .1875rem; } .acts + .quiet { margin-top: .625rem; } .part p + h3 { margin-top: .75rem; }
 .part p { max-width: 44rem; overflow-wrap: anywhere; } .part label { display: block; margin: 1rem 0 .375rem; }
@@ -148,16 +149,15 @@ input[type=search], .inp { color: var(--text); background: var(--base); border: 
 button.ev:hover { background: var(--well); } button.ev:focus-visible { outline-offset: -2px; }
 .ev time, .took { white-space: nowrap; color: var(--soft); } .ev svg { margin-top: .3125rem; }
 .what { font-weight: 500; overflow-wrap: anywhere; } .e-warn .what, .e-bad .what, .e-unk .what { color: var(--amber); } .e-idle .what { font-weight: 400; color: var(--soft); }
-.cue { font-weight: 400; color: var(--accent); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .2em; margin-left: .75rem; }
-.more-of { padding: 0 0 .75rem 10.25rem; margin-top: -.25rem; }
-.more-of p { font-size: 1rem; line-height: 1.45; color: var(--soft); margin-top: .1875rem; } .more-of .full { color: var(--text); }
-.comment { border: 1px solid var(--line); border-radius: 6px; padding: .625rem 1rem; margin: .375rem 0; }
-.side-col { font-size: .9375rem; line-height: 1.45; } .side-col .quiet { font-size: .9375rem; } .side-col section + section { margin-top: 1.75rem; } .side-col section > p { margin-top: .375rem; }
-.checks li { display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; column-gap: .625rem; padding: .3125rem 0; } .checks svg { margin-top: .1875rem; }
-.checks b { display: block; font-weight: 500; } .checks div span { color: var(--soft); }
+.happened .ev { grid-template-columns: 7.75rem 1rem minmax(0, 1fr) auto 1rem; } .turn { transition: transform .12s; } [aria-expanded=true] > .turn { transform: rotate(180deg); }
+.more-of { padding: 0 1.75rem 1rem 10.25rem; font-size: 1rem; line-height: 1.45; }
+.more-of p, .more-of dl { max-width: 44rem; margin-top: .375rem; } .more-of p { color: var(--soft); } .more-of dl { grid-template-columns: 4rem minmax(0, 1fr); }
+.links { display: flex; flex-wrap: wrap; gap: .25rem 2rem; margin-top: .5rem; } .links + p { margin-top: .5rem; }
+.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2.5rem; margin-top: .5rem; border-bottom: 1px solid var(--line); }
+.pairs div { display: flex; justify-content: space-between; gap: 1.25rem; border-top: 1px solid var(--line); padding: .5rem 0; } .pairs dt { white-space: nowrap; } .pairs dd { text-align: right; font-weight: 500; }
+.pairs + .quiet { margin-top: .5rem; }
 dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: .375rem .75rem; margin-top: .4375rem; }
-.side-col dl { grid-template-columns: 6.25rem minmax(0, 1fr); }
-dt { color: var(--soft); } dd { overflow-wrap: anywhere; } dt .mono, dd .quiet { display: block; }
+dt { color: var(--soft); } dd { overflow-wrap: anywhere; } dd .quiet { display: block; }
 
 /* settings and releases */
 .intro { margin-top: .375rem; color: var(--soft); }
@@ -192,7 +192,7 @@ fieldset input[type=radio] { accent-color: var(--accent); width: 1.0625rem; heig
 .toast button { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; text-underline-offset: .2em; }
 
 @media (min-width: 1900px) { html { font-size: 18px; } }
-@media (max-width: 1240px) { .two-col { grid-template-columns: minmax(0, 1fr); } .side-col dl { grid-template-columns: 9rem minmax(0, 1fr); } .brand { width: auto; margin-right: 1.75rem; } }
+@media (max-width: 1240px) { .brand { width: auto; margin-right: 1.75rem; } }
 @media (max-width: 1100px) { :root { --list: 22rem; } .detail { padding: 2rem 2rem 3rem; } .top nav { gap: 1.125rem; } }
 /* the same number as LIMITS.phonePx */
 @media (max-width: 860px) {
@@ -212,8 +212,8 @@ fieldset input[type=radio] { accent-color: var(--accent); width: 1.0625rem; heig
   .back { display: inline-block; margin-bottom: 1.25rem; }
   .titles { flex-direction: column; gap: .75rem; }
   .detail h1 { font-size: 1.5rem; }
-  .steps, .steps.n3 { grid-template-columns: 1fr; gap: .25rem; } .steps li { display: flex; justify-content: space-between; padding: .3125rem .75rem; }
-  .ev { grid-template-columns: 1rem minmax(0, 1fr) auto; } .ev time { grid-area: 2 / 2; font-size: 1rem; } .ev svg { grid-area: 1 / 1; } .ev .what { grid-area: 1 / 2; } .ev .took { grid-area: 1 / 3; } .cue { display: block; margin-left: 0; } .more-of { padding-left: 1.75rem; margin-top: 0; }
+  .steps { grid-template-columns: 1fr; gap: .25rem; } .steps li { display: flex; justify-content: space-between; padding: .3125rem .75rem; }
+  .ev { grid-template-columns: 1rem minmax(0, 1fr) auto; } .ev time { grid-area: 2 / 2; font-size: 1rem; } .ev svg { grid-area: 1 / 1; } .ev .what { grid-area: 1 / 2; } .ev .took { grid-area: 1 / 3; } .happened .ev { grid-template-columns: 1rem minmax(0, 1fr) auto 1rem; } .ev .turn { grid-area: 1 / 4; } .more-of { padding: 0 0 .875rem 1.75rem; } .pairs { grid-template-columns: minmax(0, 1fr); }
   dl, .type-open dl { grid-template-columns: 8.25rem minmax(0, 1fr); }
   .crew table, .crew tbody, .crew thead { display: block; } .crew thead th:not(:first-child) { display: none; } .crew th, .crew td { width: auto !important; padding: 0; }
   .crew tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; padding: .5rem 0; } .crew td:nth-child(2) { grid-area: 2 / 1; } .crew td:nth-child(3) { grid-area: 1 / 2; text-align: right; } .crew td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
@@ -263,7 +263,7 @@ showTheme(keptTheme());
     <div id="rows"></div>
     <div class="foot" id="foot"></div>
   </div>
-  <section class="detail" id="detail" tabindex="-1" aria-label="Your selection"><div class="readbox" role="status"><b>The page starts</b><p>The page reads its source. Then it shows the jobs.</p></div></section>
+  <section class="detail" id="detail" tabindex="-1" aria-label="Your selection"><div class="readbox" role="status"><b>The page starts</b><p>The page reads the job tickets. Then it shows them.</p></div></section>
 </main>
 <div id="parts"></div>
 <div id="toasthost" aria-live="polite"></div>
@@ -289,10 +289,10 @@ const CI_WORDS = {
   passed: 'Passed', failed: 'Failed', running: 'Running', none: 'None yet', 'not-known': 'Not known'
 };
 const REVIEW_WORDS = {
-  ship: 'SHIP', fix: 'Fix', none: 'None yet', 'not-known': 'Not known'
+  ship: 'SHIP', fix: 'FIX FIRST', none: 'None yet', 'not-known': 'Not known'
 };
 const SECURITY_WORDS = {
-  pass: 'PASS', fix: 'Fix', none: 'None yet', 'not-known': 'Not known'
+  pass: 'PASS', fix: 'FIX FIRST', none: 'None yet', 'not-known': 'Not known'
 };
 
 /* The status and conclusion words of a CI result run: a job named CI result
@@ -307,11 +307,10 @@ const RUN_WORDS = {
   }
 };
 
-/* The name of each source. */
+/* The first row of Connections: where the page gets what it shows. */
 const SOURCE_WORDS = {
-  snapshot: 'Snapshot file',
+  snapshot: 'The read of GitHub',
   server: 'Start-SfApp on this PC',
-  live: 'GitHub, read by the app',
   demo: 'Demo, example data'
 };
 
@@ -324,7 +323,7 @@ const SOURCE_WORDS = {
  * another repository, and no job of the old one stays on the page. */
 const FIRST_VIEW = {
   server: ['Start-SfApp reads GitHub', 'Start-SfApp reads the job tickets from GitHub. The read can take up to 2 minutes.'],
-  snapshot: ['The app reads the snapshot file', 'The app reads the file snapshot.json beside the page. Then it shows the jobs.'],
+  snapshot: ['The app reads the job tickets', 'The app reads the file beside the page. Then it shows the jobs.'],
   demo: ['The app reads the example data', 'Then it shows the jobs of the demo.'],
   chosen: ['The app reads the repository', 'Then it shows the jobs.'],
   stopped: 'The page stopped with an error before it showed what it read. Reload the page.'
@@ -348,6 +347,7 @@ const DEMO = {
   reads: 'The demo holds example data for this read. The app read nothing from GitHub.',
   connectionsNote: 'The demo shows example data. It reads nothing from GitHub. A reload starts the demo again.',
   exampleLink: 'example link, not on GitHub',
+  exampleLinks: 'These are example links. They are not on GitHub.',
   sending: 'The demo changes the pause on this page.',
   example: 'This is an example.',
   yourAction: 'This is an example. In the real app, you act on this job on GitHub.',
@@ -481,20 +481,12 @@ const COMPLEXITY_PLACES = [
   'pc', 'github-hosted-runner', 'anthropic-cloud'
 ];
 
-/* What the snapshot cannot fill yet, and why. Each one has its own backlog
- * item for the data it needs (SF-APP-MOCKUP-1 filed them). */
+/* What the app cannot do or does not read yet, where a list would mislead
+ * without the words. A part that nothing reads does not show at all: its open
+ * item has the work (SF-APP-DESIGN-A-1, decision of the owner). */
 const NOT_KNOWN_YET = {
-  backlog: 'Item files with no job ticket: Not known yet. The snapshot holds job tickets only.',
-  versions: 'Released versions and the plan of versions: Not known yet. The snapshot holds no tags and no plan.',
-  releases: 'The checks before a release: Not known yet. The snapshot holds no release record.',
-  releaseButton: 'The app cannot start a release. Run the release workflow on GitHub.',
-  main: 'The head of main and its CI result: Not known yet. The snapshot does not read main.',
-  worktrees: 'Branches and worktrees on your PC: Not known yet. The snapshot does not read them.',
-  trends: 'Trends: Not known yet. The snapshot holds one read, not a record of each week.',
-  history: 'Time from start to merge: Not known yet. The snapshot holds no start time.',
-  machines: 'The machines of the CI runners: Not known yet. The snapshot does not read them.',
-  signins: 'Sign-ins, tokens and local tools: Not known yet. The app checks only its own reads.',
-  itemFile: 'The item file: Not known yet. The snapshot holds the item ID only, not the file name.'
+  backlog: 'This list holds the job tickets. The app does not read the item files yet.',
+  releaseButton: 'The app cannot start a release. Run the release workflow on GitHub.'
 };
 
 /* The files that hold what Settings shows (SF-APP-HONEST-1). The app
@@ -543,8 +535,7 @@ const VALUE_WORDS = {
  * model family rule reads it for one sentence of the status comment. */
 const MODEL_WORDS = {
   short: 'Not used by the factory yet to start a worker',
-  tool: 'The tool uses the model that is set in the tool.',
-  used: 'Only a Claude worker in Anthropic\'s cloud says which model it used.'
+  tool: 'The tool uses the model that is set in the tool.'
 };
 
 /* The kinds of a trusted source (trustedSources of the settings schema). */
@@ -569,18 +560,26 @@ const NEEDS_WORDS = {
 
 /* The parts that open (hard rule 10). Close when the part only shows
  * information; Cancel when it holds a choice that is not saved. The first two
- * cover the page. The others open in the page: the details, one line of What
- * happened, one work type, and on a phone what is selected. */
+ * cover the page. The others open in the page: the details of a job, a line of
+ * What happened, a long list of values, one work type, and on a phone what is
+ * selected. */
 const PARTS = {
   picker: { title: 'Choose a repository', button: 'Cancel', apply: 'Show this repository' },
   pause: { title: 'Pause the factory', button: 'Cancel', doneButton: 'Close', apply: null },
   details: { title: 'Details', button: 'Hide details', apply: null },
   event: { title: 'What happened', button: 'Close', apply: null },
+  values: { title: 'All values', button: 'Show fewer', apply: null },
   type: { title: 'Work type', button: 'Close', apply: null },
   detail: { title: 'Your selection', button: 'Back', apply: null },
   search: { title: 'Search results', button: 'Close', apply: null },
   toast: { title: 'Message', button: 'Close', apply: null }
 };
+
+/* The parts of which more than one can be open at a time: ui[<part>] holds the
+ * key of each open one, in the order of ui.open. */
+const MANY = [
+  'event', 'values'
+];
 
 /* The parts that cover the page: the focus stays inside the one on top. */
 const COVERS = [
@@ -671,12 +670,6 @@ const STANDARD_RUNNERS = [
   'windows-latest', 'windows-2025', 'windows-2025-vs2026', 'windows-2022', 'windows-11-arm', 'windows-11-vs2026-arm',
   'macos-latest', 'macos-26', 'macos-15', 'macos-26-intel', 'macos-15-intel', 'xcode-27'
 ];
-
-/* The words of a label of a job ticket that has one fixed meaning. */
-const LABEL_WORDS = {
-  'factory:needs-owner': 'Waits for you', 'ready-to-merge': 'Ready to merge', 'scope:one-job': 'One job', 'scope:feature': 'A feature',
-  'complexity:simple': 'Simple', 'complexity:complex': 'Complex'
-};
 
 /* The drawings of the icons, one path each (16 by 16). */
 const IC = {
@@ -1043,7 +1036,7 @@ function problemsOf(board, entry) {
   for (const [key, name] of reads) {
     const read = entry.reads && entry.reads[key];
     if (!read || read.result !== 'ok') {
-      out.push({ text: name + ': Not known. ' + ((read && read.reason) || 'The snapshot does not say if the read of GitHub worked.'), link: null });
+      out.push({ text: name + ': Not known. ' + ((read && read.reason) || 'The app does not know if this read of GitHub worked.'), link: null });
     } else if ((key === 'settings' || key === 'registry') && entry[key] && entry[key].result === 'not-known') {
       out.push({ text: name + ': Not known. ' + (plainReason(entry[key].reason) || 'The reader refused it.'), link: null });
     }
@@ -1113,7 +1106,7 @@ function connectionsOf(kind, list, entry, now) {
   const reads = [['issues', 'Issues'], ['pullRequests', 'Pull requests'], ['ciResultRuns', 'CI result runs'],
     ['settings', 'Settings file'], ['registry', 'Work-type registry']];
   const rows = [];
-  const sourceName = kind === 'live' ? 'GitHub' : kind === 'server' ? SOURCE_WORDS.server : kind === 'demo' ? SOURCE_WORDS.demo : SOURCE_WORDS.snapshot;
+  const sourceName = SOURCE_WORDS[kind] || SOURCE_WORDS.snapshot;
   if (!entry) {
     const why = (list && list.reason) || 'The app has no chosen repository.';
     rows.push({ name: sourceName, state: 'Not known', detail: why });
@@ -1132,7 +1125,7 @@ function connectionsOf(kind, list, entry, now) {
     const read = entry.reads && entry.reads[key];
     if (demo) { rows.push({ name, state: 'Example data', detail: DEMO.reads }); continue; }
     if (!read || read.result !== 'ok') {
-      rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The snapshot does not say if the read of GitHub worked.' });
+      rows.push({ name, state: 'Not known', detail: (read && read.reason) || 'The app does not know if this read of GitHub worked.' });
       continue;
     }
     const doc = (key === 'settings' || key === 'registry') ? entry[key] : null;
@@ -1168,7 +1161,7 @@ function docOf(entry, key) {
   if (!entry) { return { known: false, doc: null, why: 'The app has no chosen repository.' }; }
   const read = entry.reads && entry.reads[key];
   if (!read || read.result !== 'ok') {
-    return { known: false, doc: null, why: (read && read.reason) || 'The snapshot does not say if the read of GitHub worked.' };
+    return { known: false, doc: null, why: (read && read.reason) || 'The app does not know if this read of GitHub worked.' };
   }
   const d = entry[key];
   if (!d || typeof d !== 'object') { return { known: false, doc: null, why: 'The app could not read ' + inSentence + '.' }; }
@@ -1436,7 +1429,7 @@ function settingsRows(entry) {
     ['Builder slots kept for later versions', optional(d.laterVersionBuilderShare, Number.isInteger, String), 'laterVersionBuilderShare'],
     ['Release workflow', text(rel.workflow) ? rel.workflow : 'Not known', 'release.workflow'],
     ['Public repository', rel.publicRepository === null ? 'None' : optional(rel.publicRepository, text, v => v), 'release.publicRepository'],
-    ['Later release steps', optional(rel.laterSteps, Array.isArray, v => (v.length ? v.length + '. Show details names each one.' : 'None')), 'release.laterSteps'],
+    ['Later release steps', optional(rel.laterSteps, Array.isArray, v => (v.length ? String(v.length) : 'None')), 'release.laterSteps'],
     ['Runners for CI', Array.isArray(d.ciRunners) && d.ciRunners.length ? d.ciRunners.map(x => (runnerWords(x) === 'Not known' ? 'Not known' : runnerWords(x) + ' (' + x + ')')) : listWords(d.ciRunners), 'ciRunners'],
     ['Paid tests', lines(d.paidTests, x => { const t = part(x); return textWord(t.name) + ': ' + textWord(t.what); }), 'paidTests'],
     [RISK_WORDS.security, Array.isArray(risk.securityPassPaths) && !risk.securityPassPaths.length ? RISK_WORDS.noPath : lines(risk.securityPassPaths, textWord), 'risk.securityPassPaths'],
@@ -1540,17 +1533,6 @@ function firstViewHTML(kind) {
   return '<div class="readbox" role="status"><b>' + esc(words[0]) + '</b><p>' + esc(words[1]) + '</p></div>';
 }
 
-/* Where a job is, as the details of a job say it: the stage and the
- * station. A closed issue is closed, whatever labels it kept. */
-function whereWords(v, entry) {
-  if (v.open === false && isOpenStage(v.stage)) { return 'Closed'; }
-  const words = {
-    'to-sort': 'Intake: To sort', ready: 'Build: Ready, waits for a builder', review: 'Review', ci: 'CI',
-    merged: 'Merge: Merged', stopped: 'Merge: Stopped', 'not-known': 'Not known'
-  };
-  return (v.stage === 'building' ? 'Build: ' + workTypeName(entry, v.workType) : words[v.stage] || 'Not known') + (waitsForYou(v) ? ', waits for you' : '');
-}
-
 /* The builder of a job: the name of its work type. */
 function builderWords(v, entry) {
   return v.workType ? workTypeName(entry, v.workType) : 'Not known';
@@ -1640,11 +1622,6 @@ function stepsOf(v) {
   return { why: null, steps: JOB_STEPS.map((s, i) => ({ label: s.label, state: i < here ? 'done' : i === here ? mark : 'next' })) };
 }
 
-/* The findings of a verdict, one line each. */
-function findingLines(list) {
-  return list.map(f => wordOf({ High: 'High', Medium: 'Medium', Low: 'Low' }, f && f.impact) + ': ' + textWord(f && f.text));
-}
-
 /* The events that get a row. A worker whose end or verdict is known has one
  * row, that one: its start and its claim have none. A worker with no end has
  * one row, its start, with the time of its claim (claimedAt). */
@@ -1688,30 +1665,11 @@ function partHTML(id, body, done, demo) {
     '</section></div>';
 }
 
-/* The repository picker: the source, then the repositories it lists. */
+/* The choice of a repository: only the names. It opens only for a file that
+ * holds two or more (hasChoice). */
 function pickerBody(model) {
-  const radio = (name, value, words, checked) => '<label><input type="radio" name="' + name + '" value="' + esc(value) + '"' + (checked ? ' checked' : '') + '> ' + words + '</label>';
-  let repos;
-  if (model.list && model.list.result === 'ok') {
-    repos = model.list.repositories.length
-      ? model.list.repositories.map(r => radio('repo', r, '<span class="mono">' + esc(r) + '</span>', r === model.chosen)).join('')
-      : '<p>The snapshot file holds no repository.</p>';
-  } else {
-    repos = '<p><span class="amber">Not known.</span> ' + esc((model.list && model.list.reason) || 'The app has not read the list.') + '</p>';
-  }
-  // The demo offers only its own source: no other source mixes a real read
-  // with the notice of the demo (SF-APP-DEMO-1).
-  if (model.demo === true) {
-    return '<fieldset><legend>Source</legend>' + radio('source', 'demo', esc(SOURCE_WORDS.demo), true) + '</fieldset>' +
-      '<fieldset><legend>Repository</legend>' + repos + '</fieldset>';
-  }
-  return '<fieldset><legend>Source</legend>' +
-    (model.serverOffered ? radio('source', 'server', esc(SOURCE_WORDS.server), model.sourceKind === 'server') : '') +
-    radio('source', 'snapshot', esc(SOURCE_WORDS.snapshot), model.sourceKind === 'snapshot') +
-    radio('source', 'live', esc(SOURCE_WORDS.live), model.sourceKind === 'live') +
-    '<label>Open another snapshot file: <input type="file" accept=".json,application/json" data-snapshot-file></label>' +
-    '</fieldset>' +
-    '<fieldset><legend>Repository</legend>' + repos + '</fieldset>';
+  return '<fieldset><legend class="sr">Repository</legend>' + model.list.repositories.map(r =>
+    '<label><input type="radio" name="repo" value="' + esc(r) + '"' + (r === model.chosen ? ' checked' : '') + '> <span class="mono">' + esc(r) + '</span></label>').join('') + '</fieldset>';
 }
 
 /* The Pause part. state: choose (two actions, nothing written yet), sending
@@ -1830,48 +1788,19 @@ function searchJobs(board, q, entry) {
   return board.jobs.filter(v => matchJob(v, q, entry)).sort((a, b) => b.issue - a.issue);
 }
 
-/* The checks before the merge of one job, from its status comment: the name,
- * the answer, the commit it is for, and its link. */
-function gatesOf(v) {
-  const names = ['Independent review', 'Security pass', 'CI result', 'Merge'];
-  if (!v.statusKnown) { return names.map(n => [n, 'Not known', null, null]); }
-  const of = x => (x && typeof x === 'object' ? [shortCommit(x.commit), x.link] : [null, null]);
-  const pull = v.pulls[0] ? v.pulls[0].link : null;
-  return [
-    [names[0], v.review].concat(of(v.doc.review)), [names[1], v.security].concat(of(v.doc.security)), [names[2], v.ciResult].concat(of(v.doc.ciResult)),
-    [names[3], v.merged ? 'Merged' : v.ownerMerge && v.ownerMerge.known ? 'Waits for you' : 'Not yet', null, pull]
-  ];
-}
-
-/* The status comment of a job as lines of text, from the reader's document. */
-function statusRecord(v) {
-  if (!v.statusKnown) { return [v.statusWhy]; }
-  const d = v.doc;
-  return [
-    'State: ' + STATE_WORDS[d.state],
-    'Round: ' + d.round + ' of 3',
-    'Work type: ' + (d.workType || 'none'),
-    'Item: ' + (d.item || 'none'),
-    'Independent review: ' + v.review,
-    'Security pass: ' + v.security,
-    'CI result: ' + v.ciResult,
-    // From the label: the status can say false while the reason is not found.
-    'Label "Waits for the owner": ' + (!v.labels ? 'Not known' : v.needsOwner ? 'on the job ticket' : 'not on the job ticket'),
-    'Reason: ' + d.reason
-  ];
-}
-
-/* For the newest worker of each kind: the model asked for, the model used, and
- * one line when the model is not the one of the job before. A job with no
- * builder yet has the builder of its work type. */
-function jobModelsHTML(v, entry) {
+/* The newest worker of each kind of a job: [kind, work type, its start]. A job
+ * with no builder yet has the builder of its work type. */
+function workersOf(v) {
   return ['builder', 'reviewer', 'security-reviewer'].map(kind => {
-    const starts = (v.events || []).filter(e => e.kind === 'started' && e.worker === kind), start = starts[starts.length - 1] || null;
-    if (!start && kind !== 'builder') { return ''; }
-    const used = usedModelOf(start), before = used ? modelBefore(v, entry, start) : null, asked = askedModelOf(entry, start ? start.workType : v.workType);
-    return '<dt>Model of the ' + esc(wordOf(WORKER_NAMES, kind)) + '</dt><dd>Asked for: ' + esc(asked) + '.<br>Used: ' + esc(used || 'Not known') + '.' +
-      (before && before.model !== used ? '<br>The model changed. Job ' + esc(before.issue) + ' used ' + esc(before.model) + '.' : '') + '</dd>';
-  }).join('');
+    const start = (v.events || []).filter(e => e.kind === 'started' && e.worker === kind).pop() || null;
+    return [kind, start ? start.workType : kind === 'builder' ? v.workType : null, start];
+  }).filter(([kind, , start]) => start || kind === 'builder');
+}
+
+/* One value when all the workers have the same one, else one line for each. */
+function eachWorker(list, value) {
+  const all = list.map(x => value(x));
+  return all.every(x => x === all[0]) ? esc(all[0]) : list.map(([kind], i) => { const name = wordOf(WORKER_NAMES, kind); return esc(name[0].toUpperCase() + name.slice(1) + ': ' + all[i]); }).join('<br>');
 }
 
 /* If the CI runners of a job are fixed or on demand, from its status comment,
@@ -1885,7 +1814,7 @@ function statusRunnerWords(v) {
  * fixed or on demand from its status comment. Each can be Not known. */
 function ciRunnerWords(v, entry) {
   const t = v.workType ? registryOf(entry).types.find(x => x.key === v.workType) : null, how = statusRunnerWords(v);
-  const kind = t && Array.isArray(t.ciRunners) && t.ciRunners.length ? runnersText(t.ciRunners) : 'Not known';
+  const kind = t && Array.isArray(t.ciRunners) && t.ciRunners.length ? Array.from(new Set(t.ciRunners.map(runnerWords))).join(', ') : 'Not known';
   return how ? kind + ', ' + how : kind;
 }
 
@@ -1913,32 +1842,37 @@ function findingsWords(list) {
   return list.length ? list.length + (list.length === 1 ? ' finding' : ' findings') + (list.every(f => f && f.impact === 'Low') ? ', Low' : '') : 'no findings';
 }
 
-/* One event of the snapshot as { kind, title, full, ran, lines }. title is the
- * short line; full is the whole sentence, for the open line. The page builds
- * every word; only the tests line and the findings are the worker's own text. */
+/* The findings of a verdict: [impact, text] each. */
+function findingRows(list) {
+  return list.map(f => [wordOf({ High: 'High', Medium: 'Medium', Low: 'Low' }, f && f.impact), textWord(f && f.text)]);
+}
+
+/* One event of the read as { kind, title, ran, lines }. title is the line of
+ * the list. lines is what the open line adds: a sentence, or a finding as
+ * [impact, text]. The page builds every word; only the tests line and the
+ * findings are the worker's own text. */
 function eventWords(e, entry, now) {
   const name = 'The ' + wordOf(WORKER_NAMES, e.worker);
   const round = Number.isInteger(e.round) ? ' round ' + e.round : '';
   const model = usedModelOf(e) ? ['Model used: ' + usedModelOf(e) + '.'] : [];
-  const commit = shortCommit(e.commit), on = commit ? ' on commit ' + commit : '';
-  const ran = ranWords(e.startedAt, e.at), after = ran ? ', after ' + ran : '';
-  const line = (kind, title, full, lines, more) => Object.assign({ kind, title, full: full || title + '.', ran: null, lines: lines || [] }, more);
+  const commit = shortCommit(e.commit), on = commit ? ['The review was on commit ' + commit + '.'] : [], ran = ranWords(e.startedAt, e.at);
+  const line = (kind, title, lines, took) => ({ kind, title, ran: took || null, lines: lines || [] });
   if (e.kind === 'sorted') {
     const f = e.facts && typeof e.facts === 'object' ? e.facts : null;
     const words = f ? ['intake', 'complexity', 'scope', 'risk'].map(k => wordOf(FACT_WORDS[k], f[k])).filter(Boolean) : ['Not known'];
     const unsure = !f || Object.values(f).includes('not-sure') || f.intake !== 'eligible';
     return line(unsure ? 'warn' : 'ok', 'The decider sorted the job: ' + words.join(', '));
   }
-  if (e.kind === 'started') { return line('run', name + ' started' + round, null, (e.workType ? [workTypeName(entry, e.workType) + '.'] : []).concat(claimLine(e, entry, now), model)); }
+  if (e.kind === 'started') { return line('run', name + ' started' + round, (e.workType ? [workTypeName(entry, e.workType) + '.'] : []).concat(claimLine(e, entry, now), model)); }
   if (e.kind === 'claimed') { return line('idle', 'A session took the work of the ' + wordOf(WORKER_NAMES, e.worker)); }
-  if (e.kind === 'extra-session') { return line('idle', 'An extra cloud session opened', null, ['The job does not need it. It stops by itself.']); }
+  if (e.kind === 'extra-session') { return line('idle', 'An extra cloud session opened', ['The job does not need it. It stops by itself.']); }
   if (e.kind === 'ended') {
     const said = typeof e.tests === 'string' ? e.tests : '';
     const tests = (said ? ['Tests: ' + said] : []).concat(model);
     const short = /^passed\b/i.test(said) ? ', tests passed' : /^failed\b/i.test(said) ? ', tests failed' : '';
-    return e.result === 'finished' ? line('ok', name + ' finished' + round + short, name + ' finished' + round + (ran ? ' in ' + ran : '') + '.', tests, { ran })
-      : e.result === 'failed' ? line('bad', name + ' failed in' + (round || ' its round') + short, name + ' failed in' + (round || ' its round') + after + '.', tests, { ran })
-        : line('unk', name + ' ended. The result is Not known', null, tests, { ran });
+    return e.result === 'finished' ? line('ok', name + ' finished' + round + short, tests, ran)
+      : e.result === 'failed' ? line('bad', name + ' failed in' + (round || ' its round') + short, tests, ran)
+        : line('unk', name + ' ended. The result is Not known', tests, ran);
   }
   if (e.kind === 'verdict') {
     const list = Array.isArray(e.findings) ? e.findings : null, all = list || [];
@@ -1946,38 +1880,39 @@ function eventWords(e, entry, now) {
     // not say it, and then each item is a finding.
     const must = all.filter(f => f && f.part === 'must-fix'), says = name + ' says ' + e.verdict;
     if (e.verdict === 'SHIP' || e.verdict === 'CLEAN') {
-      return line(must.length ? 'warn' : 'ok', says + (list ? ': ' + findingsWords(all) : ''), says + on + after + '.',
-        (!list ? ['The count of findings is Not known.'] : must.length ? ['The report also says that something must change.'] : all.length ? [findingsWords(all) + '. Nothing must change.'] : ['No findings.']).concat(findingLines(all), model), { ran, findings: all.length > 0 });
+      return line(must.length ? 'warn' : 'ok', says + (list ? ': ' + findingsWords(all) : ''),
+        (!list ? ['The count of findings is Not known.'] : must.length ? ['The report also says that something must change.'] : all.length ? ['Nothing must change.'] : []).concat(findingRows(all), on, model), ran);
     }
     if (e.verdict === 'FIX FIRST') {
       const split = all.length > 0 && all.every(f => f && f.part);
       const back = split ? must : all, notes = split ? all.filter(f => f.part !== 'must-fix') : [];
-      return line('warn', says + (back.length ? ': ' + findingsWords(back) : ''), says + (back.length ? ': ' + findingsWords(back) : '') + after + '.',
-        (on ? ['The review was' + on + '.'] : []).concat(back.length ? findingLines(back) : ['The count of findings is Not known.'],
-          notes.length ? ['The report also has ' + findingsWords(notes) + '. ' + (notes.length === 1 ? 'It needs' : 'They need') + ' no change.'] : [], findingLines(notes), model), { ran, findings: all.length > 0 });
+      return line('warn', says + (back.length ? ': ' + findingsWords(back) : ''),
+        (back.length ? findingRows(back) : ['The count of findings is Not known.']).concat(
+          notes.length ? ['The report also has ' + findingsWords(notes) + '. ' + (notes.length === 1 ? 'It needs' : 'They need') + ' no change.'] : [], findingRows(notes), on, model), ran);
     }
     return line('unk', name + ' gave a verdict that the app does not know');
   }
-  return line('unk', 'A record of the ' + wordOf(WORKER_NAMES, e.worker) + ' is Not known', null, ['It changed after its first write, or the factory cannot read it.']);
+  return line('unk', 'A record of the ' + wordOf(WORKER_NAMES, e.worker) + ' is Not known', ['It changed after its first write, or the factory cannot read it.']);
 }
 
 /* Everything that happened to a job, newest first: its records, and the end
  * of each CI result run and the merge of its own pull request. */
 function historyOf(v, entry, now) {
-  const out = rowEvents(v.events || []).map(e => Object.assign({ at: e.at, session: e.session, link: null }, eventWords(e, entry, now)));
+  // The comment of a review: the status comment names it for the commit of the newest one.
+  const report = e => { const r = e.kind !== 'verdict' || !v.doc ? null : e.worker === 'reviewer' ? v.doc.review : v.doc.security; return r && typeof r === 'object' && shortCommit(e.commit) && r.commit === e.commit && r.link ? r.link : null; };
+  const out = rowEvents(v.events || []).map(e => Object.assign({ at: e.at, session: e.session, link: report(e), linkText: 'Open the review on GitHub' }, eventWords(e, entry, now)));
   for (const p of v.pulls) {
     for (const r of p.ciRuns) {
       if (r.status !== 'completed' || typeof r.completedAt !== 'string') { continue; }
-      const commit = shortCommit(r.commit), on = commit ? ' on commit ' + commit : '';
-      const said = r.conclusion === 'success' ? ['ok', 'CI result passed', ''] : r.conclusion === 'failure' ? ['bad', 'CI result failed', ''] : ['unk', 'CI result ended: ' + runWords(r), ''];
-      out.push({ at: r.completedAt, session: null, link: r.link, linkText: 'Open the workflow run', kind: said[0], title: said[1], full: said[1] + on + '.' + said[2], ran: null, lines: [] });
+      const commit = shortCommit(r.commit);
+      const said = r.conclusion === 'success' ? ['ok', 'CI result passed'] : r.conclusion === 'failure' ? ['bad', 'CI result failed'] : ['unk', 'CI result ended: ' + runWords(r)];
+      out.push({ at: r.completedAt, session: null, link: r.link, linkText: 'Open the workflow run', kind: said[0], title: said[1], ran: null, lines: commit ? ['The run was on commit ' + commit + '.'] : [] });
     }
-    if (p.mergedAt) { out.push({ at: p.mergedAt, session: null, link: p.link, linkText: 'Open the pull request', kind: 'ok', title: 'Merged into main', full: 'Pull request ' + p.number + ' merged into main.', ran: null, lines: [] }); }
+    if (p.mergedAt) { out.push({ at: p.mergedAt, session: null, link: p.link, linkText: 'Open pull request ' + p.number, kind: 'ok', title: 'Merged into main', ran: null, lines: [] }); }
   }
   // The later record first, also for two records of one second.
   return out.map((x, i) => [x, i]).sort((a, b) => (Date.parse(b[0].at) - Date.parse(a[0].at)) || (b[1] - a[1])).map(x => x[0]);
 }
-
 
 /* A part that the read cannot fill: its name, and why. */
 function nkYet(title, text) {
@@ -2141,8 +2076,7 @@ function backlogGroups(m) {
 function releasesGroups(m) {
   const v = versionFacts(m.entry).inWork;
   return [
-    { key: 'work', title: 'In work', count: false, rows: [{ id: 'version-in-work', name: /^(None|Not known)$/.test(v) ? 'The next release' : 'Version ' + v, small: v === 'None' ? 'Version in work: Not set' : v === 'Not known' ? 'Version in work: Not known' : 'The version in work', side: '' }] },
-    { key: 'released', title: 'Released', count: false, rows: [], note: NOT_KNOWN_YET.versions }
+    { key: 'work', title: 'In work', count: false, rows: [{ id: 'version-in-work', name: /^(None|Not known)$/.test(v) ? 'The next release' : 'Version ' + v, small: v === 'None' ? 'Version in work: Not set' : v === 'Not known' ? 'Version in work: Not known' : 'The version in work', side: '' }] }
   ];
 }
 
@@ -2264,11 +2198,18 @@ function navHTML(place, actions) {
   return PLACES.map(p => '<button type="button" data-a="nav" data-s="' + p.key + '"' + (place === p.key ? ' aria-current="page"' : '') + '>' + esc(p.label) + (p.key === 'jobs' ? badge : '') + '</button>').join('');
 }
 
-/* The right side of the top bar. The Pause button is there only when
- * Start-SfApp serves the page: only it can write. The demo has the button
- * too: its pause changes only the page (SF-APP-DEMO-1). */
+/* True when the owner can choose: a file that holds two or more repositories.
+ * Start-SfApp serves one, and the demo has one. */
+function hasChoice(m) {
+  return !!m.list && m.list.result === 'ok' && m.list.repositories.length > 1 && m.sourceKind !== 'server' && m.demo !== true;
+}
+
+/* The right side of the top bar: the repository, and Pause. The Pause button is
+ * there only when Start-SfApp serves the page: only it can write. The demo has
+ * the button too: its pause changes only the page (SF-APP-DEMO-1). */
 function toolsHTML(m) {
-  return '<button type="button" class="btn repo" data-open="picker" aria-haspopup="dialog" title="Choose a repository"><span>' + esc(m.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>' +
+  return (hasChoice(m) ? '<button type="button" class="btn repo" data-open="picker" aria-haspopup="dialog" title="Choose a repository"><span>' + esc(m.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>'
+    : m.repository ? '<p class="repo"><span>' + esc(m.repository) + '</span></p>' : '') +
     (canPause(m) ? '<button type="button" class="btn" data-open="pause" aria-haspopup="dialog">Pause</button>' : '');
 }
 
@@ -2287,24 +2228,54 @@ function bandsHTML(m) {
     (canPause(m) ? '<button type="button" class="btn" data-open="pause">Remove the pause</button>' : '') + '</div>' : '');
 }
 
-/* The foot of the list, on every page: the source, the age of the read, and
- * the pause. The pause is Not known until Start-SfApp answers an action, and again while an action runs or after
- * the owner applies a repository, also the same one (SF-APP-PAUSE-STATE-1). */
+/* The foot of the list, on every page: the age of the read, and the pause when
+ * it is On or Not known. The pause is Not known until Start-SfApp answers an
+ * action, and again while an action runs or after the owner applies a
+ * repository, also the same one (SF-APP-PAUSE-STATE-1). */
 function footHTML(m) {
-  const source = SOURCE_WORDS[m.sourceKind] || SOURCE_WORDS.snapshot, readAt = m.entry ? m.entry.readAt : null;
+  const readAt = m.entry ? m.entry.readAt : null;
   const read = m.sourceKind === 'demo' ? (readAt ? 'The example data has the date ' + esc(fmtTime(readAt)) + '.' : 'The example data has no date.')
-    : m.sourceKind === 'server' && readAt ? '<span data-age="' + esc(readAt) + '" title="The read of GitHub started at ' + esc(fmtTime(readAt)) + '">' + esc(lastReadWords(readAt, m.now)) + '</span>'
-      : readAt ? 'The read of GitHub started at ' + esc(fmtTime(readAt)) + '.' : 'GitHub read: Not known.' + (m.readsAgain === true ? ' ' + esc(REFRESH.again) : '');
-  const pause = m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known';
+    : readAt ? '<span data-age="' + esc(readAt) + '" title="The read of GitHub started at ' + esc(fmtTime(readAt)) + '">' + esc(lastReadWords(readAt, m.now)) + '</span>' : 'Last read: Not known.' + (m.readsAgain === true ? ' ' + esc(REFRESH.again) : '');
   return '<p>' + read + (m.readsAgain === true ? ' <button type="button" class="link" data-a="read">Read again</button>' : '') + '</p>' +
-    '<p>Source: ' + esc(source) + '. Pause: ' + pause + (pause !== 'Not known' && m.pausedAt ? ' at ' + esc(localTime(m.pausedAt, m.now)) : '') + '.' + (pause === 'Not known' ? ' ' + pauseWhy(m) + '.' : '') + '</p>';
+    (m.paused === false ? '' : '<p>Pause: ' + (m.paused === true ? 'On' + (m.pausedAt ? ' at ' + esc(localTime(m.pausedAt, m.now)) : '') + '.' : 'Not known. ' + pauseWhy(m) + '.') + '</p>');
+}
+
+/* True when there is nothing to show: no Start-SfApp, and no file that the page
+ * could read (SF-APP-DESIGN-A-1). */
+function hasNoData(m) {
+  return !m.entry && m.demo !== true && m.sourceKind === 'snapshot' && !!m.list && (m.list.result !== 'ok' || !m.list.repositories.length);
+}
+
+/* The page with nothing to show: what to do, and the one place for a file. why:
+ * what is wrong with the file that the page read, or null when there is none. */
+function startAppHTML(m) {
+  return '<p>Start the app with Start-SfApp.</p>' + (m.fileWhy ? '<p class="amber" role="status">' + esc(m.fileWhy) + '</p>' : '') +
+    '<p class="acts"><label class="btn">Open a snapshot file<input type="file" class="sr" accept=".json,application/json" data-snapshot-file></label></p>';
+}
+
+/* The word of one step box, and true when it is a warning. The boxes Review,
+ * CI and Merge carry the answer (SF-APP-DESIGN-A-1). A step that is over with
+ * no answer that the app read is Not known (hard rule 13). An answer that sent
+ * the job back stays in its box while the builder works again. */
+function stepAnswer(v, step, none) {
+  const said = !v.statusKnown ? '' : step.label === 'Review' ? v.review : step.label === 'CI' ? v.ciResult : '';
+  const bad = said === 'FIX FIRST' || said === 'Failed', answer = bad || said === 'SHIP' || said === 'Passed' ? said : '';
+  if (none) { return [answer, bad]; }
+  if (step.state === 'done') {
+    if (step.label === 'Merge') { return ['Merged', false]; }
+    return step.label === 'Review' || step.label === 'CI' ? [answer || 'Not known', bad || !answer] : [STEP_WORDS.done, false];
+  }
+  const now = bad && (step.state === 'next' || (step.label === 'CI' && ciRowWords(v) === 'CI result failed'));
+  return now ? [said, true] : [STEP_WORDS[step.state], false];
 }
 
 /* The five steps of a job, one box each. */
 function stepsHTML(v) {
   const s = stepsOf(v);
-  return '<ol class="steps" aria-label="Steps of this job">' + s.steps.map(x => '<li class="s-' + x.state + '"' + (x.state === 'now' || x.state === 'wait' ? ' aria-current="step"' : '') + '><b>' + esc(x.label) + '</b>' +
-    (s.why ? '' : '<span>' + esc(STEP_WORDS[x.state]) + '</span>') + '</li>').join('') + '</ol>' + (s.why ? '<p class="quiet">' + esc(s.why) + '</p>' : '');
+  return '<ol class="steps" aria-label="Steps of this job">' + s.steps.map(x => {
+    const [word, bad] = stepAnswer(v, x, !!s.why);
+    return '<li class="s-' + x.state + (bad ? ' s-bad' : '') + '"' + (x.state === 'now' || x.state === 'wait' ? ' aria-current="step"' : '') + '><b>' + esc(x.label) + '</b>' + (word ? '<span>' + esc(word) + '</span>' : '') + '</li>';
+  }).join('') + '</ol>' + (s.why ? '<p class="quiet">' + esc(s.why) + '</p>' : '');
 }
 
 /* One part of what is open: a small heading, one main line, and more. */
@@ -2321,6 +2292,12 @@ function wrongHTML(v) {
   if (v.readWait) { lines.push(['The reads of this job fail.', v.readWait]); }
   if (v.disagree) { lines.push(['The labels and the status comment do not agree.', v.disagree]); }
   return lines.length ? partOf('What is wrong', '', lines.map(([a, b]) => '<p><b>' + esc(a) + '</b> ' + esc(b) + '</p>').join(''), 'you') : '';
+}
+
+/* Why a job stopped, when Your action does not say it. */
+function stoppedHTML(v) {
+  if (v.stage !== 'stopped' || waitsForYou(v)) { return ''; }
+  return partOf('Why the job stopped', '', '<p>' + esc(v.reason ? shortReason(v.reason) : 'Not known. ' + (v.statusWhy || 'The status comment gives no reason.')) + '</p>');
 }
 
 /* Your action: the merge command of a job that is ready to merge
@@ -2373,85 +2350,83 @@ function eventKey(x) {
   return x.at + ' ' + x.title;
 }
 
-/* What happened to one job. all true: each line is open (Show details). open:
- * the key of the one line that the owner opened. */
-function historyHTML(v, entry, demo, now, all, open) {
+/* What an open line of What happened adds: sentences, each finding with its
+ * impact in one narrow column, and the links. */
+function moreHTML(x, demo) {
+  const links = [x.link ? linkHTML(x.link, x.linkText || 'Open on GitHub', demo) : '', sessionLinkHTML(x.session, demo)].filter(Boolean);
+  const body = x.lines.map(l => (Array.isArray(l) ? '<dl class="find-row"><dt>' + esc(l[0]) + '</dt><dd>' + esc(l[1]) + '</dd></dl>' : '<p>' + esc(l) + '</p>')).join('');
+  return body || links.length ? body + (links.length ? '<p class="links">' + links.join(' ') + '</p>' : '') : '';
+}
+
+/* What happened to one job, the same list with and without Show details. A
+ * line that has more opens and closes by itself. open: the key of each line
+ * that the owner opened. */
+function historyHTML(v, entry, demo, now, open) {
   const icons = { ok: 'ok', warn: 'bad', bad: 'bad', unk: 'unk', run: 'run', idle: 'dot' };
   const rows = historyOf(v, entry, now).map(x => {
-    const key = eventKey(x), link = sessionLinkHTML(x.session, demo) || (x.link ? linkHTML(x.link, x.linkText || 'Open on GitHub', demo) || '' : '');
-    const more = x.lines.length || link || x.full !== x.title + '.', isOpen = all || (more && open === key);
-    const ran = x.ran ? '<span class="took">' + esc(shortRan(x.ran)) + '</span>' : '';
-    const head = '<time datetime="' + esc(x.at) + '">' + esc(localTime(x.at, now)) + '</time>' + ic(icons[x.kind], x.kind) + '<span class="what">' + esc(all ? x.full : x.title) +
-      (all || !more ? '' : isOpen ? '<span class="cue">Close</span>' : x.kind === 'warn' || x.kind === 'bad' ? '<span class="cue">' + (x.findings ? 'Read the findings' : 'Read more') + '</span>' : '') + '</span>' + (all ? '' : ran);
-    const body = isOpen ? '<div class="more-of">' + (all || x.full === x.title + '.' ? '' : '<p class="full">' + esc(x.full) + '</p>') + x.lines.map(l => '<p>' + esc(l) + '</p>').join('') + (link ? '<p>' + link + '</p>' : '') + '</div>' : '';
-    return '<li class="e-' + x.kind + '">' + (all || !more ? '<div class="ev">' + head + '</div>' : '<button type="button" class="ev" data-a="event" data-v="' + esc(key) + '" aria-expanded="' + isOpen + '">' + head + '</button>') + body + '</li>';
+    const key = eventKey(x), more = moreHTML(x, demo), isOpen = !!more && (open || []).includes(key);
+    const head = '<time datetime="' + esc(x.at) + '">' + esc(localTime(x.at, now)) + '</time>' + ic(icons[x.kind], x.kind) + '<span class="what">' + esc(x.title) + '</span><span class="took">' + (x.ran ? esc(shortRan(x.ran)) : '') + '</span>';
+    return '<li class="e-' + x.kind + '">' + (more ? '<button type="button" class="ev" data-a="event" data-v="' + esc(key) + '" aria-expanded="' + isOpen + '">' + head + ic('caret', 'turn') + '</button>' : '<div class="ev">' + head + '</div>') +
+      (isOpen ? '<div class="more-of">' + more + '</div>' : '') + '</li>';
   }).join('');
   const none = v.events === null ? '<p>The records of this job: Not known. The read did not give them, or the settings file is Not known.</p>' : '';
   const pulls = !v.pullsKnown ? '<p class="quiet">The pull request of this job is Not known. This list shows no CI result and no merge.</p>'
     : v.pulls.some(p => p.runs === null) ? '<p class="quiet">The CI result runs are Not known. This list shows no CI result.</p>' : '';
-  return partOf('What happened', '', none + pulls + (rows ? '<ol class="evs">' + rows + '</ol>' : v.events === null ? '' : '<p>The job ticket has no record yet.</p>'), 'story');
-}
-
-/* The labels of a job ticket in plain words. A label with no fixed meaning
- * keeps its own text. */
-function labelWords(label, entry) {
-  if (Object.prototype.hasOwnProperty.call(LABEL_WORDS, label)) { return LABEL_WORDS[label]; }
-  const m = /^(factory|worker|round|risk):(.+)$/.exec(label);
-  if (!m) { return label; }
-  if (m[1] === 'factory') { return Object.prototype.hasOwnProperty.call(STATE_WORDS, m[2]) ? STATE_WORDS[m[2]] : label; }
-  return m[1] === 'worker' ? workTypeName(entry, m[2]) : m[1] === 'round' ? 'Round ' + m[2] : m[2].toLowerCase() === 'risky' ? 'Risky path' : 'Risky path: ' + m[2];
+  return partOf('What happened', '', none + pulls + (rows ? '<ol class="evs happened">' + rows + '</ol>' : v.events === null ? '' : '<p>The job ticket has no record yet.</p>'), 'story');
 }
 
 /* The reason of a status comment where the place is small: each commit with
- * its first 7 characters, and no merge command. Your action has the command,
- * and the part GitHub issue holds the whole text. */
+ * its first 7 characters, and no merge command. Your action has the command. */
 function shortReason(text) {
   return String(text).replace(/\b([0-9a-f]{7})[0-9a-f]{33}\b/g, '$1').replace(/ Run: tools\/Merge-SfJob\.ps1 .*$/, '');
 }
 
-/* The side column of Show details: the checks, the facts, and GitHub. */
-function jobSideHTML(v, entry, demo) {
-  const link = (url, words) => linkHTML(url, esc(words), demo) || esc(words);
-  const good = ['SHIP', 'PASS', 'Passed', 'Merged'], bad = ['Failed', 'Fix'];
-  const gates = gatesOf(v).map(([name, word, commit, url]) => '<li>' + (good.includes(word) ? ic('ok', 'ok') : bad.includes(word) ? ic('bad', 'warn') : word === 'Not known' ? ic('unk', 'unk') : ic('dot', 'idle')) +
-    '<div><b>' + esc(name) + '</b><span>' + esc(word + (commit ? ' on ' + commit : '')) + '</span></div>' + (href(url) && demo !== true ? '<span>' + linkHTML(url, 'Open', false).replace('<a ', '<a aria-label="Open ' + esc(name) + ' on GitHub" ') + '</span>' : '') + '</li>').join('');
-  const fact = (name, html) => '<dt>' + esc(name) + '</dt><dd>' + html + '</dd>';
-  const typeKnown = v.workType && registryOf(entry).types.some(x => x.key === v.workType);
-  const pulls = !v.pullsKnown ? '<p>Pull request: Not known</p>' : v.pulls.length ? v.pulls.map(p => '<p>' + link(p.link, 'Pull request ' + p.number) + (p.draft ? ', draft' : '') + '<br><span class="quiet">CI result runs: ' +
-    (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></p>').join('') : '<p class="quiet">' + (v.open !== false && ['to-sort', 'ready', 'building', 'review'].includes(v.stage) ? 'No pull request yet. The factory opens one after the review.' : 'No pull request comes from the branch of this job.') + '</p>';
-  const others = v.otherPulls.map(p => '<p>' + link(p.link, 'Pull request ' + p.number) + '<br><span class="quiet">' +
-    (v.pullsKnown ? 'This is not the pull request of the factory. Its text says that it closes this job ticket.' : 'Its text says that it closes this job ticket. The app does not know if the factory made it.') + '</span></p>').join('');
-  return '<aside class="side-col" aria-label="Details of this job">' +
-    '<section><h2>Checks before the merge</h2><ul class="checks">' + gates + '</ul></section>' +
-    '<section><h2>Details</h2><dl>' + fact('Stage', esc(STATE_WORDS[v.stage])) + fact('Where', esc(whereWords(v, entry))) + fact('Round', v.round ? v.round + ' of 3' : 'Not known') + fact('Builder', esc(builderWords(v, entry))) +
-      jobModelsHTML(v, entry) + fact('CI runners', esc(ciRunnerWords(v, entry))) + fact('Item', esc(v.item || 'Not known')) + fact('Risky path', v.risky ? 'Yes, so it needs the security pass' : v.labels ? 'No' : 'Not known') +
-      fact('Reason', esc(v.statusKnown ? shortReason(v.reason) : v.statusWhy)) + '</dl>' +
-      '<p class="quiet">' + esc(MODEL_WORDS.used) + (typeKnown ? ' ' + esc('The builder, the CI runners and the model asked for come from ' + VALUE_FILES.registry + '. The model: ' + MODEL_WORDS.short.toLowerCase() + '.') : '') + '</p></section>' +
-    '<section><h2>On GitHub</h2><p>' + link(v.link, 'Job ticket ' + v.issue) + '<br><span class="quiet">' + (v.labels ? v.labels.length + (v.labels.length === 1 ? ' label' : ' labels') : 'Labels: Not known') + '</span></p>' + pulls + others + '</section></aside>';
+/* Show details, first part: each fact of the job one time. */
+function jobFactsHTML(v, entry) {
+  const workers = workersOf(v), of = kind => workers.find(x => x[0] === kind);
+  const name = kind => { const w = of(kind); return w ? (w[1] ? workTypeName(entry, w[1]) : 'Not known') : v.events === null ? 'Not known' : 'None yet'; };
+  const reviewers = of('security-reviewer') && name('security-reviewer') !== name('reviewer') ? [name('reviewer'), 'Security pass: ' + name('security-reviewer')] : [name('reviewer')];
+  const changed = workers.map(([kind, , start]) => {
+    const used = usedModelOf(start), before = used ? modelBefore(v, entry, start) : null;
+    return before && before.model !== used ? '<p class="quiet">' + esc('The model of the ' + wordOf(WORKER_NAMES, kind) + ' changed. Job ' + before.issue + ' used ' + before.model + '.') + '</p>' : '';
+  }).join('');
+  const facts = [['Builder', esc(name('builder'))], ['Reviewer', reviewers.map(esc).join('<br>')],
+    ['Model asked for', eachWorker(workers, x => askedModelOf(entry, x[1]))], ['Model used', eachWorker(workers, x => usedModelOf(x[2]) || 'Not known')],
+    ['Round', v.round ? v.round + ' of 3' : 'Not known'], ['CI runners', esc(ciRunnerWords(v, entry))],
+    ['Risky path', v.risky ? 'Yes' : v.labels ? 'No' : 'Not known'], ['Security pass', esc(v.security)]];
+  return partOf('Details', '', '<dl class="pairs">' + facts.map(([k, x]) => '<div><dt>' + esc(k) + '</dt><dd>' + x + '</dd></div>').join('') + '</dl>' + changed);
 }
 
-/* One job: its simple view, and with details each part of it (design section
- * 11, One job from its start to its merge). */
+/* Show details, second part: the job on GitHub. */
+function jobLinksHTML(v, demo) {
+  // In the demo one sentence says it for each link of the list.
+  const link = (url, words) => '<li>' + (demo ? '' : linkHTML(url, esc(words), false) || '') + (demo || !href(url) ? esc(words) : '') + '</li>';
+  // The run that is not over, else the one that ended last.
+  const runs = [].concat(...v.pulls.map(p => p.ciRuns)).filter(r => href(r.link)), at = r => (typeof r.completedAt === 'string' ? Date.parse(r.completedAt) : Infinity);
+  const run = runs.reduce((a, b) => (!a || at(b) > at(a) ? b : a), null);
+  const none = !v.pullsKnown ? 'Pull request: Not known.' : v.pulls.length ? '' : v.open !== false && ['to-sort', 'ready', 'building', 'review'].includes(v.stage) ? 'No pull request yet. The factory opens one after the review.' : 'No pull request comes from the branch of this job.';
+  const others = v.otherPulls.map(p => '<p>' + (linkHTML(p.link, 'Pull request ' + esc(p.number), demo) || 'Pull request ' + esc(p.number)) + ' <span class="quiet">' +
+    (v.pullsKnown ? 'This is not the pull request of the factory. Its text says that it closes this job ticket.' : 'Its text says that it closes this job ticket. The app does not know if the factory made it.') + '</span></p>').join('');
+  return partOf('On GitHub', '', '<ul class="links">' + link(v.link, 'Job ticket ' + v.issue) + v.pulls.map(p => link(p.link, 'Pull request ' + p.number + (p.draft ? ' (draft)' : ''))).join('') + (run ? link(run.link, 'CI workflow run') : '') + '</ul>' +
+    (demo ? '<p class="quiet">' + esc(DEMO.exampleLinks) + '</p>' : '') + (none ? '<p class="quiet">' + esc(none) + '</p>' : '') + others);
+}
+
+/* One job: its simple view, and with details two more parts below it (design
+ * section 11, One job from its start to its merge). */
 function jobPage(v, m) {
   const demo = m.demo === true, now = m.now, details = m.details === true;
   const closed = v.open === false && isOpenStage(v.stage);
-  const worker = workerNowHTML(v, m.entry, demo, now), alone = waitsForYou(v) && v.events !== null && !activeOf(v).length;
+  // Your action says it all when no worker runs, except how to correct a state that is Not known.
+  const worker = workerNowHTML(v, m.entry, demo, now), alone = waitsForYou(v) && v.stage !== 'not-known' && v.events !== null && !activeOf(v).length;
   const id = v.item || itemOfTitle(v.title);
-  const head = '<div class="titles"><div><h1>' + esc(nameOf(v)) + '</h1><p class="ident"><span class="state' + (waitsForYou(v) || (v.stage === 'not-known' && !closed) ? ' you' : '') + '">' + esc(stateWords(v)) + '</span><span>Job ' + esc(v.issue) + '</span>' + (id ? '<span>' + esc(id) + '</span>' : '') + '</p></div>' + detailsButton(details) + '</div>' + stepsHTML(v);
-  const story = historyHTML(v, m.entry, demo, now, details, m.event);
-  const main = (closed ? partOf('Closed', 'The issue is closed. Its labels are from before it closed.', '<p>' + esc(lastLabelsWords(v)) + '.</p>') : '') +
-    wrongHTML(v) + yourActionHTML(v, demo, m.copyFailed === String(v.issue), m.readsAgain === true) + (alone && !details ? '' : worker) + story;
-  if (!details) { return head + '<div class="one-col">' + main + '</div>'; }
-  const link = (url, words) => linkHTML(url, esc(words), demo) || esc(words);
-  return head + '<div class="two-col"><div>' + main +
-    partOf('Item file', '', '<p>Item ID: ' + esc(v.item || 'Not known') + '. ' + esc(v.item ? 'It comes from the status comment of the job ticket.' : v.statusKnown ? 'The status comment gives no item ID.' : v.statusWhy) + '</p><p class="quiet">' + esc(NOT_KNOWN_YET.itemFile) + '</p>') +
-    partOf('GitHub issue', '', '<h3>Labels</h3><p>' + esc(v.labels ? v.labels.map(l => labelWords(l, m.entry)).join(', ') || 'None' : 'Not known') + '</p>' +
-      '<h3>Status comment of the factory</h3><div class="comment">' + statusRecord(v).map(l => '<p>' + esc(l) + '</p>').join('') + '</div>' +
-      '<p class="quiet">' + (v.statusAt ? 'Written ' + esc(fmtTime(v.statusAt)) + '. ' : '') + (href(v.statusLink) ? link(v.statusLink, 'Open the status comment on GitHub') + '. ' : '') + 'Last change of the issue: ' + esc(fmtTime(v.updatedAt)) + '.</p>') +
-    '</div>' + jobSideHTML(v, m.entry, demo) + '</div>';
+  return '<div class="titles"><div><h1>' + esc(nameOf(v)) + '</h1><p class="ident"><span class="state' + (waitsForYou(v) || (v.stage === 'not-known' && !closed) ? ' you' : '') + '">' + esc(stateWords(v)) + '</span><span>Job ' + esc(v.issue) + '</span>' + (id ? '<span>' + esc(id) + '</span>' : '') + '</p></div>' + detailsButton(details) + '</div>' + stepsHTML(v) +
+    '<div class="one-col">' + (closed ? partOf('Closed', 'The issue is closed. Its labels are from before it closed.', '<p>' + esc(lastLabelsWords(v)) + '.</p>') : '') +
+    wrongHTML(v) + stoppedHTML(v) + yourActionHTML(v, demo, m.copyFailed === String(v.issue), m.readsAgain === true) + (alone ? '' : worker) + historyHTML(v, m.entry, demo, now, m.event) +
+    (details ? jobFactsHTML(v, m.entry) + jobLinksHTML(v, demo) : '') + '</div>';
 }
 
-/* The one control that opens and closes the details of what is selected. */
+/* The one control that opens and closes the details of a job. No other page has
+ * it: there it changed only the names of fields (SF-APP-DESIGN-A-1). */
 function detailsButton(details) {
   return '<button type="button" class="btn" data-a="details" aria-expanded="' + (details === true) + '">' + (details === true ? PARTS.details.button : 'Show details') + '</button>';
 }
@@ -2473,29 +2448,29 @@ function activityPage(m) {
   const pullsWhy = pullsWhyOf(m.entry), b = m.board, all = historyRows(b), n = f => String(all.filter(v => v.result === f).length);
   const rows = m.lists.activity.map(a => { const link = m.demo ? '' : linkHTML(a.link, 'Open on GitHub', false); return '<li class="e-' + (a.kind === 'merged' ? 'ok' : 'idle') + '"><div class="ev"><time datetime="' + esc(a.time) + '">' + esc(localTime(a.time, m.now)) + '</time>' + ic(a.kind === 'merged' ? 'ok' : 'dot', a.kind === 'merged' ? 'ok' : 'idle') +
     '<span class="what">' + esc(shortReason(a.text)) + '</span><span class="took">' + (link || '') + '</span></div></li>'; }).join('');
-  return '<h1>Activity</h1><div class="one-col">' + partOf('Job tickets in this read', '', factsHTML([['Open', String(b.jobs.filter(isLive).length)], ['Waits for you', String(b.jobs.filter(waitsForYou).length)], ['Merged', n('Merged')], ['Stopped', n('Stopped')], ['Closed', n('Closed')]]) +
-      '<p class="quiet">' + esc(NOT_KNOWN_YET.trends) + ' ' + esc(NOT_KNOWN_YET.history) + '</p>') +
+  return '<h1>Activity</h1><div class="one-col">' + partOf('Job tickets in this read', '', factsHTML([['Open', String(b.jobs.filter(isLive).length)], ['Waits for you', String(b.jobs.filter(waitsForYou).length)], ['Merged', n('Merged')], ['Stopped', n('Stopped')], ['Closed', n('Closed')]])) +
     partOf('Newest changes', '', (pullsWhy === null ? '' : nkYet('The merges: Not known', pullsWhy)) +
       (rows ? '<ol class="evs">' + rows + '</ol>' : '<p>The app read no status comment' + (pullsWhy === null ? ' and no merge' : '') + '.</p>'), 'story') + '</div>';
 }
 
-/* The value of one setting. In the simple view a long list shows its first
- * three lines and how many more; Show details shows each one. */
-function valueHTML(value, details) {
+/* The value of one setting. A list of more than four lines shows three, with
+ * its own button for all of them. key names the list. */
+function valueHTML(value, key, open) {
   if (!Array.isArray(value)) { return esc(value); }
-  const max = details || value.length <= 4 ? value.length : 3;
-  return value.slice(0, max).map(esc).join('<br>') + (max < value.length ? '<br><span class="quiet">and ' + (value.length - max) + ' more</span>' : '');
+  const isOpen = (open || []).includes(key), long = value.length > 4;
+  return value.slice(0, long && !isOpen ? 3 : value.length).map(esc).join('<br>') +
+    (long ? '<br><button type="button" class="link" data-a="values" data-v="' + esc(key) + '" aria-expanded="' + isOpen + '">' + (isOpen ? PARTS.values.button : 'Show all ' + value.length) + '<span class="sr">: ' + esc(key) + '</span></button>' : '');
 }
 
-/* The rows of a part of Settings: { name, what, value, field, file }. Show
- * details adds the field. A value that nothing uses yet says so in each view
- * (SF-APP-HONEST-1). */
-function setsHTML(rows, details) {
+/* The rows of a part of Settings: { name, what, value, field, file }. A value
+ * that nothing uses yet says so (SF-APP-HONEST-1). open: the names of the long
+ * lists that the owner opened. */
+function setsHTML(rows, open) {
   return '<div class="sets">' + rows.map(r => {
     const unused = r.field && notUsedYet(r.file || 'settings', r.field) ? VALUE_WORDS.notUsed + '.' : r.field && PART_USED[r.field] ? PART_USED[r.field] : '';
     const long = Array.isArray(r.value) ? r.value.some(x => String(x).length > 42) : String(r.value).length > 48;
-    return '<div class="set' + (long ? ' long' : '') + '"><div><b>' + esc(r.name) + '</b>' + (r.what || unused ? '<p>' + esc([r.what, unused].filter(Boolean).join(' ')) + '</p>' : '') + (details && r.field ? '<p class="mono">' + esc(r.field) + '</p>' : '') + '</div>' +
-      '<div class="ctl">' + (r.html || valueHTML(r.value, details)) + '</div></div>';
+    return '<div class="set' + (long ? ' long' : '') + '"><div><b>' + esc(r.name) + '</b>' + (r.what || unused ? '<p>' + esc([r.what, unused].filter(Boolean).join(' ')) + '</p>' : '') + '</div>' +
+      '<div class="ctl">' + (r.html || valueHTML(r.value, r.name, open)) + '</div></div>';
   }).join('') + '</div>';
 }
 
@@ -2510,36 +2485,35 @@ function fileHTML(file) {
   return '<p class="file">The file ' + esc(VALUE_FILES[file]) + ' in the repository holds these values. ' + esc(VALUE_WORDS.how) + '</p>';
 }
 
-/* Releases: the version in work, the checks, and each step of the release. */
+/* Releases: the version in work, how the owner starts a release, and each later
+ * step that the settings file names. */
 function releasePage(m) {
-  const s = docOf(m.entry, 'settings'), details = m.details === true;
+  const s = docOf(m.entry, 'settings');
   const part = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
   const rel = s.known ? part(s.doc.release) : {}, version = versionFacts(m.entry).inWork;
   const workflow = textWord(rel.workflow), scans = registryOf(m.entry).types.filter(t => Array.isArray(t.roles) && t.roles.includes('release-security-scan') && t.on === true).map(t => textWord(t.name));
-  const box = (name, word) => '<li class="s-next"><b>' + esc(name) + '</b><span>' + esc(word) + '</span></li>';
   const startedBy = { factory: 'The settings file gives this step to the factory.', event: 'A GitHub event starts it.', owner: 'You do it.' };
   const steps = (Array.isArray(rel.laterSteps) ? rel.laterSteps : []).map(part).map(x => '<li><b>' + esc(textWord(x.what)) + '</b><p>' + esc([
     x.repository === 'public' ? 'In the public repository.' : x.repository === 'target' ? 'In the target repository.' : 'Its repository: Not known.',
     x.workflow === null ? '' : 'Workflow ' + textWord(x.workflow) + '.', wordOf(startedBy, x.startedBy) === 'Not known' ? 'Who starts it: Not known.' : startedBy[x.startedBy]].filter(Boolean).join(' ')) + '</p></li>').join('');
   const merged = historyRows(m.board).filter(v => v.mergedAt).sort((a, b) => Date.parse(b.mergedAt) - Date.parse(a.mergedAt)).slice(0, 5);
-  return '<div class="titles"><h1>' + esc(/^(None|Not known)$/.test(version) ? 'The next release' : 'Version ' + version) + '</h1>' + detailsButton(details) + '</div>' +
-    '<ol class="steps n3" aria-label="Checks of the release">' + box('CI result on main', 'Not known yet') + box('Release security scan', 'Not known yet') + box('Release', 'You start it') + '</ol><div class="one-col">' +
-    partOf('Before you release', esc(NOT_KNOWN_YET.releases), '<p>' + esc(NOT_KNOWN_YET.releaseButton) + '</p>') +
-    (s.known ? setsHTML(settingSets(m.entry, 'releases').filter(r => r.field !== 'release.laterSteps' || !steps), details) +
-      setsHTML([{ name: 'Release security scan', what: 'The work types of this role that are On.', value: registryOf(m.entry).known ? (scans.length ? scans : 'None') : 'Not known' }], details) : partOf('Settings file', 'Not known', '<p>' + esc(s.why) + '</p>', 'you')) +
-    (details && s.known ? partOf('The steps of a release', '', '<ol class="points"><li><b>Steps 1 to 5: the checks of the factory.</b><p>Not known yet.</p></li><li><b>Step 6: Release.</b><p>' +
+  return '<div class="titles"><h1>' + esc(/^(None|Not known)$/.test(version) ? 'The next release' : 'Version ' + version) + '</h1></div><div class="one-col">' +
+    partOf('How a release starts', '', '<p>' + esc(NOT_KNOWN_YET.releaseButton) + '</p>') +
+    (s.known ? setsHTML(settingSets(m.entry, 'releases').filter(r => r.field !== 'release.laterSteps' || !steps), m.values) +
+      setsHTML([{ name: 'Release security scan', what: 'The work types of this role that are On.', value: registryOf(m.entry).known ? (scans.length ? scans : 'None') : 'Not known' }], m.values) : partOf('Settings file', 'Not known', '<p>' + esc(s.why) + '</p>', 'you')) +
+    (steps ? partOf('The steps of a release', '', '<ol class="points"><li><b>Release</b><p>' +
       esc(workflow === 'Not known' ? 'The release workflow: Not known.' : 'You run workflow ' + workflow + '.') + '</p></li>' + steps + '</ol>' +
-      '<p class="quiet">The factory starts no release step yet.</p>') + '<p class="mono quiet">release.workflow, release.publicRepository, release.laterSteps</p>' : '') +
+      '<p class="quiet">The factory starts no release step yet.</p>') : '') +
     (s.known ? fileHTML('settings') : '') +
     partOf('Merged into main', '', !m.board.known ? '<p>Not known. ' + esc(m.board.why) + '</p>' : pullsWhyOf(m.entry) !== null ? '<p>Not known. The app could not read the pull requests.</p>'
       : (merged.length ? '<ol class="evs">' + merged.map(v => '<li class="e-ok"><div class="ev"><time datetime="' + esc(v.mergedAt) + '">' + esc(localTime(v.mergedAt, m.now)) + '</time>' + ic('ok', 'ok') + '<span class="what">' + esc(nameOf(v)) + '</span></div></li>').join('') + '</ol>' : '<p>No job merged in this read.</p>') +
         '<p class="acts"><button type="button" class="link" data-a="nav" data-s="history">See all ended jobs in History</button></p>', 'story') + '</div>';
 }
 
-/* The opened work type: each value of the registry about it. Show details
- * adds the field of each value (SF-APP-HONEST-1). */
+/* The opened work type: each value of the registry about it. field says which
+ * one, for the mark of a value that nothing uses (SF-APP-HONEST-1). */
 function typeHTML(r, m) {
-  const row = (words, field, value) => '<dt>' + esc(words) + (m.details === true && field ? '<span class="mono">' + esc(field) + '</span>' : '') + '</dt><dd>' + (Array.isArray(value) ? value.map(esc).join('<br>') : esc(value)) +
+  const row = (words, field, value) => '<dt>' + esc(words) + '</dt><dd>' + (Array.isArray(value) ? value.map(esc).join('<br>') : esc(value)) +
     (field && notUsedYet('registry', field) ? '<span class="quiet">' + esc(VALUE_WORDS.notUsed) + '.</span>' : '') + '</dd>';
   const roles = ROLE_GROUPS.filter(g => g.roles.some(x => r.roles.includes(x))).map(g => g.label).join(', ') || 'Not known';
   const slots = r.roles.includes('builder') ? builderLimit(registryOf(m.entry), r.key, m.board) : null;
@@ -2567,19 +2541,18 @@ function workTypesPart(m) {
 
 /* Settings, Rules: which builder gets a job, the complexity, the versions. */
 function rulesPart(m) {
-  const r = routingRows(m.entry), c = complexityRows(m.entry), v = versionLimitRows(m.entry), details = m.details === true;
+  const r = routingRows(m.entry), c = complexityRows(m.entry), v = versionLimitRows(m.entry);
   const bad = why => '<p>Not known. ' + esc(why) + '</p>', set = ok => (ok ? '' : ' Not set. The default applies.');
   const later = settingSets(m.entry, 'rules');
   return partOf('Routing rules', 'The builder with the lowest order that is On and can take the job gets it.', '<p>A risky job goes only to a builder on your PC or in Anthropic\'s cloud. The builder must also run where the settings file lets the job&#39;s complexity run. A feature goes to no builder. It waits for you.</p>' +
-      (r.known ? (r.rows.length ? setsHTML(r.rows.map(x => ({ name: (x.order === null ? 'Order Not known' : x.order) + '. ' + x.name, what: 'It can take: ' + (x.canDo.map(c => c[0].toLowerCase() + c.slice(1)).join(', ') || 'none') + '.' + (x.skipped ? ' ' + x.skipped : ''), value: x.skipped ? x.state : 'Gets jobs' })), details) : '<p>The registry names no builder.</p>') +
-        (details ? '<p class="mono quiet">order, name, canDo, on, proof, ownerAcceptsUnproven</p>' : '') + fileHTML('registry') : bad(r.why))) +
+      (r.known ? (r.rows.length ? setsHTML(r.rows.map(x => ({ name: (x.order === null ? 'Order Not known' : x.order) + '. ' + x.name, what: 'It can take: ' + (x.canDo.map(c => c[0].toLowerCase() + c.slice(1)).join(', ') || 'none') + '.' + (x.skipped ? ' ' + x.skipped : ''), value: x.skipped ? x.state : 'Gets jobs' })), m.values) : '<p>The registry names no builder.</p>') +
+        fileHTML('registry') : bad(r.why))) +
     partOf('Complexity of a job', '', c.known ? setsHTML(c.rows.map(x => {
       const places = x.places === null ? 'Not known' : x.places.concat(x.placesSet ? [] : ['Not set. The default applies.']);
-      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: places, html: '<span class="quiet">Where a builder may run</span><br>' + valueHTML(places, details) };
-    }), details) +
-      (details ? '<p class="mono quiet">complexity.simple.definition, complexity.simple.runsOn, complexity.complex.definition, complexity.complex.runsOn</p>' : '') + fileHTML('settings') : bad(c.why)) +
+      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: places, html: '<span class="quiet">Where a builder may run</span><br>' + valueHTML(places, x.name, m.values) };
+    }), m.values) + fileHTML('settings') : bad(c.why)) +
     partOf('Version rules', '', v.known ? '<p>The limits of one version. ' + esc(VALUE_WORDS.notUsed) + '.</p><table class="limits"><thead><tr><th scope="col">Limit</th><th scope="col">Patch</th><th scope="col">Minor</th></tr></thead><tbody>' +
-      v.rows.map(x => '<tr><th scope="row">' + esc(x[0]) + (details ? '<small class="mono">versionLimits.patch.' + esc(x[3]) + ', versionLimits.minor.' + esc(x[3]) + '</small>' : '') + '</th><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>').join('') + '</tbody></table>' + setsHTML(later, details) + fileHTML('settings') : bad(v.why));
+      v.rows.map(x => '<tr><th scope="row">' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>').join('') + '</tbody></table>' + setsHTML(later, m.values) + fileHTML('settings') : bad(v.why));
 }
 
 /* Settings, Repository: where the factory works, and its open pull requests. */
@@ -2588,13 +2561,11 @@ function repositoryPart(m) {
   // A job that the read holds opens; another number is text.
   const job = n => (m.board.jobs.some(v => v.issue === n) ? '<button type="button" class="link" data-a="job" data-v="' + esc(n) + '">job ' + esc(n) + '</button>' : 'job ' + esc(n));
   const list = prs === null ? '<p>Not known. ' + esc(pullsWhyOf(m.entry)) + '</p>' : prs.length ? '<ul class="pulls">' + prs.map(x => '<li><b>' + (linkHTML(x.link, 'Pull request ' + esc(x.number), m.demo) || 'Pull request ' + esc(x.number)) + '</b> ' + esc(x.title) +
-    '<p class="quiet">' + (x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes ' + x.closes.map(job).join(', ') + '. ' : '') + esc('CI result runs: ' + x.runs + '. Mergeable: Not known.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
+    '<p class="quiet">' + (x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes ' + x.closes.map(job).join(', ') + '. ' : '') + esc('CI result runs: ' + x.runs + '.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
   return setsHTML([
-    { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known', html: esc(m.entry ? m.entry.repository : 'Not known') + '<br><button type="button" class="link" data-open="picker">Choose a repository</button>' },
-    { name: 'Public repository', what: 'The settings file names this repository for a release.', value: pub, field: 'release.publicRepository' },
-    { name: 'main', what: NOT_KNOWN_YET.main, value: 'Not known yet' },
-    { name: 'Branches and worktrees', what: NOT_KNOWN_YET.worktrees, value: 'Not known yet' }
-  ], m.details === true) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
+    { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known', },
+    { name: 'Public repository', what: 'The settings file names this repository for a release.', value: pub, field: 'release.publicRepository' }
+  ], m.values) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
 }
 
 /* Settings, Connections: the source, each read with its time, and the
@@ -2603,16 +2574,16 @@ function connectionsPart(m) {
   const good = x => x === 'Read' || x === 'Wrote in the last hour';
   const rows = connectionsOf(m.sourceKind || 'snapshot', m.list, m.entry, m.now).map(r => ({ name: r.name, what: r.detail, value: r.state, html: '<span' + (good(r.state) ? ' class="good"' : r.state === 'Not known' ? ' class="amber"' : '') + '>' + esc(r.state) + '</span>' }));
   const s = docOf(m.entry, 'settings');
-  return setsHTML(rows.concat({ name: 'Sign-ins, tokens and local tools', what: NOT_KNOWN_YET.signins, value: 'Not known yet' }), m.details === true) +
+  return setsHTML(rows, m.values) +
     '<p class="file">' + (m.demo === true ? esc(DEMO.connectionsNote) : 'The app shows what GitHub said at the read time. ' + esc(m.readsAgain === true ? REFRESH.again : m.sourceKind === 'server' ? '' : 'Reload the page to read the file again.')) + '</p>' +
-    partOf('Coordinator', '', s.known ? setsHTML(settingSets(m.entry, 'connections'), m.details === true) + fileHTML('settings') : '<p>Not known. ' + esc(s.why) + '</p>');
+    partOf('Coordinator', '', s.known ? setsHTML(settingSets(m.entry, 'connections'), m.values) + fileHTML('settings') : '<p>Not known. ' + esc(s.why) + '</p>');
 }
 
 /* Settings, Pause. */
 function pausePart(m) {
   const what = m.demo === true ? DEMO.pauseChoose : m.sourceKind === 'server' ? 'Start-SfApp adds or removes the pause label on the control issue.' : 'Only the page of Start-SfApp can pause the factory.';
   return setsHTML([{ name: 'The pause: ' + (m.paused === true ? 'On' : m.paused === false ? 'Off' : 'Not known'), what: (typeof m.paused === 'boolean' ? '' : pauseWhy(m) + '. ') + what + ' While the pause is On, the coordinator starts no worker, and the guard refuses each merge.', value: '',
-    html: canPause(m) ? '<button type="button" class="btn" data-open="pause">' + (m.paused === true ? 'Remove the pause' : 'Pause') + '</button>' : 'Not possible here' }], m.details === true);
+    html: canPause(m) ? '<button type="button" class="btn" data-open="pause">' + (m.paused === true ? 'Remove the pause' : 'Pause') + '</button>' : 'Not possible here' }], m.values);
 }
 
 /* Settings, Appearance: light, dark, or what the browser of this PC says. */
@@ -2625,18 +2596,18 @@ function appearancePart(m) {
 
 /* One part of Settings. */
 function settingsPage(key, m) {
-  const p = SETTING_PARTS.find(x => x.key === key), s = docOf(m.entry, 'settings'), details = m.details === true;
-  const plain = () => setsHTML(settingSets(m.entry, key), details);
+  const p = SETTING_PARTS.find(x => x.key === key), s = docOf(m.entry, 'settings');
+  const plain = () => setsHTML(settingSets(m.entry, key), m.values);
   const body = {
     'work-types': () => workTypesPart(m), rules: () => rulesPart(m), repository: () => repositoryPart(m), connections: () => connectionsPart(m), pause: () => pausePart(m), appearance: () => appearancePart(m),
-    merge: () => plain() + setsHTML([{ name: 'Rounds', what: 'After this round, the factory stops and the job waits for you.', value: '3, fixed' }], details),
+    merge: () => plain() + setsHTML([{ name: 'Rounds', what: 'After this round, the factory stops and the job waits for you.', value: '3, fixed' }], m.values),
     // The factory's own list shows also when the settings are not read.
-    safety: () => plain() + setsHTML([{ name: 'The risky paths of the factory', what: 'A change to one of them always needs the security pass. The settings file cannot remove one.', value: RISKY_PATH_FLOOR }], details),
+    safety: () => plain() + setsHTML([{ name: 'The risky paths of the factory', what: 'A change to one of them always needs the security pass. The settings file cannot remove one.', value: RISKY_PATH_FLOOR }], m.values),
     'spend-limits': plain,
-    'ci-runners': () => plain() + setsHTML([{ name: 'Other kinds of runners', what: 'GitHub also has Larger GitHub-hosted runners and Self-hosted runners.', value: '' }, { name: 'The machines', what: NOT_KNOWN_YET.machines, value: 'Not known yet' }], details)
+    'ci-runners': () => plain() + setsHTML([{ name: 'Other kinds of runners', what: 'GitHub also has Larger GitHub-hosted runners and Self-hosted runners.', value: '' }], m.values)
   }[key]();
   const unread = p.file === 'settings' && !s.known ? nkYet('Not known', s.why) : '';
-  return '<div class="titles"><h1>' + esc(p.label) + '</h1>' + (key === 'pause' || key === 'appearance' ? '' : detailsButton(details)) + '</div>' + unread + body + (p.file && (p.file === 'registry' ? registryOf(m.entry).known : s.known) ? fileHTML(p.file) : '');
+  return '<div class="titles"><h1>' + esc(p.label) + '</h1></div>' + unread + body + (p.file && (p.file === 'registry' ? registryOf(m.entry).known : s.known) ? fileHTML(p.file) : '');
 }
 
 /* What is open at the right: the selection of one page. */
@@ -2660,11 +2631,11 @@ function detailHTML(place, sel, m) {
 /* ---- The page: state, painting and events. The one write is the pause, through Start-SfApp. ---- */
 
 const ui = {
-  snapshot: null, source: null, list: null, repository: null, entry: null, readWhy: null,
+  source: null, list: null, repository: null, entry: null, readWhy: null,
   open: [], pending: null, openers: [], pause: null, served: false, session: null, demo: false,
   place: 'jobs', sel: { jobs: null, backlog: null, releases: null, history: null, settings: null }, paused: null,
   chosenByPage: { jobs: null }, // the job that selectionOf opened, until the owner uses it
-  event: null, type: null, copyFailed: null, shown: 50, search: '',
+  event: [], values: [], type: null, copyFailed: null, shown: 50, search: '',
   theme: 'dark', themeChosen: false, // themeChosen: the owner chose while this page is open
   writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
   pausedAt: null, // when the app read ui.paused, in milliseconds
@@ -2693,8 +2664,9 @@ function modelNow() {
   return {
     board, lists, entry: ui.entry, list: ui.list, repository: ui.repository, sourceKind: ui.source ? ui.source.kind : 'snapshot', now: Date.now(), demo: ui.demo, readsAgain: readsAgain(),
     theme: ui.theme, themeChosen: ui.themeChosen, themeKept: keptTheme() === ui.theme,
+    fileWhy: ui.source && !ui.source.missing && ui.list ? (ui.list.result !== 'ok' ? ui.list.reason : 'The file holds no repository.') : null,
     paused: ui.paused, pauseTried: ui.pauseTried, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why,
-    details: ui.open.includes('details'), event: ui.open.includes('event') ? ui.event : null, type: ui.open.includes('type') ? ui.type : null, copyFailed: ui.copyFailed
+    details: ui.open.includes('details'), event: ui.event, values: ui.values, type: ui.open.includes('type') ? ui.type : null, copyFailed: ui.copyFailed
   };
 }
 
@@ -2732,11 +2704,13 @@ function paint(keep) {
   put(at('nav'), navHTML(ui.place, m.board.known ? m.lists.actions.length : null));
   put(at('tools'), toolsHTML(m));
   put(at('bands'), bandsHTML(m));
-  at('find').hidden = !place.find;
-  put(at('rows'), ui.open.includes('search') ? searchHTML(searchJobs(m.board, ui.search, m.entry), ui.search, m.demo, false, searchFacts(m.board, m.entry, ui.search), m, sel, ui.shown) : listHTML(groupsOf(ui.place, m), sel, ui.shown));
-  put(at('foot'), footHTML(m));
-  at('work').className = 'work' + (ui.open.includes('detail') ? ' open' : '');
-  put(at('detail'), '<div class="inner"><button type="button" class="btn back" data-close="detail">' + esc(place.back) + '</button>' + detailHTML(ui.place, sel, m) + '</div>');
+  // Settings holds the look of the page too, so it shows with no data.
+  const empty = hasNoData(m) && ui.place !== 'settings';
+  at('find').hidden = !place.find || empty;
+  put(at('rows'), empty ? '' : ui.open.includes('search') ? searchHTML(searchJobs(m.board, ui.search, m.entry), ui.search, m.demo, false, searchFacts(m.board, m.entry, ui.search), m, sel, ui.shown) : listHTML(groupsOf(ui.place, m), sel, ui.shown));
+  put(at('foot'), empty ? '' : footHTML(m));
+  at('work').className = 'work' + (empty ? ' open alone' : ui.open.includes('detail') ? ' open' : '');
+  put(at('detail'), '<div class="inner">' + (empty ? startAppHTML(m) : '<button type="button" class="btn back" data-close="detail">' + esc(place.back) + '</button>' + detailHTML(ui.place, sel, m)) + '</div>');
   paintParts(keep === true);
 }
 
@@ -2761,8 +2735,7 @@ function paintReading(keep) {
 function paintParts(keep) {
   put(document.getElementById('parts'), ui.open.filter(id => COVERS.includes(id)).map(id => {
     if (id === 'picker') {
-      const p = ui.pending;
-      return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served, demo: ui.demo }), false, ui.demo);
+      return partHTML(id, pickerBody({ list: ui.list, chosen: ui.pending.chosen }), false, false);
     }
     return partHTML(id, pauseBody(ui.pause, ui.demo, ui.paused), ui.pause.state !== 'choose', ui.demo);
   }).join(''));
@@ -2777,16 +2750,20 @@ function paintParts(keep) {
 function openPart(id) {
   if (ui.open.includes(id)) { return; }
   ui.openers.push(document.activeElement);
-  if (id === 'picker') { ui.pending = { source: ui.source, list: ui.list, chosen: ui.repository, snapshot: ui.snapshot }; }
+  if (id === 'picker') { ui.pending = { chosen: ui.repository || ui.list.repositories[0] }; }
   if (id === 'pause') { ui.pause = { state: 'choose', answer: null }; }
   ui.open.push(id);
   if (COVERS.includes(id)) { paintParts(); } else { repaint(); }
 }
 
-function closePart(id) {
-  const at = ui.open.indexOf(id);
-  if (at < 0) { return; }
+/* Closes one part and gives the focus back. nth: which one of MANY; without it,
+ * the one that opened last, so Escape closes one line at a time. */
+function closePart(id, nth) {
+  const places = ui.open.map((x, i) => (x === id ? i : -1)).filter(i => i >= 0), n = typeof nth === 'number' ? nth : places.length - 1;
+  if (n < 0) { return; }
+  const at = places[n];
   ui.open.splice(at, 1);
+  if (MANY.includes(id)) { ui[id].splice(n, 1); }
   const opener = ui.openers.splice(at, 1)[0], key = controlKey(opener);
   if (id === 'picker') { ui.pending = null; }
   if (id === 'pause') { ui.pause = null; }
@@ -2801,8 +2778,8 @@ function closePart(id) {
 /* Forgets each open part of the selection before this one. */
 function closeSelection(ids) {
   for (const id of ids) {
-    const at = ui.open.indexOf(id);
-    if (at >= 0) { ui.open.splice(at, 1); ui.openers.splice(at, 1); }
+    for (let at = ui.open.indexOf(id); at >= 0; at = ui.open.indexOf(id)) { ui.open.splice(at, 1); ui.openers.splice(at, 1); }
+    if (MANY.includes(id)) { ui[id] = []; }
   }
   ui.copyFailed = null;
 }
@@ -2816,7 +2793,7 @@ function setAddress() {
 
 /* Shows another page, with its list. */
 function go(place, sel) {
-  closeSelection(['details', 'event', 'type', 'detail', 'search']);
+  closeSelection(['details', 'event', 'values', 'type', 'detail', 'search']);
   ui.search = '';
   const q = document.getElementById('gq');
   if (q) { q.value = ''; }
@@ -2831,7 +2808,7 @@ function go(place, sel) {
 /* Opens what the owner selected in a list. On a phone it takes the place of
  * the list, with its way back. */
 function pick(sel) {
-  closeSelection(['details', 'event', 'type']);
+  closeSelection(['details', 'event', 'values', 'type']);
   ui.sel[ui.place] = sel;
   ownerChose(ui.place);
   if (isPhone()) { openPart('detail'); }
@@ -2884,7 +2861,17 @@ async function copyMergeCommand() {
   showToast('The merge command is in the clipboard. Paste it in PowerShell 7, in your folder of the factory, and press Enter.');
 }
 
-/* Opens one line or one work type, in the place of the one that is open. */
+/* Opens or closes one of the parts of which more than one can be open. */
+function toggleOne(id, key) {
+  const n = ui[id].indexOf(key);
+  if (n >= 0) { closePart(id, n); return; }
+  ui[id].push(key);
+  ui.open.push(id);
+  ui.openers.push(document.activeElement);
+  repaint();
+}
+
+/* Opens one work type, in the place of the one that is open. */
 function toggle(id, value) {
   const same = ui.open.includes(id) && ui[id] === value;
   if (ui.open.includes(id)) { if (same) { closePart(id); return; } closeSelection([id]); }
@@ -2900,8 +2887,9 @@ function onAction(a) {
   if (name === 'job') { openJob(v); return; }
   if (['copymerge', 'details', 'event'].includes(name)) { ownerChose(ui.place); }
   if (name === 'copymerge') { return copyMergeCommand(); }
-  if (name === 'details') { if (ui.open.includes('details')) { closePart('details'); } else { closeSelection(['event']); openPart('details'); } return; }
-  if (name === 'event' || name === 'type') { toggle(name, v); return; }
+  if (name === 'details') { if (ui.open.includes('details')) { closePart('details'); } else { openPart('details'); } return; }
+  if (MANY.includes(name)) { toggleOne(name, v); return; }
+  if (name === 'type') { toggle(name, v); return; }
   if (name === 'more') { ui.shown += LIMITS.shownRows; repaint(); return; }
   if (name === 'read') { return readNow(); }
 }
@@ -2959,8 +2947,8 @@ function knowsLess(old, fresh) {
   return (fresh.jobs || []).some(j => had.has(j.issue) && !Array.isArray(j.events));
 }
 
-/* The one read of Start-SfApp. A second request for it, from the picker or
- * from the page, gets the read that already runs. */
+/* The one read of Start-SfApp. A second request for it gets the read that
+ * already runs. */
 function readServer() {
   if (!ui.serverRead) {
     const read = openServerSource(ui.session);
@@ -3079,7 +3067,7 @@ async function showRepository(source, list, name) {
   ui.fresh = { running: false, fails: 0, less: 0, why: null, dueAt: null };
   // Another repository has other jobs: only the first choice of the address stays.
   const first = ui.reading === true;
-  if (!first) { ui.sel = { jobs: null, backlog: null, releases: null, history: null, settings: ui.sel.settings }; closeSelection(['details', 'event', 'type', 'detail']); }
+  if (!first) { ui.sel = { jobs: null, backlog: null, releases: null, history: null, settings: ui.sel.settings }; closeSelection(['details', 'event', 'values', 'type', 'detail']); }
   const fresh = ui.fresh;
   ui.readWhy = list && list.result !== 'ok' ? list.reason : null;
   if (name) {
@@ -3105,18 +3093,18 @@ async function showRepository(source, list, name) {
   paint();
 }
 
-async function pickSource(source) {
-  // The picker can close (Cancel or Escape) while the list is read: then the
-  // choice is gone, and nothing is painted.
-  const pending = ui.pending;
-  if (!pending) { return; }
-  const list = await source.listRepositories();
-  if (ui.pending !== pending) { return; }
-  pending.source = source;
-  pending.list = list;
-  const names = list.repositories;
-  pending.chosen = names.includes(pending.chosen) ? pending.chosen : (names.length === 1 ? names[0] : null);
-  paintParts();
+/* The file that the owner opened, when the page has nothing else to show. */
+async function openFile(file) {
+  if (!hasNoData(modelNow())) { return; }
+  const source = await openSnapshotFile(file), list = await source.listRepositories();
+  if (!hasNoData(modelNow())) { return; } // another file was opened first
+  await showFirst(source, list);
+}
+
+/* Shows the one repository of a source. With two or more, the owner chooses. */
+async function showFirst(source, list) {
+  await showRepository(source, list, list.result === 'ok' && list.repositories.length === 1 ? list.repositories[0] : null);
+  if (hasChoice(modelNow())) { openPart('picker'); }
 }
 
 /* The owner chose a look. The page has it at once, and the cookie keeps it for
@@ -3134,20 +3122,8 @@ async function onChange(ev) {
   const t = ev.target;
   if (!t) { return; }
   if (t.name === 'theme') { chooseTheme(t.value); return; }
-  if (!ui.pending) { return; }
-  // The demo has one source, and reads no other (SF-APP-DEMO-1).
-  if (ui.demo && (t.name === 'source' || (t.hasAttribute && t.hasAttribute('data-snapshot-file')))) { return; }
-  if (t.name === 'source') {
-    const pick = t.value === 'live' ? liveSource()
-      : t.value === 'server' ? await readServer()
-      : (ui.pending.snapshot && ui.pending.snapshot.kind === 'snapshot' ? ui.pending.snapshot : await openSnapshotSource('snapshot.json'));
-    await pickSource(pick);
-  } else if (t.name === 'repo') {
-    ui.pending.chosen = t.value;
-  } else if (t.hasAttribute && t.hasAttribute('data-snapshot-file') && t.files && t.files[0]) {
-    ui.pending.snapshot = await openSnapshotFile(t.files[0]);
-    await pickSource(ui.pending.snapshot);
-  }
+  if (t.name === 'repo' && ui.pending) { ui.pending.chosen = t.value; return; }
+  if (t.hasAttribute && t.hasAttribute('data-snapshot-file') && t.files && t.files[0]) { await openFile(t.files[0]); }
 }
 
 async function onClick(ev) {
@@ -3206,10 +3182,9 @@ async function onClick(ev) {
   if (opener) { openPart(opener.getAttribute('data-open')); return; }
   const apply = t.closest('[data-apply="picker"]');
   if (apply && ui.pending) {
-    const p = ui.pending;
-    if (p.snapshot) { ui.snapshot = p.snapshot; }
+    const chosen = ui.pending.chosen;
     closePart('picker');
-    await showRepository(p.source, p.list, p.chosen);
+    await showRepository(ui.source, ui.list, chosen);
     return;
   }
   const a = t.closest('[data-a]');
@@ -3262,22 +3237,14 @@ async function start() {
   }
   if (first.place !== 'jobs' || first.sel) { setAddress(); }
   window.addEventListener('hashchange', () => { const to = placeOf(window.location.hash); if (to.place !== ui.place || (to.sel && to.sel !== ui.sel[ui.place])) { go(to.place, to.sel); } });
-  ui.snapshot = await openFirstSource(window.location, ui.session, undefined, window, document);
+  const source = await openFirstSource(window.location, ui.session, undefined, window, document);
   // SF-APP-ONE-JOB-1: the page of Start-SfApp reads again by itself.
   if (ui.served && !ui.demo) {
     const timer = setInterval(refreshTick, 1000);
     if (timer && typeof timer.unref === 'function') { timer.unref(); } // node only: a test then can end
     document.addEventListener('visibilitychange', refreshTick);
   }
-  const list = await ui.snapshot.listRepositories();
-  if (list.result === 'ok' && list.repositories.length === 1) {
-    await showRepository(ui.snapshot, list, list.repositories[0]);
-  } else {
-    await showRepository(ui.snapshot, list, null);
-    // The page of Start-SfApp has one repository, and reads again by itself:
-    // the picker would only stop that read.
-    if (!readsAgain()) { openPart('picker'); }
-  }
+  await showFirst(source, await source.listRepositories());
 }
 
 /* start(), and Not known when it stops with an error while the first view

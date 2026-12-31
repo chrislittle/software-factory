@@ -47,7 +47,6 @@ const RULES = JSON.parse(fs.readFileSync(path.join(REPO, 'tests/fixtures/sentenc
 const app = liftPage(PAGE).app;
 const REGISTRY = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/work-types.json'), 'utf8'));
 const SETTINGS = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/target-settings.json'), 'utf8'));
-global.LIVE = liftConst('src/app/external/data.js', 'LIVE');
 global.SERVER = liftConst('src/app/external/data.js', 'SERVER');
 global.READ_LIMIT = liftConst('src/app/external/data.js', 'READ_LIMIT');
 // The answers Start-SfApp writes (SF-APP-LOCAL-1): the samples, and the
@@ -173,7 +172,7 @@ function paintedHTML() {
       }
     }
     for (const v of board.jobs) {
-      for (const e of app.historyOf(v, entry, 0)) { html.push(app.jobPage(v, modelOf(app, entry, Object.assign({ event: app.eventKey(e) }, base)))); }
+      for (const e of app.historyOf(v, entry, 0)) { html.push(app.jobPage(v, modelOf(app, entry, Object.assign({ event: [app.eventKey(e)] }, base)))); }
       html.push(app.jobPage(v, modelOf(app, entry, Object.assign({ copyFailed: String(v.issue) }, base))));
     }
     for (const g of app.workTypeRows(entry, board).groups) { for (const r of g.rows) { html.push(app.detailHTML('settings', 'work-types', modelOf(app, entry, Object.assign({ type: r.key }, base)))); } }
@@ -187,19 +186,18 @@ function paintedHTML() {
     }
   }
   html.push(app.toastHTML('The pause: Not known.'));
-  const live = { result: 'not-known', reason: global.LIVE.reason, repositories: [] };
   const connections = (sourceKind, list, entry) => html.push(app.detailHTML('settings', 'connections', modelOf(app, entry, { sourceKind, list })));
-  connections('live', live, null);
+  // No file beside the page, and a file that the app cannot read.
+  for (const fileWhy of [null, 'The file is not valid JSON.']) { html.push(app.startAppHTML({ fileWhy })); }
   for (const p of global.PLACES) { html.push(pageOf(p.key, null, modelOf(app, null))); }
   const list = { result: 'ok', reason: null, repositories: SAMPLE.repositories.map(r => r.repository) };
-  html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'snapshot', list, chosen: 'contoso/target' })));
-  html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'live', list: live, chosen: null })));
+  html.push(app.partHTML('picker', app.pickerBody({ list, chosen: 'contoso/target' })));
   // The page that Start-SfApp serves (SF-APP-LOCAL-1).
   connections('server', null, SAMPLE.repositories[0]);
   for (const why of [global.SERVER.noAnswer, global.SERVER.noSession, global.SERVER.launchRefused, global.SERVER.noStore]) {
     connections('server', { result: 'not-known', reason: why, repositories: [] }, null);
   }
-  html.push(app.partHTML('picker', app.pickerBody({ sourceKind: 'server', list, chosen: null, serverOffered: true })));
+  html.push(app.toolsHTML(modelOf(app, SAMPLE.repositories[0], { list })));
   html.push(app.partHTML('pause', app.pauseBody({ state: 'choose', answer: null }), false));
   html.push(app.partHTML('pause', app.pauseBody({ state: 'sending', answer: null }), true));
   for (const a of ANSWERS) { html.push(app.partHTML('pause', app.pauseBody({ state: 'answer', answer: a }), true)); }
@@ -306,13 +304,25 @@ test('every string literal of the page\'s script and of the data interface follo
   // Today 2789 and 114 literals. Far fewer means that the scan lost its place.
   for (const [name, js, least, known] of [
     ['the page', pageScript(), 2300, ['To sort', 'Choose a repository', 'The page stopped with an error before it showed what it read. Reload the page.']],
-    ['data.js', source('src/app/external/data.js'), 90, [global.LIVE.reason, global.SERVER.noAnswer]],
+    ['data.js', source('src/app/external/data.js'), 90, [global.READ_LIMIT.file, global.SERVER.noAnswer]],
   ]) {
     const { segs, literals } = literalSegments(js);
     ok(literals >= least, `${name}: the scan read ${literals} literals, and the least is ${least}`);
     for (const k of known) { ok(segs.includes(k), `${name}: the scan read "${k}"`); }
     eq(wordProblems(segs), [], name);
   }
+});
+
+// SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: "what is this source?
+// I don't get it." No text of the page or of a read says "snapshot" or
+// "Source:". The one exception is the button that opens such a file.
+test('no text of the page says snapshot or Source, but the button that opens such a file', () => {
+  const bad = s => /snapshot|\bSource:/i.test(s) && !/^[A-Z_]+$/.test(s); // the name of a global is no text
+  eq(['Source: Snapshot file.', 'The snapshot does not say it.', 'Trusted sources'].map(bad), [true, true, false], 'the check finds a planted one');
+  const segs = literalSegments(pageScript()).segs.concat(literalSegments(source('src/app/external/data.js')).segs, paintedHTML().flatMap(segments));
+  const button = 'Open a snapshot file';
+  ok(segs.includes(button), 'the button');
+  eq([...new Set(segs.filter(s => s !== button && bad(s)))], [], 'texts with the word');
 });
 
 test('the app\'s visible text follows the word rules', () => {
@@ -329,7 +339,7 @@ test('the app\'s visible text follows the word rules', () => {
   ok(segs.length > 100, `the gate read the page (${segs.length} segments)`);
   ok(segs.includes('Your actions'), 'the painted pages are in the text');
   ok(segs.includes('Claude Code builder on the PC'), 'Settings painted the registry');
-  ok(segs.includes('Checks before the merge'), 'the details of a job are in the text');
+  ok(segs.includes('Model asked for'), 'the details of a job are in the text');
   ok(segs.includes('Start-SfApp reads GitHub'), 'the first view is in the text');
   ok(segs.includes(global.SEARCH_WORDS.reading), 'the search while the first read runs is in the text');
   ok(segs.includes('Job tickets: Not known'), 'the search after a failed read is in the text');

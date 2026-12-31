@@ -293,22 +293,24 @@ test('a status that names another state than the label is a problem', () => {
 
 // SF-OWNER-WAIT-REASON-1: the status keeps needsOwner false beside the label
 // while the reason of the wait is not found yet, so the label gives the wait.
-test('the status record takes the wait for the owner from the label', () => {
+// SF-APP-DESIGN-A-1: the copy of the status comment is gone, so the state of the
+// job says it.
+test('the job view takes the wait for the owner from the label', () => {
   const entry = repo();
   const line = (labels, field) => {
     const job = jobOf(entry, 42);
     job.labels = labels;
     job.status.document.needsOwner = field;
-    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('Label "Waits for the owner": '));
+    return /<span class="state( you)?">([^<]*)</.exec(jobHTML(entry, 42)).slice(1).join('|');
   };
   const plain = ['factory:review', 'round:2'];
   const waits = plain.concat('factory:needs-owner');
-  eq(line(waits, false), 'Label "Waits for the owner": on the job ticket', 'label on, field false');
-  eq(line(waits, true), 'Label "Waits for the owner": on the job ticket', 'label on, field true');
-  eq(line(plain, true), 'Label "Waits for the owner": not on the job ticket', 'label off, field true');
-  eq(line(plain, false), 'Label "Waits for the owner": not on the job ticket', 'label off, field false');
-  eq(line(null, true), 'Label "Waits for the owner": Not known', 'labels not read, field true');
-  eq(line(null, false), 'Label "Waits for the owner": Not known', 'labels not read, field false');
+  eq(line(waits, false), ' you|Waits for you', 'label on, field false');
+  eq(line(waits, true), ' you|Waits for you', 'label on, field true');
+  eq(line(plain, true), '|Security pass', 'label off, field true');
+  eq(line(plain, false), '|Security pass', 'label off, field false');
+  eq(line(null, true), ' you|Not known', 'labels not read, field true');
+  eq(line(null, false), ' you|Not known', 'labels not read, field false');
 });
 
 test('a work type comes from one worker label, then the status', () => {
@@ -511,8 +513,8 @@ test('Connections gives each read its time, and Not known for a failed read', ()
   const entry = repo();
   const rows = app.connectionsOf('snapshot', null, entry, Date.parse('2026-11-28T12:30:00Z'));
   const by = Object.fromEntries(rows.map(r => [r.name, r]));
-  eq(by['Snapshot file'].state, 'Read', 'snapshot');
-  eq(by['Snapshot file'].detail, 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
+  eq(by['The read of GitHub'].state, 'Read', 'snapshot');
+  eq(by['The read of GitHub'].detail, 'The read of GitHub started at 2026-11-28 12:00 UTC, 30 minutes ago.', 'snapshot detail');
   eq(by['Issues'].state, 'Read', 'issues');
   eq(by['Work-type registry'].state, 'Not known', 'registry');
   eq(by['Work-type registry'].detail, 'GitHub answered HTTP 502 for the work-type registry.', 'registry detail');
@@ -535,10 +537,10 @@ test('the coordinator is Not known when no status comment was read', () => {
   eq(c.detail, 'The app read no status comment.', 'detail');
 });
 
-test('the live source shows Not known with why', () => {
-  const live = { result: 'not-known', reason: 'The app cannot read GitHub yet. SF-APP-PROBE-1 proves how.', repositories: [] };
-  const rows = app.connectionsOf('live', live, null, Date.now());
-  eq(rows[0].name, 'GitHub', 'name');
+test('a read that gave nothing shows Not known with why', () => {
+  const live = { result: 'not-known', reason: 'The file is not valid JSON.', repositories: [] };
+  const rows = app.connectionsOf('snapshot', live, null, Date.now());
+  eq(rows[0].name, 'The read of GitHub', 'name');
   eq(rows[0].state, 'Not known', 'state');
   eq(rows[0].detail, live.reason, 'detail');
   ok(rows.slice(1).every(r => r.state === 'Not known'), 'every read is Not known');
@@ -566,7 +568,7 @@ test('each part says Cancel or Close by what it holds', () => {
   // What happened and one work type open in it. On a phone the job covers the
   // list, and its button is Back.
   eq(Object.fromEntries(Object.entries(global.PARTS).map(([k, x]) => [k, x.button])),
-    { picker: 'Cancel', pause: 'Cancel', details: 'Hide details', event: 'Close', type: 'Close', detail: 'Back', search: 'Close', toast: 'Close' }, 'the parts that open');
+    { picker: 'Cancel', pause: 'Cancel', details: 'Hide details', event: 'Close', values: 'Show fewer', type: 'Close', detail: 'Back', search: 'Close', toast: 'Close' }, 'the parts that open');
   eq(global.PARTS.pause.button, 'Cancel', 'the Pause part holds a choice that is not saved');
   eq(global.PARTS.pause.doneButton, 'Close', 'the Pause part with its answer only shows information');
 });

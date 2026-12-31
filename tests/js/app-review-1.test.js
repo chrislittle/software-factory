@@ -97,7 +97,7 @@ test('text from GitHub never reaches the page unescaped, on any page or in the s
       parts.push(app.listHTML(groups, null, 50));
       for (const id of idsOf(groups)) { parts.push(app.detailHTML(p.key, id, m)); }
     }
-    for (const v of board.jobs) { const e = app.historyOf(v, entry, 0)[0]; parts.push(app.jobPage(v, modelOf(entry, { details, event: e ? app.eventKey(e) : null }))); }
+    for (const v of board.jobs) { const e = app.historyOf(v, entry, 0)[0]; parts.push(app.jobPage(v, modelOf(entry, { details, event: e ? [app.eventKey(e)] : [] }))); }
   }
   const search = app.searchHTML(app.searchJobs(board, 'img', entry), hostile, false, false, app.searchFacts(board, entry, hostile), modelOf(entry), null, 50);
   parts.push(search);
@@ -125,25 +125,25 @@ test('the job view says only what was read about pull requests', () => {
   eq(body.includes('No pull request comes from the branch of this job.'), false, 'never a claim that no pull request exists');
 });
 
-test('the details of a job have Where, Builder, CI runners and the item file', () => {
+// SF-APP-DESIGN-A-1, the owner's decision of 2026-12-31: Where and the item
+// file are gone. The title has the state and the item ID.
+test('the details of a job have Builder and CI runners, and the title has the state and the item', () => {
   const entry = repo(true);
   entry.jobs.find(j => j.issue === 47).labels = ['factory:building', 'worker:claude-code-pc-builder', 'round:1'];
   const m = modelOf(entry, { details: true }), body = app.detailHTML('jobs', '47', m), other = app.detailHTML('jobs', '42', m);
-  ok(body.includes('<dt>Where</dt><dd>Build: Claude Code builder on the PC</dd>'), 'Where');
   ok(body.includes('<dt>Builder</dt><dd>Claude Code builder on the PC</dd>'), 'Builder');
-  ok(body.includes('<dt>CI runners</dt><dd>Standard GitHub-hosted runners (ubuntu-latest)</dd>'), 'CI runners from the registry, with the name of GitHub');
+  ok(body.includes('<dt>CI runners</dt><dd>Standard GitHub-hosted runners</dd>'), 'CI runners from the registry, with the name of GitHub');
   ok(other.includes('<dt>CI runners</dt><dd>Not known, fixed</dd>'), 'fixed, from the status comment; the kind is Not known, because the registry does not hold this work type');
-  ok(other.includes('<dt>Where</dt><dd>Review</dd>'), 'Where at another stage');
-  ok(other.includes('Item ID: SF-DEMO-1.'), 'the item ID from the status comment');
-  ok(other.includes(app.esc(global.NOT_KNOWN_YET.itemFile)), 'the file itself is Not known yet');
+  ok(/<span class="state">Security pass<\/span><span>Job 42<\/span><span>SF-DEMO-1<\/span>/.test(other), 'the state, the job and the item ID from the status comment');
 });
 
-test('the foot of the list has the source, the age of the read and the pause', () => {
+test('the foot of the list has the age of the read, and the pause only when it is On or Not known', () => {
   const foot = extra => app.footHTML(modelOf(repo(true), extra)).replace(/<[^>]*>/g, '');
-  ok(foot().includes('Source: Snapshot file. Pause: Not known.'), foot());
-  ok(foot().includes('The read of GitHub started at 2026-11-28 12:00 UTC.'), 'the time of the read');
+  ok(foot().endsWith('Pause: Not known. Not read yet.'), foot());
+  ok(/Pause: On/.test(foot({ paused: true })) && !/Pause/.test(foot({ paused: false })), 'On, and Off');
+  ok(app.footHTML(modelOf(repo(true))).includes('title="The read of GitHub started at 2026-11-28 12:00 UTC"'), 'the time of the read');
   ok(foot({ sourceKind: 'server', now: Date.parse(repo(true).readAt) + 65000 }).includes('Last read 65 seconds ago'), 'the age of a read of Start-SfApp');
-  ok(app.footHTML(fullModel(app, null)).includes('GitHub read: Not known.'), 'no read');
+  ok(app.footHTML(fullModel(app, null)).includes('Last read: Not known.'), 'no read');
 });
 
 run('app review 1');

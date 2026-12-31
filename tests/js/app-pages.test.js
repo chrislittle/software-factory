@@ -10,7 +10,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { liftPage, liftConst, test, eq, ok, run, REPO } = require('./_harness');
+const { liftPage, liftConst, modelOf, test, eq, ok, run, REPO } = require('./_harness');
 
 const PAGE = 'src/app/index.html';
 const app = liftPage(PAGE).app;
@@ -40,20 +40,52 @@ function setup(phone, extra) {
 }
 const pick = v => ({ 'data-a': 'pick', 'data-v': String(v) });
 
+/* A small repository, as a first day has it: one job that a builder works on
+ * and one that merged, no registry and no settings file that was read. */
+function small() {
+  const job = (issue, title, labels, open) => ({ issue, title, link: 'https://github.com/contoso/small/issues/' + issue, open, labels, updatedAt: '2026-12-31T09:00:00Z', events: [], pullRequest: { result: 'none', number: null },
+    status: { result: 'none', document: null, reason: null, commentLink: null, updatedAt: null } });
+  const ok1 = { result: 'ok', readAt: '2026-12-31T10:00:00Z', reason: null }, none = { result: 'none', document: null, reason: null };
+  return { repository: 'contoso/small', readAt: '2026-12-31T10:00:00Z', gitHubRequests: 12, reads: { issues: ok1, pullRequests: ok1, ciResultRuns: ok1, settings: ok1, registry: ok1 },
+    jobs: [job(5, 'S-1: a first job', ['factory:building', 'round:1'], true), job(6, 'S-2: a second job', ['factory:to-sort'], true), job(4, 'S-0: a merged job', ['factory:merged'], false)], leftOutIssues: [], pullRequests: [], settings: none, registry: none };
+}
+/* The words of the page, with no button "Show details" or "Hide details". */
+const visible = html => html.replace(/<button[^>]*data-a="details"[^>]*>[^<]*<\/button>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+// The owner, 2026-12-31: "the work types tab has show details / hide details
+// but nothing changes".
+test('each page with Show details shows more with it than without it, and no page of Settings or of Releases has it', () => {
+  for (const [name, entry] of [['the demo', DEMO], ['a small repository', small()]]) {
+    const with1 = [];
+    for (const place of global.PLACES.map(x => x.key)) {
+      const model = details => modelOf(app, JSON.parse(JSON.stringify(entry)), { details, demo: name === 'the demo', sourceKind: name === 'the demo' ? 'demo' : 'server', now: Date.parse(entry.readAt) });
+      for (const id of app.groupsOf(place, model(false)).flatMap(g => g.rows).map(r => r.id)) {
+        const simple = app.detailHTML(place, id, model(false)), more = app.detailHTML(place, id, model(true));
+        if (!simple.includes('data-a="details"')) { eq(more, simple, name + ', ' + place + ' ' + id + ': with no button, nothing differs'); continue; }
+        with1.push(place);
+        ok(visible(more).length > visible(simple).length + 40 && visible(more) !== visible(simple), name + ', ' + place + ' ' + id + ': the details add something');
+      }
+    }
+    eq([...new Set(with1)].sort(), ['backlog', 'history', 'jobs'], name + ': the pages that show a job');
+  }
+});
+
 test('Show details opens and closes with its button and with Escape', () => {
   for (const back of ['button', 'escape']) {
     const p = setup(false);
     p.click(pick(109));
-    ok(!p.els.detail.innerHTML.includes('Checks before the merge'), 'the simple view first');
+    ok(!p.els.detail.innerHTML.includes('<h2>Details</h2>'), 'the simple view first');
     p.click({ 'data-a': 'details' });
-    ok(p.els.detail.innerHTML.includes('Checks before the merge') && p.els.detail.innerHTML.includes('>Hide details<'), 'the details, with the way back');
+    ok(p.els.detail.innerHTML.includes('<h2>Details</h2>') && p.els.detail.innerHTML.includes('>Hide details<'), 'the details, with the way back');
     if (back === 'button') { p.click({ 'data-a': 'details' }); } else { p.escape(); }
-    ok(!p.els.detail.innerHTML.includes('Checks before the merge') && p.els.detail.innerHTML.includes('>Show details<'), back + ' closes them');
+    ok(!p.els.detail.innerHTML.includes('<h2>Details</h2>') && p.els.detail.innerHTML.includes('>Show details<'), back + ' closes them');
     ok(p.els.detail.innerHTML.includes('<span>Job 109</span>'), 'the job stays open');
   }
 });
 
-test('one line of What happened opens in place, a second one takes its place, and Escape closes it', () => {
+// SF-APP-DESIGN-A-1: each line opens and closes by itself, so the owner can
+// compare two of them. Before, the second line closed the first one.
+test('each line of What happened opens and closes by itself, and Escape closes the newest one', () => {
   const p = setup(false);
   p.click(pick(109));
   const keys = () => [...p.els.detail.innerHTML.matchAll(/data-a="event" data-v="([^"]+)" aria-expanded="(true|false)"/g)].map(m => [m[1], m[2]]);
@@ -62,12 +94,37 @@ test('one line of What happened opens in place, a second one takes its place, an
   p.click({ 'data-a': 'event', 'data-v': all[0][0] });
   eq(keys().filter(k => k[1] === 'true').map(k => k[0]), [all[0][0]], 'the first line is open');
   p.click({ 'data-a': 'event', 'data-v': all[1][0] });
-  eq(keys().filter(k => k[1] === 'true').map(k => k[0]), [all[1][0]], 'only the second one is open');
+  const open = () => keys().filter(k => k[1] === 'true').map(k => k[0]);
+  eq(open(), [all[0][0], all[1][0]], 'both are open');
+  p.click({ 'data-a': 'details' });
+  eq(open(), [all[0][0], all[1][0]], 'Show details closes no line');
   p.escape();
-  eq([keys().filter(k => k[1] === 'true'), global.ui.open], [[], []], 'Escape');
+  ok(!p.els.detail.innerHTML.includes('<h2>Details</h2>') && open().length === 2, 'Escape closes what opened last: the details');
+  p.escape();
+  eq(open(), [all[0][0]], 'then the second line');
   p.click({ 'data-a': 'event', 'data-v': all[1][0] });
-  p.click({ 'data-a': 'event', 'data-v': all[1][0] });
-  eq(global.ui.open, [], 'the same line again closes it');
+  p.click({ 'data-a': 'event', 'data-v': all[0][0] });
+  eq([open(), global.ui.open, global.ui.event], [[all[1][0]], ['event'], [all[1][0]]], 'the button of the first line closes only that line');
+  p.escape();
+  eq([open(), global.ui.open, global.ui.event], [[], [], []], 'none is open');
+  p.click({ 'data-a': 'event', 'data-v': all[0][0] });
+  p.click(pick(98));
+  eq([global.ui.open, global.ui.event], [[], []], 'another job starts with each line closed');
+});
+
+test('a long list of Settings opens in its row with Show all, and Show fewer and Escape close it', () => {
+  for (const back of ['button', 'escape']) {
+    const p = setup(false), button = { 'data-a': 'values', 'data-v': 'The risky paths of the factory' };
+    p.click({ 'data-a': 'nav', 'data-s': 'settings' });
+    p.click(pick('safety'));
+    const last = global.RISKY_PATH_FLOOR[global.RISKY_PATH_FLOOR.length - 1], html = () => p.els.detail.innerHTML;
+    ok(html().includes('>Show all ' + global.RISKY_PATH_FLOOR.length + '<') && !html().includes(last), 'closed: ' + back);
+    p.click(button);
+    ok(html().includes(last) && html().includes('aria-expanded="true">Show fewer<'), 'open, with its way back');
+    if (back === 'button') { p.click(button); } else { p.escape(); }
+    ok(!html().includes(last) && html().includes('<h1>Safety</h1>'), back + ' closes it, and the page stays');
+    eq([global.ui.open, global.ui.values], [[], []], 'nothing is open');
+  }
 });
 
 test('a work type opens in Settings, with Close and Escape', () => {
@@ -81,6 +138,9 @@ test('a work type opens in Settings, with Close and Escape', () => {
 });
 
 test('another job and another page start with the simple view', () => {
+  // With no part open before: only the click itself says who selected the job.
+  setup(false).click(pick(109));
+  eq(global.ui.chosenByPage.jobs, null, 'the owner selected it');
   const p = setup(false);
   p.click({ 'data-a': 'details' });
   p.click(pick(109));
