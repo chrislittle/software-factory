@@ -123,6 +123,16 @@ test('on a phone a job covers the list, and its Back button and Escape go back; 
   eq([wide.els.work.className, global.ui.open], ['work', []], 'a wide page');
 });
 
+test('a dialog takes the focus when it opens, and a new read does not move it', () => {
+  const p = setup(false, { source: { kind: 'server' }, served: true });
+  const first = { focused: 0, focus() { this.focused++; } };
+  global.document.querySelector = sel => (sel.includes('[data-part="pause"]') ? first : null);
+  p.click({ 'data-open': 'pause' });
+  eq(first.focused, 1, 'the first control of the dialog');
+  app.paint(true);
+  eq(first.focused, 1, 'a read paints, and the focus stays where the owner put it');
+});
+
 test('Read again starts one read, and says why when the last one is new', () => {
   let reads = 0;
   const server = readAt => {
