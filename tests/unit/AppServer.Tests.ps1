@@ -24,6 +24,7 @@
 # while the settings sample names issue 1.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    . (Join-Path $PSScriptRoot '_AppQueueListener.ps1')
     . (Join-Path $PSScriptRoot '_CodeOnly.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
@@ -893,24 +894,17 @@ Describe 'Start-SfApp: the listener loop' {
     }
 
     It 'hands each request to the handler and writes its answer, and one failed request does not stop the loop' {
-        $contexts = [System.Collections.Generic.Queue[object]]::new()
-        $contexts.Enqueue('first')
-        $contexts.Enqueue('second')
-        $listener = [pscustomobject]@{ Queue = $contexts; Never = [System.Threading.Tasks.TaskCompletionSource[object]]::new().Task }
-        $listener | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value {
-            if ($this.Queue.Count) { return [System.Threading.Tasks.Task]::FromResult([object]$this.Queue.Dequeue()) }
-            $this.Never
-        }
+        $listener = New-SfQueueListener 'first', 'second'
         Mock -ModuleName SoftwareFactory Read-SfAppHttpRequest { @{ RawUrl = "/$Context" } }
         Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
-        InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
+        Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
             param($l)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { $false } -Handler {
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(60)) -TakesBody { $false } -Handler {
                 param($request)
                 if ($request.RawUrl -eq '/first') { throw 'one failed request' }
                 @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }
             }
-        }
+        } }
         Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Context -eq 'first' -and $Response.Status -eq 500 }
         Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Context -eq 'second' -and $Response.Status -eq 200 }
     }
@@ -919,18 +913,6 @@ Describe 'Start-SfApp: the listener loop' {
 Describe 'Start-SfApp: an owner action does not wait behind a read (SF-APP-ONE-JOB-1)' {
 
     BeforeAll {
-        function New-SfQueueListener {
-            <# A stand-in for the listener: it gives each name as one request, then none. #>
-            param([string[]]$Names)
-            $contexts = [System.Collections.Generic.Queue[object]]::new()
-            foreach ($n in $Names) { $contexts.Enqueue($n) }
-            $listener = [pscustomobject]@{ Queue = $contexts; Never = [System.Threading.Tasks.TaskCompletionSource[object]]::new().Task }
-            $listener | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value {
-                if ($this.Queue.Count) { return [System.Threading.Tasks.Task]::FromResult([object]$this.Queue.Dequeue()) }
-                $this.Never
-            }
-            $listener
-        }
         function Invoke-SfQueueRun {
             <# The order in which the loop gives the requests to a handler that asks if an action waits. #>
             param([string[]]$Names)
@@ -938,14 +920,14 @@ Describe 'Start-SfApp: an owner action does not wait behind a read (SF-APP-ONE-J
             Mock -ModuleName SoftwareFactory Read-SfAppHttpBody { [pscustomobject]@{ Body = '{}'; TooLarge = $false; TimedOut = $false } }
             Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
             $seen = [System.Collections.Generic.List[string]]::new()
-            InModuleScope SoftwareFactory -Parameters @{ l = (New-SfQueueListener $Names); s = $seen } {
+            Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = (New-SfQueueListener $Names); s = $seen } {
                 param($l, $s)
-                Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { param($request) $request.RawUrl -like '/action*' } -Handler {
+                Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(60)) -TakesBody { param($request) $request.RawUrl -like '/action*' } -Handler {
                     param($request, $actionWaits)
                     $s.Add("$($request.RawUrl) $(& $actionWaits)")
                     @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }
                 }
-            }
+            } }
             $seen.ToArray()
         }
     }

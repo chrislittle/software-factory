@@ -20,6 +20,7 @@
 # no network.
 BeforeAll {
     . (Join-Path $PSScriptRoot '_ExternalGuard.ps1')
+    . (Join-Path $PSScriptRoot '_AppQueueListener.ps1')
     $script:repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..' '..'))
     Import-Module (Join-Path $script:repoRoot 'src/SoftwareFactory/SoftwareFactory.psd1') -Force
     Block-SfExternalCalls
@@ -359,26 +360,19 @@ Describe 'Start-SfApp: the listener reads a body only when the checks passed (SF
     }
 
     It 'the loop does not read the body of a request that fails the checks, and hands the request on with no body' {
-        $contexts = [System.Collections.Generic.Queue[object]]::new()
-        $contexts.Enqueue('refused')
-        $contexts.Enqueue('taken')
-        $listener = [pscustomobject]@{ Queue = $contexts; Never = [System.Threading.Tasks.TaskCompletionSource[object]]::new().Task }
-        $listener | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value {
-            if ($this.Queue.Count) { return [System.Threading.Tasks.Task]::FromResult([object]$this.Queue.Dequeue()) }
-            $this.Never
-        }
+        $listener = New-SfQueueListener 'refused', 'taken'
         Mock -ModuleName SoftwareFactory Read-SfAppHttpRequest { @{ RawUrl = "/$Context"; Body = $null; BodyTooLarge = $false; HasBody = $true } }
         Mock -ModuleName SoftwareFactory Read-SfAppHttpBody { [pscustomobject]@{ Body = '{"schemaVersion":1,"action":"pause"}'; TooLarge = $false; TimedOut = $false } }
         Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
         $script:seen = [System.Collections.Generic.List[object]]::new()
-        InModuleScope SoftwareFactory -Parameters @{ l = $listener; seen = $script:seen } {
+        Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = $listener; seen = $script:seen } {
             param($l, $seen)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { param($request) $request.RawUrl -eq '/taken' } -Handler {
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(60)) -TakesBody { param($request) $request.RawUrl -eq '/taken' } -Handler {
                 param($request)
                 $seen.Add(@{ RawUrl = $request.RawUrl; Body = $request.Body })
                 @{ Status = 200; ContentType = 'text/plain; charset=utf-8'; Body = 'ok'; Headers = [ordered]@{} }
             }
-        }
+        } }
         Should -Invoke -ModuleName SoftwareFactory Read-SfAppHttpBody -Times 1 -Exactly
         Should -Invoke -ModuleName SoftwareFactory Read-SfAppHttpBody -Times 1 -Exactly -ParameterFilter { $Context -eq 'taken' }
         $script:seen.Count | Should -Be 2
@@ -392,21 +386,15 @@ Describe 'Start-SfApp: the listener reads a body only when the checks passed (SF
     }
 
     It 'the loop answers 408 and does not call the handler when the body does not come in time' {
-        $contexts = [System.Collections.Generic.Queue[object]]::new()
-        $contexts.Enqueue('slow')
-        $listener = [pscustomobject]@{ Queue = $contexts; Never = [System.Threading.Tasks.TaskCompletionSource[object]]::new().Task }
-        $listener | Add-Member -MemberType ScriptMethod -Name GetContextAsync -Value {
-            if ($this.Queue.Count) { return [System.Threading.Tasks.Task]::FromResult([object]$this.Queue.Dequeue()) }
-            $this.Never
-        }
+        $listener = New-SfQueueListener 'slow'
         Mock -ModuleName SoftwareFactory Read-SfAppHttpRequest { @{ RawUrl = '/api/action'; Body = $null; BodyTooLarge = $false; HasBody = $true } }
         Mock -ModuleName SoftwareFactory Read-SfAppHttpBody { [pscustomobject]@{ Body = $null; TooLarge = $false; TimedOut = $true } }
         Mock -ModuleName SoftwareFactory Write-SfAppHttpResponse { }
         $script:calls = 0
-        InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
+        Invoke-SfUntilQueueEmpty { InModuleScope SoftwareFactory -Parameters @{ l = $listener } {
             param($l)
-            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(1)) -TakesBody { $true } -Handler { $script:calls++; @{ Status = 200 } }
-        }
+            Invoke-SfAppListenerLoop -Listener $l -Until ([DateTime]::UtcNow.AddSeconds(60)) -TakesBody { $true } -Handler { $script:calls++; @{ Status = 200 } }
+        } }
         $script:calls | Should -Be 0
         Should -Invoke -ModuleName SoftwareFactory Read-SfAppHttpBody -Times 1 -Exactly -ParameterFilter { $Milliseconds -gt 0 -and $Milliseconds -le 5000 }
         Should -Invoke -ModuleName SoftwareFactory Write-SfAppHttpResponse -Times 1 -Exactly -ParameterFilter { $Response.Status -eq 408 -and $Response.Close -eq $true }
