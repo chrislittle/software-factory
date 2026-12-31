@@ -149,7 +149,7 @@ function Copy-SfStatusWithReadWait {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][System.Collections.IDictionary]$Status, [Parameter(Mandatory)][hashtable]$Context)
-    $doc = Copy-SfStatusAsVersion5 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'])
+    $doc = Copy-SfStatusAsVersion6 -Status $Status -Item $Context['item'] -TitleNotRead:([bool]$Context['titleNotRead'])
     foreach ($field in 'failedReadRuns', 'failedReadSince', 'readWaitAt', 'staleHead') { $doc[$field] = $Context[$field] }
     $doc
 }
@@ -201,7 +201,7 @@ function Get-SfReadCountReset {
     # about the item, and the item in the comment stays. So what "done" means
     # stays too, also when the title has no item ID or another one. Each
     # reader compares the item before it uses the answer.
-    $doc = Copy-SfStatusAsVersion5 -Status $read.Status -Item $Job['item'] -TitleNotRead
+    $doc = Copy-SfStatusAsVersion6 -Status $read.Status -Item $Job['item'] -TitleNotRead
     $doc['failedReadRuns'] = 0
     $doc['failedReadSince'] = $null
     $doc['readWaitAt'] = $null

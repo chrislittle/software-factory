@@ -47,7 +47,7 @@ function modelOf(entry, board, extra) {
 
 /* A closed issue that still carries the labels of a live job: measured in
  * factory-sandbox (a closed job ticket kept factory:building and
- * factory:needs-owner; the coordinator does not read closed issues). */
+ * factory:needs-owner; the coordinator steps no closed job). */
 function withClosedLiveJob() {
   const entry = repo(true);
   entry.jobs.push({

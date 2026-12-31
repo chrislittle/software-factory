@@ -884,11 +884,11 @@ Describe 'the label repair after a run stopped inside a label change' {
             $body = InModuleScope SoftwareFactory -Parameters @{ st = $State; r = $Round } {
                 param($st, $r)
                 ConvertTo-SfStatusComment -Status ([ordered]@{
-                        schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = 'x'; ciRunners = $null
+                        schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = 'x'; ciRunners = $null
                         review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                         security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                         ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'x'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'x'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
                     })
             }
         }
@@ -919,11 +919,11 @@ Describe 'the label repair after a run stopped inside a label change' {
         $body = InModuleScope SoftwareFactory -Parameters @{ st = $State; r = $(if ($Round) { $Round } else { 1 }) } {
             param($st, $r)
             ConvertTo-SfStatusComment -Status ([ordered]@{
-                    schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = 'x'; ciRunners = $null
+                    schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = 'x'; ciRunners = $null
                     review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                     security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                     ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                    needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'x'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                    needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'x'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
                 })
         }
         $got = InModuleScope SoftwareFactory -Parameters @{ l = $Labels; b = $body } { param($l, $b) Get-SfLabelRepair -Labels $l -StatusBody $b }
@@ -973,11 +973,11 @@ Describe 'Invoke-SfCoordinatorRun: a stop between two label removals is repaired
             $body = InModuleScope SoftwareFactory -Parameters @{ st = $From; r = $Round; w = $script:pcBuilder } {
                 param($st, $r, $w)
                 ConvertTo-SfStatusComment -Status ([ordered]@{
-                        schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = $w; ciRunners = $null
+                        schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = $st; round = $r; workType = $w; ciRunners = $null
                         review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                         security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                         ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'A worker runs.'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
+                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'A worker runs.'; doneMeans = [ordered]@{ answer = 'none'; sentences = @() }; merge = $null
                     })
             }
             $null = Add-SfFakeComment -Gh $g -Issue 7 -Body $body
@@ -1895,7 +1895,11 @@ Describe 'Invoke-SfCoordinatorRun: review round 1 findings' {
         @($kept.AfterStatus) | Should -Be @(901, 902)
     }
 
-    It 'an event on a closed issue does nothing, whatever its labels (finding 2)' {
+    # Changed on purpose by SF-READY-TO-MERGE-1 (with SF-CLOSED-START-LABEL-1):
+    # the run of a closed job ticket takes ready-to-merge and the start labels
+    # off, because no other run does. It still steps no closed job, so a job
+    # ticket with none of these labels gets no write and no claim.
+    It 'an event on a closed issue steps no job, whatever its state label (finding 2)' {
         $gh = New-SfFakeGitHub
         $gh.issues['7'].state = 'closed'
         Use-SfFakeGitHub $gh
@@ -1997,7 +2001,7 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
                 $id = if ($s.Count -eq 1) { $s[0].id } else { $null }
                 $labels = @($script:gh.issues['7'].labels)
                 $j = New-SfCiJob -MergeCall $script:ciMergeCall -StatusBody $body
-                $j.labels = @(@($j.labels) + @($labels | Where-Object { $_ -ceq 'factory:needs-owner' }))
+                $j.labels = @(@($j.labels) + @($labels | Where-Object { $_ -cin 'factory:needs-owner', 'ready-to-merge' }))
                 if ($script:ciWaitRemoved -and $labels -cnotcontains 'factory:needs-owner') { $j.labelRules.ownerWait = $true }
                 [pscustomobject]@{ Job = $j; Repair = @(); StatusCommentId = $id; CommentsRead = $true; StatusKnown = $true; PostedMissing = $false; Title = 'SF-DEMO-1: a demo item' }
             }
@@ -2387,6 +2391,8 @@ Describe 'Invoke-SfCoordinatorRun: the guard, the pull request and the merge cal
             if ($stale) { $s['staleHead'] = [ordered]@{ jobCommit = 'd' * 40; guardCommit = 'e' * 40; runs = 2; since = '2026-11-29T09:00:00Z' }; $s['reason'] = 'Not known: an old stale head.' }
             else { $s['failedReadRuns'] = 2; $s['failedReadSince'] = '2026-11-29T09:00:00Z'; $s['reason'] = 'Not known: a read failed.' }
             $s['needsOwner'] = $ended
+            # A comment that waits holds no merge command (SF-READY-TO-MERGE-1).
+            $s['ownerMerge'] = $null
             ConvertTo-SfStatusComment -Status $s
         }
         $script:proofHead = 'e' * 40
@@ -3811,7 +3817,7 @@ Describe 'Invoke-SfCoordinatorRun: a failed read waits for the next run (SF-READ
         Get-SfLabelsSorted $gh | Should -BeExactly "factory:ready,worker:$script:pcBuilder"
         $doc = Get-SfStatusDoc $gh
         # Version 5 since SF-GUARD-STALE-LOOP-1.
-        $doc.schemaVersion | Should -Be 5
+        $doc.schemaVersion | Should -Be 6
         $doc.failedReadRuns | Should -Be 1
         $doc.needsOwner | Should -BeFalse
         (Get-SfLockLines $gh)[-1] | Should -BeExactly 'release job 7'
@@ -5785,11 +5791,11 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             InModuleScope SoftwareFactory -Parameters @{ s = $sentences; st = $state; pc = $script:pcBuilder } {
                 param($s, $st, $pc)
                 ConvertTo-SfStatusComment -Status ([ordered]@{
-                        schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = $st; round = 1; workType = $pc; ciRunners = 'fixed'
+                        schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = $st; round = 1; workType = $pc; ciRunners = 'fixed'
                         review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                         security = [ordered]@{ needed = $true; verdict = 'none'; commit = $null; link = $null }
                         ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'The coordinator started the builder.'
+                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'The coordinator started the builder.'
                         doneMeans = [ordered]@{ answer = 'written'; sentences = @($s) }; merge = $null
                     })
             }
@@ -5835,11 +5841,11 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $body = InModuleScope SoftwareFactory -Parameters @{ s = $theirs; pc = $script:pcBuilder } {
             param($s, $pc)
             ConvertTo-SfStatusComment -Status ([ordered]@{
-                    schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
+                    schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
                     review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                     security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                     ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                    needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'A builder has no room. The job waits.'
+                    needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'A builder has no room. The job waits.'
                     doneMeans = [ordered]@{ answer = 'written'; sentences = @($s) }; merge = $null
                 })
         }
@@ -5863,11 +5869,11 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             InModuleScope SoftwareFactory -Parameters @{ s = $sentences; pc = $script:pcBuilder } {
                 param($s, $pc)
                 ConvertTo-SfStatusComment -Status ([ordered]@{
-                        schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
+                        schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
                         review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                         security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                         ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'A builder has no room. The job waits.'
+                        needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'A builder has no room. The job waits.'
                         doneMeans = [ordered]@{ answer = 'written'; sentences = @($s) }; merge = $null
                     })
             }
@@ -5904,11 +5910,11 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         $body = InModuleScope SoftwareFactory -Parameters @{ s = $theirs; pc = $script:pcBuilder } {
             param($s, $pc)
             ConvertTo-SfStatusComment -Status ([ordered]@{
-                    schemaVersion = 5; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
+                    schemaVersion = 6; issue = 7; item = 'SF-DEMO-1'; state = 'ready'; round = 1; workType = $pc; ciRunners = 'fixed'
                     review = [ordered]@{ verdict = 'none'; commit = $null; link = $null }
                     security = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                     ciResult = [ordered]@{ result = 'none'; commit = $null; link = $null }
-                    needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; reason = 'A builder has no room. The job waits.'
+                    needsOwner = $false; failedReadRuns = 0; failedReadSince = $null; readWaitAt = $null; staleHead = $null; ownerMerge = $null; reason = 'A builder has no room. The job waits.'
                     doneMeans = [ordered]@{ answer = 'written'; sentences = @($s) }; merge = $null
                 })
         }
@@ -7057,7 +7063,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 #>
                 param($Gh)
                 $status = InModuleScope SoftwareFactory -Parameters @{ b = (Get-SfStatusBody $Gh) } { param($b) (ConvertFrom-SfStatusComment -Body $b).Status | ConvertTo-Json -Depth 5 -Compress }
-                $status = $status -replace 'issuecomment-[0-9]+', 'issuecomment-N' -replace 'runs/[0-9]+/job/[0-9]+', 'runs/N/job/N' -replace 'pull/[0-9]+', 'pull/N'
+                $status = $status -replace 'issuecomment-[0-9]+', 'issuecomment-N' -replace 'runs/[0-9]+/job/[0-9]+', 'runs/N/job/N' -replace 'pull/[0-9]+', 'pull/N' -replace '"pullRequest":[0-9]+', '"pullRequest":N'
                 [pscustomobject]@{
                     Pulls  = $Gh.pulls.Count
                     Labels = Get-SfLabelsSorted $Gh
@@ -7082,9 +7088,10 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         # command; nothing merges.
         It 'the clean life with a proof the guard allows ends at CI, waits for the merge command with no owner label, and makes no merge call' {
             $end = Get-SfFlowEnd $script:flowAllow
-            $end.Labels | Should -BeExactly "factory:ci,round:1,worker:$script:pcBuilder"
+            $end.Labels | Should -BeExactly "factory:ci,ready-to-merge,round:1,worker:$script:pcBuilder"
             $end.Pulls | Should -Be 1
             $doc = Get-SfStatusDoc $script:flowAllow
+            $doc.ownerMerge.commit | Should -BeExactly $script:head1
             $doc.state | Should -BeExactly 'ci'
             $doc.needsOwner | Should -BeFalse
             $pull = [long]$script:flowAllow.pulls[0].number
@@ -7092,15 +7099,17 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 "Run: tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest $pull" + $script:familyFact)
             @($script:flowAllow.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
             $end.Lock | Should -BeExactly 'release job 7'
-            # The last write of the life is the release; the one before it is
-            # the status write with the guard's allow.
+            # The last write of the life is the release. Before it come the
+            # status write with the guard's allow, then the label
+            # ready-to-merge (SF-READY-TO-MERGE-1).
             $writes = @($script:flowAllow.calls | Where-Object { $_ -notlike 'GET *' })
-            $writes[-2] | Should -BeLike 'PATCH repos/contoso/target/issues/comments/*'
+            $writes[-3] | Should -BeLike 'PATCH repos/contoso/target/issues/comments/*'
+            $writes[-2] | Should -BeExactly 'POST repos/contoso/target/issues/7/labels'
             $writes[-1] | Should -BeExactly 'POST repos/contoso/target/issues/1/comments'
         }
 
-        It 'a life with a proof the guard allows, stopped before write <K>, ends in the same state: no owner label, the same status, no merge call' -ForEach @(1..19 | ForEach-Object { @{ K = $_ } }) {
-            $script:flowAllow.writes | Should -Be 19 -Because 'the life with an allow has 19 writes: the guard step writes the status only'
+        It 'a life with a proof the guard allows, stopped before write <K>, ends in the same state: no owner label, the same status, no merge call' -ForEach @(1..20 | ForEach-Object { @{ K = $_ } }) {
+            $script:flowAllow.writes | Should -Be 20 -Because 'the life with an allow has 20 writes: the guard step writes the status and the label ready-to-merge'
             $w = Invoke-SfFlowLife -KillAt $K -ProofAllows
             $want = Get-SfFlowEnd $script:flowAllow
             $got = Get-SfFlowEnd $w
@@ -7116,12 +7125,14 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             ($got.Status -replace '-PullRequest [0-9]+', '-PullRequest N') | Should -BeExactly ($want.Status -replace '-PullRequest [0-9]+', '-PullRequest N')
             $got.Status | Should -BeLike "*-PullRequest $([long]$w.pulls[0].number)*"
             @($w.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
-            if ($K -eq 19) { $got.Lock | Should -BeLike 'claim job 7 token *' } else { $got.Lock | Should -BeExactly 'release job 7' }
+            if ($K -eq 20) { $got.Lock | Should -BeLike 'claim job 7 token *' } else { $got.Lock | Should -BeExactly 'release job 7' }
         }
 
-        It 'with no lock, a life with a proof the guard allows, stopped before write <K>, ends in the same state' -ForEach @(1..12 | ForEach-Object { @{ K = $_ } }) {
-            # One write less than before SF-ACTIONS-HOST-PR-1: no POST of a pull request.
-            $script:flowAllowNoLock.writes | Should -Be 12
+        It 'with no lock, a life with a proof the guard allows, stopped before write <K>, ends in the same state' -ForEach @(1..13 | ForEach-Object { @{ K = $_ } }) {
+            # One write less than with the lock and its claims: no POST of a pull
+            # request (SF-ACTIONS-HOST-PR-1). The last write is the label
+            # ready-to-merge (SF-READY-TO-MERGE-1).
+            $script:flowAllowNoLock.writes | Should -Be 13
             $w = Invoke-SfFlowLife -KillAt $K -ProofAllows -NoLock
             $want = Get-SfFlowEnd $script:flowAllowNoLock
             $got = Get-SfFlowEnd $w
@@ -9351,7 +9362,7 @@ Describe 'Invoke-SfCoordinatorRun: the done sentences are stored at intake and s
                     param($t) $d = $t | ConvertFrom-Json -AsHashtable; $d.issue = 7; $d.item = 'SF-DEMO-1'; $d.state = 'to-sort'; $d.doneMeans = Get-SfDoneMeansNone; ConvertTo-SfStatusComment -Status $d
                 }
                 if ($Two) { 1..2 | ForEach-Object { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body } }
-                else { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body.Replace('"schemaVersion": 5', '"schemaVersion": 9') }
+                else { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $body.Replace('"schemaVersion": 6', '"schemaVersion": 9') }
                 $before = @(Get-SfStatusComments $gh | ForEach-Object { [string]$_.body })
                 1..2 | ForEach-Object { $null = Invoke-SfIntakeRun $gh }
                 Get-SfLabelsSorted $gh | Should -BeExactly 'factory:needs-owner,factory:to-sort'
@@ -11013,6 +11024,546 @@ Describe 'Invoke-SfCoordinatorRun: a start label comes off before another label 
             Get-SfLabelsSorted $g | Should -BeExactly 'factory:building,round:1,worker:claude-cloud-builder'
             @(Get-SfStarts $g).Count | Should -Be 1
             @($g.sessions) | Should -Be @('start:builder')
+        }
+    }
+}
+
+# SF-READY-TO-MERGE-1 (design section 4, The label ready-to-merge and the
+# field ownerMerge). The guard allowed the merge and the owner makes the merge
+# call: the coordinator adds the label ready-to-merge, for the owner's eye in
+# the issue list. Every other answer takes it off. No merge reads it.
+Describe 'the label ready-to-merge: when it comes and goes (pure; SF-READY-TO-MERGE-1)' {
+    BeforeAll {
+        function Get-SfReadyChange {
+            param([string[]]$Labels = @('factory:ci'), [string[]]$Spent = @(), [object[]]$FailedReads = @(), [string]$Step = 'wait', [object[]]$Actions = @(), $OwnerMerge = @{ commit = 'd' * 40 }, [switch]$NoStatus, [switch]$NoNext, $MergesByItself = $false)
+            $read = [pscustomobject]@{ Job = @{ labels = $Labels; failedReads = $FailedReads }; SpentStartLabels = $Spent }
+            $next = if ($NoNext) { $null } else { [pscustomobject]@{ Step = $Step; Actions = $Actions; Status = $(if ($NoStatus) { $null } else { @{ ownerMerge = $OwnerMerge } }) } }
+            $c = InModuleScope SoftwareFactory -Parameters @{ r = $read; n = $next; m = $MergesByItself } { param($r, $n, $m) Get-SfReadyLabelChange -Read $r -Next $n -MergesByItself $m }
+            "+$(@($c.Add) -join ',') -$(@($c.Remove) -join ',')"
+        }
+    }
+
+    It '<What>: <Want>' -ForEach @(
+        @{ What = 'the step says that the owner merges'; Want = '+ready-to-merge -'; With = @{} }
+        @{ What = 'the label is there already'; Want = '+ -'; With = @{ Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'the label is there in another case (GitHub has one label for both)'; Want = '+ -'; With = @{ Labels = @('factory:ci', 'Ready-To-Merge') } }
+        @{ What = 'a start label that a worker still needs'; Want = '+ -'; With = @{ Labels = @('factory:ci', 'start:reviewer') } }
+        @{ What = 'a start label that no worker needs: the run removes it first'; Want = '+ready-to-merge -'; With = @{ Labels = @('factory:ci', 'start:reviewer'); Spent = @('start:reviewer') } }
+        @{ What = 'a start label of the target itself starts no session'; Want = '+ready-to-merge -'; With = @{ Labels = @('factory:ci', 'start:date') } }
+        @{ What = 'the factory merges by itself'; Want = '+ -'; With = @{ MergesByItself = $true } }
+        @{ What = 'who merges is not known'; Want = '+ -'; With = @{ MergesByItself = $null } }
+        @{ What = 'the factory merges by itself, and the label is there'; Want = '+ -ready-to-merge'; With = @{ MergesByItself = $true; Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'another answer, no label'; Want = '+ -'; With = @{ OwnerMerge = $null } }
+        @{ What = 'another answer'; Want = '+ -ready-to-merge'; With = @{ OwnerMerge = $null; Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'another answer, the label in another case: removed as it is written'; Want = '+ -Ready-To-Merge'; With = @{ OwnerMerge = $null; Labels = @('factory:ci', 'Ready-To-Merge') } }
+        @{ What = 'an answer with no status'; Want = '+ -ready-to-merge'; With = @{ NoStatus = $true; Labels = @('factory:merged', 'ready-to-merge') } }
+        @{ What = 'a failed read'; Want = '+ -'; With = @{ OwnerMerge = $null; FailedReads = @('the CI result runs'); Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'a read wait of a later read'; Want = '+ -'; With = @{ OwnerMerge = $null; Step = 'read-wait'; Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'the head moved while the guard was asked'; Want = '+ -ready-to-merge'; With = @{ OwnerMerge = $null; Step = 'stale-head'; Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'the guard is not asked yet'; Want = '+ -'; With = @{ OwnerMerge = $null; Step = 'ask-guard'; Actions = @(@{ do = 'ask-guard' }); Labels = @('factory:ci', 'ready-to-merge') } }
+        @{ What = 'no answer of the step table'; Want = '+ -'; With = @{ NoNext = $true; Labels = @('factory:ci', 'ready-to-merge') } }
+    ) {
+        Get-SfReadyChange @With | Should -BeExactly $Want
+    }
+}
+
+Describe 'Invoke-SfCoordinatorRun: the label ready-to-merge on the job ticket (SF-READY-TO-MERGE-1)' {
+    AfterEach { Complete-SfFakeGitHubTest }
+
+    BeforeAll {
+        $script:rdHead1 = 'b' * 40
+        $script:rdHead2 = 'e' * 40
+        function New-SfReadyGitHub {
+            <# Job 7 at CI with an open pull request, a SHIP and a passed CI result on its head. The model counts the sessions of the cloud tasks. #>
+            param([string[]]$More = @(), [scriptblock]$Settings = $null)
+            $g = New-SfFakeGitHub
+            Add-SfFakeIssue -Gh $g -Number 7 -Title 'SF-DEMO-1: a demo item' -Labels (@('factory:ci', 'round:1', "worker:$script:pcBuilder") + $More)
+            if ($Settings) {
+                $s = $script:settingsText | ConvertFrom-Json -AsHashtable
+                & $Settings $s
+                $g.files['.factory/settings.json'] = $s | ConvertTo-Json -Depth 20
+            }
+            $g.refs['refs/heads/factory/job-7'] = $script:rdHead1
+            $null = Add-SfFakePull -Gh $g -Head $script:rdHead1
+            Add-SfFakeCiResult -Gh $g -Commit $script:rdHead1
+            Add-SfReadyShip $g $script:rdHead1
+            $g.sessions = [System.Collections.Generic.List[string]]::new()
+            $g.labelAdded = [System.Collections.Generic.List[string]]::new()
+            $g
+        }
+        function Add-SfReadyShip {
+            param($Gh, [string]$Commit)
+            $null = Add-SfFakeComment -Gh $Gh -Issue 7 -Body "Verdict: SHIP`n`nFindings: none.`n<!-- software-factory:record kind=reviewer commit=$Commit -->"
+        }
+        function Use-SfReadyGitHub {
+            <# The real guard reads a proof for the head of the branch now. $script:rdRefuse makes CI result on main fail. #>
+            param($Gh)
+            $script:rdRefuse = $false
+            Use-SfFakeGitHub $Gh
+            Mock -ModuleName SoftwareFactory Get-SfMergeProofJson {
+                New-SfProofJson -Head $script:gh.refs['refs/heads/factory/job-7'] -Pull $PullRequest -Change {
+                    param($proof)
+                    $proof.labels = @(@($proof.labels) + @($script:gh.issues['7'].labels | Where-Object { $_ -cin 'factory:needs-owner', 'ready-to-merge' }))
+                    if ($script:rdRefuse) { foreach ($run in $proof.mainCiResult.runs) { $run.conclusion = 'failure' } }
+                }
+            }
+            Mock -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall { throw 'the coordinator made the merge call' }
+        }
+        function Invoke-SfReadyRun { param($Gh) $Gh.clock = $Gh.clock.AddMinutes(31); Invoke-SfRun }
+        function Get-SfReadyWrites { param($Gh, [int]$From = 0) @($Gh.calls | Select-Object -Skip $From | Where-Object { $_ -notlike 'GET *' -and $_ -notlike '*/issues/1/comments' } | ForEach-Object { [uri]::UnescapeDataString($_.Replace('repos/contoso/target/issues/', '')) }) }
+        function Assert-SfNothingMerged {
+            param($Gh)
+            Should -Invoke -ModuleName SoftwareFactory Invoke-SfGitHubMergeCall -Times 0 -Exactly -Scope It
+            @($Gh.calls | Where-Object { $_ -like 'PUT *' -or $_ -like '*/merge*' }).Count | Should -Be 0
+        }
+        $script:rdReady = "factory:ci,ready-to-merge,round:1,worker:$script:pcBuilder"
+        $script:rdPlain = "factory:ci,round:1,worker:$script:pcBuilder"
+        # A guard that refuses makes the job wait for the owner.
+        $script:rdRefused = "factory:ci,factory:needs-owner,round:1,worker:$script:pcBuilder"
+    }
+
+    It 'the guard allows: the status comment gets the command, then the label comes as the last write; the next runs write nothing' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        $line = Invoke-SfReadyRun $g
+        $line | Should -BeLike '*The job waits: The guard allowed the merge at commit*'
+        Get-SfReadyWrites $g | Should -Be @('POST 7/comments', 'POST 7/labels')
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+        $doc = Get-SfStatusDoc $g
+        $doc.ownerMerge.commit | Should -BeExactly $script:rdHead1
+        $doc.ownerMerge.pullRequest | Should -Be 11
+        $doc.ownerMerge.command | Should -BeExactly 'tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest 11'
+        $writes = $g.writes
+        foreach ($i in 1..3) { $null = Invoke-SfReadyRun $g }
+        $g.writes | Should -Be $writes -Because 'a job that only waits gets no claim and no write'
+        Assert-SfNothingMerged $g
+    }
+
+    It 'a label that somebody took off by hand comes back: one claim, one label write, and no status write' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        [void]$g.issues['7'].labels.Remove('ready-to-merge')
+        $from = $g.calls.Count
+        $null = Invoke-SfReadyRun $g
+        Get-SfReadyWrites $g $from | Should -Be @('POST 7/labels')
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+    }
+
+    It 'a new commit: the label goes before the status write, and it comes back only for an allow on the new commit' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        $g.refs['refs/heads/factory/job-7'] = $script:rdHead2
+        $g.pulls[0].head.sha = $script:rdHead2
+        $from = $g.calls.Count
+        $null = Invoke-SfReadyRun $g
+        (Get-SfReadyWrites $g $from)[0] | Should -BeExactly 'DELETE 7/labels/ready-to-merge'
+        $g.issues['7'].labels | Should -Not -Contain 'ready-to-merge'
+        (Get-SfStatusDoc $g).ownerMerge | Should -BeNullOrEmpty
+        Assert-SfNothingMerged $g
+    }
+
+    It 'the guard refuses after an allow: the label goes, and the command goes' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        $script:rdRefuse = $true
+        $null = Invoke-SfReadyRun $g
+        $g.issues['7'].labels | Should -Not -Contain 'ready-to-merge'
+        (Get-SfStatusDoc $g).ownerMerge | Should -BeNullOrEmpty
+        (Get-SfStatusDoc $g).reason | Should -BeLike 'The guard refused the merge. CI result on main:*'
+    }
+
+    It 'a label that somebody set by hand merges nothing: the guard refuses, no merge call goes out, and the run takes the label off' {
+        $g = New-SfReadyGitHub -More 'ready-to-merge'
+        Use-SfReadyGitHub $g
+        $script:rdRefuse = $true
+        $null = Invoke-SfReadyRun $g
+        Assert-SfNothingMerged $g
+        $g.issues['7'].labels | Should -Not -Contain 'ready-to-merge'
+        $g.issues['7'].labels | Should -Not -Contain 'factory:merged'
+        (Get-SfStatusDoc $g).ownerMerge | Should -BeNullOrEmpty
+    }
+
+    It 'a label set by hand on a job at <State> comes off' -ForEach @(@{ State = 'merged' }, @{ State = 'stopped' }) {
+        $g = New-SfReadyGitHub
+        $g.issues['7'].labels.Clear()
+        foreach ($l in "factory:$State", 'round:1', "worker:$script:pcBuilder", 'ready-to-merge') { $g.issues['7'].labels.Add($l) }
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        Get-SfLabelsSorted $g | Should -BeExactly "factory:$State,round:1,worker:$script:pcBuilder"
+    }
+
+    It 'the pull request is merged by another hand: the label goes before Merged is added' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        $g.pulls[0].state = 'closed'
+        $g.pulls[0].merged_at = '2026-11-29T12:00:00Z'
+        $from = $g.calls.Count
+        $null = Invoke-SfReadyRun $g
+        @(Get-SfReadyWrites $g $from)[0..2] | Should -Be @('DELETE 7/labels/ready-to-merge', 'POST 7/labels', 'DELETE 7/labels/factory:ci')
+        Get-SfLabelsSorted $g | Should -BeExactly "factory:merged,round:1,worker:$script:pcBuilder"
+        (Get-SfStatusDoc $g).ownerMerge | Should -BeNullOrEmpty
+    }
+
+    It 'the factory merges by itself: the owner gets no label, also when the merge command is the way (comment lock)' {
+        $g = New-SfReadyGitHub -Settings { param($s) $s.factoryMergesByItself = $true; $s.mergeCall = 'merge-workflow' }
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        (Get-SfStatusDoc $g).ownerMerge.commit | Should -BeExactly $script:rdHead1
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+    }
+
+    It 'a start label that no worker needs goes first, so the new label starts no session' {
+        $g = New-SfReadyGitHub -More 'start:reviewer'
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        Get-SfReadyWrites $g | Should -Be @('DELETE 7/labels/start:reviewer', 'POST 7/comments', 'POST 7/labels')
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+        @($g.sessions).Count | Should -Be 0
+    }
+
+    It 'a start label that GitHub does not remove: the new label is not added, no session starts, and the next run does both' {
+        $g = New-SfReadyGitHub -More 'start:reviewer'
+        $g.failOn = { param($m, $p) $m -eq 'DELETE' -and $p -like '*start%3Areviewer' }
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        $g.issues['7'].labels | Should -Not -Contain 'ready-to-merge'
+        $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+        (Get-SfStatusDoc $g).ownerMerge.commit | Should -BeExactly $script:rdHead1
+        $g.failOn = $null
+        $null = Invoke-SfReadyRun $g
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+        @($g.sessions).Count | Should -Be 0
+    }
+
+    It 'GitHub refuses the new label: the job does not wait for the owner, the line says so, and the next run tries again' {
+        $g = New-SfReadyGitHub
+        $g.failOn = { param($m, $p) $m -eq 'POST' -and $p -like '*/issues/7/labels' }
+        Use-SfReadyGitHub $g
+        $line = Invoke-SfReadyRun $g
+        $line | Should -BeLike '*The coordinator could not add the label ready-to-merge. The next run tries again.*'
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+        (Get-SfStatusDoc $g).ownerMerge.commit | Should -BeExactly $script:rdHead1
+        $g.failOn = $null
+        $null = Invoke-SfReadyRun $g
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+    }
+
+    It 'GitHub refuses the removal: the step goes on, the line says so, and the next run tries again' {
+        $g = New-SfReadyGitHub -More 'ready-to-merge'
+        $g.failOn = { param($m, $p) $m -eq 'DELETE' -and $p -like '*ready-to-merge' }
+        Use-SfReadyGitHub $g
+        $script:rdRefuse = $true
+        $line = Invoke-SfReadyRun $g
+        $line | Should -BeLike '*The coordinator could not remove the label ready-to-merge. The next run tries again.*'
+        (Get-SfStatusDoc $g).reason | Should -BeLike 'The guard refused the merge. CI result on main:*'
+        $g.failOn = $null
+        $null = Invoke-SfReadyRun $g
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdRefused
+    }
+
+    It 'a run with a failed read changes no label: its one write is the count' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        $null = Invoke-SfReadyRun $g
+        $g.failOn = { param($m, $p) $m -eq 'GET' -and $p -like '*/git/matching-refs/*' }
+        $from = $g.calls.Count
+        $null = Invoke-SfReadyRun $g
+        Get-SfReadyWrites $g $from | Should -Be @("PATCH comments/$((@($g.issues['7'].comments | Where-Object { ([string]$_.body).Contains('software-factory:job-status') })[0]).id)")
+        Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+        $g.failOn = $null
+        $null = Invoke-SfReadyRun $g
+        (Get-SfStatusDoc $g).ownerMerge.commit | Should -BeExactly $script:rdHead1
+    }
+
+    It 'a stop that makes the job wait for the owner takes the label off' {
+        $g = New-SfReadyGitHub -More 'ready-to-merge'
+        Use-SfReadyGitHub $g
+        Mock -ModuleName SoftwareFactory Get-SfMergeProofJson { throw 'the guard could not be asked' }
+        $null = Invoke-SfReadyRun $g
+        $g.issues['7'].labels | Should -Contain 'factory:needs-owner'
+        $g.issues['7'].labels | Should -Not -Contain 'ready-to-merge'
+    }
+
+    It 'with no lock (the GitHub Actions host) the label comes and goes in the same way' {
+        $g = New-SfReadyGitHub
+        Use-SfReadyGitHub $g
+        # The host check has its own tests (SF-ACTIONS-HOST-1).
+        Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+        $g.issues['7'].labels | Should -Contain 'ready-to-merge'
+        $script:rdRefuse = $true
+        $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+        $g.issues['7'].labels | Should -Not -Contain 'ready-to-merge'
+    }
+
+    # The owner's decision: the labels that say "do something now" come off a
+    # finished job ticket, and every other label stays (SF-CLOSED-START-LABEL-1).
+    Context 'the job ticket is closed' {
+        BeforeAll {
+            function Close-SfReadyJob {
+                <# What GitHub does after a merge by hand: the pull request is merged, and "Closes #7" closes the job ticket. #>
+                param($Gh, [switch]$NotMerged)
+                $Gh.pulls[0].state = 'closed'
+                if (-not $NotMerged) { $Gh.pulls[0].merged_at = '2026-11-29T12:00:00Z' }
+                $Gh.issues['7'].state = 'closed'
+            }
+            function Get-SfReadyAllWrites { param($Gh, [int]$From = 0) @($Gh.calls | Select-Object -Skip $From | Where-Object { $_ -notlike 'GET *' } | ForEach-Object { [uri]::UnescapeDataString($_.Replace('repos/contoso/target/issues/', '')) }) }
+        }
+
+        It 'a merge by hand on GitHub: the run of the closed job ticket takes the label off, and changes nothing else' {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            $null = Invoke-SfReadyRun $g
+            Close-SfReadyJob $g
+            $status = Get-SfStatusBody $g
+            $comments = $g.issues['7'].comments.Count
+            $from = $g.calls.Count
+            $line = (Invoke-SfRun).Summary
+            $line | Should -BeLike '*The job ticket is closed. The coordinator removed these labels: ready-to-merge.*'
+            Get-SfReadyAllWrites $g $from | Should -Be @('POST 1/comments', 'DELETE 7/labels/ready-to-merge', 'POST 1/comments') -Because 'a claim, the one removal, a release'
+            (Get-SfLockLines $g)[-1] | Should -BeExactly 'release job 7'
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain -Because 'the other labels stay'
+            Get-SfStatusBody $g | Should -BeExactly $status
+            $g.issues['7'].comments.Count | Should -Be $comments
+            # The event of the removal itself: nothing is left, so no loop.
+            $writes = $g.writes
+            (Invoke-SfRun).Summary | Should -BeLike 'Issue 7 is closed*'
+            $g.writes | Should -Be $writes
+        }
+
+        It 'closed with <Labels> on it: <Gone> goes' -ForEach @(
+            @{ Labels = @('start:builder', 'ready-to-merge'); Gone = @('start:builder', 'ready-to-merge') }
+            @{ Labels = @('start:reviewer', 'start:security-reviewer'); Gone = @('start:reviewer', 'start:security-reviewer') }
+            @{ Labels = @('Ready-To-Merge'); Gone = @('Ready-To-Merge') }
+            @{ Labels = @('start:date', 'bug', 'start:builder'); Gone = @('start:builder') }
+            @{ Labels = @('factory:needs-owner', 'ready-to-merge'); Gone = @('ready-to-merge') }
+        ) {
+            $g = New-SfReadyGitHub -More $Labels
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g -NotMerged
+            $before = @($g.issues['7'].labels)
+            $null = Invoke-SfRun
+            @($g.calls | Where-Object { $_ -like 'DELETE *' } | ForEach-Object { [uri]::UnescapeDataString(($_ -split '/')[-1]) }) | Should -Be $Gone
+            @($g.issues['7'].labels | Sort-Object) | Should -Be @($before | Where-Object { $_ -cnotin $Gone } | Sort-Object)
+            @($g.calls | Where-Object { $_ -like 'POST */issues/7/*' -or $_ -like 'PATCH *' }).Count | Should -Be 0
+            @($g.sessions).Count | Should -Be 0
+        }
+
+        It 'a pull request event that names the closed job ticket does the same' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorPullRequest { @{ number = 11; head = @{ ref = 'factory/job-7'; repo = @{ full_name = 'contoso/target' } }; base = @{ repo = @{ full_name = 'contoso/target' } }; body = 'Closes #7' } }
+            $g.issues['11'] = @{ number = 11; title = 'x'; state = 'closed'; labels = [System.Collections.Generic.List[string]]::new(); comments = [System.Collections.Generic.List[object]]::new(); pull_request = @{ url = 'x' } }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue { @{ number = 11; state = 'closed'; labels = @(); pull_request = @{ url = 'x' } } } -ParameterFilter { $Issue -eq 11 }
+            $null = Invoke-SfRun -Issue '11'
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+        }
+
+        It 'a closed issue that is <What> gets no write' -ForEach @(
+            @{ What = 'no job ticket (no factory label)'; Number = 30; Settings = $null }
+            @{ What = 'the control issue'; Number = 2; Settings = { param($s) $s.controlIssue = 2 } }
+            @{ What = 'the lock issue'; Number = 1; Settings = $null }
+        ) {
+            $g = New-SfReadyGitHub -Settings $Settings
+            if ($Number -ne 1) { Add-SfFakeIssue -Gh $g -Number $Number -Title 'an issue' -Labels @('ready-to-merge', 'start:builder') }
+            else { foreach ($l in 'ready-to-merge', 'start:builder', 'factory:ci') { $g.issues['1'].labels.Add($l) } }
+            if ($Number -eq 2) { $g.issues['2'].labels.Add('factory:release-stop') }
+            $g.issues["$Number"].state = 'closed'
+            Use-SfReadyGitHub $g
+            $null = Invoke-SfRun -Issue "$Number"
+            $g.issues["$Number"].labels | Should -Contain 'ready-to-merge'
+            $g.issues["$Number"].labels | Should -Contain 'start:builder'
+        }
+
+        It 'a read that shows no factory label gives no label to remove: that is no job ticket' {
+            InModuleScope SoftwareFactory {
+                @(Get-SfClosedJobLabel -Labels @('ready-to-merge', 'start:builder', 'bug')).Count | Should -Be 0
+                @(Get-SfClosedJobLabel -Labels @('ready-to-merge', 'start:builder', 'factory:ci')) | Should -Be @('start:builder', 'ready-to-merge')
+            }
+        }
+
+        It 'a pull request event that names another closed pull request with such labels touches neither' {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            $script:rdPr = @{ number = 11; state = 'closed'; labels = @(@{ name = 'factory:ci' }, @{ name = 'ready-to-merge' }); pull_request = @{ url = 'x' } }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorPullRequest { @{ number = 11; head = @{ ref = 'fix'; repo = @{ full_name = 'contoso/target' } }; base = @{ repo = @{ full_name = 'contoso/target' } }; body = 'Closes #12' } }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue { $script:rdPr } -ParameterFilter { $Issue -in 11, 12 }
+            $null = Invoke-SfRun -Issue '11'
+            Get-SfReadyAllWrites $g | Should -BeNullOrEmpty
+        }
+
+        It 'another run removed the labels after the event was read: no claim and no write' {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g -NotMerged
+            $script:rdReads = 0
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue {
+                $script:rdReads++
+                $names = @('factory:ci', 'round:1') + @(if ($script:rdReads -eq 1) { 'ready-to-merge' })
+                @{ number = 7; title = 'SF-READY-1: x'; state = 'closed'; labels = @($names | ForEach-Object { @{ name = $_ } }) }
+            } -ParameterFilter { $Issue -eq 7 }
+            (Invoke-SfRun).Summary | Should -BeLike '*The job ticket is closed. Nothing to do. It posted no claim.*'
+            $script:rdReads | Should -Be 2
+            Get-SfReadyAllWrites $g | Should -BeNullOrEmpty
+        }
+
+        It 'the factory is paused: the labels still go, and no worker starts' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge', 'start:builder'
+            Use-SfReadyGitHub $g
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorPause { [pscustomobject]@{ Paused = $true; Error = $null } }
+            Close-SfReadyJob $g -NotMerged
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+            @(Get-SfStarts $g).Count | Should -Be 0
+        }
+
+        It 'another run holds the lock: the run removes nothing' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorLock { [pscustomobject]@{ Result = 'lost'; LastClaim = [long]0; Reason = $null; Winner = [long]1 } }
+            $null = Invoke-SfRun
+            $g.issues['7'].labels | Should -Contain 'ready-to-merge'
+        }
+
+        It 'the job ticket closes while a run steps it: the next read stops the steps, and the label goes in the same run' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            # After the claim, before the read that decides.
+            $g.afterWrite[$g.writes + 1] = { $script:gh.issues['7'].state = 'closed' }
+            $script:rdRefuse = $true
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain -Because 'no owner label comes on a closed job ticket'
+            @($g.calls | Where-Object { $_ -like 'POST */issues/7/*' }).Count | Should -Be 0
+        }
+
+        It 'lock notes at the limit write no owner label on a closed job ticket' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g
+            Mock -ModuleName SoftwareFactory Get-SfLockNotKnownReport { 'Not known: the lock.' }
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+            (Get-SfLockLines $g)[-1] | Should -BeExactly 'release job 7'
+        }
+
+        It 'a stop of the job writes nothing on a closed job ticket but the removal' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g
+            $stop = InModuleScope SoftwareFactory -Parameters @{ s = $script:settingsText } {
+                param($s)
+                $settings = Read-SfTargetSettings -Json $s
+                $ctx = @{ Repository = 'contoso/target'; Settings = $settings; Sources = @(); TrustedSources = @(); Owners = @(); Registry = $null; MergeCall = 'owner-command'; Posted = @{}; ControlIssue = $null; Limits = (Get-SfCoordinatorLimits); Lock = 'none' }
+                Invoke-SfCoordinatorJobStop -Context $ctx -Job 7 -Reason 'The coordinator could not do a step. The step stopped.'
+            }
+            $stop.Words | Should -Not -BeLike '*waits for the owner*'
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+            @($g.calls | Where-Object { $_ -like 'POST *' }).Count | Should -Be 0
+        }
+
+        It 'GitHub refuses the removal: the line says so, the job does not wait for the owner, and the next event tries again' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge'
+            $g.failOn = { param($m, $p) $m -eq 'DELETE' }
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g
+            (Invoke-SfRun).Summary | Should -BeLike '*The coordinator could not remove each of these labels: ready-to-merge. The next event of the job ticket tries again.*'
+            $g.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $g.failOn = $null
+            $null = Invoke-SfReadyRun $g
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+        }
+
+        It 'with no lock (the GitHub Actions host): the removals are the only writes' {
+            $g = New-SfReadyGitHub -More 'ready-to-merge', 'start:reviewer'
+            Use-SfReadyGitHub $g
+            Mock -ModuleName SoftwareFactory Get-SfCoordinatorHostProblem { $null }
+            Close-SfReadyJob $g
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+            Get-SfReadyAllWrites $g | Should -Be @('DELETE 7/labels/start:reviewer', 'DELETE 7/labels/ready-to-merge')
+        }
+
+        It 'a run that finds the job ticket open again steps it as an open one' {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g -NotMerged
+            $g.issues['7'].labels.Add('ready-to-merge')
+            $g.pulls[0].state = 'open'
+            $g.issues['7'].state = 'open'
+            $null = Invoke-SfRun
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+        }
+
+        It 'a run stops before write <K> of 4 (claim, two removals, release): the next event ends with no such label and no other change' -ForEach @(1..4 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfReadyGitHub -More 'start:reviewer', 'ready-to-merge'
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g
+            $g.killAt = $g.writes + $K
+            $null = Invoke-SfReadyRun $g
+            $g.dead | Should -BeTrue
+            $g.dead = $false; $g.killAt = 0
+            foreach ($i in 1..2) { $null = Invoke-SfReadyRun $g }
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdPlain
+            @($g.calls | Where-Object { $_ -like 'POST */issues/7/*' -or $_ -like 'PATCH *' }).Count | Should -Be 0
+            @($g.sessions).Count | Should -Be 0
+            Assert-SfNothingMerged $g
+        }
+    }
+
+    Context 'kill and resume at every write (hard rule 3)' {
+        It 'the lives have the writes that these tests stop between' {
+            $g = New-SfReadyGitHub -More 'start:reviewer'
+            Use-SfReadyGitHub $g
+            $before = $g.writes
+            $null = Invoke-SfReadyRun $g
+            # claim, start:reviewer remove, status, label add, release.
+            $g.writes - $before | Should -Be 5
+            $script:rdRefuse = $true
+            $before = $g.writes
+            $null = Invoke-SfReadyRun $g
+            # claim, ready-to-merge remove, owner label add, status, release.
+            $g.writes - $before | Should -Be 5
+        }
+
+        It 'the guard allows, and a run stops before write <K>: the job ends ready, with one status comment and no session' -ForEach @(1..5 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfReadyGitHub -More 'start:reviewer'
+            Use-SfReadyGitHub $g
+            $g.killAt = $g.writes + $K
+            $null = Invoke-SfReadyRun $g
+            $g.dead | Should -BeTrue
+            $g.dead = $false; $g.killAt = 0
+            foreach ($i in 1..3) { $null = Invoke-SfReadyRun $g }
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdReady
+            (Get-SfStatusDoc $g).ownerMerge.commit | Should -BeExactly $script:rdHead1
+            @($g.labelAdded | Where-Object { $_ -clike 'ready-to-merge*' }).Count | Should -Be 1
+            @($g.sessions).Count | Should -Be 0
+            # A stop before the release leaves an old claim: the next runs have
+            # nothing to write, so they claim nothing.
+            @(Get-SfLockLines $g)[-1] | Should -BeLike $(if ($K -eq 5) { 'claim job 7 token *' } else { 'release job 7' })
+            Assert-SfNothingMerged $g
+        }
+
+        It 'the guard refuses after an allow, and a run stops before write <K>: the label and the command are gone' -ForEach @(1..5 | ForEach-Object { @{ K = $_ } }) {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            $null = Invoke-SfReadyRun $g
+            $script:rdRefuse = $true
+            $g.killAt = $g.writes + $K
+            $null = Invoke-SfReadyRun $g
+            $g.dead | Should -BeTrue
+            $g.dead = $false; $g.killAt = 0
+            foreach ($i in 1..3) { $null = Invoke-SfReadyRun $g }
+            Get-SfLabelsSorted $g | Should -BeExactly $script:rdRefused
+            (Get-SfStatusDoc $g).ownerMerge | Should -BeNullOrEmpty
+            # A stop before the release leaves an old claim: the next runs have
+            # nothing to write, so they claim nothing.
+            @(Get-SfLockLines $g)[-1] | Should -BeLike $(if ($K -eq 5) { 'claim job 7 token *' } else { 'release job 7' })
+            Assert-SfNothingMerged $g
         }
     }
 }

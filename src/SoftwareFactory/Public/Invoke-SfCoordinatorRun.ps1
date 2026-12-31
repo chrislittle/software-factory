@@ -28,11 +28,14 @@ function Invoke-SfCoordinatorRun {
           Not known, nothing to do;
         - the lock issue: nothing to do, also when it is the control issue
           and the run uses the comment lock;
-        - a closed issue: nothing to do (the hourly run reads open issues
-          only, and so does an event);
+        - a closed job ticket: the run removes its start labels and the label
+          ready-to-merge, and changes nothing else (SF-CLOSED-START-LABEL-1).
+          The hourly run reads open issues only;
+        - any other closed issue: nothing to do;
         - a pull request: the run steps only the job the pull request names,
           by its head branch factory/job-<n> or a "Closes #<n>" line
-          (Get-SfPullRequestJobNumber), when it is an open job ticket; a pull
+          (Get-SfPullRequestJobNumber), when it is an open job ticket. A closed
+          one gets only the removal above; a pull
           request that names none steps nothing (SF-COORDINATOR-EVENTS-1);
         - an issue with no factory: state label: nothing to do;
         - a job ticket: the run steps that job;
@@ -136,6 +139,9 @@ function Invoke-SfCoordinatorRun {
     # An open job ticket, read as GitHub gives it: the one test for the job
     # an issue event names and for each job a pull request names.
     $isOpenJob = { param($doc) $doc -is [System.Collections.IDictionary] -and $doc['state'] -ceq 'open' -and (Test-SfAppJobIssue -Issue $doc) }
+    # A closed job ticket with a label to take off (ClosedJob.ps1). It takes
+    # the lock and reads again in the same way as an open one.
+    $isClosedJob = { param($doc) $doc -is [System.Collections.IDictionary] -and $doc['state'] -ceq 'closed' -and (Test-SfAppJobIssue -Issue $doc) -and @(Get-SfClosedJobLabel -Labels (Get-SfAppLabelName -Issue $doc)).Count }
     $unreadWords = ''
     $intakeWords = ''
     # The end of the pause wakes the jobs (design section 14.2;
@@ -193,7 +199,7 @@ function Invoke-SfCoordinatorRun {
                 # A named issue that cannot be read is Not known, never "no
                 # job": the run says so, and the hourly run reaches it.
                 try { $doc = Read-SfCoordinatorIssue -Repository $Repository -Issue $named } catch { $unread.Add($named); continue }
-                if (& $isOpenJob $doc) { $jobs.Add($named) }
+                if ((& $isOpenJob $doc) -or (& $isClosedJob $doc)) { $jobs.Add($named) }
             }
             $unreadWords = $(if ($unread.Count) { " Not known: the coordinator could not read issue $($unread -join ' or ')." } else { '' }) + $capWords
             if (-not $jobs.Count) {
@@ -201,6 +207,7 @@ function Invoke-SfCoordinatorRun {
                 return (& $done "Pull request $number names no job ticket. Nothing to do.$capWords")
             }
         }
+        elseif (& $isClosedJob $one) { $jobs = @($number) }
         elseif ($one -isnot [System.Collections.IDictionary] -or $one['state'] -cne 'open') { return (& $done "Issue $number is closed, or its state is not known. Nothing to do.") }
         elseif (-not (& $isOpenJob $one)) { return (& $done "Issue $number is not a job ticket. Nothing to do.") }
         else { $jobs = @($number) }

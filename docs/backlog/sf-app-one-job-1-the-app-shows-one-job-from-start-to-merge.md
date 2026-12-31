@@ -115,11 +115,6 @@ nothing. What was found, and what was done:
 | Two pages or two targets use twice as many requests | The design says the scope: one page of one `Start-SfApp` for one target. No part counts the whole account |
 | The history was longer than the approved picture | A worker that ended has one row, its end. A worker with no end has one row, its start |
 
-The step bar and The worker now still read `ownerMerge` themselves. When
-SF-READY-TO-MERGE-1 is on main, they use its check of the head commit. That
-check finds the pull request by `Closes #<n>`, so it must then use the job's
-own pull request too.
-
 **Mutation checks of round 2.** 102 applied in the page and 31 in the module,
 each one caught. The page run holds the 57 of the first run again. Two
 passed at first. One got a new test. The other was a check that could change
@@ -132,6 +127,21 @@ wrong and names the Problems tab. The app also said nothing about the claim of a
 worker on the PC, because its comment said that the PC writes none. The PC does,
 so the app now says when no session took that work yet. Mutation checks: 14
 applied, 14 caught.
+
+**Joined with SF-READY-TO-MERGE-1.** Its branch is merged into this one.
+
+- The step bar and The worker now use its check of the merge command. A command
+  for an older commit, or for a merged pull request, waits for nobody.
+- That check now uses the job's own pull request. Before, it took each one that
+  said `Closes #<n>`.
+- `waitsForYou` is the one answer on each screen. A closed job ticket never
+  waits for the owner, also not in the filter of the Backlog.
+- The box with the copy button is directly below the step bar.
+- After the merge, The worker now says that the pull request merged.
+- The demo shows one job that is ready to merge, with its history.
+
+Mutation checks of the join: MUTN applied, MUTN caught. A headless browser showed
+the panel of a ready job at 1300 pixels.
 
 **Not measured.** The session line in a real cloud session. A read of a real
 target by the page itself, and its count of requests.

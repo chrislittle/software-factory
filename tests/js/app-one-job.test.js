@@ -46,11 +46,13 @@ function entryOf(o) {
     settings: { result: 'ok', reason: null, document: null }, registry: { result: 'ok', reason: null, document: REGISTRY },
   };
 }
-const viewOf = o => { const e = entryOf(o); return [app.jobView(e.jobs[0], e.pullRequests), e]; };
+const viewOf = o => { const e = entryOf(o); return [app.jobView(e.jobs[0], e.pullRequests, e.repository), e]; };
+const COMMAND = 'tools/Merge-SfJob.ps1 -Repository contoso/target -Job 11 -PullRequest 12';
+const mergeNow = more => Object.assign({ commit: HEAD, pullRequest: 12, command: COMMAND }, more);
 const panel = (o, demo) => { const [v, e] = viewOf(o); return app.jobDrawerBody(v, e, 'overview', demo === true, NOW); };
 const steps = o => app.stepsOf(viewOf(o)[0]).steps.map(s => s.label + ' ' + s.state);
 const rows = o => { const [v, e] = viewOf(o); return app.historyOf(v, e, NOW); };
-const status = more => Object.assign({ schemaVersion: 5, issue: 11, item: 'LC-1', state: 'ci', round: 2, workType: null, needsOwner: false, reason: 'x' }, more);
+const status = more => Object.assign({ schemaVersion: 6, issue: 11, item: 'LC-1', state: 'ci', round: 2, workType: null, needsOwner: false, reason: 'x' }, more);
 
 /* ---- the step bar ---- */
 
@@ -61,7 +63,10 @@ for (const [name, o, want] of [
   ['review', { labels: ['factory:review', 'round:1'] }, ['Sort done', 'Build done', 'Review now', 'CI next', 'Merge next']],
   ['review that waits for the owner', { labels: ['factory:review', 'round:1', 'factory:needs-owner'] }, ['Sort done', 'Build done', 'Review wait', 'CI next', 'Merge next']],
   ['ci', {}, ['Sort done', 'Build done', 'Review done', 'CI now', 'Merge next']],
-  ['ci, and the merge waits for the owner', { doc: status({ ownerMerge: { commit: HEAD, pullRequest: 12, command: 'x' } }) }, ['Sort done', 'Build done', 'Review done', 'CI done', 'Merge wait']],
+  ['ci, and the merge waits for the owner', { doc: status({ ownerMerge: mergeNow() }) }, ['Sort done', 'Build done', 'Review done', 'CI done', 'Merge wait']],
+  ['ci, with a merge command that is Not known', { doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }, ['Sort done', 'Build done', 'Review done', 'CI wait', 'Merge next']],
+  ['ci, with a merge command for an older commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, ['Sort done', 'Build done', 'Review done', 'CI now', 'Merge next']],
+  ['ci, and the pull request is merged', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, ['Sort done', 'Build done', 'Review done', 'CI now', 'Merge next']],
   ['ci, with a merge that waits for nobody', { doc: status({ ownerMerge: null }) }, ['Sort done', 'Build done', 'Review done', 'CI now', 'Merge next']],
   ['review, with an old merge record', { labels: ['factory:review', 'round:1'], doc: status({ state: 'review', ownerMerge: { commit: HEAD } }) }, ['Sort done', 'Build done', 'Review now', 'CI next', 'Merge next']],
   ['merged', { labels: ['factory:merged'] }, ['Sort done', 'Build done', 'Review done', 'CI done', 'Merge done']],
@@ -71,6 +76,42 @@ for (const [name, o, want] of [
 ]) {
   test('the step bar: ' + name, () => { eq(steps(o), want, 'the steps'); });
 }
+
+test('a job that is ready to merge: the step bar, then the box with the button, then the worker now, then the history', () => {
+  const html = panel({ doc: status({ ownerMerge: mergeNow() }) });
+  const order = ['class="steps"', '<h3>Your action</h3>', 'data-a="copymerge"', '<h3>The worker now</h3>', '<h3>What happened to this job</h3>', '<h3>Now</h3>'].map(x => html.indexOf(x));
+  ok(order.every(i => i > 0), 'each part is there: ' + order);
+  eq(order, order.slice().sort((a, b) => a - b), 'the order');
+  eq(count(html, '<h3>Your action</h3>'), 1, 'one box');
+  ok(/<\/ol><\/div><div class="blk"><h3>Your action/.test(html), 'the box is directly below the step bar');
+});
+
+for (const [name, o, history] of [
+  ['a new commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, null],
+  ['the merge', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, 'Pull request #12 merged.'],
+  ['the merge, with the job at Merged', { merged: '2026-12-30T21:12:00Z', labels: ['factory:merged', 'round:2'], doc: status({ state: 'merged', ownerMerge: null }) }, 'Pull request #12 merged.'],
+]) {
+  test('after ' + name + ', no part says that the merge waits', () => {
+    const [v] = viewOf(o), html = panel(o);
+    eq(app.waitsForYou(v), false, 'the one answer');
+    ok(!html.includes('Your action') && !html.includes('copymerge') && !/waits for you\./.test(text(html).replace('Nothing waits for you.', '')), 'no box and no wait');
+    ok(!history || text(html).includes(history), 'the history');
+  });
+}
+
+test('one answer says if a job waits for you, on each screen', () => {
+  const say = o => {
+    const [v, e] = viewOf(o), board = app.boardOf(e);
+    return [app.waitsForYou(v), steps(o).some(s => s.endsWith(' wait')), /The (merge|job) waits for you\./.test(nowPart(panel(o))) || v.open === false && null, app.whereWords(v, e).includes('waits for you'),
+      app.actionsOf(board).length === 1, app.matchJob(v, { workType: 'all', show: 'you', q: '' })];
+  };
+  const L = ['factory:ci', 'round:2'];
+  eq(say({ doc: status({ ownerMerge: mergeNow() }) }), Array(6).fill(true), 'ready to merge');
+  eq(say({ doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }), Array(6).fill(true), 'a merge command that is Not known');
+  eq(say({ labels: L.concat('factory:needs-owner') }), Array(6).fill(true), 'the label');
+  eq(say({ doc: status({ ownerMerge: null }) }), Array(6).fill(false), 'nothing');
+  eq(say({ labels: L.concat('factory:needs-owner'), open: false }), [false, false, null, false, false, false], 'a closed job ticket');
+});
 
 test('the step bar names the present step for a screen reader, and says Not known when no step is known', () => {
   const html = panel({ labels: ['factory:review', 'round:1', 'factory:needs-owner'] });
@@ -116,7 +157,10 @@ for (const [name, o, want, not] of [
   ['with records that are not known', { labels: ['factory:building', 'round:1'], events: null }, 'Not known The app does not know if a worker runs.', 'No worker runs now'],
   ['none', { doc: status({ ownerMerge: null }) }, 'No worker runs now. The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'works since'],
   ['none, and the job waits for the owner', { labels: ['factory:ci', 'round:2', 'factory:needs-owner'] }, 'The job waits for you.', 'Nothing waits'],
-  ['none, and the merge waits for the owner', { doc: status({ ownerMerge: { commit: HEAD } }) }, 'The merge waits for you.', 'Nothing waits'],
+  ['none, and the merge waits for the owner', { doc: status({ ownerMerge: mergeNow() }) }, 'No worker runs now. The merge waits for you.', 'Nothing waits'],
+  ['none, and the merge command is Not known', { doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }, 'No worker runs now. The job waits for you.', 'The merge waits'],
+  ['none, after a new commit', { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }, 'The job waits for its CI result and for the checks of the merge. Nothing waits for you.', 'The merge waits'],
+  ['none, after the merge', { merged: '2026-12-30T21:12:00Z', doc: status({ ownerMerge: mergeNow() }) }, 'The pull request merged. The coordinator does the next step when it runs. Nothing waits for you.', 'CI result'],
 ]) {
   test('the worker now, ' + name, () => {
     const words = nowPart(panel(o));

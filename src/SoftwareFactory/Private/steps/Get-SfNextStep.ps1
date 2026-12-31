@@ -229,6 +229,11 @@ function Build-SfNextStepResult {
         the status comment first too, and with -OwnerFlag (past its limit) the
         needs-owner label after it: a stop between the two keeps the count and
         the reason with the two commits (SF-GUARD-STALE-LOOP-1).
+
+        -OwnerMerge is the merge command that the owner runs now (design
+        section 4; SF-READY-TO-MERGE-1). One step gives it: the allow of the
+        guard when the owner makes the merge call. Each other step writes
+        null, so an old command never stays in the status comment.
     #>
     [CmdletBinding()]
     param(
@@ -239,6 +244,7 @@ function Build-SfNextStepResult {
         [string]$State,
         [int]$Round,
         [AllowNull()][object]$Merge = $null,
+        [AllowNull()][System.Collections.IDictionary]$OwnerMerge = $null,
         [AllowNull()][System.Collections.IDictionary]$BaseStatus = $null,
         [switch]$OwnerFlag
     )
@@ -287,7 +293,7 @@ function Build-SfNextStepResult {
         $sv = Get-SfVerdictOnCommit -Verdicts $Context.verdicts -Kind 'security-reviewer' -Commit $head
         $ci = Get-SfCiResultOnCommit -Runs $Context.ciRuns -Commit $head
         $doc = [ordered]@{
-            schemaVersion = 5
+            schemaVersion = 6
             issue         = $Context.issue
             item          = $Context.item
             state         = $State
@@ -302,6 +308,7 @@ function Build-SfNextStepResult {
             failedReadSince = $Context['failedReadSince']
             readWaitAt    = $Context['readWaitAt']
             staleHead     = $Context['staleHead']
+            ownerMerge    = $OwnerMerge
             reason        = $Reason
             # What "done" means, as the status comment had it: the first
             # answer of the decider stays (design section 4; SF-DONE-MEANS-1).
@@ -1538,9 +1545,11 @@ function Get-SfNextStep {
                 if ($repoName -cnotmatch '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$' -or ($prNumber -isnot [int] -and $prNumber -isnot [long]) -or $prNumber -lt 1) {
                     return (& $notKnown 'Not known: the coordinator could not name the repository and the pull request for the merge command.')
                 }
+                # The same command as data, for the app (SF-READY-TO-MERGE-1).
+                $command = "tools/Merge-SfJob.ps1 -Repository $repoName -Job $($Job['issue']) -PullRequest $prNumber"
                 return (Build-SfNextStepResult -Context $ctx -Step 'wait' `
-                        -Reason ("The guard allowed the merge at commit $branchHead. The owner makes the merge call with the merge command. " +
-                            "Run: tools/Merge-SfJob.ps1 -Repository $repoName -Job $($Job['issue']) -PullRequest $prNumber"))
+                        -Reason "The guard allowed the merge at commit $branchHead. The owner makes the merge call with the merge command. Run: $command" `
+                        -OwnerMerge ([ordered]@{ commit = $branchHead; pullRequest = [long]$prNumber; command = $command }))
             }
             if ($Job['mergeCall'] -ceq 'merge-workflow') {
                 # SF-MERGE-WORKFLOW-1 (design section 5, The merge identity):

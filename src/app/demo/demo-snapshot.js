@@ -38,6 +38,195 @@ window.SF_DEMO_SNAPSHOT = {
       },
       "jobs": [
         {
+          "issue": 113,
+          "title": "EX-IMPORT-3: The readme names the input file of the import step",
+          "link": "https://github.com/contoso/example-app/issues/113",
+          "open": true,
+          "labels": [
+            "factory:ci",
+            "worker:copilot-cli-pc-builder",
+            "round:1",
+            "ready-to-merge"
+          ],
+          "updatedAt": "2026-11-28T11:40:00Z",
+          "status": {
+            "result": "ok",
+            "document": {
+              "schemaVersion": 6,
+              "issue": 113,
+              "item": "EX-IMPORT-3",
+              "state": "ci",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "ciRunners": "fixed",
+              "review": {
+                "verdict": "ship",
+                "commit": "1010101010101010101010101010101010101010",
+                "link": "https://github.com/contoso/example-app/issues/113#issuecomment-11301"
+              },
+              "security": {
+                "needed": false,
+                "verdict": "none",
+                "commit": null,
+                "link": null
+              },
+              "ciResult": {
+                "result": "passed",
+                "commit": "1010101010101010101010101010101010101010",
+                "link": "https://github.com/contoso/example-app/actions/runs/7113"
+              },
+              "needsOwner": false,
+              "failedReadRuns": 0,
+              "failedReadSince": null,
+              "readWaitAt": null,
+              "staleHead": null,
+              "ownerMerge": {
+                "commit": "1010101010101010101010101010101010101010",
+                "pullRequest": 131,
+                "command": "tools/Merge-SfJob.ps1 -Repository contoso/example-app -Job 113 -PullRequest 131"
+              },
+              "reason": "The guard allowed the merge at commit 1010101010101010101010101010101010101010. The owner makes the merge call with the merge command. Run: tools/Merge-SfJob.ps1 -Repository contoso/example-app -Job 113 -PullRequest 131",
+              "doneMeans": {
+                "answer": "none",
+                "sentences": []
+              },
+              "merge": null
+            },
+            "reason": null,
+            "commentLink": "https://github.com/contoso/example-app/issues/113#issuecomment-11300",
+            "updatedAt": "2026-11-28T11:40:00Z"
+          },
+          "events": [
+            {
+              "kind": "sorted",
+              "at": "2026-11-28T11:17:55Z",
+              "worker": "decider",
+              "round": null,
+              "workType": null,
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": {
+                "intake": "eligible",
+                "scope": "one-job",
+                "complexity": "simple",
+                "risk": "risky"
+              }
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:19:00Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:19:30Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": "2026-11-28T11:19:00Z",
+              "commit": null,
+              "tests": null,
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "ended",
+              "at": "2026-11-28T11:26:50Z",
+              "worker": "builder",
+              "round": 1,
+              "workType": "copilot-cli-pc-builder",
+              "state": null,
+              "result": "finished",
+              "verdict": null,
+              "startedAt": "2026-11-28T11:19:00Z",
+              "commit": null,
+              "tests": "passed. The test command of the repository ran 43 tests.",
+              "session": null,
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "started",
+              "at": "2026-11-28T11:27:55Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": "finished",
+              "result": null,
+              "verdict": null,
+              "startedAt": null,
+              "commit": "1010101010101010101010101010101010101010",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example113R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "claimed",
+              "at": "2026-11-28T11:28:25Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": null,
+              "startedAt": "2026-11-28T11:27:55Z",
+              "commit": null,
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example113R1",
+              "findings": null,
+              "facts": null
+            },
+            {
+              "kind": "verdict",
+              "at": "2026-11-28T11:32:05Z",
+              "worker": "reviewer",
+              "round": 1,
+              "workType": "claude-cloud-reviewer",
+              "state": null,
+              "result": null,
+              "verdict": "SHIP",
+              "startedAt": "2026-11-28T11:27:55Z",
+              "commit": "1010101010101010101010101010101010101010",
+              "tests": null,
+              "session": "https://claude.ai/code/session_Example113R1",
+              "findings": [
+                {
+                  "impact": "Low",
+                  "text": "One comment in the test file is not correct any more.",
+                  "part": "note"
+                }
+              ],
+              "facts": null
+            }
+          ],
+          "pullRequest": {
+            "result": "one",
+            "number": 131
+          }
+        },
+        {
           "issue": 112,
           "title": "EX-EXPORT-4: Split the export item into three parts",
           "link": "https://github.com/contoso/example-app/issues/112",
@@ -51,7 +240,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 112,
               "item": "EX-EXPORT-4",
               "state": "to-sort",
@@ -79,6 +268,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The decider is not sure which work type takes the item. The job waits for the owner.",
               "doneMeans": {
                 "answer": "none",
@@ -213,7 +403,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 110,
               "item": "EX-IMPORT-2",
               "state": "review",
@@ -241,6 +431,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The reviewer reads the head commit.",
               "doneMeans": {
                 "answer": "none",
@@ -375,7 +566,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 109,
               "item": "EX-SAMPLE-1",
               "state": "ci",
@@ -403,6 +594,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "CI result failed in round 3 of 3. No round 4 starts. The job waits for the owner.",
               "doneMeans": {
                 "answer": "none",
@@ -774,7 +966,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 108,
               "item": "EX-RELEASE-2",
               "state": "review",
@@ -802,6 +994,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The item changes a workflow file, so the owner runs a branch scan.",
               "doneMeans": {
                 "answer": "none",
@@ -1005,7 +1198,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 107,
               "item": "EX-TEST-3",
               "state": "ci",
@@ -1033,6 +1226,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "CI result failed on the head commit. The coordinator sends the job back to the builder for round 3.",
               "doneMeans": {
                 "answer": "none",
@@ -1296,7 +1490,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 106,
               "item": "EX-OUTPUT-1",
               "state": "review",
@@ -1324,6 +1518,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The security reviewer reads the head commit.",
               "doneMeans": {
                 "answer": "none",
@@ -1511,7 +1706,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 105,
               "item": "EX-SETTINGS-2",
               "state": "building",
@@ -1539,6 +1734,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The reviewer asked for a fix. The builder works on round 2.",
               "doneMeans": {
                 "answer": "none",
@@ -1763,7 +1959,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 104,
               "item": "EX-HELP-1",
               "state": "building",
@@ -1791,6 +1987,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The builder started on round 1.",
               "doneMeans": {
                 "answer": "none",
@@ -1878,7 +2075,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 103,
               "item": "EX-REPORT-1",
               "state": "building",
@@ -1906,6 +2103,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The builder started on round 1.",
               "doneMeans": {
                 "answer": "none",
@@ -1991,7 +2189,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 102,
               "item": "EX-LOG-1",
               "state": "ready",
@@ -2019,6 +2217,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The job waits for a free builder slot.",
               "doneMeans": {
                 "answer": "none",
@@ -2094,7 +2293,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 99,
               "item": "EX-ARCHIVE-1",
               "state": "review",
@@ -2122,6 +2321,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The reviewer reads the head commit.",
               "doneMeans": {
                 "answer": "none",
@@ -2255,7 +2455,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 98,
               "item": "EX-CONFIG-1",
               "state": "merged",
@@ -2283,6 +2483,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The guard found every proof. The pull request is merged at commit bbbbbbb.",
               "doneMeans": {
                 "answer": "none",
@@ -2547,7 +2748,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 97,
               "item": "EX-EXPORT-1",
               "state": "stopped",
@@ -2575,6 +2776,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The owner stopped the job. Another item replaces it.",
               "doneMeans": {
                 "answer": "none",
@@ -2606,7 +2808,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 96,
               "item": "EX-README-1",
               "state": "merged",
@@ -2634,6 +2836,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The guard found every proof. The pull request is merged at commit ccccccc.",
               "doneMeans": {
                 "answer": "none",
@@ -2794,7 +2997,7 @@ window.SF_DEMO_SNAPSHOT = {
           "status": {
             "result": "ok",
             "document": {
-              "schemaVersion": 5,
+              "schemaVersion": 6,
               "issue": 95,
               "item": "EX-DATE-1",
               "state": "merged",
@@ -2822,6 +3025,7 @@ window.SF_DEMO_SNAPSHOT = {
               "failedReadSince": null,
               "readWaitAt": null,
               "staleHead": null,
+              "ownerMerge": null,
               "reason": "The guard found every proof. The pull request is merged at commit ddddddd.",
               "doneMeans": {
                 "answer": "none",
@@ -3018,6 +3222,27 @@ window.SF_DEMO_SNAPSHOT = {
       ],
       "leftOutIssues": [],
       "pullRequests": [
+        {
+          "number": 131,
+          "title": "EX-IMPORT-3: the readme names the input file of the import step",
+          "link": "https://github.com/contoso/example-app/pull/131",
+          "state": "open",
+          "draft": false,
+          "headCommit": "1010101010101010101010101010101010101010",
+          "closesIssues": [
+            113
+          ],
+          "mergedAt": null,
+          "ciResultRuns": [
+            {
+              "status": "completed",
+              "conclusion": "success",
+              "commit": "1010101010101010101010101010101010101010",
+              "link": "https://github.com/contoso/example-app/actions/runs/7113",
+              "completedAt": "2026-11-28T11:39:00Z"
+            }
+          ]
+        },
         {
           "number": 130,
           "title": "EX-SAMPLE-1: the sample script checks its input file",

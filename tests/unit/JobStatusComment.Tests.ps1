@@ -68,12 +68,13 @@ Describe 'job status comment: the writer' {
         @{ What = 'merged with no merge'; Change = { param($d) $d.state = 'merged' } }
         @{ What = 'a missing field';      Change = { param($d) $d.Remove('ciResult') } }
         @{ What = 'schema version 1';     Change = { param($d) $d.schemaVersion = 1 } }
-        # Changed on purpose by SF-GUARD-STALE-LOOP-1: the writer writes
-        # version 5 now, so versions 4 and 6 are refused too.
+        # Changed on purpose by SF-READY-TO-MERGE-1: the writer writes
+        # version 6 now, so versions 5 and 7 are refused too.
         @{ What = 'schema version 2';     Change = { param($d) $d.schemaVersion = 2 } }
         @{ What = 'schema version 3';     Change = { param($d) $d.schemaVersion = 3 } }
         @{ What = 'schema version 4';     Change = { param($d) $d.schemaVersion = 4 } }
-        @{ What = 'schema version 6';     Change = { param($d) $d.schemaVersion = 6 } }
+        @{ What = 'schema version 5';     Change = { param($d) $d.schemaVersion = 5 } }
+        @{ What = 'schema version 7';     Change = { param($d) $d.schemaVersion = 7 } }
         @{ What = 'no stale head field';  Change = { param($d) $d.Remove('staleHead') } }
         @{ What = 'a stale head with no time';       Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 1; since = $null } } }
         @{ What = 'a stale head of 0 runs';          Change = { param($d) $d.staleHead = [ordered]@{ jobCommit = '1' * 40; guardCommit = '2' * 40; runs = 0; since = '2026-12-24T10:00:00Z' } } }
@@ -145,13 +146,15 @@ Describe 'job status comment: the reader' {
         @{ What = 'broken JSON';            Body = 'JSON:{"schemaVersion": 1,';                               Want = '*not valid JSON*' }
         @{ What = 'a JSON array';           Body = 'JSON:[1,2]';                                              Want = '*not one JSON object*' }
         @{ What = 'no schemaVersion';       Body = 'JSON:{"state":"ready"}';                                  Want = '*schema version*' }
-        @{ What = 'schemaVersion 6';        Body = 'V6';                                                      Want = '*schema version 6*' }
+        @{ What = 'schemaVersion 7';        Body = 'V7';                                                      Want = '*schema version 7*' }
+        @{ What = 'version 5 with a merge command'; Body = 'V5OWNER';                                         Want = '*version 5*ownerMerge*version 6*' }
+        @{ What = 'version 1 with a merge command'; Body = 'V1OWNER';                                         Want = '*version 1*ownerMerge*version 6*' }
         @{ What = 'version 4 with a stale head'; Body = 'V4STALE';                                            Want = '*version 4*staleHead*version 5*' }
         @{ What = 'version 2 with a stale head'; Body = 'V2STALE';                                            Want = '*version 2*staleHead*version 5*' }
         @{ What = 'version 3 with a time';  Body = 'V3TIME';                                                  Want = '*version 3*failedReadSince*version 4*' }
         @{ What = 'version 3 with a mark';  Body = 'V3MARK';                                                  Want = '*version 3*readWaitAt*version 4*' }
         @{ What = 'version 1 with a count'; Body = 'V1COUNT';                                                 Want = '*version 1*failedReadRuns*' }
-        @{ What = 'version 5 with no count'; Body = 'V3NOCOUNT';                                              Want = '*does not match the job-status schema*' }
+        @{ What = 'version 6 with no count'; Body = 'V3NOCOUNT';                                              Want = '*does not match the job-status schema*' }
         @{ What = 'schemaVersion "1"';      Body = 'VSTRING';                                                 Want = '*schema version*' }
         @{ What = 'a field the schema refuses'; Body = 'BADSTATE';                                            Want = '*does not match the job-status schema*' }
         @{ What = 'an empty body';          Body = '';                                                        Want = '*no status block*' }
@@ -162,12 +165,14 @@ Describe 'job status comment: the reader' {
             'REVERSED' { "$script:end`n" + '```json' + "`n$script:sampleText`n" + '```' + "`n$script:start" }
             'NOFENCE' { "$script:start`n$script:sampleText`n$script:end" }
             'JSON:*' { New-SfBody $Body.Substring(5) }
-            'V4STALE' { $good.schemaVersion = 4; New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V2STALE' { $good.schemaVersion = 2; foreach ($k in 'doneMeans', 'failedReadSince', 'readWaitAt') { $good.Remove($k) }; New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V6' { $good.schemaVersion = 6; New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V3TIME' { $good.schemaVersion = 3; $good.Remove('staleHead'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V3MARK' { $good.schemaVersion = 3; $good.Remove('staleHead'); $good.Remove('failedReadSince'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
-            'V1COUNT' { $good.schemaVersion = 1; $good.Remove('staleHead'); $good.Remove('doneMeans'); $good.Remove('failedReadSince'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V4STALE' { $good.schemaVersion = 4; $good.Remove('ownerMerge'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V2STALE' { $good.schemaVersion = 2; foreach ($k in 'doneMeans', 'failedReadSince', 'readWaitAt', 'ownerMerge') { $good.Remove($k) }; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V5OWNER' { $good.schemaVersion = 5; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V1OWNER' { $good.schemaVersion = 1; foreach ($k in 'staleHead', 'doneMeans', 'failedReadSince', 'readWaitAt', 'failedReadRuns') { $good.Remove($k) }; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V7' { $good.schemaVersion = 7; New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3TIME' { $good.schemaVersion = 3; $good.Remove('staleHead'); $good.Remove('ownerMerge'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V3MARK' { $good.schemaVersion = 3; $good.Remove('staleHead'); $good.Remove('ownerMerge'); $good.Remove('failedReadSince'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
+            'V1COUNT' { $good.schemaVersion = 1; $good.Remove('staleHead'); $good.Remove('ownerMerge'); $good.Remove('doneMeans'); $good.Remove('failedReadSince'); $good.Remove('readWaitAt'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'V3NOCOUNT' { $good.Remove('failedReadRuns'); New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'VSTRING' { $good.schemaVersion = '1'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
             'BADSTATE' { $good.state = 'flying'; New-SfBody ($good | ConvertTo-Json -Depth 10) }
@@ -180,10 +185,10 @@ Describe 'job status comment: the reader' {
         $r.Reason | Should -BeLike 'Not known:*'
     }
 
-    It 'the not-known reason for an unknown version names the versions this factory reads (version <V>)' -ForEach @(@{ V = 0 }, @{ V = 6 }, @{ V = 7 }) {
+    It 'the not-known reason for an unknown version names the versions this factory reads (version <V>)' -ForEach @(@{ V = 0 }, @{ V = 7 }, @{ V = 8 }) {
         $good = $script:sampleText | ConvertFrom-Json -AsHashtable
         $good.schemaVersion = $V
-        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike "*schema version $V*reads versions 1, 2, 3, 4 and 5*"
+        (Read-SfStatus (New-SfBody ($good | ConvertTo-Json -Depth 10))).Reason | Should -BeLike "*schema version $V*reads versions 1, 2, 3, 4, 5 and 6*"
     }
 }
 
@@ -191,7 +196,7 @@ Describe 'job status comment: version 1 comments (SF-READ-WAIT-1)' {
 
     BeforeAll {
         # A status comment that the coordinator wrote before version 2: the
-        # old sample, kept as a fixture (the samples are version 5 now).
+        # old sample, kept as a fixture (the samples are version 6 now).
         $script:v1Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-1.json'))
     }
 
@@ -253,7 +258,7 @@ Describe 'job status comment: version 3 comments and the two times (SF-READ-WAIT
         $doc.failedReadRuns = 3
         $doc.failedReadSince = '2026-12-24T09:30:00Z'; $doc.readWaitAt = '2026-12-24T12:00:05Z'
         $status = (Read-SfStatus (Write-SfStatus $doc)).Status
-        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion5 -Status $s -Item $s.item }
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion6 -Status $s -Item $s.item }
         $copy.failedReadSince | Should -BeExactly '2026-12-24T09:30:00Z'
         $copy.readWaitAt | Should -BeExactly '2026-12-24T12:00:05Z'
         InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Test-SfReadWaitShown -Status $s } | Should -BeTrue
@@ -310,7 +315,7 @@ Describe 'job status comment: version 4 comments and the stale head (SF-GUARD-ST
         $status = (Read-SfStatus (Write-SfStatus (New-SfStaleSample))).Status
         $want = '{"jobCommit":"' + ('1' * 40) + '","guardCommit":"' + ('2' * 40) + '","runs":2,"since":"2026-12-24T09:30:00Z"}'
         Get-SfStoredStale $status | ConvertTo-Json -Compress | Should -BeExactly $want
-        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion5 -Status $s -Item $s.item }
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion6 -Status $s -Item $s.item }
         $copy.staleHead | ConvertTo-Json -Compress | Should -BeExactly $want
         { Write-SfStatus $copy } | Should -Not -Throw
     }
@@ -320,12 +325,91 @@ Describe 'job status comment: version 4 comments and the stale head (SF-GUARD-ST
         Get-SfStoredStale $status | Should -BeNullOrEmpty
     }
 
-    It 'a copy of a version <V> document is version 5 with no stale head' -ForEach @(@{ V = 1 }, @{ V = 4 }) {
+    It 'a copy of a version <V> document is version 6 with no stale head' -ForEach @(@{ V = 1 }, @{ V = 4 }) {
         $status = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot "tests/fixtures/job-status/version-$V.json")) | ConvertFrom-Json -AsHashtable
-        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion5 -Status $s -Item $s.item }
-        $copy.schemaVersion | Should -Be 5
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion6 -Status $s -Item $s.item }
+        $copy.schemaVersion | Should -Be 6
         $copy.Contains('staleHead') | Should -BeTrue
         $copy.staleHead | Should -BeNullOrEmpty
+        { Write-SfStatus $copy } | Should -Not -Throw
+    }
+}
+
+Describe 'job status comment: version 5 comments and the merge command of the owner (SF-READY-TO-MERGE-1)' {
+
+    BeforeAll {
+        $script:v5Text = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/job-status/version-5.json'))
+        function New-SfOwnerMerge {
+            <# The field as the step table writes it, with one change for a test. #>
+            param([hashtable]$Change = @{})
+            $m = [ordered]@{ commit = '3' * 40; pullRequest = 11; command = 'tools/Merge-SfJob.ps1 -Repository contoso/target -Job 42 -PullRequest 11' }
+            foreach ($k in $Change.Keys) { if ($null -eq $Change[$k]) { $m.Remove($k) } else { $m[$k] = $Change[$k] } }
+            $m
+        }
+        function New-SfReadyDoc {
+            param([hashtable]$Change = @{})
+            $doc = Get-SfSample
+            $doc.state = 'ci'
+            $doc.ownerMerge = New-SfOwnerMerge $Change
+            $doc
+        }
+    }
+
+    It 'reads a version 5 comment as it is: version 5, every field, no ownerMerge' {
+        $doc = $script:v5Text | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 5
+        $doc.Contains('ownerMerge') | Should -BeFalse
+        $r = Read-SfStatus (New-SfBody $script:v5Text)
+        $r.Result | Should -Be 'ok' -Because $r.Reason
+        ($r.Status | ConvertTo-Json -Depth 10 -Compress) | Should -BeExactly ($doc | ConvertTo-Json -Depth 10 -Compress)
+    }
+
+    It 'a version 5 comment is checked against the schema: a missing staleHead is Not known' {
+        $doc = $script:v5Text | ConvertFrom-Json -AsHashtable
+        $doc.Remove('staleHead')
+        (Read-SfStatus (New-SfBody ($doc | ConvertTo-Json -Depth 10))).Result | Should -Be 'not-known'
+    }
+
+    It 'ownerMerge comes back as it was written' {
+        $doc = New-SfReadyDoc
+        $r = Read-SfStatus (Write-SfStatus $doc)
+        $r.Result | Should -Be 'ok' -Because $r.Reason
+        $r.Status.ownerMerge | ConvertTo-Json -Compress | Should -BeExactly ('{"commit":"' + ('3' * 40) + '","pullRequest":11,"command":"tools/Merge-SfJob.ps1 -Repository contoso/target -Job 42 -PullRequest 11"}')
+    }
+
+    It 'the writer refuses ownerMerge with <What>' -ForEach @(
+        @{ What = 'a short commit';            Change = @{ commit = '3' * 7 } }
+        @{ What = 'no commit';                 Change = @{ commit = $null } }
+        @{ What = 'no pull request';           Change = @{ pullRequest = $null } }
+        @{ What = 'a pull request as text';    Change = @{ pullRequest = '11' } }
+        @{ What = 'pull request 0';            Change = @{ pullRequest = 0 } }
+        @{ What = 'no command';                Change = @{ command = $null } }
+        @{ What = 'another field';             Change = @{ note = 'x' } }
+        @{ What = 'a second command after it'; Change = @{ command = 'tools/Merge-SfJob.ps1 -Repository contoso/target -Job 42 -PullRequest 11; whoami' } }
+        @{ What = 'a command before it';       Change = @{ command = 'whoami; tools/Merge-SfJob.ps1 -Repository contoso/target -Job 42 -PullRequest 11' } }
+        @{ What = 'another tool';              Change = @{ command = 'tools/Other.ps1 -Repository contoso/target -Job 42 -PullRequest 11' } }
+        @{ What = 'one more parameter';        Change = @{ command = 'tools/Merge-SfJob.ps1 -Repository contoso/target -Job 42 -PullRequest 11 -MergeJob' } }
+        @{ What = 'a repository with $()';     Change = @{ command = 'tools/Merge-SfJob.ps1 -Repository contoso/$(x) -Job 42 -PullRequest 11' } }
+    ) {
+        { Write-SfStatus (New-SfReadyDoc $Change) } | Should -Throw '*job-status schema*'
+    }
+
+    It 'the writer refuses ownerMerge when <What>: the merge command would not merge that job' -ForEach @(
+        @{ What = 'the job is at Review';          Change = { param($d) $d.state = 'review' } }
+        @{ What = 'the job waits for the owner';   Change = { param($d) $d.needsOwner = $true } }
+        @{ What = 'the field is missing';          Change = { param($d) $d.Remove('ownerMerge') } }
+    ) {
+        $doc = New-SfReadyDoc
+        & $Change $doc
+        { Write-SfStatus $doc } | Should -Throw '*job-status schema*'
+    }
+
+    It 'a copy of a version <V> document is version 6 with ownerMerge null: a copy is the write of another step' -ForEach @(@{ V = 1 }, @{ V = 5 }, @{ V = 6 }) {
+        $status = if ($V -eq 6) { New-SfReadyDoc } else { [System.IO.File]::ReadAllText((Join-Path $script:repoRoot "tests/fixtures/job-status/version-$V.json")) | ConvertFrom-Json -AsHashtable }
+        $copy = InModuleScope SoftwareFactory -Parameters @{ s = $status } { param($s) Copy-SfStatusAsVersion6 -Status $s -Item $s.item }
+        $copy.schemaVersion | Should -Be 6
+        $copy.Contains('ownerMerge') | Should -BeTrue
+        $copy.ownerMerge | Should -BeNullOrEmpty
         { Write-SfStatus $copy } | Should -Not -Throw
     }
 }

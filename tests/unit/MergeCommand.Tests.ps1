@@ -57,13 +57,15 @@ BeforeAll {
             coordinator wrote before job-status version 2 (SF-READ-WAIT-1) or
             version 3 (SF-DONE-MEANS-1), and -Version 3 one from before version
             4 (SF-READ-WAIT-TIME-1), and -Version 4 one from before version 5
-            (SF-GUARD-STALE-LOOP-1): the writer writes version 5 only, so that
+            (SF-GUARD-STALE-LOOP-1), and -Version 5 one from before version 6
+            (SF-READY-TO-MERGE-1): the writer writes version 6 only, so that
             body is put together here. -DoneMeans is the doneMeans field of a
-            version 3, 4 or 5 comment; the default is the answer none.
+            version 3 to 6 comment; the default is the answer none.
+            -OwnerMerge is the ownerMerge field of a version 6 comment.
         #>
-        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2, 3, 4, 5)][int]$Version = 5, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
+        param([string]$State = 'ci', [int]$Issue = 7, [string]$MergedAt, [ValidateSet(1, 2, 3, 4, 5, 6)][int]$Version = 6, [AllowNull()][System.Collections.IDictionary]$OwnerMerge = $null, [AllowNull()][System.Collections.IDictionary]$DoneMeans = $null)
         $doc = [ordered]@{
-                schemaVersion = 5; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
+                schemaVersion = 6; issue = $Issue; item = 'SB-DURATION-FRACTION-1'; state = $State; round = 1; workType = 'pc-claude'; ciRunners = 'fixed'
                 review        = [ordered]@{ verdict = 'ship'; commit = $script:head; link = $script:reviewLink }
                 security      = [ordered]@{ needed = $false; verdict = 'none'; commit = $null; link = $null }
                 ciResult      = [ordered]@{ result = 'passed'; commit = $script:head; link = $script:prRunLink }
@@ -72,6 +74,7 @@ BeforeAll {
                 failedReadSince = $null
                 readWaitAt    = $null
                 staleHead     = $null
+                ownerMerge    = $OwnerMerge
                 reason        = 'The guard allowed the merge at commit c2f35db. The job waits for the merge call.'
                 doneMeans     = $(if ($null -ne $DoneMeans) { $DoneMeans } else { [ordered]@{ answer = 'none'; sentences = @() } })
                 merge         = $null
@@ -82,9 +85,10 @@ BeforeAll {
             $doc.reason = 'The pull request is merged at commit {0}.' -f $MergedAt.Substring(0, 7)
             $doc.merge = [ordered]@{ commit = $MergedAt; reviewLink = $script:reviewLink; ciRunLink = $script:prRunLink }
         }
-        if ($Version -ne 5) {
+        if ($Version -ne 6) {
             $doc.schemaVersion = $Version
-            $doc.Remove('staleHead')
+            $doc.Remove('ownerMerge')
+            if ($Version -le 4) { $doc.Remove('staleHead') }
             if ($Version -le 3) { $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt') }
             if ($Version -le 2) { $doc.Remove('doneMeans') }
             if ($Version -eq 1) { $doc.Remove('failedReadRuns') }
@@ -337,8 +341,65 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'start:reviewer' }
         $result = Invoke-SfMc
         $result.Outcome | Should -BeExactly 'merged'
-        @($result.Lines) -join '|' | Should -BeLike '*could not remove a start label from the job ticket.|Run the merge command again. It removes the start label and makes no merge call.*'
+        @($result.Lines) -join '|' | Should -BeLike '*could not remove all of these labels from the job ticket: start:reviewer.|Run the merge command again. It removes these labels and makes no merge call.*'
         (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,start:reviewer,worker:pc-claude'
+    }
+
+    # SF-READY-TO-MERGE-1 (design section 4, The label ready-to-merge).
+    It 'the label ready-to-merge goes before Merged is added, and the status comment says no merge command any more' {
+        $world = New-SfMcAnswers -NoStatus
+        $own = [ordered]@{ commit = $script:head; pullRequest = 16; command = 'tools/Merge-SfJob.ps1 -Repository contoso/factory-sandbox -Job 7 -PullRequest 16' }
+        $c = New-SfTestComment -Id $script:statusId -Body (New-SfMcStatusBody -OwnerMerge $own)
+        $c.html_url = 'https://github.com/contoso/factory-sandbox/issues/7#issuecomment-9000000100'
+        $pages = $world[$script:jobKeys.comments]
+        $pages[$pages.Count - 1] = @($pages[$pages.Count - 1]) + $c
+        Use-SfMcWorld -World $world
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('ready-to-merge'))
+        (Get-SfMcStatusDoc).ownerMerge.commit | Should -BeExactly $script:head
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        @($script:writes | ForEach-Object { "$($_.What) $($_.Names)".Trim() }) -join ',' | Should -BeExactly 'merge,remove ready-to-merge,add factory:merged,remove factory:ci,status'
+        (Get-SfMcLabels $script:world) -join ',' | Should -BeExactly 'factory:merged,round:1,worker:pc-claude'
+        $doc = Get-SfMcStatusDoc
+        $doc.schemaVersion | Should -Be 6
+        $doc.Contains('ownerMerge') | Should -BeTrue
+        $doc.ownerMerge | Should -BeNullOrEmpty
+    }
+
+    It 'a label ready-to-merge that is the only thing left on a merged job is removed by a later run, and the run after it changes nothing (SF-READY-TO-MERGE-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('ready-to-merge'))
+        $script:writes.Clear()
+        (Invoke-SfMc).Outcome | Should -BeExactly 'finished'
+        @($script:writes | ForEach-Object { "$($_.What) $($_.Names)".Trim() }) -join ',' | Should -BeExactly 'remove ready-to-merge'
+        (Invoke-SfMc).Outcome | Should -BeExactly 'nothing-to-do'
+    }
+
+    It 'a label ready-to-merge that GitHub does not remove stops no merge record, and the lines name it (SF-READY-TO-MERGE-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        Set-SfMcLabels $script:world (@(Get-SfMcLabels $script:world) + @('ready-to-merge'))
+        Mock -ModuleName SoftwareFactory Set-SfCoordinatorLabels { throw 'GitHub answered HTTP 502 for DELETE.' } -ParameterFilter { @($Remove) -ccontains 'ready-to-merge' }
+        $result = Invoke-SfMc
+        $result.Outcome | Should -BeExactly 'merged'
+        @($result.Lines) -join '|' | Should -BeLike '*could not remove all of these labels from the job ticket: ready-to-merge.|Run the merge command again. It removes these labels and makes no merge call.*'
+        (Get-SfMcStatusDoc).state | Should -BeExactly 'merged'
+    }
+
+    It 'a label ready-to-merge that somebody set by hand merges nothing: the guard refuses, and the command writes nothing (SF-READY-TO-MERGE-1)' {
+        $world = New-SfMcAnswers
+        Set-SfMcLabels $world @('factory:ci', 'round:1', 'worker:pc-claude', 'factory:needs-owner', 'ready-to-merge')
+        (Get-SfMcGuard $world).decision | Should -BeExactly 'refuse'
+        Use-SfMcWorld -World $world
+        $run = Invoke-SfMc
+        $run.Outcome | Should -BeExactly 'refused'
+        $run.Lines[0] | Should -BeExactly 'The guard refused the merge.'
+        $script:writes.Count | Should -Be 0
+    }
+
+    It 'the label ready-to-merge does not have to be there: the guard decides, never the label (SF-READY-TO-MERGE-1)' {
+        Use-SfMcWorld -World (New-SfMcAnswers)
+        (Get-SfMcLabels $script:world) | Should -Not -Contain 'ready-to-merge'
+        (Invoke-SfMc).Outcome | Should -BeExactly 'merged'
     }
 
     It 'writes with the coordinator''s writers, one call each, on the job ticket of the target (SF-MERGE-COMMAND-WRITERS-1)' {
@@ -397,8 +458,8 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
 
     # Changed on purpose by SF-DONE-MEANS-1: the merge command writes version
     # 3 over a comment of version 1 or 2, with the doneMeans answer none. Since
-    # SF-GUARD-STALE-LOOP-1 it writes version 5, over version 4 too.
-    It 'reads a version <Version> status comment (written before version 5) and writes version 5 over it, with the count 0 and the answer none' -ForEach @(
+    # SF-READY-TO-MERGE-1 it writes version 6, over version 5 too.
+    It 'reads a version <Version> status comment (written before version 6) and writes version 6 over it, with the count 0 and the answer none' -ForEach @(
         @{ Version = 1 }
         @{ Version = 2 }
         @{ Version = 3 }
@@ -410,7 +471,7 @@ Describe 'the merge command: an allow merges at exactly the commit the guard all
         $run = Invoke-SfMc
         $run.Outcome | Should -BeExactly 'merged'
         $doc = Get-SfMcStatusDoc
-        $doc.schemaVersion | Should -Be 5
+        $doc.schemaVersion | Should -Be 6
         $doc.failedReadRuns | Should -Be 0
         $doc.failedReadSince | Should -BeNullOrEmpty
         $doc.readWaitAt | Should -BeNullOrEmpty
@@ -1740,7 +1801,7 @@ Describe 'the merge command and a read wait (design section 14.1; SF-READ-WAIT-T
             $c['body'] = & (Get-Module SoftwareFactory) {
                 param($b, $since)
                 $old = (ConvertFrom-SfStatusComment -Body $b).Status
-                $s = Copy-SfStatusAsVersion5 -Status $old -Item $old.item
+                $s = Copy-SfStatusAsVersion6 -Status $old -Item $old.item
                 $s.failedReadRuns = 3; $s.failedReadSince = $since; $s.readWaitAt = '2026-12-24T12:00:00Z'
                 ConvertTo-SfStatusComment -Status $s
             } ([string]$c['body']) $Since

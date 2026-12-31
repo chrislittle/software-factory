@@ -5,9 +5,9 @@
   "description": "The one status comment on a job ticket, as data (design section 4). The coordinator writes it at each step from the step table's output; the coordinator, the guard and the app read it. It sits in the comment body as one fenced json block between the markers <!-- software-factory:job-status --> and <!-- /software-factory:job-status -->. The labels hold the state; this document mirrors them and keeps the results and the links.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "failedReadSince", "readWaitAt", "staleHead", "reason", "doneMeans", "merge"],
+  "required": ["schemaVersion", "issue", "item", "state", "round", "workType", "ciRunners", "review", "security", "ciResult", "needsOwner", "failedReadRuns", "failedReadSince", "readWaitAt", "staleHead", "ownerMerge", "reason", "doneMeans", "merge"],
   "properties": {
-    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). Version 3 added doneMeans (SF-DONE-MEANS-1). Version 4 added failedReadSince and readWaitAt (SF-READ-WAIT-TIME-1). Version 5 added staleHead (SF-GUARD-STALE-LOOP-1). The reader still reads versions 1 to 4: an older document is a version 5 document with failedReadRuns 0, the doneMeans answer none, and null for the two times and for staleHead, where it has no such field.", "const": 5 },
+    "schemaVersion": { "description": "Version 2 added failedReadRuns (SF-READ-WAIT-1). Version 3 added doneMeans (SF-DONE-MEANS-1). Version 4 added failedReadSince and readWaitAt (SF-READ-WAIT-TIME-1). Version 5 added staleHead (SF-GUARD-STALE-LOOP-1). Version 6 added ownerMerge (SF-READY-TO-MERGE-1). The reader still reads versions 1 to 5: an older document is a version 6 document with failedReadRuns 0, the doneMeans answer none, and null for the two times, for staleHead and for ownerMerge, where it has no such field.", "const": 6 },
     "issue": { "description": "The job ticket: the issue number in the target repository.", "type": "integer", "minimum": 1 },
     "item": { "description": "The backlog item ID that the job builds.", "type": "string", "pattern": "^[A-Z][A-Z0-9-]*-[0-9]+$" },
     "state": {
@@ -67,6 +67,17 @@
         "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
       }
     },
+    "ownerMerge": {
+      "description": "The merge command that the owner runs now (design section 4, The label ready-to-merge and the field ownerMerge; SF-READY-TO-MERGE-1). The step table writes it at CI, when the guard allowed the merge at commit and the owner makes the merge call. Each other status write writes null. It counts only while commit is the head commit of the job. It is no proof: the merge command runs the guard again.",
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["commit", "pullRequest", "command"],
+      "properties": {
+        "commit": { "$ref": "#/$defs/commit" },
+        "pullRequest": { "description": "The number of the pull request of the job.", "type": "integer", "minimum": 1, "maximum": 2147483647 },
+        "command": { "description": "The whole merge command, in this one form. A reader that gives it to a person also checks the repository, the job and the pull request in it.", "type": "string", "maxLength": 300, "pattern": "^tools/Merge-SfJob\\.ps1 -Repository [A-Za-z0-9-]+/[A-Za-z0-9._-]+ -Job [1-9][0-9]* -PullRequest [1-9][0-9]*$" }
+      }
+    },
     "reason": { "description": "Plain ASD-STE100 sentences for the owner: what the coordinator did, or why the job waits.", "type": "string", "minLength": 1, "maxLength": 1000 },
     "doneMeans": {
       "description": "What \"done\" means for the job (design section 4, What \"done\" means; SF-DONE-MEANS-1). answer written: two or three plain sentences from the decider, which each worker gets in its start record. answer not-sure: the decider is not sure, or its answer broke a rule; the sentences are the ones it proposed, or none, and no worker gets them. answer none: no decider answered. The first answer stays: each status write copies this field as it was. Text for the verifiers only: the guard never reads it.",
@@ -118,6 +129,10 @@
     {
       "if": { "properties": { "readWaitAt": { "type": "string" } }, "required": ["readWaitAt"] },
       "then": { "properties": { "failedReadRuns": { "const": 3 }, "failedReadSince": { "type": "string" } } }
+    },
+    {
+      "if": { "properties": { "ownerMerge": { "type": "object" } }, "required": ["ownerMerge"] },
+      "then": { "properties": { "state": { "const": "ci" }, "needsOwner": { "const": false } } }
     }
   ],
   "$defs": {

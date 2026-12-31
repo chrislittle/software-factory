@@ -118,7 +118,7 @@ function Find-SfMergeCommandStatusComment {
 
 function New-SfMergeCommandStatus {
     <#
-        The status document of a merged job (schema job-status v5) and its
+        The status document of a merged job (schema job-status v6) and its
         comment body, or Problem (a "Not known:" sentence) when it cannot be
         built. The reason is the step table's own sentence for a merge, so
         the coordinator finds nothing to write again. The count of failed
@@ -181,7 +181,7 @@ function New-SfMergeCommandStatus {
     $ticket = $Answers['jobIssue']
     $title = if ($ticket -is [System.Collections.IDictionary] -and $ticket['title'] -is [string]) { $ticket['title'] } else { $null }
     $doc = [ordered]@{
-        schemaVersion = 5
+        schemaVersion = 6
         issue         = $Issue
         item          = $Existing['item']
         state         = 'merged'
@@ -196,6 +196,8 @@ function New-SfMergeCommandStatus {
         failedReadSince = $null
         readWaitAt    = $null
         staleHead     = $null
+        # Merged: no merge command is left to run (SF-READY-TO-MERGE-1).
+        ownerMerge    = $null
         reason        = ('The pull request is merged at commit {0}.' -f (Get-SfShortCommit $Head))
         doneMeans     = Get-SfStatusDoneMeansField -Status $Existing -Item (Get-SfJobItemId -Title $title) -TitleNotRead:($null -eq $title)
         merge         = [ordered]@{ commit = $Head; reviewLink = $reviewLink; ciRunLink = $ciLink }
@@ -215,9 +217,9 @@ function Get-SfMergeCommandPlan {
         for that proof (schema guard-decision v3), each as a hashtable.
 
         Returns Outcome, Commit, Lines (plain sentences for the owner),
-        AddLabels, RemoveLabels, StatusBody, StatusCommentId and StartLabels
-        (the start labels on the job ticket, to remove before a label is
-        added):
+        AddLabels, RemoveLabels, StatusBody, StatusCommentId and FirstLabels
+        (the start labels and ready-to-merge on the job ticket, to remove
+        before a label is added):
         - merge: make the merge call with Commit, then add and remove the
           labels, then write the status comment;
         - finish: the pull request is merged; only the labels and the status
@@ -262,8 +264,9 @@ function Get-SfMergeCommandPlan {
             AddLabels = @($add); RemoveLabels = @($remove); StatusBody = $body; StatusCommentId = $commentId
             Dispatch = $dispatch
             # No worker of a merged job needs a start label
-            # (SF-CLOUD-WORKER-NOISE-1).
-            StartLabels = @(if ($outcome -cin 'merge', 'finish') { $labelNames | Where-Object { Test-SfStartLabelName -Name $_ } })
+            # (SF-CLOUD-WORKER-NOISE-1), and a merged job is not ready to
+            # merge (SF-READY-TO-MERGE-1). No decision reads either label.
+            FirstLabels = @(if ($outcome -cin 'merge', 'finish') { $labelNames | Where-Object { (Test-SfStartLabelName -Name $_) -or $_ -eq (Get-SfReadyLabelName) } })
         }
     }
     $notKnown = { param($why) & $result 'not-known' @($why, 'Nothing changed.') }
@@ -382,10 +385,11 @@ function Get-SfMergeCommandPlan {
         else {
             $lines.Add('The job ticket has no status comment from the coordinator. The coordinator writes it on its next run.')
         }
-        # A start label that an earlier run could not remove is work too: a
-        # merged job ticket has none (SF-CLOUD-WORKER-NOISE-1).
-        $startLeft = @($labelNames | Where-Object { Test-SfStartLabelName -Name $_ }).Count
-        if (-not $add.Count -and -not $remove.Count -and $null -eq $body -and -not $startLeft) {
+        # A start label or ready-to-merge that an earlier run could not
+        # remove is work too: a merged job ticket has none
+        # (SF-CLOUD-WORKER-NOISE-1; SF-READY-TO-MERGE-1).
+        $firstLeft = @($labelNames | Where-Object { (Test-SfStartLabelName -Name $_) -or $_ -eq (Get-SfReadyLabelName) }).Count
+        if (-not $add.Count -and -not $remove.Count -and $null -eq $body -and -not $firstLeft) {
             $lines.Add('The job is at Merged. Nothing changed.')
             return (& $result 'nothing-to-do' $lines.ToArray() $head)
         }
