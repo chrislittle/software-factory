@@ -113,15 +113,16 @@ function Invoke-SfJobMerge {
 
     # A start label goes before Merged is added: while it is on the job
     # ticket, each added label starts one more session of its cloud task
-    # (design section 7; SF-CLOUD-WORKER-NOISE-1). A removal that fails stops
-    # nothing: the label moves no job.
-    $startLabels = @($plan.StartLabels | Where-Object { $_ })
-    if ($startLabels.Count) {
-        try { Set-SfCoordinatorLabels -Repository $Repository -Issue $Job -Remove $startLabels }
+    # (design section 7; SF-CLOUD-WORKER-NOISE-1). ready-to-merge goes with
+    # them (design section 4; SF-READY-TO-MERGE-1). A removal that fails stops
+    # nothing: these labels move no job.
+    $firstLabels = @($plan.FirstLabels | Where-Object { $_ })
+    if ($firstLabels.Count) {
+        try { Set-SfCoordinatorLabels -Repository $Repository -Issue $Job -Remove $firstLabels }
         catch {
-            Write-Verbose "The merge command could not remove a start label. $($_.Exception.Message)"
-            $lines.Add('Not known: the merge command could not remove a start label from the job ticket.')
-            $lines.Add('Run the merge command again. It removes the start label and makes no merge call.')
+            Write-Verbose "The merge command could not remove a label. $($_.Exception.Message)"
+            $lines.Add("Not known: the merge command could not remove each of these labels from the job ticket: $($firstLabels -join ', ').")
+            $lines.Add('Run the merge command again. It removes what is left and makes no merge call.')
         }
     }
 

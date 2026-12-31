@@ -49,7 +49,7 @@ function Test-SfBootstrapTemplate {
 function Get-SfFactoryLabel {
     <#
         The labels of design section 4 and 4b that do not depend on a job:
-        the states, the job facts (scope, complexity and risk:risky; design
+        the states, ready-to-merge, the job facts (scope, complexity and risk:risky; design
         section 4, The job facts), the priorities, and worker:<key> for each
         builder key given. risk:<path> and round:<n> are made by the step
         that first needs one.
@@ -71,6 +71,9 @@ function Get-SfFactoryLabel {
     # SF-MERGE-PROOF-2). They count only when an owner sets them.
     @{ name = 'factory:paused'; color = 'b60205'; description = 'The owner paused the factory. It counts only on the control issue.' }
     @{ name = 'factory:release-stop'; color = 'b60205'; description = 'Merging stopped for a release. It counts only on the control issue.' }
+    # For the owner's eye in the issue list (SF-READY-TO-MERGE-1). It has no
+    # factory: prefix: each factory: label is a state (Get-SfJobLabelState).
+    @{ name = (Get-SfReadyLabelName); color = '0e8a16'; description = 'The guard allowed the merge. The owner runs the merge command. This label is no proof.' }
     # The job facts (SF-JOB-FACTS-1). The coordinator writes them at intake.
     @{ name = 'scope:one-job'; color = 'c5def5'; description = 'The job is one job. One builder can do it.' }
     @{ name = 'scope:feature'; color = 'c5def5'; description = 'The job is a feature. It needs a design before a builder starts.' }

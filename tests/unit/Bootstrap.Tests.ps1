@@ -186,13 +186,13 @@ Describe 'the bootstrap plan: a new repository' {
     It 'makes every factory label of design section 4, and a worker label for each builder that is on' {
         $names = @($script:plan.Labels | ForEach-Object name)
         foreach ($n in 'factory:to-sort', 'factory:ready', 'factory:building', 'factory:review', 'factory:ci', 'factory:needs-owner', 'factory:merged', 'factory:stopped',
-            'factory:paused', 'factory:release-stop',
+            'factory:paused', 'factory:release-stop', 'ready-to-merge',
             'scope:one-job', 'scope:feature', 'complexity:simple', 'complexity:complex', 'risk:risky',
             'priority:top', 'priority:high', 'priority:normal', 'priority:low',
             'worker:claude-code-pc-builder', 'worker:claude-cloud-builder') {
             $names | Should -Contain $n
         }
-        $names.Count | Should -Be 21
+        $names.Count | Should -Be 22
         # SF-JOB-FACTS-1: the job facts replace the size labels.
         @($names | Where-Object { $_ -like 'size:*' }).Count | Should -Be 0
         $names | Should -Not -Contain 'worker:copilot-coding-agent'
@@ -586,7 +586,7 @@ Describe 'the bootstrap plan: an existing repository with CI and its own backlog
         $names | Should -Not -Contain 'factory:ready'
         $names | Should -Not -Contain 'factory:building'
         $names | Should -Contain 'factory:to-sort'
-        $names.Count | Should -Be 19 -Because "21 factory labels, less the 2 the repository has (SF-JOB-FACTS-1 replaced 3 size labels with 5 job fact labels)"
+        $names.Count | Should -Be 20 -Because "22 factory labels, less the 2 the repository has (SF-JOB-FACTS-1 replaced 3 size labels with 5 job fact labels)"
     }
 
     It 'adds a CI result job to the existing workflow that needs every job, and keeps every line it had' {

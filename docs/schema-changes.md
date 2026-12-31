@@ -9,6 +9,28 @@ The first schemas are `target-settings` (SF-SETTINGS-1), and `merge-proof`
 and `guard-decision` (SF-GUARD-1). Next come SF-STEP-TABLE-1 (`job-status`)
 and SF-REGISTRY-1 (`work-types`).
 
+## job-status v5 -> v6 (2026-12-31, SF-READY-TO-MERGE-1)
+
+**Change.** `schemaVersion` is 6. One new required field, `ownerMerge`: null,
+or the merge command that the owner runs now. It holds `commit` (the commit
+that the guard allowed), `pullRequest` and `command`. The command has one
+form, and the schema refuses any other text. A document with `ownerMerge` must
+have the state `ci` and `needsOwner` false. No other field changed.
+
+**Why.** A job that the guard allowed waits at CI for the owner's merge
+command. Only the text of `reason` said so, and the app cannot read a command
+from a sentence with safety. The step table writes the field on the allow,
+when the owner makes the merge call. Every other status write writes null,
+also the merge command. The field counts only while its commit is the head
+commit of the job. It is no proof: the merge command runs the guard again.
+
+**Old documents.** The reader reads versions 1 to 5 too. An older document has
+no merge command. An older document that holds `ownerMerge` is Not known. The
+next status write is version 6, so a job that waits with a version 5 comment
+gets one write more. The fixture `tests/fixtures/job-status/version-5.json` is
+the sample as it was. The app reads versions 1 to 6. An app from before this
+change shows Not known for a version 6 comment.
+
 ## job-status v4 -> v5 (2026-12-26, SF-GUARD-STALE-LOOP-1)
 
 **Change.** `schemaVersion` is 5. One new required field, `staleHead`: null,

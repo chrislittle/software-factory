@@ -11,6 +11,8 @@
 #      job fresh from GitHub;
 #   3. repair a label change that a stopped run left half done, or run the
 #      step table and do its actions in order through the boundary;
+#      The label ready-to-merge follows the answer of the step table: it goes
+#      before the actions and comes after them (ReadyLabel.ps1);
 #   4. stop at "wait"; a failed action stops the run and the job waits for
 #      the owner with the reason; the step limit does the same. A failed
 #      read is a read wait (design section 14.1; SF-READ-WAIT-1): its one
@@ -652,7 +654,9 @@ function Remove-SfSpentStartLabel {
         A removal that fails never stops the job: the label costs a session
         and moves nothing. The read keeps the list, so the next label write,
         or the next run, tries again. After a removal that worked the list of
-        this read is empty.
+        this read is empty, and its labels are the ones that are left: the
+        label ready-to-merge comes only when no start label is there
+        (SF-READY-TO-MERGE-1).
 
         -All: every start label of the job ticket goes, for the move to
         Merged. No worker of a merged job starts any more.
@@ -664,6 +668,7 @@ function Remove-SfSpentStartLabel {
     try {
         Set-SfCoordinatorLabels -Repository $Context.Repository -Issue $Job -Remove $spent
         $Read.SpentStartLabels = [string[]]@()
+        $Read.Job['labels'] = [string[]]@($Read.Job['labels'] | Where-Object { $spent -cnotcontains $_ })
     }
     catch { return }
 }
@@ -1181,6 +1186,9 @@ function Stop-SfCoordinatorJob {
     foreach ($k in $read.Job.Keys) { $doc[$k] = $read.Job[$k] }
     $doc['stopReason'] = $Reason
     $next = Get-SfNextStep -Job $doc
+    # A job that waits for the owner is not ready to merge
+    # (SF-READY-TO-MERGE-1). A removal that fails is left for the next run.
+    $null = Remove-SfReadyLabel -Context $Context -Job $Job -Change (Get-SfReadyLabelChange -Read $read -Next $next -MergesByItself $Context.Settings.factoryMergesByItself)
     foreach ($a in @($next.Actions)) {
         try {
             Invoke-SfCoordinatorAction -Context $Context -Job $Job -Action $a -Read $read
@@ -1301,6 +1309,10 @@ function Invoke-SfCoordinatorJobRound {
             # A step that writes nothing, beside an old count of failed reads
             # (SF-READ-WAIT-TIME-1) or an old stale head
             # (SF-GUARD-STALE-LOOP-1): the run claims to take it away.
+            # The label ready-to-merge to add or to remove: the run claims
+            # (SF-READY-TO-MERGE-1).
+            $preReady = Get-SfReadyLabelChange -Read $pre -Next $preNext -MergesByItself $Context.Settings.factoryMergesByItself
+            if (@($preReady.Add).Count -or @($preReady.Remove).Count) { $need = $null }
             if ($null -ne $preNext -and $preNext.Step -cnotin 'read-wait', 'stale-head' -and $null -ne (Get-SfReadCountReset -Job $pre.Job -Words $preNext.Reason -EndsOwnerWait:($pre.Job.Contains('noItemNote')))) { $need = $null }
         }
         catch { $need = $null }
@@ -1473,6 +1485,11 @@ function Invoke-SfCoordinatorJobRound {
             break
         }
 
+        # SF-READY-TO-MERGE-1 (design section 4): the label goes before the
+        # other writes of the step, and it comes after them (below). A write
+        # that fails stops no step: its words go in the line of the run.
+        $ready = Get-SfReadyLabelChange -Read $read -Next $next -MergesByItself $Context.Settings.factoryMergesByItself
+        $readyWords = Remove-SfReadyLabel -Context $Context -Job $Job -Change $ready
         $failed = $null
         $started = $false
         $asked = $false
@@ -1523,7 +1540,8 @@ function Invoke-SfCoordinatorJobRound {
         if ($failed) { $outcome = @{ failed = $failed }; break }
         if ($readWait -or $staleHead) { Add-SfRunCounted -Context $Context -Job $Job -Step $next.Step }
         if ($unsaid) { $outcome = "$($next.Reason) Not known: GitHub did not confirm the comment that gives the reason. A later run reads the comments before it writes."; break }
-        if ($next.Wait) { $outcome = "The job waits: $($next.Reason)"; break }
+        $readyWords += Add-SfReadyLabel -Context $Context -Job $Job -Read $read -Change $ready
+        if ($next.Wait) { $outcome = "The job waits: $($next.Reason)$readyWords"; break }
         $steps++
         if ($started) {
             # After a worker start the run does no more steps for this job: a

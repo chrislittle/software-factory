@@ -374,6 +374,50 @@ Describe 'the step table: a merge needs the guard''s allow for the head commit' 
         $out.Status.state | Should -BeExactly 'ci'
         $out.Status.needsOwner | Should -BeFalse
         $out.Status.merge | Should -BeNullOrEmpty
+        # SF-READY-TO-MERGE-1: the same commit and command as data, for the app.
+        $out.Status.ownerMerge | ConvertTo-Json -Compress | Should -BeExactly ('{"commit":"' + $script:C + '","pullRequest":11,"command":"tools/Merge-SfJob.ps1 -Repository contoso/target -Job 7 -PullRequest 11"}')
+        $out.Reason | Should -BeLike "*Run: $($out.Status.ownerMerge.command)"
+    }
+
+    It 'a version 5 comment with the same reason is written once more with ownerMerge, and then never again (SF-READY-TO-MERGE-1, hard rule 3)' {
+        $change = @{ mergeCall = 'owner-command'; repository = 'contoso/target'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $first = Get-SfStep (New-SfCiJob $change)
+        $old = [ordered]@{}
+        foreach ($k in $first.Status.Keys) { if ($k -cne 'ownerMerge') { $old[$k] = $first.Status[$k] } }
+        $old.schemaVersion = 5
+        $change.statusComment = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($old | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
+        $again = Get-SfStep (New-SfCiJob $change)
+        Get-SfDoOrder $again | Should -BeExactly 'write-status'
+        $change.statusComment = Write-SfBody $again.Status
+        @((Get-SfStep (New-SfCiJob $change)).Actions).Count | Should -Be 0
+    }
+
+    # SF-READY-TO-MERGE-1: the field says "run the merge command now". Each
+    # other answer of the step table takes it away, also from a status comment
+    # that had it.
+    It 'ownerMerge is null when <What>, also after a status that had it' -ForEach @(
+        @{ What = 'the guard refuses, and the job waits at CI'; Change = { param($j) $j.guardDecision = New-SfGuard -Decision 'refuse' -Commit $script:C -Reasons @('CI result on main: failed.') } }
+        @{ What = 'the guard has not answered'; Change = { param($j) $j.guardDecision = $null } }
+        @{ What = 'the CI result of a new commit runs'; Change = { param($j) $j.branch = @{ head = $script:A }; $j.pullRequest.head = $script:A; $j.guardDecision = $null; $j.ciRuns = @(New-SfRun -Commit $script:A -Status 'in_progress') } }
+        @{ What = 'the CI result failed'; Change = { param($j) $j.ciRuns = @(New-SfRun -Commit $script:C -Conclusion 'failure') } }
+        @{ What = 'another part makes the merge call'; Change = { param($j) $j.mergeCall = 'not-allowed' } }
+        @{ What = 'the merge workflow makes the merge call'; Change = { param($j) $j.mergeCall = 'merge-workflow' } }
+        @{ What = 'the coordinator may not make the merge call'; Change = { param($j) $j.mergeCall = 'refused' } }
+        @{ What = 'a read failed'; Change = { param($j) $j.failedReads = @('the CI result runs') } }
+        @{ What = 'the pull request is merged'; Change = { param($j) $j.pullRequest.state = 'merged' } }
+        @{ What = 'the coordinator stops the job'; Change = { param($j) $j.stopReason = 'The coordinator could not do a step. The step stopped.' } }
+    ) {
+        $ready = @{ mergeCall = 'owner-command'; repository = 'contoso/target'; guardDecision = (New-SfGuard -Decision 'allow' -Commit $script:C -Reasons @()) }
+        $first = Get-SfStep (New-SfCiJob $ready)
+        $first.Status.ownerMerge | Should -Not -BeNullOrEmpty
+        $ready.statusComment = Write-SfBody $first.Status
+        $job = New-SfCiJob $ready
+        & $Change $job
+        $out = Get-SfStep $job
+        $out.Status | Should -Not -BeNullOrEmpty
+        $out.Status.Contains('ownerMerge') | Should -BeTrue
+        $out.Status.ownerMerge | Should -BeNullOrEmpty
+        { Write-SfBody $out.Status } | Should -Not -Throw
     }
 
     It 'the owner makes the merge call, and the command cannot be named (<What>): Not known, no merge call' -ForEach @(
@@ -1518,12 +1562,12 @@ Describe 'the step table: unknown is its own answer' {
     It 'a status comment of an unknown schema version: Not known, not written over' {
         $doc = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/job-status.json')) | ConvertFrom-Json -AsHashtable
         $body = Write-SfBody $doc
-        # Version 5 is the version this factory writes (SF-GUARD-STALE-LOOP-1),
-        # so the unknown version is 6.
-        $body2 = $body -replace '"schemaVersion": 5', '"schemaVersion": 6'
+        # Version 6 is the version this factory writes (SF-READY-TO-MERGE-1),
+        # so the unknown version is 7.
+        $body2 = $body -replace '"schemaVersion": 6', '"schemaVersion": 7'
         $body2 | Should -Not -Be $body
         $out = Get-SfStep (New-SfJob @{ statusComment = $body2 })
-        $out.Reason | Should -BeLike 'Not known:*schema version 6*'
+        $out.Reason | Should -BeLike 'Not known:*schema version 7*'
         (Get-SfDo $out 'write-status').Count | Should -Be 0
     }
 
@@ -2483,8 +2527,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         Get-SfDoOrder $out | Should -Be 'write-status'
         Get-SfCount $out | Should -Be 2
         $out.Status.state | Should -Be 'ready'
-        # Version 5 since SF-GUARD-STALE-LOOP-1.
-        $out.Status.schemaVersion | Should -Be 5
+        # Version 6 since SF-READY-TO-MERGE-1.
+        $out.Status.schemaVersion | Should -Be 6
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
 
@@ -2495,8 +2539,8 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
         (Read-SfBody $body).Result | Should -Be 'ok'
         $out = Get-SfStep (New-SfJob @{ labels = @(); failedReads = @('the job ticket'); statusComment = $body })
         Get-SfCount $out | Should -Be 1
-        # Version 5 since SF-GUARD-STALE-LOOP-1, with the doneMeans answer none.
-        $out.Status.schemaVersion | Should -Be 5
+        # Version 6 since SF-READY-TO-MERGE-1, with the doneMeans answer none.
+        $out.Status.schemaVersion | Should -Be 6
         $out.Status.doneMeans.answer | Should -BeExactly 'none'
         { Write-SfBody $out.Status } | Should -Not -Throw
     }
@@ -2582,7 +2626,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             $body = New-SfCountedBody 3 -Since $Since
             if ($Version3) {
                 $doc = (Read-SfBody $body).Status
-                $doc.schemaVersion = 3; $doc.Remove('staleHead'); $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+                $doc.schemaVersion = 3; $doc.Remove('staleHead'); $doc.Remove('ownerMerge'); $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
                 $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
             }
             (Read-SfBody $body).Result | Should -Be 'ok'
@@ -2820,7 +2864,7 @@ Describe 'the step table: a failed read waits for the next run (SF-READ-WAIT-1, 
             $body = New-SfCountedBody $(if ($Old) { 3 } else { 0 }) -NeedsOwner -Reason 'The reviewer asked for a fix in round 3.'
             if ($Old) {
                 $doc = (Read-SfBody $body).Status
-                $doc.schemaVersion = 3; $doc.Remove('staleHead'); $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
+                $doc.schemaVersion = 3; $doc.Remove('staleHead'); $doc.Remove('ownerMerge'); $doc.Remove('failedReadSince'); $doc.Remove('readWaitAt')
                 $body = "<!-- software-factory:job-status -->`n" + '```json' + "`n" + ($doc | ConvertTo-Json -Depth 10) + "`n" + '```' + "`n<!-- /software-factory:job-status -->`n"
             }
             $out = Get-SfStep (New-SfJob @{ labels = $script:waits; statusComment = $body })
