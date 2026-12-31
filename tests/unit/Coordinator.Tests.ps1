@@ -6700,7 +6700,8 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                 $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
                 (Get-SfStatusDoc $gh).reason | Should -BeLike "*$($script:noPullWords)*"
             }
-            else { $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' }
+            elseif ($Case -ceq 'stranger') { $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' }
+            else { (Get-SfStatusDoc $gh).reason | Should -BeLike 'The guard refused the merge.*' -Because 'the job reached the guard; this model holds no proof' }
             @(Get-SfStarts $gh).Count | Should -Be $starts -Because 'the recovery starts no session'
             (Get-SfPullPosts $gh).Count | Should -Be 0
         }
@@ -7043,8 +7044,9 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     reviewer's start record is there, the reviewer writes
                     SHIP on the head. The coordinator opens the pull request
                     itself (SF-COORDINATOR-2). With -NoLock (the GitHub
-                    Actions host) it opens none, and the builder opens it after
-                    its push (SF-ACTIONS-HOST-PR-1). Runs are 31 minutes apart
+                    Actions host) it opens none, and the session of the reviewer
+                    opens it after its verdict, with its note; only then a CI
+                    runs (SF-CI-AFTER-REVIEW-1). Runs are 31 minutes apart
                     (past the stale limit). The write numbered KillAt (0:
                     none) fails and every later call of that run fails, as a
                     crash would stop it. The write numbered LoseAt (0: none)
@@ -7080,12 +7082,16 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
                     $bodies = @($g.issues['7'].comments | ForEach-Object { [string]$_.body })
                     if (@($bodies | Where-Object { $_.StartsWith("start worker builder round 1 commit none ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('end worker builder ') }).Count) {
                         $g.refs['refs/heads/factory/job-7'] = $script:head1
-                        Add-SfFakeCiResult -Gh $g
-                        if ($NoLock) { $null = Add-SfFakePull -Gh $g }
+                        if (-not $NoLock) { Add-SfFakeCiResult -Gh $g }
                         $null = Add-SfFakeComment -Gh $g -Issue 7 -Body 'end worker builder round 1 commit none result finished' -Login 'contoso-owner' -App $null
                     }
                     if (@($bodies | Where-Object { $_.StartsWith("start worker reviewer round 1 commit $script:head1 ") }).Count -and -not @($bodies | Where-Object { $_.StartsWith('Verdict: ') }).Count) {
                         $null = Add-SfVerdict $g
+                        if ($NoLock) {
+                            $null = Add-SfFakePull -Gh $g
+                            Add-SfFakeCiResult -Gh $g
+                            $null = Add-SfFakeComment -Gh $g -Issue 7 -Body (InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'open' -Commit $c -Words 'x.' })
+                        }
                     }
                     $after = (Get-SfLabelsSorted $g) + '|' + (Get-SfStatusBody $g) + '|' + $g.issues['7'].comments.Count
                     if ($before -eq $after -and -not $wasStopped) { Assert-SfFakeGitHubStopped -Gh $g; return $g }
@@ -7251,7 +7257,7 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $want = Get-SfFlowEnd $script:flowCleanNoLock
             $got = Get-SfFlowEnd $w
             $got.Pulls | Should -Be 1 -Because 'exactly one pull request, wherever the run stopped'
-            $w.pullPosts.Count | Should -Be 0 -Because 'the builder opened it, and this host never posts one'
+            $w.pullPosts.Count | Should -Be 0 -Because 'the session of the reviewer opened it, and this host never posts one'
             $got.Labels | Should -BeExactly $want.Labels
             $got.Starts | Should -BeExactly $want.Starts -Because 'no worker starts twice'
             # Also for write 13, the status write after the needs-owner label

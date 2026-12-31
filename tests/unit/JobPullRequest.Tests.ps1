@@ -239,6 +239,7 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
             @{ Name = 'a start record that a stranger wrote'; Case = 'stranger'; Why = 'Comment 5001 is not a start record of the coordinator on issue 7.' }
             @{ Name = 'an edited start record'; Case = 'edited'; Why = 'The start record changed after the coordinator wrote it.' }
             @{ Name = 'a builder, also one with the prompt of before'; Case = 'builder'; Why = 'The start record is not for a reviewer or a security reviewer. A builder opens no pull request.' }
+            @{ Name = 'a reviewer with no start commit'; Case = 'no commit'; Why = 'The start record names no start commit.' }
         ) {
             $list = $script:gh.comments
             $list.RemoveAt(0)
@@ -247,6 +248,7 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
                 'stranger' { $list.Insert(0, (New-SfTestComment 5001 (New-SfTestStart) -Login 'stranger')) }
                 'edited' { $list.Insert(0, (New-SfTestComment 5001 (New-SfTestStart) -Edited)) }
                 'builder' { $list.Insert(0, (New-SfTestComment 5001 (New-SfTestStart -Kind 'builder'))) }
+                'no commit' { $list.Insert(0, (New-SfTestComment 5001 ((New-SfTestStart) -replace 'commit [0-9a-f]{40}', 'commit none'))) }
             }
             Assert-SfTestNotOpened (Open-SfTestPull) 'Pull request: not opened' $Why
             @($script:gh.calls | Where-Object { $_ -match 'matching-refs|/pulls' }).Count | Should -Be 0

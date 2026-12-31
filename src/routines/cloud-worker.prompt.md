@@ -93,7 +93,7 @@ Do these steps in this order.
       you cannot run a test that needs Pester or PSScriptAnalyzer.
     - If a test fails, try to fix it. Then run the tests again.
     - Push your work, also when a test still fails. Never keep your
-      commits back. The reviewers read the branch first. Then CI runs the
+      commits back. The review reads the branch first. Then CI runs the
       tests again. If CI fails, the factory starts a builder again with the
       failing test.
     - Push your work only to the branch that the line `Branch:` names.

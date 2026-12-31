@@ -265,7 +265,7 @@ Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-
     }
 
     It 'step 10 runs the tests of the target before the push, after the last change' {
-        $runAt = Get-SfSentenceAt $script:step10 '- Run the tests of the repository <owner>/<repo> before you push, as the agent file or the rules of that repository say.'
+        $runAt = Get-SfSentenceAt $script:step10 '- Run all the tests of the repository <owner>/<repo> one time before you push, as the agent file or the rules of that repository say.'
         $runAt | Should -BeGreaterThan -1 -Because 'step 10 says to run the tests'
         $runAt | Should -BeLessThan (Get-SfSentenceAt $script:step10 '- Push your work, also when a test still fails.') -Because 'the tests come before the push'
         $runAt | Should -BeLessThan (Get-SfSentenceAt $script:step10 '- Push your work only to the branch') -Because 'the tests come before the push'
@@ -320,7 +320,7 @@ Describe 'the cloud worker prompt: the tests run before the push (SF-CLOUD-TEST-
     }
 
     It 'step 10 says that CI runs the tests again, and that a failed CI result starts a builder again' {
-        Get-SfSentenceAt $script:step10 'The reviewers read the branch first. Then CI runs the tests again. If CI fails, the factory starts a builder again with the failing test.' | Should -BeGreaterThan -1
+        Get-SfSentenceAt $script:step10 'The review reads the branch first. Then CI runs the tests again. If CI fails, the factory starts a builder again with the failing test.' | Should -BeGreaterThan -1
     }
 
     It 'step 11: a builder that pushed with a failed test ends with the finished line' {

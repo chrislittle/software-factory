@@ -48,6 +48,9 @@ Two things can go wrong:
   `routing-rules.png`, `version-rules.png`, `compute.png`, `settings.png` and
   `job-panel.png`. Those screens now name the file and the field of each
   value, and say which values the factory does not use yet.
+- `repository.png`, `backlog.png` and `job-panel.png` show the demo of
+  SF-CI-AFTER-REVIEW-1 (2026-12-31): a job at Review has no pull request. The
+  text of `repository.png` in the guide counts the open pull requests.
 - Every picture shows the words of SF-APP-WORDS-1 (2026-12-24). The top bar
   says "In work" and "The example data has the date", where each picture of a whole
   screen says "Working on" and "The example data is dated". A builder station
