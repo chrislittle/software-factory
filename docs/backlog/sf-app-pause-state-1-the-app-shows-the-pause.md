@@ -148,3 +148,8 @@ records its run. The rest is:
 
 One sentence of Start-SfApp about the pause is a defect today. It has its own
 item: SF-APP-RELOAD-WORDS-1.
+
+## Note (2026-12-31, SF-APP-ONE-JOB-1)
+
+The page of `Start-SfApp` now reads again by itself, but the read does not hold
+the pause. So the bar shows beside the pause when the app read it.

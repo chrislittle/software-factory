@@ -171,11 +171,10 @@ function Get-SfAppJobEvent {
     $workers = @((Get-SfJobWorkers -Comments $workerComments.ToArray() -CoordinatorSources $sources -TrustedSources $trusted -Owners $owners).Workers)
     # Whether a worker runs is its answer for ALL the comments, and the clock.
     $state = @{}
+    # Its list is empty when it does not know the workers of this job.
     $read = Get-SfJobWorkers -Comments $all -CoordinatorSources $sources -TrustedSources $trusted -Owners $owners
-    if ($read.Known) {
-        foreach ($w in @(Add-SfWorkerTimeLimit -Workers $read.Workers -Registry $Registry -Now $Now)) {
-            $state[[long]$w['id']] = if ($w['pastLimit']) { 'past-limit' } else { [string]$w['state'] }
-        }
+    foreach ($w in @(Add-SfWorkerTimeLimit -Workers $read.Workers -Registry $Registry -Now $Now)) {
+        $state[[long]$w['id']] = if ($w['pastLimit']) { 'past-limit' } else { [string]$w['state'] }
     }
     $claimsOf = Get-SfWorkerClaims -Comments $workerComments.ToArray() -Workers $workers -TrustedSources $trusted -Owners $owners
     $byId = @{}

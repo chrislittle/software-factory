@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-30 by SF-FIRST-RUN-SANDBOX-1. Kind: design and code.
 
-> **Open board** | Stage 1: pieces | 1 | **SF-APP-ONE-JOB-1** | **TOP PRIORITY (owner, 2026-12-30): the owner cannot follow a job in one place; it is spread over GitHub and the Claude scheduled tasks** |
+> **Open board** | Stage 1: pieces | 1 | **SF-APP-ONE-JOB-1** | **TOP PRIORITY (owner, 2026-12-30): the job panel now shows one job from its start to its merge, and the page reads again by itself. Left: the owner follows the next real job in the app only** |
 
 ## What is wrong
 
@@ -50,3 +50,61 @@ on the job ticket shows today that a session took the work.
 - A job that waits for the owner's merge is in Your actions, with the command.
 - The next real job in the sandbox: the owner follows it from start to merge in
   the app only.
+
+## Built (2026-12-31)
+
+PR: feat/sf-app-one-job-1-one-job-from-start-to-merge. The item stays open
+until the last proof above, a real job, is done.
+
+The owner approved a picture on 2026-12-31. The job panel has these new parts
+at the top of its Overview, and the old parts stay below them:
+
+- **The step bar:** Sort, Build, Review, CI, Merge.
+- **The worker now:** which worker, since when, its session link, and what
+  comes next.
+- **What happened to this job:** each record of the job ticket, the end of the
+  CI result and the merge, newest first, in the time of the PC.
+
+What makes it work:
+
+- The app snapshot is version 3: `events` for each job, `completedAt` for each
+  CI result run, and `gitHubRequests`. The factory's own readers give the
+  events, so a comment of a stranger is never an event.
+- The claim comment of a cloud worker names the page of its session.
+- The page of `Start-SfApp` reads again by itself. The wait comes from the
+  count of requests. A failed read keeps the last good view, with its age.
+- An owner action stops a read of the snapshot, so it does not wait behind it.
+
+The questions of the owner, with the data of job ticket 11:
+
+| Question | Answer on the screen |
+|---|---|
+| Where is the job, and what comes next? | the step bar and The worker now |
+| Which worker runs, since when, where is its session? | The worker now. Job ticket 11 is from before the session line, so it shows no link |
+| Is an extra session real work? | "An extra session opened. The job does not need it. It stops by itself." |
+| What did the review find, and what changed? | each finding with its impact. What the builder changed is in the pull request only |
+| Did the tests pass, on which commit? | the builder's `Tests:` line, and the CI result of the head commit |
+| Does something wait for me? | Your action and the warn colour. The command of the merge is SF-READY-TO-MERGE-1 |
+
+**An extra session.** `Get-SfCloudWorkerStartDecision` starts the worker for the
+lowest claim only. The run of a later claim does no work for that worker, and
+its session ends. It can take another start record. An extra claim of a session
+that works for another worker of the job is thus not shown as extra.
+
+**Tests.** `tests/unit/AppJobEvents.Tests.ps1` and `tests/js/app-one-job.test.js`
+are new, and both use `tests/fixtures/job-events/job-11.json`. New tests are also
+in AppSnapshot, AppServer, CloudWorkerStart, CopilotAgentStart and
+`app-server.test.js`. A headless browser with a stand-in for Start-SfApp also
+showed the new view with no reload, with the same scroll, focus and opener.
+
+**Mutation checks.** 88 applied, 88 caught: 57 in the page and its data file, and 31 in
+the module. The first run let 5 pass. Four of them got a new test. The fifth was
+a check that could change nothing, so the code no longer has it.
+
+**Not measured.** The session line in a real cloud session. A read of a real
+target by the page itself, and its count of requests.
+
+**Left, each in its own item:** SF-APP-UX-REVIEW-1 (the whole UX),
+SF-APP-CI-HISTORY-1 (the CI result of an older commit). SF-APP-NOTIFY-1,
+SF-APP-LIVE-2, SF-APP-ACTIONS-1, SF-APP-PICKER-READ-1, SF-APP-READ-GROWTH-1 and
+SF-APP-PAUSE-STATE-1 stay open: this item finishes none of them.

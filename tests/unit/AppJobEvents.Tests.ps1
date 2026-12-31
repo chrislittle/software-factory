@@ -176,6 +176,18 @@ Describe 'a record that nobody can trust any more' {
     }
 }
 
+Describe 'the worker of a verdict' {
+
+    It 'is the reviewer that started for that commit, also when a later reviewer started for another one' {
+        $f = Get-SfFixture
+        Add-SfFixtureComment $f -Body "Verdict: FIX FIRST`n- a.ps1:1 - It breaks. Impact: High.`n<!-- software-factory:record kind=reviewer commit=ac25ccc000000000000000000000000000000000 -->"
+        $last = Get-SfEvents $f | Select-Object -Last 1
+        $last.commit | Should -BeLike 'ac25ccc*'
+        $last.round | Should -Be 1
+        $last.startedAt | Should -BeExactly '2026-12-30T21:03:05Z'
+    }
+}
+
 Describe 'the state of a worker that started' {
 
     BeforeAll {
