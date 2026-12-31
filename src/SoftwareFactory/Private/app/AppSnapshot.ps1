@@ -394,8 +394,9 @@ function ConvertTo-SfAppSnapshotEntry {
     $settings = ConvertTo-SfAppDocumentRead -Read $Reads['settings'] -Kind settings
     $registry = ConvertTo-SfAppDocumentRead -Read $Reads['registry'] -Kind registry
 
-    # The pull request of each job is the one of its own branch.
-    $byBranch = if ($Reads['pulls']['result'] -eq 'ok') { Get-SfAppPullsByBranch -Pulls @($Reads['pulls']['items']) } else { $null }
+    # The pull request of each job is the one of its own branch. A read that
+    # failed has no list, and that is Not known.
+    $byBranch = Get-SfAppPullsByBranch -Pulls $Reads['pulls']['items']
     $ownPulls = [System.Collections.Generic.HashSet[int]]::new()
 
     # ---- the job tickets ----

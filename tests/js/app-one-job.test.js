@@ -263,6 +263,7 @@ test('On GitHub names a pull request that is not the factory\'s as such', () => 
   const words = part({ more: [STRANGER] });
   ok(words.includes('Pull request #12 CI result runs: None yet'), words);
   ok(words.includes('Pull request #99 This is not the pull request of the factory. Its text says that it closes this job ticket.'), words);
+  eq(count(words, 'Pull request #12'), 1, 'the pull request of the job is there once: ' + words);
   const unknown = part({ own: { result: 'not-known', number: null } });
   ok(unknown.includes('Pull request #12 Its text says that it closes this job ticket. The app does not know if the factory made it.'), unknown);
   ok(part({ own: { result: 'none', number: null } }).includes('No pull request comes from the branch of this job.'), 'none');

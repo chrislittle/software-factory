@@ -101,6 +101,30 @@ showed the new view with no reload, with the same scroll, focus and opener.
 the module. The first run let 5 pass. Four of them got a new test. The fifth was
 a check that could change nothing, so the code no longer has it.
 
+**Review, round 2.** The reviewer said FIX FIRST, and the security pass found
+nothing. What was found, and what was done:
+
+| Finding | What was done |
+|---|---|
+| A finding with no impact was left out, so a SHIP with two notes said "No findings." | It makes the count Not known, and the page says so |
+| Each pull request that says `Closes #<n>` counted as the job's, from anybody. A stranger could put a CI result or a merge in the history | The snapshot names the pull request of the job's own branch, by the coordinator's rule. The history, the Backlog and History tables and the merge time use only that one. On GitHub lists the others, and says that they are not the factory's |
+| "Nothing waits for you." also with a status that is Not known | It is said only when the labels and the status were read. At CI it also needs the field `ownerMerge` |
+| Connections and the guide told the owner to reload the page | They say that the page of `Start-SfApp` reads again by itself |
+| After a first read that failed, the page never tried again | It tries again after 1 minute, then after a longer time. It opens no picker, and shows why |
+| "sent it back with n findings" also counted notes | The snapshot says the part of the report for each finding. The page counts what must change, and shows the rest as notes. A report with no headings counts each item, as before |
+| Two pages or two targets use twice as many requests | The design says the scope: one page of one `Start-SfApp` for one target. No part counts the whole account |
+| The history was longer than the approved picture | A worker that ended has one row, its end. A worker with no end has one row, its start |
+
+The step bar and The worker now still read `ownerMerge` themselves. When
+SF-READY-TO-MERGE-1 is on main, they use its check of the head commit. That
+check finds the pull request by `Closes #<n>`, so it must then use the job's
+own pull request too.
+
+**Mutation checks of round 2.** 102 applied in the page and 31 in the module,
+each one caught. The page run holds the 57 of the first run again. Two
+passed at first. One got a new test. The other was a check that could change
+nothing, so the code no longer has it.
+
 **Not measured.** The session line in a real cloud session. A read of a real
 target by the page itself, and its count of requests.
 
