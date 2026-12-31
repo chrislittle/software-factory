@@ -313,11 +313,11 @@ Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1 -Force
 Then update the target:
 
 - The Claude Code cloud scheduled task reads the newest commit of the factory at each run. It needs no other step. Today it does not stay on an older commit.
-- The Claude cloud scheduled tasks of the builder and the reviewers hold a copy of their prompt. Copy the new text into each one, as `src/routines/README.md` says.
 - The GitHub Actions coordinator runs the module copy in the target. To update that copy, run the install again from the updated clone.
 - That run opens a pull request that updates the copy. It also changes a settings file of version 1 to the newest version.
 - The factory does not check this pull request. Read the list of files in its description. Then merge it.
 - If the report asks you to delete a branch, look at its commit first, as the report says. Delete the branch. Then run the install again.
+- The Claude cloud scheduled tasks of the builder and the reviewers hold a copy of their prompt. After the merge, copy the new text into each one, as `src/routines/README.md` says.
 
 ### Coming
 

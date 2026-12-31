@@ -17,6 +17,12 @@ session opens it, and the owner must:
 - the job waits for the owner when the last verdict comes;
 - a reviewer's task still has an older prompt.
 
+One small race has the opposite result (found by the review, traced and not run).
+Two sessions run the command at the same moment. The newest one fails and writes
+its note, and the other one opens the pull request. A coordinator run between the
+two can set `factory:needs-owner` with an old reason. It merges nothing, and the
+steps of the owner end it. The design must say how the label goes away.
+
 The job ends in one correct state, and the reason holds the steps. The cloud
 scheduled task host does not have this gap: its coordinator opens it.
 
