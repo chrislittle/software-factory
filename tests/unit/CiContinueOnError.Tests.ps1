@@ -203,13 +203,14 @@ Describe 'continue-on-error: an anchor and an alias' {
     }
 
     It 'reads aliases of aliases in a short time: each is read one time' {
-        # 3 to the power 11 steps, 177147, if each alias were read again.
+        # 3 to the power 13 steps, 1594323, if each alias were read again. 30
+        # seconds is far more than one read of each takes on a slow machine.
         $lines = @('on: pull_request', 'env:', '  A0: &a0 { run: x }')
-        foreach ($i in 1..11) { $lines += "  A${i}: &a$i { parallel: [ *a$($i - 1), *a$($i - 1), *a$($i - 1) ] }" }
-        $text = ($lines -join "`n") + "`njobs:`n  a:`n    runs-on: x`n    steps:`n      - *a11`n"
+        foreach ($i in 1..13) { $lines += "  A${i}: &a$i { parallel: [ *a$($i - 1), *a$($i - 1), *a$($i - 1) ] }" }
+        $text = ($lines -join "`n") + "`njobs:`n  a:`n    runs-on: x`n    steps:`n      - *a13`n"
         $watch = [System.Diagnostics.Stopwatch]::StartNew()
         Get-SfTestContinue $text | Should -BeExactly 'known: '
-        $watch.Elapsed.TotalSeconds | Should -BeLessThan 3
+        $watch.Elapsed.TotalSeconds | Should -BeLessThan 30
         Get-SfTestContinue $text.Replace('{ run: x }', '{ run: x, continue-on-error: true }') | Should -BeExactly 'known: a'
     }
 }
