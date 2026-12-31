@@ -2617,7 +2617,6 @@ function isPhone() {
 function modelNow() {
   const board = boardOf(ui.entry, ui.readWhy);
   const lists = {
-    known: board.known,
     actions: board.known ? actionsOf(board) : [],
     problems: problemsOf(board, ui.entry),
     activity: board.known ? activityOf(ui.entry) : []

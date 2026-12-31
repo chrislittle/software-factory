@@ -487,7 +487,7 @@ test('a source that read nothing is a problem; no repository chosen yet is not',
 
 test('the count of Your actions says Not known when the jobs could not be read', () => {
   const unread = modelOf(SAMPLE.repositories[1]);
-  eq(unread.lists.known, false, 'the job tickets were not read');
+  eq(unread.board.known, false, 'the job tickets were not read');
   const nav = app.navHTML('jobs', null);
   ok(nav.includes('Your actions: Not known'), 'the top bar says it');
   ok(!/>0</.test(nav + jobsHTML(unread)), 'no count of 0 is guessed');

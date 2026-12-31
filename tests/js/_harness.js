@@ -93,7 +93,7 @@ function modelOf(app, entry, extra) {
   const board = app.boardOf(entry, null);
   return Object.assign({
     board, entry, list: null, repository: entry ? entry.repository : null, sourceKind: 'snapshot', now: Date.parse('2026-11-28T12:30:00Z'), demo: false, readsAgain: false,
-    lists: { known: board.known, actions: board.known ? app.actionsOf(board) : [], problems: app.problemsOf(board, entry), activity: board.known ? app.activityOf(entry) : [] },
+    lists: { actions: board.known ? app.actionsOf(board) : [], problems: app.problemsOf(board, entry), activity: board.known ? app.activityOf(entry) : [] },
     paused: null, pausedAt: null, failed: null, details: false, event: null, type: null, copyFailed: null
   }, extra || {});
 }

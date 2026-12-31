@@ -154,7 +154,7 @@ function entries() {
 /* One page as the browser shows it: the top bar, the bands, the list with its
  * foot, and what is selected. */
 function pageOf(place, sel, m) {
-  return app.bandsHTML(m) + app.navHTML(place, m.lists.known ? m.lists.actions.length : null) + app.toolsHTML(m) + app.listHTML(app.groupsOf(place, m), sel, 3) + app.footHTML(m) + app.detailHTML(place, sel, m);
+  return app.bandsHTML(m) + app.navHTML(place, m.board.known ? m.lists.actions.length : null) + app.toolsHTML(m) + app.listHTML(app.groupsOf(place, m), sel, 3) + app.footHTML(m) + app.detailHTML(place, sel, m);
 }
 
 /* Every page of the app, painted (SF-APP-DESIGN-A-1): each row of the five
