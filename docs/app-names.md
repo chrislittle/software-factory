@@ -40,7 +40,7 @@ The source of each is `docs/design.md`.
 | "Being built", "Waits for a worker" | Building, and Ready, waits for a builder | Jobs |
 | "Not sorted yet" | To sort | Backlog |
 | "Add a job" | Add a backlog item | Backlog |
-| "Backlog file" | Item file | Show details of a job |
+| "Backlog file" | Item file | Backlog |
 | "Security review" | Security pass (the check), security reviewer (the worker) | Jobs |
 | "Sent it back", "Sent back" | The reviewer says FIX FIRST: 2 findings | What happened |
 | "Small note", "Small notes" | 2 findings, Low | What happened |

@@ -354,7 +354,7 @@ It only shows and asks. Nothing that moves a job runs in it.
 Start-SfApp -Repository <owner>/<repo>
 ```
 
-- **The data interface.** [`src/app/external/data.js`](../src/app/external/data.js) has four sources. The server source reads a fresh snapshot from `Start-SfApp`. The snapshot source reads a file from `tools/Export-SfAppSnapshot.ps1`. The live source answers Not known. The demo source reads example data.
+- **The data interface.** [`src/app/external/data.js`](../src/app/external/data.js) has three sources. The server source reads a fresh snapshot from `Start-SfApp`. The snapshot source reads a file from `tools/Export-SfAppSnapshot.ps1`. The demo source reads example data.
 - **The local server.** `Start-SfApp` listens on 127.0.0.1 only and serves a fixed list of files. [`Private/app/`](../src/SoftwareFactory/Private/app/) holds its rules. [`Private/external/AppServerListener.ps1`](../src/SoftwareFactory/Private/external/AppServerListener.ps1) and [`AppSnapshotGitHub.ps1`](../src/SoftwareFactory/Private/external/AppSnapshotGitHub.ps1) hold the listener and the reads.
 - **Reads.** Every issue, the comments of each job ticket (never the control issue or the lock issue), every pull request, the `CI result` runs, and the two factory files (schema `app-snapshot`). The snapshot names the pull request of each job by the coordinator's own rule.
 - **What happened to a job.** [`Private/app/AppJobEvents.ps1`](../src/SoftwareFactory/Private/app/AppJobEvents.ps1) turns the records on a job ticket into `events` of the snapshot, with the factory's own readers. An event also holds the session page and the model that a cloud worker used. A comment of an account that the settings file does not name is no event.

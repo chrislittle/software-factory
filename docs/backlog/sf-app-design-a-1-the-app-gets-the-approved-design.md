@@ -55,20 +55,21 @@ SF-APP-PROPOSE-CHANGE-1 hold them. The page draws no control for them.
 ## Where each part went
 
 The table names each fact and each control of the 13 old screens, of the status
-bar and of the job panel. "Details" is what Show details opens.
+bar and of the job panel. "Details" is what Show details opens. "Not shown" means
+that the old part could only say "Not known yet": its open item adds it.
 
 | Old place | Fact or control | New place |
 |---|---|---|
-| Status bar | Repository, and the button that chooses one | The button in the top bar, on each page; the facts in Settings, Repository |
-| Status bar | Released version, version in work | Releases |
-| Status bar | Pause: On, Off or Not known, with its time | Foot of the list, on each page; Settings, Pause. While it is On, a band under the top bar |
+| Status bar | Repository, and the button that chooses one | Its name in the top bar, on each page. A button only for a file with two or more repositories. The facts in Settings, Repository |
+| Status bar | Released version, version in work | Releases, the version in work. The released version is not shown (SF-APP-VERSIONS-DATA-1) |
+| Status bar | Pause: On, Off or Not known, with its time | Foot of the list, when it is On or Not known; Settings, Pause. While it is On, a band under the top bar |
 | Status bar | Button Pause | The button in the top bar; Settings, Pause; the band has Remove the pause |
 | Status bar | Coordinator, last write | Settings, Connections |
 | Status bar | Count of problems | Jobs, group Problems |
 | Status bar | Count of Your actions | The count beside Jobs in the top bar, on each page; Jobs, group Your actions |
-| Status bar | CI result of main | Releases, first box, Not known yet |
+| Status bar | CI result of main | Not shown (SF-APP-REPO-DATA-1) |
 | Status bar | Count of reads that are Not known | Settings, Connections, in its row and in its table; each one is in Problems too |
-| Status bar | Source, time of the read | Foot of the list, on each page |
+| Status bar | Source, time of the read | The time: foot of the list, on each page. The source: gone, the owner's decision. Settings, Connections says what gave the data |
 | Status bar | A failed newest read, with why | A band under the top bar, on each page |
 | Status bar | Search over all job tickets and pull requests | The field Find a job, on Jobs, Backlog and History |
 | Navigation | 13 entries, count of open jobs | Five entries; Jobs has a count for each group; History, Activity has the count of open job tickets |
@@ -92,23 +93,23 @@ bar and of the job panel. "Details" is what Show details opens.
 | Live view | Side panel, Activity | History, Activity |
 | Backlog | Job tickets at To sort and Ready | Backlog |
 | Backlog | Tabs In a job, Closed, Not known, All | Jobs; History; Jobs, Not known; Find a job looks in all |
-| Backlog | Stage, round, work type, pull request of each | The job view, Details |
+| Backlog | Stage, round, work type, pull request of each | The job view: the step boxes, Details, On GitHub |
 | Backlog | Item files with no job ticket: Not known yet | Foot note of Backlog |
 | Backlog, History | Sort by a column, pages of 25, 50 or 100 | Fixed order, newest first; Show more. The sort by a column is gone |
-| Versions | Released, in work, planned | Releases |
-| Releases | Steps 1 to 5, Not known yet | Releases, the three boxes; Details, the steps |
-| Releases | Release workflow, later steps, who starts each one, its repository | Releases, Details |
+| Versions | Released, in work, planned | Releases, in work. The others are not shown (SF-APP-VERSIONS-DATA-1) |
+| Releases | Steps 1 to 5, Not known yet | Not shown (SF-APP-VERSIONS-DATA-1) |
+| Releases | Release workflow, later steps, who starts each one, its repository | Releases, The steps of a release |
 | Releases | Release button, always disabled | Gone: the text says to run the workflow on GitHub |
-| Releases | Release history, Not known yet | Releases, Released |
+| Releases | Release history, Not known yet | Not shown (SF-APP-VERSIONS-DATA-1) |
 | Repository | Repository, public repository | Settings, Repository; Releases |
-| Repository | main, Not known yet | Releases; Settings, Repository |
-| Repository | Open pull requests: number, title, draft, closes, CI result runs, mergeable | Settings, Repository |
-| Repository | Branches and worktrees, Not known yet | Settings, Repository |
+| Repository | main, Not known yet | Not shown (SF-APP-REPO-DATA-1) |
+| Repository | Open pull requests: number, title, draft, closes, CI result runs, mergeable | Settings, Repository. Mergeable is not shown (SF-APP-REPO-DATA-1) |
+| Repository | Branches and worktrees, Not known yet | Not shown (SF-APP-REPO-DATA-1) |
 | History | Ended jobs, result, merge time, last labels | History, by day; the job view |
 | History | Counts: ended, merged, stopped, closed | History, Activity |
-| History | Time from start to merge, Not known yet | History, Activity. The time of each worker is in What happened |
+| History | Time from start to merge, Not known yet | Not shown (SF-APP-TRENDS-DATA-1). The time of each worker is in What happened |
 | Trends | Four counts of now | History, Activity |
-| Trends | Four empty charts | History, Activity, one line: Not known yet |
+| Trends | Four empty charts | Not shown (SF-APP-TRENDS-DATA-1) |
 | Work types | Name, product, model, where it runs, CI runners, open jobs, limit, state, proof | Settings, Work types; the rest in the opened work type |
 | Work type panel | Each field of the registry | Settings, Work types, the opened work type |
 | Routing rules | Order, what a builder can take, state, why routing skips it | Settings, Rules |
@@ -116,9 +117,9 @@ bar and of the job panel. "Details" is what Show details opens.
 | Routing rules | Risky paths: the factory's own, security pass, layer-2 scan | Settings, Safety |
 | Version rules | Four limits for a patch and a minor version | Settings, Rules |
 | Compute | Places, work types, open jobs, limits | Settings, Work types |
-| Compute | CI runners; machines, Not known yet | Settings, CI runners |
-| Connections | Source, five reads with time and reason, coordinator, counts | Settings, Connections |
-| Connections | How the page reads again; sign-ins, Not known yet | Settings, Connections |
+| Compute | CI runners; machines, Not known yet | Settings, CI runners. The machines are not shown (SF-APP-CONNECTIONS-DATA-1) |
+| Connections | What gave the data, five reads with time and reason, coordinator, counts | Settings, Connections |
+| Connections | How the page reads again; sign-ins, Not known yet | Settings, Connections. The sign-ins, tokens and tools are not shown (SF-APP-CONNECTIONS-DATA-1) |
 | Settings | The pause and its button | Settings, Pause |
 | Settings | Merge: who merges, merge call | Settings, Merge |
 | Settings | Owners, trusted sources, control issue, gaming check, test record | Settings, Safety |
@@ -127,33 +128,33 @@ bar and of the job panel. "Details" is what Show details opens.
 | Settings | Builder slots kept for later versions | Settings, Rules |
 | Settings | CI runners | Settings, CI runners |
 | Settings | Paid tests, spend limits | Settings, Spend limits |
-| Settings | Field name of each value | Details of the same page |
+| Settings | Field name of each value | Gone, the owner's decision |
 | Settings | "Not used by the factory yet" | Beside each value, also in the simple view |
 | Settings | The file, and how to change a value | The last line of each part |
 | Job panel | Title, state, item ID, job number | The top of the job view |
 | Job panel | Five steps | The five boxes |
 | Job panel | Your action, reason, copy of the merge command | The job view |
 | Job panel | The worker now, session link, what comes next | The job view |
-| Job panel | What happened, with findings, tests, models, session links | The job view: one line each, a click opens it; Details opens all |
+| Job panel | What happened, with findings, tests, models, session links | The job view: one line each, a click opens it |
 | Job panel | Status Not known, failed reads, labels and status that disagree | What is wrong, in the job view |
 | Job panel | Closed, with its last labels | The job view |
-| Job panel | Stage, where, round, builder, models, CI runners, item, risky path, reason | Details |
-| Job panel | Fields of the registry behind them | Details, last line |
-| Job panel | Four checks before the merge | Details, now with the commit and a link |
-| Job panel | Job ticket, label count, pull request, draft, CI result runs, other pull requests | Details, On GitHub |
-| Job panel | Tab GitHub issue: labels, status comment with time and link, last change | Details, GitHub issue |
-| Job panel | Tab Backlog file: item ID, where it comes from, Not known yet | Details, Item file |
+| Job panel | Stage, where, round, builder, models, CI runners, item, risky path, reason | Details, for the round, builder, reviewer, models, CI runners and risky path. The item is at the top. Stage and where: gone. The reason shows when the job waits or stopped |
+| Job panel | Fields of the registry behind them | Gone, the owner's decision |
+| Job panel | Four checks before the merge | The answers in the step boxes; the security pass in Details; the commit and the link in the opened line of What happened |
+| Job panel | Job ticket, label count, pull request, draft, CI result runs, other pull requests | Details, On GitHub: the job ticket, the pull requests and one CI workflow run. The label count: gone |
+| Job panel | Tab GitHub issue: labels, status comment with time and link, last change | Gone, the owner's decision: the link opens the job ticket. What is wrong still says when the two do not agree |
+| Job panel | Tab Backlog file: item ID, where it comes from, Not known yet | The item ID at the top of the job view. The file is not shown (SF-APP-BACKLOG-DATA-1) |
 | Each | Close, Cancel, Escape, the notice of the demo, the message | The same |
 
 ## Done (2026-12-31)
 
 **What changed.** The 13 screens and the job panel are five pages now: Jobs,
-Backlog, Releases, History and Settings with nine parts. A job opens as a simple
+Backlog, Releases, History and Settings with ten parts. A job opens as a simple
 view, and Show details holds the rest. The inventory above gives the new place of
 each fact and control. The reads, the rule for "waits for you", the event words
 and the escaping are the same functions as before. The old screens and their code
 are gone. `docs/app-names.md` is the one list of names. Design section 11, the
-user guide and its 19 pictures follow the pages. The catalogue, the registry
+user guide and its 20 pictures follow the pages. The catalogue, the registry
 samples and the bootstrap messages have the product names of today. The
 owner-words skill has the nouns of the new pages.
 
@@ -209,3 +210,50 @@ public sandbox, where nothing ran. Each finding has a test.
 
 The review-traps skill has the two new kinds: one sentence for two states, and a
 table that loses its column headings.
+
+## The look, and what the owner removed (2026-12-31)
+
+The owner looked at the built app with real data, and said:
+
+- "the color is nothing like I approved. is there a light & dark or something",
+  then "just make it an option like all apps. light, dark or match a persons pc".
+- "this is very messy." about the details of a job.
+- "the work types tab has show details / hide details but nothing changes".
+- "also what is this source? I don't get it. and yes that detail is much cleaner",
+  about the repository dialog and about the new picture of the job details.
+
+**Appearance.** Settings has a tenth part with Light, Dark and Match this PC. The
+app starts in Dark, the approved look. The choice is in the cookie `sf-theme`,
+because `Start-SfApp` takes a new port at each start and other storage is kept
+apart by port. The cookie holds that word only.
+
+**Show details is only on a job.** Settings and Releases have no such control. A
+node test compares each page with its details and without them, so a control that
+changes nothing fails. A long list has its own Show all.
+
+**The details of a job.** The owner approved the picture, and with it these
+removals. Each is the owner's decision: Stage, Where, the second Item, Reason for
+a job with no problem, Item file, the labels, the copy of the status comment, the
+paragraph about `work-types.json`, the link "Read the findings", and the part
+"Checks before the merge". Its answers are in the step boxes, and the security
+pass is a fact. These stay: Your action, The worker now, the reason of a job that
+waits or stopped, and the labels that do not agree with the status comment.
+
+**The repository.** The dialog offers names only, and only for a file with two or
+more repositories. The words "snapshot" and "Source:" are gone from the page. The
+one exception is the button "Open a snapshot file" on a page with no file. The
+live source is gone from `data.js`: it only answered Not known (SF-APP-PROBE-1).
+SF-APP-PICKER-READ-1 closes with it. SF-APP-MANY-REPOS-1 is new.
+
+**Not shown until there is data.** The parts that could only say "Not known yet"
+are gone from the page. The table above names each one and its open item.
+
+**Mutation checks of this round.** Appearance: 20 applied, 20 caught. The second
+check of the review: 13 applied, 13 caught. One of them, the focus after a pick,
+had no test at first. The details, the settings and the repository: 48 applied,
+46 caught. One that was not caught broke a second guard that did nothing, so the
+guard was removed. The other, a CI run with a bad address, had no test. It has one
+now, and its second run was caught.
+
+**Looked at.** The demo in both looks at 1440 and 390 pixels wide, and the page
+with no file beside it.

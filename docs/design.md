@@ -8243,7 +8243,7 @@ directly. The page of `Start-SfApp` needs no Claude (SF-APP-ANY-1).
 
 **How the app reads (SF-APP-1).** The app reads through one data interface
 in `src/app/external/`, and the rest of the app is plain functions. The
-interface has four sources:
+interface has three sources:
 
 - The snapshot source reads a snapshot file (schema `app-snapshot`). The
   tool `tools/Export-SfAppSnapshot.ps1` reads the target with `gh` and writes
@@ -8251,10 +8251,11 @@ interface has four sources:
   of each read.
 - The server source reads the same snapshot from `Start-SfApp`, built fresh
   for each read (The local server, below; SF-APP-LOCAL-1).
-- The live source reads GitHub itself. How an installed artifact reads GitHub
-  is to prove (SF-APP-PROBE-1). Until then, the live source shows Not known.
 - The demo source reads the example data of the demo mode, and reads nothing
   from GitHub (The demo mode, below; SF-APP-DEMO-1).
+
+How an installed artifact reads GitHub itself is to prove (SF-APP-PROBE-1). A
+fourth source comes then. No code stands in for it.
 
 **The first view (SF-APP-FIRST-LOAD-1).** Not known means that a read
 failed or could not run. A read that still runs is not unknown. So, while
@@ -8262,7 +8263,7 @@ the first read runs, the page says what the app reads:
 
 - Start-SfApp: "Start-SfApp reads GitHub". Measured 2026-12-10 in
   `factory-sandbox`: the read of 18 job tickets took about 15 seconds.
-- The snapshot file: "The app reads the snapshot file".
+- The snapshot file: "The app reads the file beside the page".
 - The demo: "The app reads the example data", under the notice of the demo.
 
 The first view has no amber, and it never says "Not known".
@@ -8327,12 +8328,23 @@ left. What the owner selects in the list is open on the right.
 |---|---|---|
 | Jobs | Your actions, Problems, In work, Ready, Not known, and the merged jobs of the newest day that has one | The job view, or one problem |
 | Backlog | The job tickets at To sort and at Ready | The job view |
-| Releases | The version in work, and the released versions | The checks and the steps of the release |
+| Releases | The version in work | What the owner does for a release, the values of the settings file, the steps, the newest merges |
 | History | Activity, then the ended jobs by day | The job view, or the activity with the counts |
 | Settings | Work types, Rules, Merge, Safety, Spend limits, CI runners, Repository, Connections, Pause, Appearance | The values of that part |
 
-- **Simple first.** What is open starts in a simple view. One control, Show
-  details, opens the rest. Hide details and Escape close it.
+- **Simple first.** A job starts in a simple view. One control, Show
+  details, adds the rest below it. Hide details and Escape close it. The control
+  is only where it adds something that the owner sees, and today that is a job.
+  Settings and Releases have none. A node test compares each page with its details
+  and without them.
+- A list of more than four values shows three, with its own button "Show all <n>"
+  in its row. "Show fewer" and Escape close it.
+- **No part that can only say "Not known yet".** A part whose data no snapshot
+  holds does not show. Its open item adds it with the data
+  (SF-APP-VERSIONS-DATA-1, SF-APP-REPO-DATA-1, SF-APP-TRENDS-DATA-1 and
+  SF-APP-CONNECTIONS-DATA-1). The Backlog keeps one sentence: the app does not
+  read the item files yet (SF-APP-BACKLOG-DATA-1). A value that the snapshot can
+  hold, and that is not known now, still says Not known.
 - When nothing runs, the newest merged job is open. With no open job and no
   merged job, the page says how a job starts.
 - A number in the address is a job only on Jobs, Backlog and History. Another
@@ -8345,12 +8357,22 @@ left. What the owner selects in the list is open on the right.
 - The field Find a job is on Jobs, Backlog and History. It looks in all job
   tickets: name, item ID, number, pull request, state, builder, round and
   "risky path".
-- The foot of the list says the source, the age of the read, and the
-  pause. A pause that is Not known has its reason: "Not read yet", or "Not read
+- The foot of the list says the age of the read, with "Read again". It says the
+  pause only when that is On or Not known. A pause that is Not known has its reason: "Not read yet", or "Not read
   after the last action". The app does not read the pause by itself yet
   (SF-APP-PAUSE-STATE-1). A newest read that failed has a band under the top bar, with its
   reason, on each page.
-- The top bar holds the repository and the button Pause. A band under it says
+- **The repository.** `Start-SfApp` and the demo have one repository, so the
+  top bar shows its name as text. A snapshot file with two or more repositories
+  gives a button there. It opens a dialog with their names only. The page
+  offers no choice of a source: `Start-SfApp` reads GitHub, the demo reads its
+  example data, and any other page reads the file beside it. More than one
+  repository in `Start-SfApp` is SF-APP-MANY-REPOS-1.
+- With no file beside the page, the page says "Start the app with Start-SfApp."
+  and has one button, "Open a snapshot file". When there is a file that the app
+  cannot read, the page also says why. No other text of the page says "snapshot",
+  and no page has a line "Source: ...".
+- The top bar holds the button Pause too. A band under it says
   that the factory is paused, and has the button Remove the pause.
 - At 860 pixels or less, the page shows the list or what is open, never both.
   A button at the top goes back to the list, and so does Escape.
@@ -8365,9 +8387,9 @@ thing: the pause. Every other value comes from `.factory/settings.json` or
 `.factory/work-types.json`, and the owner changes it with a pull request. So:
 
 - Each part that shows such a value names the file, and says how to change it.
-  Show details adds the field of each value.
-- Each field of the two files is on a page. A node test reads the schemas
-  and holds the screens to them.
+  No page shows the name of a field: it says nothing to the owner.
+- Each field of the two files is on a page. A node test reads the schemas,
+  changes each field, and finds the change on a page.
 - A value that no code of the factory uses yet has "Not used by the factory
   yet" beside it. One list in the app names these fields. A node test finds
   the fields of both files that no code of the module reads, and holds the
@@ -8433,12 +8455,16 @@ follow a job. Its simple view has these parts, in this order:
 
 - **The name** of the job, its state, its number and its item ID.
 - **The five steps:** Sort, Build, Review, CI, Merge. The state label gives the
-  present step. The steps before it are done. If the job waits for the owner,
+  present step. The steps before it are done. Three boxes carry the answer that the
+  status comment gives: Review says SHIP or FIX FIRST, CI says Passed or Failed,
+  and Merge says Merged. A step that is over with no such answer says Not known.
+  FIX FIRST and Failed stay in their box while the builder works again. If the job waits for the owner,
   the present step has the warn colour, also at Merged. The step Merge has it
   when the job is ready to merge (above) too. A job whose state is Not known has no marked step, and
   the page says Not known.
 - **What is wrong**, when the state or the status of the job is Not known, a
   read fails, or the labels and the status comment do not agree.
+- **Why the job stopped**, for a stopped job: the reason of the status comment.
 - **Your action**, when the job waits for the owner. For a job that is ready
   to merge, it is the box with the button "Copy the merge command" (above).
 - **The worker now:** which worker runs, since when, its session link, and
@@ -8449,17 +8475,24 @@ follow a job. Its simple view has these parts, in this order:
   needs the field `ownerMerge` of the status comment, which says if the merge
   waits. If not, it says Not known. After the merge, or after a new commit, the
   merge waits for nobody. A worker whose state is Not known shows
-  Not known. When the job waits for the owner and no worker runs, this part is
-  in the details only.
-- **What happened to this job:** one line for each event, newest first, with the local time of the PC. The line is short. A click opens it: the
-  findings, the tests, the model and the link. A worker whose end or verdict is known has one
+  Not known. When the job waits for the owner and no worker runs, this part does
+  not show: Your action says it.
+- **What happened to this job:** one line for each event, newest first, with the local time of the PC. The line is short. A line with more has its own button, which opens and closes
+  that line only: the findings, the tests, the commit, the model and the link. A
+  finding has its impact in one narrow column, with its text beside it. A worker whose end or verdict is known has one
   line: its end, with its duration and its session link. A worker with no end
   has one line: its start, and if a session took the work.
 
-**Show details** opens the rest: each line of What happened, the checks before
-the merge with their commit, the facts (stage, where, round, builder, models, CI
-runners, item, risky path, reason), the links to GitHub, the item file, and the
-GitHub issue with its labels and its status comment.
+**Show details** adds two parts below, and changes nothing above them:
+
+- **Details:** the builder, the reviewer, the model asked for, the model used, the
+  round, the CI runners, the risky path and the security pass. Each is there
+  once. When the workers do not have the same model, the fact names each one.
+- **On GitHub:** the job ticket, the pull request and the CI workflow run.
+
+The owner removed the other facts on 2026-12-31. SF-APP-DESIGN-A-1 names each
+one. The page still says when the labels and the status comment do not agree, in
+What is wrong. It has no copy of either.
 
 The events come from the comments of the job ticket that the snapshot reads
 already. The snapshot holds them as `events` (`Get-SfAppJobEvent`):
@@ -8512,7 +8545,7 @@ line). The reader takes it from a claim that counts and that nobody changed, in
 the one form that the writer uses. The snapshot holds it as `model` in each
 event of that worker.
 
-- The job view shows two facts for the newest worker of each kind: the model
+- The details show two facts for the newest worker of each kind: the model
   asked for, and the model used. The model asked for is the field `model` of
   its work type in the registry, as it is now. The model used is Not known when
   the claim names none.
@@ -8542,8 +8575,7 @@ source Start-SfApp only. A snapshot file and the demo do not change.
   minutes.
 - The first read can fail too. There is then no view and no count. The page
   shows Not known with the reason, and it tries again after 1 minute, then
-  after 2 and 4 minutes, up to 15 minutes. It does not open the repository
-  picker, which would stop that read. A page with no session does not try
+  after 2 and 4 minutes, up to 15 minutes. A page with no session does not try
   again: Start-SfApp refuses each of its reads.
 - It reads only while the browser shows the page. When the page shows again
   and a read is due, it reads at once.
@@ -8582,8 +8614,7 @@ drawings of the flow and no decoration.
 - When the browser refuses the cookie, the choice works for the open page, and
   the page says that the next start is Dark.
 - Every number and state on screen comes from the app snapshot. A part that
-  the snapshot cannot fill yet shows "Not known yet" and says what is
-  missing. The page never shows example data. The one exception is the demo
+  no snapshot can fill yet does not show. The page never shows example data. The one exception is the demo
   mode (below), and it says so on every screen.
 - A button for an owner action that the page does not have yet is disabled
   with the reason, or left out.
@@ -8636,7 +8667,9 @@ for an owner with only GitHub Copilot.
   HTTP 403.
 - No token is in a cookie. A cookie is not kept apart by port (RFC 6265,
   section 8.5), so another program that listens on 127.0.0.1 could collect
-  it.
+  it. The page has one cookie, `sf-theme`. It holds only the word of the look
+  (Appearance, above), for one year. So each port of 127.0.0.1 can read that
+  word, and nothing more.
 - The page and its script need no token: they hold no data. Every data read
   and every write is under `/api/`.
 - The Host header must be exactly `127.0.0.1:<port>`. Another Host gets HTTP
@@ -8674,8 +8707,7 @@ fresh from GitHub, with the same reads and the same code as
 `src/SoftwareFactory/Private/external/` (CLAUDE.md hard rule 2). `gh` holds
 the owner's GitHub sign-in, and the page never gets a token. When
 `Start-SfApp` serves the page, the page reads this source. Otherwise it reads
-the snapshot file, as before. The page shows the source it reads, and Not
-known for a read that failed.
+the snapshot file, as before. The page shows Not known for a read that failed.
 
 **Owner actions.** `POST /api/action` takes one JSON document (schema
 `app-action`) that names one action from a fixed list. Each action is one
@@ -8699,7 +8731,7 @@ Version 1 has two:
   what the owner asked for. Any other read is Not known.
 - The page shows the pause of that answer. It shows Not known before
   the first action, while an action runs, and after the owner applies a
-  repository or source in the picker, also the same one. When the owner
+  repository in the picker, also the same one. When the owner
   closes the Pause part before the answer, the pause stays Not known. When two
   actions ran at the same time, neither answer shows On or Off
   (SF-APP-PAUSE-STATE-1).
@@ -8751,19 +8783,19 @@ as the real app, and no second copy of the screens can drift from it.
   `tools/Update-SfAppDemo.ps1` writes it from the JSON file, and a test fails
   when the two differ.
 - Every screen shows the notice "Demo: example data. Nothing here reads or
-  writes GitHub." The foot of the list shows the source "Demo, example data".
-- The repository picker and the Pause part cover the page, so they show the
-  notice too. No
-  text in the demo says that the app read GitHub or writes to it.
+  writes GitHub." The foot of the list shows the date of the example data.
+- The Pause part covers the page, so it shows the notice too. No text in the
+  demo says that the app read GitHub or writes to it.
 - The links of the example data go nowhere on GitHub. In the demo the page
-  shows their words, with "example link, not on GitHub", and no link.
+  shows their words, with "example link, not on GitHub", and no link. On GitHub,
+  in the details of a job, one sentence says it for the whole list.
 - The page reads the example data from the script file, in the data
   interface (CLAUDE.md hard rule 2). In the demo mode it reads no snapshot
   from a server or a file, and it sends no owner action.
 - The pause in the demo changes only the page in the browser. It sends
   nothing to `api/action`. A reload starts the demo again, with the pause
   off.
-- In the demo mode, the repository picker offers only the demo source.
+- The demo has one repository, so there is no repository picker.
 
 `Start-SfApp -Demo` keeps every rule of the local server above: 127.0.0.1
 only, the launch token and the session token, the Host and Origin checks,
