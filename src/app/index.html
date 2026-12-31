@@ -2545,7 +2545,7 @@ function rulesPart(m) {
         (details ? '<p class="mono quiet">order, name, canDo, on, proof, ownerAcceptsUnproven</p>' : '') + fileHTML('registry') : bad(r.why))) +
     partOf('Complexity of a job', '', c.known ? setsHTML(c.rows.map(x => {
       const places = x.places === null ? 'Not known' : x.places.concat(x.placesSet ? [] : ['Not set. The default applies.']);
-      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: places, html: '<small>Where a builder may run</small>' + valueHTML(places, details) };
+      return { name: x.name, what: (x.definition === null ? 'Not known.' : x.definition) + set(x.definitionSet), value: places, html: '<span class="quiet">Where a builder may run</span><br>' + valueHTML(places, details) };
     }), details) +
       (details ? '<p class="mono quiet">complexity.simple.definition, complexity.simple.runsOn, complexity.complex.definition, complexity.complex.runsOn</p>' : '') + fileHTML('settings') : bad(c.why)) +
     partOf('Version rules', '', v.known ? '<p>The limits of one version. ' + esc(VALUE_WORDS.notUsed) + '.</p><table class="limits"><thead><tr><th scope="col">Limit</th><th scope="col">Patch</th><th scope="col">Minor</th></tr></thead><tbody>' +

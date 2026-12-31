@@ -77,7 +77,7 @@ bar and of the job panel. "Details" is what Show details opens.
 | Live view | A station for each builder with its jobs | The second line of the job's row; Settings, Work types, Open jobs now |
 | Live view | Builder slots and limits | Settings, Work types, the opened work type |
 | Live view | Waits for you | Jobs, Your actions |
-| Live view | Merged, 10 newest | Jobs, merged on the day of the read; History for all |
+| Live view | Merged, 10 newest | Jobs, the merged jobs of the newest day that has one; History for all |
 | Live view | Stopped, closed | History |
 | Live view | Not known column, with why | Jobs, Not known; the job view says why |
 | Live view | Return path "sent back", its count | Each job says its round; What happened has each FIX FIRST. The count over all jobs is gone |
@@ -112,7 +112,7 @@ bar and of the job panel. "Details" is what Show details opens.
 | Work types | Name, product, model, where it runs, CI runners, open jobs, limit, state, proof | Settings, Work types; the rest in the opened work type |
 | Work type panel | Each field of the registry | Settings, Work types, the opened work type |
 | Routing rules | Order, what a builder can take, state, why routing skips it | Settings, Rules |
-| Routing rules | Complexity: definition, places, "Not set" | Settings, Rules |
+| Routing rules | Complexity: definition, where a builder may run, "Not set" | Settings, Rules |
 | Routing rules | Risky paths: the factory's own, security pass, layer-2 scan | Settings, Safety |
 | Version rules | Four limits for a patch and a minor version | Settings, Rules |
 | Compute | Places, work types, open jobs, limits | Settings, Work types |
@@ -171,10 +171,11 @@ SF-APP-SAVED-VIEWS-1. What is left of SF-APP-LIVE-2 is in SF-APP-TRENDS-DATA-1.
 node tests of the app follow the five pages. The builder did not run the full
 suite.
 
-**Mutation checks.** 34 applied, 33 caught. Two survived at first. One had no
-test (a read moved the focus in an open dialog), so a test was added, and it
-catches the mutation. The other broke a flag that no code read, so the flag was
-removed.
+**Mutation checks.** 77 applied, 76 caught: 33 of 34 in the build, and 43 of 43
+in the fix round. The one that is not caught broke a flag that no code read, so
+the flag was removed. Two others had no test at first: a read that moved the
+focus in an open dialog, and a first read that stopped with an error. Each has a
+test now that catches it.
 
 **Looked at.** The demo at 1440 and 390 pixels wide, dark and light, and with the
 keyboard only. A live read of the public sandbox through `Start-SfApp`, dark:
@@ -183,4 +184,28 @@ it has one merged job and no open job.
 **Not proven.** The Jobs page with an open job of a real target, and a pause of a
 real target from the new dialog. The snapshot file has node tests only. The owner
 looks at the app with real data before the merge (SF-APP-UX-REVIEW-1). A target
-that was installed before keeps the old product names in its own registry file.
+that was installed before keeps the old product names in its own registry file,
+for example "GitHub Copilot coding agent". The app shows the names of that file.
+The update of the target brings the new names.
+
+## The fix round (2026-12-31)
+
+The independent review said FIX FIRST. The coordinating session also read the
+public sandbox, where nothing ran. Each finding has a test.
+
+| Finding | What changed |
+|---|---|
+| "Ready to merge: Not known" also said "Do this on GitHub" | It says not to merge on GitHub, because no guard checks that merge, and it has Read again. A snapshot file says to reload the page |
+| Settings, Rules lost "Where a builder may run" and the rule of the complexity | Both are back |
+| "It closes job N" did not open the job | It opens the job. A job that the read does not hold is text |
+| No test held the reset of the selection after another repository | A test with job 109 in two repositories |
+| Four sentences beside values said more than the code does | They say what the settings file names |
+| `#settings/12` stopped the page | A number is a job only on Jobs, Backlog and History |
+| "Slots in use" was Not known for a limit above 8 | It gives the known count |
+| The old jobs stayed on the page while another repository was read | The page says at once that it reads. An error in that read, and an answer for an older choice, have their rules too |
+| Jobs was almost empty when nothing ran | It shows the merged jobs of the newest day, and the newest one is open. With no job, it says how a job starts |
+| "Each read passed" beside a pause that nobody read | "5 reads passed, pause not read". The pause says "Not read yet", or "Not read after the last action" |
+| The comment about the font, and the Problems row of the guide, were old | Both are right now. SF-APP-FONTS-1 names Source Sans 3 |
+
+The review-traps skill has the two new kinds: one sentence for two states, and a
+table that loses its column headings.

@@ -225,6 +225,17 @@ test('when start() stops with an error, the page says Not known, not the first v
   eq(errors.length, 1, 'the error goes to the browser console');
 });
 
+test('a first read of the repository that stops with an error says so, and the error is not hidden', async () => {
+  stillClock();
+  const els = setupPage(SERVED());
+  global.openFirstSource = async () => ({ kind: 'server', listRepositories: async () => ({ result: 'ok', reason: null, repositories: ['contoso/target'] }), readRepository: async () => { throw new Error('planted'); } });
+  const errors = [], keep = console.error;
+  console.error = (...a) => { errors.push(a); };
+  try { await app.startPage(); } finally { console.error = keep; }
+  ok(els.detail.innerHTML.includes(global.FIRST_VIEW.stopped), 'Not known, with why');
+  eq(errors.length, 1, 'the error goes to the browser console');
+});
+
 test('an error after start() painted what it read keeps that page', async () => {
   stillClock();
   const els = setupPage(SERVED());

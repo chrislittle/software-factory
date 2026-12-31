@@ -175,7 +175,7 @@ The list has these groups, and it leaves out a group with no job:
 | Group | What it holds |
 |---|---|
 | Your actions | Each job that waits for you, and each job that is ready to merge. "Nothing waits for you" shows when the page read the jobs and found none. |
-| Problems | Each thing that the page could not read, each job whose reads failed for 2 hours, and each job whose labels and status comment do not agree. An issue that has a state label of the factory and is in no job list is here too. |
+| Problems | Each thing that the page could not read, each job whose reads failed for 2 hours, and each job whose labels and status comment do not agree. It also holds a control issue or a lock issue that has the label of a job state. |
 | In work | Each job that a worker builds or reads, or that CI checks. The row says who runs, and for how long. |
 | Ready | Each job that waits for a builder. |
 | Not known | Each job whose state the page cannot tell, for example a job ticket with two state labels. |
