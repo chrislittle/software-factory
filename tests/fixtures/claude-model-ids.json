@@ -27,6 +27,9 @@
     "claude-\u00f6pus",
     "claude-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     null,
-    7
+    7,
+    [
+      "claude-opus-5-6"
+    ]
   ]
 }

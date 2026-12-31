@@ -299,6 +299,13 @@ test('the panel says the model asked for and the model used, for the newest work
   ok(modelText({ events: rounds }).includes('Used: ' + NEW), 'the newest worker, not the first one');
 });
 
+test('the model asked for is the one of the work type of that worker, not of the job', () => {
+  const events = withModel('builder', NEW).map(e => (e.worker === 'builder' ? Object.assign(e, { workType: 'claude-code-pc-builder' }) : e));
+  const words = modelText({ events });
+  ok(words.includes('Builder. Asked for: Claude Opus 5.6.'), words);
+  ok(words.includes('Reviewer. Asked for: Newest Claude Opus.'), words);
+});
+
 test('a job with no worker yet names the model asked for, and used is Not known', () => {
   ok(modelText({ events: [] }).includes('Builder. Asked for: Newest Claude Opus. Used: Not known.'), 'no event');
   ok(modelText({ events: null }).includes('Builder. Asked for: Newest Claude Opus. Used: Not known.'), 'events that are not known');
@@ -351,6 +358,10 @@ test('the row of a worker names the model that it used, when it is known', () =>
   const list = rows({ events: withModel('reviewer', NEW) });
   eq(list.filter(x => x.lines.includes('Model used: ' + NEW + '.')).map(x => x.title.split(' ').slice(0, 2).join(' ')), ['The reviewer', 'The reviewer'], 'both reviews');
   ok(!list.some(x => x.lines.some(l => l.includes('Model used: Not known'))), 'no line for a model that is not known');
+  const built = rows({ events: withModel('builder', NEW) }).filter(x => x.lines.includes('Model used: ' + NEW + '.')).map(x => x.title);
+  eq(built.filter(t => t.startsWith('The builder finished')).length, 2, 'both builds: ' + built);
+  const runs = rows({ labels: ['factory:building', 'round:1'], events: running('builder', { model: NEW }) });
+  ok(runs.some(x => x.title === 'The builder started round 1.' && x.lines.includes('Model used: ' + NEW + '.')), 'a builder that runs');
 });
 
 /* ---- one row for each worker ---- */

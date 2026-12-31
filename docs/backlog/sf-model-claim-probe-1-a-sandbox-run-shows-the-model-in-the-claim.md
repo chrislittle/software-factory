@@ -8,7 +8,7 @@
 
 The claim comment of a cloud worker names the model that its session uses
 (SF-MODEL-NEWEST-1). The factory's code reads it from the log of the session.
-Nobody has measured in a cloud session that the log is on the disk at the moment
+Nobody has measured in a cloud session that the log is there at the moment
 of the claim. If it is not there, each claim says `Model: Not known`. The worker
 starts as before, but the owner does not see which model did the work.
 

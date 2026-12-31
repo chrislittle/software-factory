@@ -328,6 +328,8 @@ Describe 'the model of a worker (SF-MODEL-NEWEST-1)' {
         @{ What = 'capital letters'; Rest = 'Model: Claude Opus 5.6' }
         @{ What = 'words after it'; Rest = 'Model: claude-opus-5-6 and more' }
         @{ What = 'words before it'; Rest = 'The Model: claude-opus-5-6' }
+        @{ What = 'another name of the same length'; Rest = 'Other: claude-opus-5-6' }
+        @{ What = 'the name in small letters'; Rest = 'model: claude-opus-5-6' }
         @{ What = 'markup'; Rest = 'Model: claude-opus-5-6<b>' }
         @{ What = 'two dashes'; Rest = 'Model: claude--opus' }
         @{ What = 'an id that is too long'; Rest = 'Model: claude-' + 'a' * 58 }
