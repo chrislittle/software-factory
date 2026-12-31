@@ -3710,9 +3710,11 @@ which secrets of the environment go to the runner.
   Anthropic's page says "Use Claude Code v2.1.354 or later with Opus 5.6 and
   Sonnet 5.6" (https://code.claude.com/docs/en/model-config.md, read
   2026-12-31). On that day no release of the action installed such a version.
-  If the model step works with 2.1.345 is not verified. If it fails, the
-  answer is not sure and the job waits for the owner
-  (SF-DECIDER-ACTION-VERSION-1).
+  Measured on a PC on 2026-12-31: Claude Code 2.1.346, with the model and
+  the limits of this workflow, ran Claude Opus 5.6, read one file and wrote
+  the answer. It printed the line `unrecognized_model` first. A run with
+  2.1.345 in the workflow is not measured. If it fails, the answer is not
+  sure and the job waits for the owner (SF-DECIDER-ACTION-VERSION-1).
 - When main moves while a run waits or works, the run refuses, and the job
   waits for the owner after 30 minutes (SF-DECIDER-MAIN-MOVED-1).
 - A model with no file tool at all is a narrower choice: the data goes in the

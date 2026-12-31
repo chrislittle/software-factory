@@ -2,7 +2,7 @@
 
 **OPEN.** Filed 2026-12-31 by SF-MODELS-5-6-1. Kind: template and probe.
 
-> **Open board** | Stage 1: pieces | 3 | **SF-DECIDER-ACTION-VERSION-1** | **The decider asks for Claude Opus 5.6 with Claude Code 2.1.345, and Anthropic names 2.1.354 or later for it** |
+> **Open board** | Open work | 150 | **SF-DECIDER-ACTION-VERSION-1** | **The decider asks for Claude Opus 5.6 with Claude Code 2.1.345, and Anthropic names 2.1.354 or later for it** |
 
 ## What is wrong
 
@@ -15,8 +15,15 @@ commit installs Claude Code 2.1.345 (`src/entrypoints/run.ts`, read
 Anthropic's page says: "Use Claude Code v2.1.354 or later with Opus 5.6 and
 Sonnet 5.6" (https://code.claude.com/docs/en/model-config.md, read
 2026-12-31). The page does not say what an older version does with the name.
-So it is Not known if the model step works. If the step fails, the answer is
-not sure, and each new job waits for the owner.
+
+**Measured 2026-12-31 on a PC:** Claude Code 2.1.346, also older than 2.1.354,
+got `--model claude-opus-5-6` and the same limits as the workflow. It read one
+file, wrote the answer, and ended with success. Its record names
+`claude-opus-5-6` as the model used. It first printed
+`[claude-code:unrecognized_model]`. So the older version works with the name.
+
+A run with 2.1.345 in the workflow itself is not measured. If that step fails,
+the answer is not sure, and each new job waits for the owner.
 
 On 2026-12-31, v1.0.298 was the newest release of the action. Only its branch
 `main` had a newer Claude Code (2.1.358). The factory pins a release, not a
