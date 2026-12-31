@@ -270,7 +270,7 @@ Describe 'the templates and the factory''s own review skills: one first line' {
                 'If the start record has no `Record line:`, or its record line does not name the start commit, stop.'
                 'No other line starts with `<!-- software-factory:record`.'
                 'Post the comment once. Never edit it, and never post a second record.'
-                'The record ends your work. Post no end record after it.'
+                'Post no end record after it. If your prompt names a command that opens the pull request, run it after the record. The command decides if it opens one. Then your work is done. Never open a pull request in another way.'
             )) {
             $report | Should -Match ([regex]::Escape($sentence)) -Because $sentence
         }

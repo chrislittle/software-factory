@@ -8,7 +8,7 @@
 The Software Factory works the backlog of one GitHub repository with AI workers.
 Each backlog item becomes a job.
 A builder builds the job on its own branch, and reviewers check it.
-Your CI runs on the pull request.
+The pull request opens after the review, and then your CI runs on it.
 A tested guard checks every proof for the exact commit before the merge.
 The goal: you answer only judgement questions, and you never review code.
 You watch each job in one control panel.
@@ -99,7 +99,7 @@ The factory does these things:
 
 - It works the backlog of one GitHub repository: the target.
 - It builds each backlog item on its own branch, and gets it reviewed.
-- It opens one pull request for each job, and reads the CI result of your CI.
+- It opens one pull request for each job after the review, and reads the CI result of your CI.
 - Its guard checks every proof for the exact commit before a merge.
 
 The factory does not do these things:
@@ -313,6 +313,7 @@ Import-Module ./src/SoftwareFactory/SoftwareFactory.psd1 -Force
 Then update the target:
 
 - The Claude Code cloud scheduled task reads the newest commit of the factory at each run. It needs no other step. Today it does not stay on an older commit.
+- The Claude cloud scheduled tasks of the builder and the reviewers hold a copy of their prompt. Copy the new text into each one, as `src/routines/README.md` says.
 - The GitHub Actions coordinator runs the module copy in the target. To update that copy, run the install again from the updated clone.
 - That run opens a pull request that updates the copy. It also changes a settings file of version 1 to the newest version.
 - The factory does not check this pull request. Read the list of files in its description. Then merge it.

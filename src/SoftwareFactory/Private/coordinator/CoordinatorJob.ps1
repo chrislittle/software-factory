@@ -230,8 +230,7 @@ function New-SfJobPullRequestText {
         of at most 200 characters; with no title it is "Job #<issue>". The
         text is fixed: one "Closes #<issue>" line (Get-SfClosedIssueNumber
         reads it), one line that says who opened it (-OpenedBy), and one line
-        that says not to merge it by hand: the pull request of a cloud builder
-        is open before the review (SF-ACTIONS-HOST-PR-1). It holds no text from the job ticket,
+        that says not to merge it by hand. It holds no text from the job ticket,
         and no line that a reader of records takes as one: no verdict,
         worker, lock or status line, and no HTML comment.
     #>
@@ -239,7 +238,7 @@ function New-SfJobPullRequestText {
     param(
         [Parameter(Mandatory)][long]$Issue,
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Title,
-        [Parameter(Mandatory)][ValidateSet('coordinator', 'builder', IgnoreCase = $false)][string]$OpenedBy
+        [Parameter(Mandatory)][ValidateSet('coordinator', 'reviewer', IgnoreCase = $false)][string]$OpenedBy
     )
     # Anybody with write access can edit the job ticket's title. It goes
     # into the title only, as one line: each control character (a line
@@ -252,7 +251,7 @@ function New-SfJobPullRequestText {
     $branch = Get-SfJobBranchName -Issue $Issue
     [pscustomobject]@{
         title = $clean
-        body  = "Closes #$Issue`n`n$(if ($OpenedBy -ceq 'builder') { 'A Software Factory builder' } else { 'The Software Factory coordinator' }) opened this pull request from the branch $branch." +
+        body  = "Closes #$Issue`n`n$(if ($OpenedBy -ceq 'reviewer') { 'A Software Factory reviewer' } else { 'The Software Factory coordinator' }) opened this pull request from the branch $branch." +
         "`nDo not merge it by hand. The factory merges it after the review and the guard."
     }
 }
@@ -595,8 +594,9 @@ function Get-SfJobVerdicts {
         The review verdicts of a job for the step table, from the record
         comments the merge proof reads (Get-SfJobRecord, the one reader;
         design section 5). Each verdict: @{ kind = reviewer or
-        security-reviewer; verdict; commit; link; trusted = $true } (the
-        reader reads only trusted comments). Returns Verdicts and Known
+        security-reviewer; verdict; commit; link; trusted = $true; at } (the
+        reader reads only trusted comments; at is created_at of the record
+        comment, GitHub's own time; SF-CI-AFTER-REVIEW-1). Returns Verdicts and Known
         ($false when a record of either kind is not readable). With no head
         commit, no verdict counts and none is read.
     #>
@@ -608,7 +608,8 @@ function Get-SfJobVerdicts {
         $rec = Get-SfJobRecord -Comments @($Comments) -TrustedSources @($TrustedSources) -Kind $pair[0] -HeadCommit $HeadCommit
         if ($null -eq $rec) { return [pscustomobject]@{ Verdicts = @(); Known = $false } }
         if (-not $rec['found']) { continue }
-        $out.Add([ordered]@{ kind = $pair[1]; verdict = (ConvertTo-SfStepVerdict -Kind $pair[0] -Word $rec['verdict']); commit = $rec['commit']; link = $rec['link']; trusted = $true })
+        $made = @($Comments | Where-Object { $_['id'] -eq $rec['id'] } | ForEach-Object { $_['created_at'] })[0]
+        $out.Add([ordered]@{ kind = $pair[1]; verdict = (ConvertTo-SfStepVerdict -Kind $pair[0] -Word $rec['verdict']); commit = $rec['commit']; link = $rec['link']; trusted = $true; at = $made })
     }
     [pscustomobject]@{ Verdicts = @($out); Known = $true }
 }
@@ -1236,6 +1237,9 @@ function ConvertTo-SfCoordinatorJob {
         testRecord    = $testRecord
         labelRules    = $labelRules
         opensPullRequest = $Read['opensPullRequest']
+        # What a reviewer's session wrote about the pull request of the head
+        # commit (SF-CI-AFTER-REVIEW-1).
+        pullRequestNote  = $(if ($head -and $null -ne $verdictComments) { Get-SfJobPullRequestNote -Comments $verdictComments -TrustedSources @($Read['trustedSources']) -HeadCommit $head } else { 'none' })
     }
     if ($noItemNote) { $job['noItemNote'] = $noItemNote }
     if ($null -ne $workTypeAnswer) { $job['workTypeAnswer'] = $workTypeAnswer }

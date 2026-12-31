@@ -547,8 +547,8 @@ window.SF_DEMO_SNAPSHOT = {
             }
           ],
           "pullRequest": {
-            "result": "one",
-            "number": 125
+            "result": "none",
+            "number": null
           }
         },
         {
@@ -1180,8 +1180,8 @@ window.SF_DEMO_SNAPSHOT = {
             }
           ],
           "pullRequest": {
-            "result": "one",
-            "number": 129
+            "result": "none",
+            "number": null
           }
         },
         {
@@ -1688,8 +1688,8 @@ window.SF_DEMO_SNAPSHOT = {
             }
           ],
           "pullRequest": {
-            "result": "one",
-            "number": 127
+            "result": "none",
+            "number": null
           }
         },
         {
@@ -1941,8 +1941,8 @@ window.SF_DEMO_SNAPSHOT = {
             }
           ],
           "pullRequest": {
-            "result": "one",
-            "number": 126
+            "result": "none",
+            "number": null
           }
         },
         {
@@ -3265,27 +3265,6 @@ window.SF_DEMO_SNAPSHOT = {
           ]
         },
         {
-          "number": 129,
-          "title": "EX-RELEASE-2: the release workflow pins each action by its commit",
-          "link": "https://github.com/contoso/example-app/pull/129",
-          "state": "open",
-          "draft": false,
-          "headCommit": "8888888888888888888888888888888888888888",
-          "closesIssues": [
-            108
-          ],
-          "mergedAt": null,
-          "ciResultRuns": [
-            {
-              "status": "completed",
-              "conclusion": "success",
-              "commit": "8888888888888888888888888888888888888888",
-              "link": "https://github.com/contoso/example-app/actions/runs/7108",
-              "completedAt": "2026-11-28T11:44:00Z"
-            }
-          ]
-        },
-        {
           "number": 128,
           "title": "EX-TEST-3: the test file covers an empty input",
           "link": "https://github.com/contoso/example-app/pull/128",
@@ -3303,61 +3282,6 @@ window.SF_DEMO_SNAPSHOT = {
               "commit": "7777777777777777777777777777777777777777",
               "link": "https://github.com/contoso/example-app/actions/runs/7107",
               "completedAt": "2026-11-28T11:39:00Z"
-            }
-          ]
-        },
-        {
-          "number": 127,
-          "title": "EX-OUTPUT-1: the output folder is made when it is missing",
-          "link": "https://github.com/contoso/example-app/pull/127",
-          "state": "open",
-          "draft": false,
-          "headCommit": "6666666666666666666666666666666666666666",
-          "closesIssues": [
-            106
-          ],
-          "mergedAt": null,
-          "ciResultRuns": [
-            {
-              "status": "in_progress",
-              "conclusion": null,
-              "commit": "6666666666666666666666666666666666666666",
-              "link": "https://github.com/contoso/example-app/actions/runs/7106",
-              "completedAt": null
-            }
-          ]
-        },
-        {
-          "number": 126,
-          "title": "EX-SETTINGS-2: the settings reader refuses an empty file",
-          "link": "https://github.com/contoso/example-app/pull/126",
-          "state": "open",
-          "draft": true,
-          "headCommit": "5555555555555555555555555555555555555555",
-          "closesIssues": [
-            105
-          ],
-          "mergedAt": null,
-          "ciResultRuns": []
-        },
-        {
-          "number": 125,
-          "title": "EX-IMPORT-2: the import step skips a blank line",
-          "link": "https://github.com/contoso/example-app/pull/125",
-          "state": "open",
-          "draft": false,
-          "headCommit": "4444444444444444444444444444444444444444",
-          "closesIssues": [
-            110
-          ],
-          "mergedAt": null,
-          "ciResultRuns": [
-            {
-              "status": "completed",
-              "conclusion": "cancelled",
-              "commit": "4444444444444444444444444444444444444444",
-              "link": "https://github.com/contoso/example-app/actions/runs/7110",
-              "completedAt": "2026-11-28T11:29:00Z"
             }
           ]
         },

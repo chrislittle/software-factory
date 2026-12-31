@@ -1,8 +1,8 @@
 # SF-REVIEW-AFTER-CI-1: the reviewers start on a pushed head before its CI result exists, also when the builder said a test failed
 
-**OPEN.** Filed 2026-12-16 by SF-CLOUD-TEST-TOOLS-1. Kind: design and code.
+**DONE 2026-12-31.** PR: feat/sf-ci-after-review-1-the-pull-request-opens-after-the-review. Filed 2026-12-16 by SF-CLOUD-TEST-TOOLS-1. Kind: design and code.
 
-> **Open board** | Open work | 136 | **SF-REVIEW-AFTER-CI-1** | **A review runs on a head that the builder already knows is red, because the reviewers start before CI ends** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-REVIEW-AFTER-CI-1** | 2026-12-31. **Decided: the review does not wait for CI, because the pull request opens after the review** |
 
 ## What it is
 
@@ -52,3 +52,19 @@ decides it, and says it to the owner.
 - A mutation check for the new condition.
 - `docs/design.md`, section 5 (the step table) and section 7 (The test
   tools of a cloud worker), say the chosen rule.
+
+## Done (2026-12-31)
+
+Decided with SF-CI-AFTER-REVIEW-1 (design section 14.5, The review does not
+wait for CI): keep the answer of the step table. In the first round, no CI of a
+pull request exists before the review, so a wait could never end. Only a job
+with an open pull request, after a red CI, has a review and a CI at the same
+time. Its cost is one review at most for a red head. A failed `CI result` that
+the coordinator reads at Building still starts the builder again.
+
+- Code: none. The step table gives the decided answer.
+- Tests: the two step table tests of "What it must prove" were there. The one
+  that named this item as open now names the decided rule.
+- Mutation check: a wait for `CI result` before the reviewers start makes the
+  test fail (listed in SF-CI-AFTER-REVIEW-1).
+- Design sections 5, 7 and 14.5 say the rule.

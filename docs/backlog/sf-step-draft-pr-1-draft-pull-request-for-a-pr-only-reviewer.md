@@ -22,6 +22,11 @@ only a pull request: that is a work-type registry or settings value
 `Verdict: FIX FIRST`, nothing else) belongs to the boundary that reads the
 verdicts (SF-COORDINATOR-1, SF-VERDICT-SOURCE-1).
 
+SF-CI-AFTER-REVIEW-1 (2026-12-31) made the pull request open after the review.
+This reviewer cannot follow that order. Measure also if the CI of the target
+runs on the draft: GitHub's page names no exception for a draft (design section
+14.5, Copilot).
+
 ## What it must prove
 
 - With a reviewer that reads only a pull request: Building to Review opens a

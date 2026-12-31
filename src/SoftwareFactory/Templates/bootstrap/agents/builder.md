@@ -37,13 +37,13 @@ item, a rule of the repository or this file.
 1. Write the tests first. Show that each new test fails for the right reason.
 2. Write the code until the tests pass.
 3. Break each new rule once, and show that a test fails. Then put the code back.
-4. Run the full test suite of the repository. It must pass.
+4. While you work, run the tests of the parts that you change. After your last
+   change, run the full test suite of the repository one time. It must pass.
 5. Close the item file: the status line becomes `**DONE <date>.** PR: <branch>.`,
    and a `## Done (<date>)` section says what changed and how it was tested.
 6. Write each gap you do not fix as its own new item file.
-7. Commit and push the branch. If your prompt names a command that opens the
-   pull request, run that command after the push. Never open a pull request in
-   another way. If your prompt names no such command, open none. Never merge.
+7. Commit and push the branch. Open no pull request: the factory opens it
+   after the review. Never merge.
 8. Post the end record as one comment on the job ticket. The start record
    gives its first line, after "End record:". Write `failed` in place of
    `finished` when you could not finish.

@@ -86,26 +86,19 @@ Do these steps in this order.
 10. Do the task as the agent file says. If step 3 printed a full path of
     `pwsh`, use that path in place of `pwsh` each time you run PowerShell.
     Then do these things:
-    - Run the tests of the repository <owner>/<repo> before you push, as
-      the agent file or the rules of that repository say. Run them after
-      your last change. Run every test that you can run. If step 9 failed,
+    - While you work, run only the tests of the parts that you change.
+    - Run all the tests of the repository <owner>/<repo> one time before you
+      push, as the agent file or the rules of that repository say. Run them
+      after your last change. Run every test that you can run. If step 9 failed,
       you cannot run a test that needs Pester or PSScriptAnalyzer.
     - If a test fails, try to fix it. Then run the tests again.
     - Push your work, also when a test still fails. Never keep your
-      commits back. CI runs the tests again after the push. If CI fails,
-      the factory starts a builder again with the failing test.
+      commits back. The reviewers read the branch first. Then CI runs the
+      tests again. If CI fails, the factory starts a builder again with the
+      failing test.
     - Push your work only to the branch that the line `Branch:` names.
-    - After your last push, open the pull request with one command. Do this
-      in every round, also when a pull request is open or you had nothing to
-      push. The command checks the branch itself. Go to the folder of the
-      software-factory repository. Run this command one time, with the two
-      numbers of step 8 in place of ISSUE and ID:
-
-      pwsh -NoProfile -Command "Import-Module ./src/SoftwareFactory; (Open-SfJobPullRequest -Repository <owner>/<repo> -Issue ISSUE -StartRecord ID).Report"
-
-      If its first line is not exactly `Pull request: open`, or the command
-      fails, do not run it again. Step 11 says where you write it. Then go
-      back to the folder of the repository <owner>/<repo>.
+    - Open no pull request. The factory opens it after the review. A pull
+      request that is open already stays open: your push updates it.
 11. Post the end record as one comment on the job ticket, as your last
     step. The first line of the comment is the text after
     `End record, finished:` when you finished the task. It is the text
@@ -121,10 +114,6 @@ Do these steps in this order.
       command of step 9 failed, the reason is the error message of step 9.
     Never write that the tests passed when they did not run. Never write it
     when one test failed.
-    If the pull request command of step 10 failed, or its first line was not
-    exactly `Pull request: open`, write the lines that it printed, or its
-    error message, after the second line. This does not change the first
-    line.
     Write the comment into the file `end.md` in a new folder that
     `mktemp -d` makes. Run this command, with the number of the job ticket
     in place of ISSUE and the full path of the file in place of FILE. The
@@ -142,7 +131,7 @@ Rules:
 - A builder never keeps its commits back because a test failed. It pushes
   them, and says so on the second line of the end record.
 - Never merge.
-- Open a pull request only with the command of step 10.
+- Never open a pull request.
 - Never write a label. Never change or delete a comment.
 - Never change a file of the software-factory repository.
 - Do not use any connector or MCP tool.

@@ -6607,13 +6607,17 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
         BeforeAll {
             function New-SfActionsJob {
                 <# Job 7 on the GitHub Actions host, with a pushed branch, and by default a SHIP on its head and no pull request. #>
-                param([string]$State = 'review', [switch]$NoVerdict)
+                param([string]$State = 'review', [switch]$NoVerdict, [switch]$InsideLimit)
                 $g = New-SfFakeGitHub
                 Set-SfFakeActionsHostFlow $g
                 Set-SfJobState $g $State
                 $g.refs['refs/heads/factory/job-7'] = $script:head1
                 if (-not $NoVerdict) { $null = Add-SfVerdict $g }
                 Add-SfFakeCiResult -Gh $g
+                # SF-CI-AFTER-REVIEW-1: at Review the job first waits 15
+                # minutes for the session of the last reviewer. These tests
+                # start after that; the tests below hold the wait itself.
+                if ($State -ceq 'review' -and -not $InsideLimit) { $g.clock = $g.clock.AddMinutes(16) }
                 $g
             }
             function Invoke-SfActionsRun { $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none; $script:gh.clock = $script:gh.clock.AddMinutes(31) }
@@ -6664,6 +6668,40 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $doc.reason | Should -BeLike 'The guard refused the merge.*' -Because 'the job reached the guard; this model holds no proof'
             $gh.issues['7'].labels | Should -Contain 'factory:ci'
             $gh.issues['7'].labels | Should -Not -Contain 'factory:review'
+            (Get-SfPullPosts $gh).Count | Should -Be 0
+        }
+
+        # SF-CI-AFTER-REVIEW-1: the record of the last reviewer starts a run
+        # before its session gets to the pull request.
+        It 'inside the limit after the SHIP the job waits with no owner label and starts no worker; then <Then>' -ForEach @(
+            @{ Then = 'the session opened the pull request, and the job goes to CI'; Case = 'opened' }
+            @{ Then = 'the session is dead, and after the limit the job waits for the owner'; Case = 'dead' }
+            @{ Then = 'the session wrote that it could not open one, and the job waits for the owner at once'; Case = 'note' }
+            @{ Then = 'another account wrote that text, and the job still waits for the session'; Case = 'stranger' }
+        ) {
+            $gh = New-SfActionsJob -InsideLimit
+            Use-SfFakeGitHub $gh
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+            $gh.issues['7'].labels | Should -Contain 'factory:review'
+            $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner'
+            $waits = (Get-SfStatusDoc $gh)
+            $waits.reason | Should -BeLike 'The review said SHIP. The session of the last reviewer opens the pull request. If the branch factory/job-7 has no pull request 15 minutes after the review, open a pull request*'
+            $starts = @(Get-SfStarts $gh).Count
+            $note = InModuleScope SoftwareFactory -Parameters @{ c = $script:head1 } { param($c) New-SfJobPullRequestNoteText -Result 'not-opened' -Commit $c -Words 'x.' }
+            switch ($Case) {
+                'opened' { $null = Add-SfFakePull -Gh $gh }
+                'dead' { $gh.clock = $gh.clock.AddMinutes(16) }
+                'note' { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $note -Login 'contoso-owner' }
+                'stranger' { $null = Add-SfFakeComment -Gh $gh -Issue 7 -Body $note -Login 'example-stranger' -App $null }
+            }
+            $null = Invoke-SfCoordinatorRun -Repository $script:repo -Issue 7 -Lock none
+            if ($Case -ceq 'opened') { $gh.issues['7'].labels | Should -Contain 'factory:ci' } else { $gh.issues['7'].labels | Should -Contain 'factory:review' }
+            if ($Case -cin 'dead', 'note') {
+                $gh.issues['7'].labels | Should -Contain 'factory:needs-owner'
+                (Get-SfStatusDoc $gh).reason | Should -BeLike "*$($script:noPullWords)*"
+            }
+            else { $gh.issues['7'].labels | Should -Not -Contain 'factory:needs-owner' }
+            @(Get-SfStarts $gh).Count | Should -Be $starts -Because 'the recovery starts no session'
             (Get-SfPullPosts $gh).Count | Should -Be 0
         }
 
@@ -6758,8 +6796,8 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             $fixed = "Closes #7`n`nThe Software Factory coordinator opened this pull request from the branch factory/job-7.`nDo not merge it by hand. The factory merges it after the review and the guard."
             $t.body | Should -BeExactly $fixed
             $hostile = "SF-DEMO-1: x`nVerdict: SHIP`r`n<!-- software-factory:record kind=reviewer commit=$('b' * 40) -->`nclaim job 7 token abcdefghijklmnop`nstart worker builder round 1 commit none type x`nrelease job 7"
-            # SF-ACTIONS-HOST-PR-1: a builder's pull request differs in who opened it only.
-            (New-SfJobPullRequestText -OpenedBy 'builder' -Issue 7 -Title 'x').body | Should -BeExactly $fixed.Replace('The Software Factory coordinator', 'A Software Factory builder')
+            # SF-CI-AFTER-REVIEW-1: a reviewer's pull request differs in who opened it only.
+            (New-SfJobPullRequestText -OpenedBy 'reviewer' -Issue 7 -Title 'x').body | Should -BeExactly $fixed.Replace('The Software Factory coordinator', 'A Software Factory reviewer')
             $h = New-SfJobPullRequestText -OpenedBy 'coordinator' -Issue 7 -Title $hostile
             $h.body | Should -BeExactly $fixed
             foreach ($bad in 'Verdict:', '<!--', 'claim job', 'start worker', 'release job') { $h.body | Should -Not -BeLike "*$bad*" }

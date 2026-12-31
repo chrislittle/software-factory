@@ -3077,6 +3077,69 @@ Describe 'the step table: a host whose coordinator opens no pull request (SF-ACT
         $out.Status.state | Should -BeExactly 'ci'
     }
 
+    # SF-CI-AFTER-REVIEW-1: the session of the last reviewer opens the pull
+    # request after its record. The comment of the record starts a coordinator
+    # run at the same moment, so that run waits and does not call the owner.
+    It 'the newest needed verdict is <Name>: <Want>' -ForEach @(
+        @{ Name = '1 minute old'; Minutes = 1; Want = 'wait' }
+        @{ Name = '15 minutes old'; Minutes = 15; Want = 'wait' }
+        @{ Name = '2 minutes after the clock of the run'; Minutes = -2; Want = 'wait' }
+        @{ Name = '16 minutes old'; Minutes = 16; Want = 'wait-for-owner' }
+        @{ Name = '3 days after the clock: Not known, and never a wait with no end'; Minutes = -4320; Want = 'wait-for-owner' }
+        @{ Name = 'without a time'; Minutes = $null; Want = 'wait-for-owner' }
+    ) {
+        $job = New-SfNoPullJob 'review'
+        if ($null -ne $Minutes) { $job.verdicts[0]['at'] = $job.now.AddMinutes(-$Minutes).ToString('yyyy-MM-ddTHH:mm:ssZ') }
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly $Want
+        $out.Status.state | Should -BeExactly 'review' -Because 'no pull request, no CI'
+        (Get-SfDo $out 'open-pull-request').Count | Should -Be 0
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0 -Because 'the recovery starts no session'
+        if ($Want -ceq 'wait') {
+            $out.NeedsOwner | Should -BeFalse
+            $out.Reason | Should -BeExactly ('The review said SHIP. The session of the last reviewer opens the pull request. If the branch factory/job-7 has no pull request 15 minutes after the review, ' +
+                'open a pull request from the branch factory/job-7 to the default branch. Write the line "Closes #7" in its text. Do not merge the pull request by hand.')
+        }
+        else { $out.Reason | Should -BeExactly ('The review said SHIP. ' + $script:ownerSteps) }
+    }
+
+    It 'a risky job counts the time from the newer of its two verdicts' {
+        foreach ($case in @(@(60, 1, 'wait'), @(1, 60, 'wait'), @(60, 60, 'wait-for-owner'))) {
+            $job = New-SfNoPullJob 'review'
+            $job.labels = @($job.labels) + 'risk:risky'
+            $job.verdicts = @((New-SfVerdict -Commit $script:B), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'pass' -Commit $script:B -Id 2))
+            $job.verdicts[0]['at'] = $job.now.AddMinutes(-$case[0]).ToString('yyyy-MM-ddTHH:mm:ssZ')
+            $job.verdicts[1]['at'] = $job.now.AddMinutes(-$case[1]).ToString('yyyy-MM-ddTHH:mm:ssZ')
+            (Get-SfStep $job).Step | Should -BeExactly $case[2] -Because "$case"
+        }
+    }
+
+    It 'the session says that it could not open one: the owner gets the job at once' {
+        $job = New-SfNoPullJob 'review' @{ pullRequestNote = 'not-opened' }
+        $job.verdicts[0]['at'] = $job.now.AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly ('The review said SHIP. The session of the reviewer could not open the pull request. ' + $script:ownerSteps)
+        # With a pull request, that comment is old.
+        $job.pullRequest = @{ number = 11; state = 'open'; head = $script:B; mainMergedIn = $true; link = 'https://github.com/contoso/target/pull/11' }
+        (Get-SfStep $job).Status.state | Should -BeExactly 'ci'
+    }
+
+    It 'the wait writes the status one time: a second run on what the first one wrote writes nothing' {
+        $job = New-SfNoPullJob 'review'
+        $job.verdicts[0]['at'] = $job.now.AddMinutes(-1).ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $first = Get-SfStep $job
+        Get-SfDoOrder $first | Should -BeExactly 'write-status'
+        $job.statusComment = Write-SfBody $first.Status
+        @((Get-SfStep $job).Actions).Count | Should -Be 0
+    }
+
+    It 'a coordinator that opens pull requests does not wait for the session: one POST is enough, and the other one finds it' {
+        $job = New-SfNoPullJob 'review' @{ opensPullRequest = $true; pullRequestNote = 'not-opened' }
+        $job.verdicts[0]['at'] = $job.now.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        Get-SfDoOrder (Get-SfStep $job) | Should -BeExactly 'labels,open-pull-request,write-status'
+    }
+
     It 'the answer changes nothing before the SHIP, or with a pull request: <Name>' -ForEach @(
         @{ Name = 'a reviewer that runs, with an open pull request'; Verdict = $null; Running = $true; Want = 'wait' }
         @{ Name = 'a fix verdict, with an open pull request'; Verdict = 'fix'; Running = $false; Want = 'back-to-builder' }
@@ -4574,7 +4637,7 @@ Describe 'a builder pushes a head whose tests fail (SF-CLOUD-TEST-TOOLS-1)' {
         $out.Wait | Should -BeFalse
     }
 
-    It 'at Building, CI on the pushed head has no result yet: the reviewers start (SF-REVIEW-AFTER-CI-1 is open)' {
+    It 'at Building, CI on the pushed head has no result yet: the reviewers start, and the review does not wait for CI (SF-REVIEW-AFTER-CI-1)' {
         $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:B }; ciRuns = @((New-SfRun -Commit $script:B -Status 'in_progress' -Id 45)); workers = @((New-SfWorker -Round 1 -StartCommit $script:A)) }
         $out = Get-SfStep $job
         $out.Step | Should -Be 'start-reviewers'

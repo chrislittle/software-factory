@@ -1,8 +1,8 @@
 # SF-ACTIONS-HOST-PR-BUILDERS-1: on the GitHub Actions host, the job of a PC builder waits for the owner to open its pull request
 
-**OPEN.** Filed 2026-12-28 by SF-ACTIONS-HOST-PR-1. Kind: design and code.
+**DONE 2026-12-31.** PR: feat/sf-ci-after-review-1-the-pull-request-opens-after-the-review. Filed 2026-12-28 by SF-ACTIONS-HOST-PR-1. Kind: design and code.
 
-> **Open board** | Open work | 159 | **SF-ACTIONS-HOST-PR-BUILDERS-1** | **On the GitHub Actions host, a job that a PC builder built waits for the owner after SHIP, because no part of the factory opens its pull request** |
+> **Open board** | Closed since this list was last checked | 1 | **SF-ACTIONS-HOST-PR-BUILDERS-1** | 2026-12-31. **The session of the last reviewer opens the pull request, whatever builder pushed the branch** |
 
 ## What it is
 
@@ -42,3 +42,17 @@ gives the worker a write that its token must have (SF-WORKER-ADMIN-TOKEN-1).
   the POST and after it (CLAUDE.md hard rule 3).
 - A job whose builder opened none still waits for the owner with the reason of
   today.
+
+## Done (2026-12-31)
+
+Answered by SF-CI-AFTER-REVIEW-1 (design section 14.5, Who opens the job's pull
+request). No builder opens the pull request any more. The session of the last
+reviewer opens it after the review, with its own access. The command never asks
+which builder pushed. So "one pull request before the review" of this item is
+now "one pull request after the review".
+
+- Tests: `tests/unit/JobPullRequest.Tests.ps1` holds one pull request, a second
+  run that opens none, and the stops before and after each write.
+- A job with no pull request after 15 minutes still waits for the owner with
+  the reason of before (`tests/unit/Coordinator.Tests.ps1`).
+- Left: SF-PR-OPEN-RECOVERY-1.

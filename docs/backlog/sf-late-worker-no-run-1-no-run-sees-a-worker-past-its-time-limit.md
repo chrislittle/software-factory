@@ -30,6 +30,12 @@ builder of this work type has room.", and a work type that is off or not
 built. On the GitHub Actions host they end at the next run with no issue, for
 example after a CI run of the target. Not verified in the sandbox.
 
+A third wait has the same gap (SF-CI-AFTER-REVIEW-1). A job at Review whose
+review is complete waits 15 minutes for the session of the last reviewer to
+open the pull request. When that session stopped, no event comes after the 15
+minutes. The status comment holds the steps for the owner, but Your actions
+does not show the job.
+
 ## What to build
 
 Decide in the design first. SF-DECIDER-NO-ANSWER-RUN-1 lists a schedule in the
