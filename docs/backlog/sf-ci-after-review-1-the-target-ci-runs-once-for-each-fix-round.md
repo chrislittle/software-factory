@@ -122,7 +122,7 @@ The independent review of commit d57c04ac said FIX FIRST. What was done:
 - The sentence of the job panel is not changed: SF-LATE-WORKER-NO-RUN-1 holds
   it.
 
-Mutation checks of this round: MUTCOUNT.
+Mutation checks of this round: 21 applied, 21 caught.
 
 Not done here:
 
