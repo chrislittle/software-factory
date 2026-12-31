@@ -254,6 +254,16 @@ Describe 'Open-SfJobPullRequest (SF-ACTIONS-HOST-PR-1, SF-CI-AFTER-REVIEW-1)' {
             @($script:gh.calls | Where-Object { $_ -match 'matching-refs|/pulls' }).Count | Should -Be 0
         }
 
+        It 'a pause that is Not known opens nothing, also when no read says that it failed: <_>' -ForEach @('null', 'text') {
+            $due = InModuleScope SoftwareFactory -Parameters @{ c = $script:head1; v = $(if ($_ -ceq 'null') { $null } else { 'false' }) } {
+                param($c, $v)
+                $job = [ordered]@{ failedReads = @(); readErrors = @(); pullRequest = $null; labels = @('factory:review', 'round:1'); branch = @{ head = $c }; paused = $v }
+                Get-SfPullRequestDue -Read ([pscustomobject]@{ Closed = $false; Job = $job }) -StartCommit $c -Issue 7
+            }
+            $due.Result | Should -BeExactly 'not-due'
+            $due.Reason | Should -BeExactly 'The factory is paused, or the command could not tell if it is.'
+        }
+
         It 'both commands use the one check of the start record' {
             foreach ($f in 'src/SoftwareFactory/Public/Open-SfJobPullRequest.ps1', 'src/SoftwareFactory/Private/workers/WorkerJobText.ps1') {
                 Get-SfCodeOnly -Language PowerShell -Text ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot $f))) | Should -Match 'Get-SfWorkerStartRecordRead'
