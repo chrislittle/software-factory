@@ -928,6 +928,11 @@ function ownerMergeOf(job, st, doc, pulls, repository) {
   if (typeof p.headCommit !== 'string') { return no('The app could not read the head commit of the pull request.'); }
   // A merged or closed pull request, or a new commit: the answer is old.
   if (p.state !== 'open' || p.headCommit !== m.commit) { return null; }
+  // The CI result can change after the guard allowed the merge. A fail or a new
+  // run is no wait for the owner: The worker now says what comes next.
+  const ci = ciOnHead(p, p.headCommit);
+  if (ci === CI_WORDS.failed || ci === CI_WORDS.running) { return null; }
+  if (ci !== CI_WORDS.passed) { return no('The app found no CI result that passed on the head commit.'); }
   return { known: true, why: null, commit: m.commit, command: m.command };
 }
 
@@ -1898,7 +1903,12 @@ function nextWords(v, worker) {
   if (v.stage === 'ci' && ciRowWords(v) === 'CI result failed') {
     return 'The CI result failed. Next, the coordinator starts the builder again.';
   }
-  if (v.stage === 'ci' && ciRowWords(v) === 'CI result passed') { return 'The CI result passed. Next, the guard checks the merge.'; }
+  // The guard is asked only after a SHIP on the head commit (Get-SfNextStep).
+  if (v.stage === 'ci' && ciRowWords(v) === 'CI result passed') {
+    return 'The CI result passed. ' + (v.review === 'Not known' || v.about.review === 'unread' ? 'The app does not know if the reviewer passed the head commit.'
+      : v.review === 'SHIP' && v.about.review === 'head' ? 'Next, the guard checks the merge.'
+        : 'The head commit has no SHIP. At its next run, the coordinator makes the job wait for you.');
+  }
   if (v.stage === 'ci') { return 'The job waits for its CI result.'; }
   return 'The coordinator does the next step when it runs.';
 }
@@ -2553,32 +2563,44 @@ function valueHTML(value, key, open) {
  * lists that the owner opened. */
 function setsHTML(rows, open) {
   return !rows.length ? '' : '<div class="sets">' + rows.map(r => {
-    const unused = r.field && notUsedYet(r.file || 'settings', r.field) ? VALUE_WORDS.notUsed + '.' : r.field && PART_USED[r.field] ? PART_USED[r.field] : '';
+    const unused = r.field && notUsedYet(r.file || 'settings', r.field) && !r.need ? VALUE_WORDS.notUsed + '.' : r.field && PART_USED[r.field] ? PART_USED[r.field] : '';
     const long = Array.isArray(r.value) ? r.value.some(x => String(x).length > 42) : String(r.value).length > 48;
-    return '<div class="set' + (long ? ' long' : '') + '"><div><b>' + esc(r.name) + '</b>' + (r.what || unused ? '<p>' + esc([r.what, unused].filter(Boolean).join(' ')) + '</p>' : '') + '</div>' +
+    return '<div class="set' + (long ? ' long' : '') + '"><div><b>' + esc(r.name) + '</b>' + (r.what || r.need || unused ? '<p>' + esc([r.what, r.need, unused].filter(Boolean).join(' ')) + '</p>' : '') + '</div>' +
       '<div class="ctl">' + (r.html || valueHTML(r.value, r.name, open)) + '</div></div>';
   }).join('') + '</div>';
 }
 
 /* True for a row that says nothing to the owner (decision of the owner,
  * SF-APP-DESIGN-A-1): a value that is not set and that nothing uses, a value of
- * the test record check while that check is off, and the lock issue that is not
- * set while the coordinator that needs one is not On (routines-coordinator,
- * Get-SfCoordinatorSettingsProblem). With no registry read, the lock issue
- * shows. A value that the app cannot read always shows. */
+ * the test record check while that check is off, and a setting of the
+ * coordinator that no coordinator needs. With no registry read, the settings of
+ * the coordinator show. A value that is needed, or that the app cannot read,
+ * always shows. */
 function saysNothing(entry, field, value) {
   const s = docOf(entry, 'settings'), unset = value === 'Not set' || value === 'None';
   if (field.startsWith('testRecord.')) { return s.known && s.doc.testRecord === undefined; }
-  if (field === 'coordinator.lockIssue') {
-    const r = registryOf(entry);
-    return unset && r.known && !r.types.some(t => t.key === 'routines-coordinator' && t.on !== false);
-  }
-  return unset && notUsedYet('settings', field);
+  if (!unset || neededWords(entry, field, value)) { return false; }
+  return field.startsWith('coordinator.') ? registryOf(entry).known : notUsedYet('settings', field);
+}
+
+/* Why the factory refuses a value that is not set, or '': the coordinator stops
+ * its run for a missing lock issue or Azure region
+ * (Get-SfCoordinatorSettingsProblem, Invoke-SfCoordinatorRun), and the reader
+ * refuses a file with a public release step and no public repository
+ * (Read-SfTargetSettings). A coordinator with no value for on is not Off. */
+function neededWords(entry, field, value) {
+  const s = docOf(entry, 'settings').doc || {}, uses = key => registryOf(entry).types.some(t => t.key === key && t.on !== false);
+  if (value !== 'Not set' && value !== 'None') { return ''; }
+  const steps = s.release && Array.isArray(s.release.laterSteps) ? s.release.laterSteps : [];
+  const needed = field === 'coordinator.lockIssue' ? uses('routines-coordinator') || uses('azure-functions-coordinator')
+    : field === 'coordinator.azureRegion' ? s.mergeCall === 'azure-functions' || uses('azure-functions-coordinator')
+      : field === 'release.publicRepository' && steps.some(x => x && x.repository === 'public');
+  return needed ? 'The factory needs this value.' : '';
 }
 
 /* The rows of settingsRows for one part, as setsHTML reads them. */
 function settingSets(entry, part) {
-  return settingsOf(entry, part).rows.filter(([, value, field]) => !saysNothing(entry, field, value)).map(([name, value, field]) => ({ name, value, field, what: SETTING_PLACES[field][1] }));
+  return settingsOf(entry, part).rows.filter(([, value, field]) => !saysNothing(entry, field, value)).map(([name, value, field]) => ({ name, value, field, what: SETTING_PLACES[field][1], need: neededWords(entry, field, value) }));
 }
 
 /* The last line of a part: the file that holds its values, and how the owner
@@ -2666,7 +2688,7 @@ function repositoryPart(m) {
     '<p class="quiet">' + (x.draft ? 'Draft. ' : '') + (x.closes.length ? 'It closes ' + x.closes.map(job).join(', ') + '. ' : '') + esc('CI result runs: ' + x.runs + '.') + '</p></li>').join('') + '</ul>' : '<p>No pull request ' + (m.board.known ? 'of a job ticket ' : '') + 'is open.</p>';
   return setsHTML([
     { name: 'Target repository', what: 'The factory works here.', value: m.entry ? m.entry.repository : 'Not known' },
-    { name: 'Public repository', what: 'The settings file names this repository for a release.', value: pub, field: 'release.publicRepository' }
+    { name: 'Public repository', what: 'The settings file names this repository for a release.', value: pub, field: 'release.publicRepository', need: neededWords(m.entry, 'release.publicRepository', pub) }
   ].filter(r => !r.field || !saysNothing(m.entry, r.field, r.value)), m.values) + partOf('Open pull requests' + (m.board.known ? ' of job tickets' : '') + (prs ? ': ' + prs.length : ''), '', (m.board.known ? '' : nkYet('Their job tickets: Not known', m.board.why)) + list);
 }
 

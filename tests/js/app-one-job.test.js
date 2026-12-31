@@ -36,6 +36,8 @@ const count = (s, part) => s.split(part).length - 1;
 /* The entry of the real job: labels, its events and its pull request. */
 function entryOf(o) {
   const p = Object.assign({ labels: ['factory:ci', 'round:2', 'worker:claude-cloud-builder'], events: copy(JOB.events), open: true, doc: null, merged: null, ci: [] }, o);
+  // A merge command counts only with a CI result that passed on the head commit.
+  if (!o.ci && !p.merged && p.doc && p.doc.ownerMerge && p.doc.ownerMerge.commit === HEAD) { p.ci = [{ status: 'completed', conclusion: 'success', commit: HEAD, link: null, completedAt: null }]; }
   const reads = {};
   for (const k of ['issues', 'pullRequests', 'settings', 'registry', 'ciResultRuns']) { reads[k] = { result: 'ok', reason: null }; }
   return {

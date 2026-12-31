@@ -548,11 +548,19 @@ test('the security pass in the details follows the head commit too', () => {
 });
 
 test('a job at CI says in its row and in The worker now what its CI result is, and what comes next', () => {
-  const at = (result, commit, runs) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42), p = e.pullRequests.find(x => x.number === 50); j.labels = ['factory:ci', 'round:3']; Object.assign(j.status.document, { state: 'ci', ciResult: { result, commit, link: null } }); Object.assign(p, { headCommit: 'a'.repeat(40), ciResultRuns: runs || [] }); const v = app.jobView(j, e.pullRequests); return [app.ciRowWords(v), app.nextWords(v, null)]; };
+  const at = (result, commit, runs, review) => { const e = repo(true), j = e.jobs.find(x => x.issue === 42), p = e.pullRequests.find(x => x.number === 50); j.labels = ['factory:ci', 'round:3']; Object.assign(j.status.document, { state: 'ci', review: review || { verdict: 'ship', commit: 'a'.repeat(40), link: null }, ciResult: { result, commit, link: null } }); Object.assign(p, { headCommit: 'a'.repeat(40), ciResultRuns: runs || [] }); const v = app.jobView(j, e.pullRequests); return [app.ciRowWords(v), app.nextWords(v, null)]; };
   const a = 'a'.repeat(40), b = 'b'.repeat(40), waits = 'The job waits for its CI result.';
   // A CI failure keeps the round, also round 3 (Get-SfNextStep, back-to-builder).
   eq(at('failed', a), ['CI result failed', 'The CI result failed. Next, the coordinator starts the builder again.'], 'failed');
   eq(at('passed', a), ['CI result passed', 'The CI result passed. Next, the guard checks the merge.'], 'passed');
+  // With no SHIP on the head, the step table asks no guard: the job waits for the owner.
+  const steps = fs.readFileSync(path.join(REPO, 'src/SoftwareFactory/Private/steps/Get-SfNextStep.ps1'), 'utf8');
+  ok(steps.includes("if ($rv.Verdict -ne 'ship') { return (& $notKnown 'Not known: the head commit has no SHIP verdict.') }"), 'the rule of the step table');
+  const after = (verdict, commit) => at('passed', a, [], { verdict, commit, link: null })[1];
+  const none = 'The CI result passed. The head commit has no SHIP. At its next run, the coordinator makes the job wait for you.';
+  eq([after('ship', b), after('fix', a), after('none', null)], [none, none, none], 'a SHIP on another commit, FIX FIRST, and no review');
+  const unread = 'The CI result passed. The app does not know if the reviewer passed the head commit.';
+  eq([after('ship', null), after('not-known', a)], [unread, unread], 'a review that the app cannot place');
   eq(at('failed', b), ['Waits for its CI result', waits], 'an answer about another commit');
   eq(at('passed', null), ['CI result: Not known', waits], 'an answer with no commit');
   // The runs on the head are newer than the status, by the coordinator's rule
@@ -586,6 +594,21 @@ test('a row that says nothing does not show, and a row that acts or is Not known
   unread.reads.registry = { result: 'failed', readAt: unread.readAt, reason: 'GitHub answered HTTP 502.' };
   ok(has(app.detailHTML('settings', 'connections', modelOf(unread)), 'Lock issue of the coordinator'), 'the registry was not read: the row shows');
   eq([undefined, 'eastus2', 7].map(v => has(page('connections', s => { s.coordinator = { azureRegion: v }; }, other), 'Azure region of the coordinator')), [false, true, true], 'the Azure region');
+  // The coordinator stops its whole run for a missing region or lock issue
+  // (Get-SfCoordinatorSettingsProblem), so a needed one shows, and says so.
+  const NEED = 'The factory needs this value.', azure = on => [{ key: 'azure-functions-coordinator', on }];
+  const row = (html, words) => (html.split('<div class="set').find(x => x.includes('<b>' + words + '</b>')) || '');
+  const region = (call, reg) => row(page('connections', s => { s.mergeCall = call; delete s.coordinator; }, reg), 'Azure region of the coordinator');
+  for (const html of [region('azure-functions', other), region('owner-command', azure(true)), region('owner-command', azure(undefined))]) { ok(html.includes(NEED) && html.includes('Not set') && !html.includes('Not used'), 'a region that is needed: ' + html); }
+  eq([region('owner-command', azure(false)), region('owner-command', other)], ['', ''], 'a region that nothing needs');
+  ok(row(page('connections', s => { delete s.coordinator; }, azure(true)), 'Lock issue of the coordinator').includes(NEED), 'the lock issue of the Azure Functions coordinator');
+  ok(has(app.detailHTML('settings', 'connections', modelOf(unread)), 'Azure region of the coordinator'), 'the registry was not read: the region shows');
+  // The reader refuses a public release step with no public repository.
+  for (const key of ['releases', 'repository']) {
+    const at = repository => row(page(key, s => { s.release.publicRepository = null; s.release.laterSteps = [{ name: 'x', repository }]; }), 'Public repository');
+    ok(at('public').includes(NEED) && !at('public').includes('Not used'), key + ': a public step needs it: ' + at('public'));
+    eq(at('private'), '', key + ': a step in the target does not');
+  }
   ok(!page('connections', () => { }, other).includes('<h2>Coordinator</h2>'), 'no heading with nothing under it');
   const record = change => ['The test record check', 'Paths that need no test record', 'Test command of the test record', 'Test files of the test record'].map(w => has(page('safety', change), w));
   eq(record(() => { }), [true, false, false, false], 'the check is off: only the check itself');

@@ -8401,9 +8401,11 @@ thing: the pause. Every other value comes from `.factory/settings.json` or
   worker" (section 7, The model is a label for now).
 - **A row that says nothing does not show** (SF-APP-DESIGN-A-1). A value that is
   Not set or None, and that no code uses yet, has no row. The values of the test
-  record check show only when the file has that check. The lock issue shows when it
-  is set, when the work type `routines-coordinator` is not Off, or when the registry
-  was not read. A value that is Not known always shows.
+  record check show only when the file has that check. A value that the factory
+  refuses to miss always shows, and says so: the lock issue, the Azure region and
+  the public repository, each when a coordinator, the merge call or a release step
+  needs it. The first two also show when the registry was not read. A value that is
+  Not known always shows.
 - An optional field that the file leaves out says "Not set". Words after it
   say what the reader's default does. A required field
   that is missing, and a value of a wrong form, says "Not known".

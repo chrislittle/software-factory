@@ -25,6 +25,8 @@ const SAMPLE = JSON.parse(fs.readFileSync(path.join(REPO, 'schemas/samples/app-s
 const HEAD = '73e8a08' + 'a'.repeat(33);
 const COMMAND = 'tools/Merge-SfJob.ps1 -Repository contoso/target -Job 44 -PullRequest 90';
 
+const ciRun = (conclusion, status) => ({ status: status || 'completed', conclusion, commit: HEAD, link: null, completedAt: null });
+
 /* Job 44 at CI with an allow for the head of pull request 90. change edits
  * the parts before the entry is made. */
 function ready(change) {
@@ -33,7 +35,7 @@ function ready(change) {
     entry,
     job: { issue: 44, title: 'SF-DEMO-44: a demo item', link: 'https://github.com/contoso/target/issues/44', open: true, labels: ['factory:ci', 'round:1', 'ready-to-merge'], updatedAt: null, events: [], pullRequest: { result: 'one', number: 90 } },
     doc: Object.assign(JSON.parse(JSON.stringify(STATUS)), { issue: 44, state: 'ci', needsOwner: false, reason: 'The guard allowed the merge.', ownerMerge: { commit: HEAD, pullRequest: 90, command: COMMAND } }),
-    pull: Object.assign({}, entry.pullRequests[0], { number: 90, state: 'open', draft: false, headCommit: HEAD, closesIssues: [44], mergedAt: null }),
+    pull: Object.assign({}, entry.pullRequests[0], { number: 90, state: 'open', draft: false, headCommit: HEAD, closesIssues: [44], mergedAt: null, ciResultRuns: [ciRun('success')] }),
   };
   entry.repository = 'contoso/target';
   if (change) { change(p); }
@@ -100,6 +102,8 @@ const NOTHING = [
   ['ownerMerge is null, with the label set by hand', p => { p.doc.ownerMerge = null; }],
   ['a version 5 status comment, with the label set by hand', p => { p.doc.schemaVersion = 5; delete p.doc.ownerMerge; }],
   ['a new commit on the pull request', p => { p.pull.headCommit = 'b'.repeat(40); }],
+  ['CI on the head commit failed after the allow', p => { p.pull.ciResultRuns.push(ciRun('failure')); }],
+  ['CI runs again on the head commit', p => { p.pull.ciResultRuns.push(ciRun(null, 'queued')); }],
   ['the pull request is merged', p => { p.pull.state = 'merged'; }],
   ['the pull request is closed', p => { p.pull.state = 'closed'; }],
   ['the job ticket is closed', p => { p.job.open = false; }],
@@ -145,6 +149,9 @@ const REFUSED = [
   ['a snapshot that does not name the pull request of the job', p => { delete p.job.pullRequest; }],
   ['a pull request that is not in the read', p => { p.pull = null; }],
   ['a head commit that was not read', p => { p.pull.headCommit = null; }],
+  ['a CI run with another end', p => { p.pull.ciResultRuns.push(ciRun('cancelled')); }],
+  ['CI runs that could not be read', p => { p.pull.ciResultRuns = null; }],
+  ['no CI run on the head commit', p => { p.pull.ciResultRuns = []; }],
   ['pull requests that could not be read', p => { p.entry.pullRequests = null; }],
 ];
 for (const [name, change] of REFUSED) {
@@ -255,6 +262,16 @@ test('an answer that went old after the paint copies nothing', async () => {
   entry.pullRequests[0].headCommit = 'b'.repeat(40);
   await press();
   eq(page.copied, [], 'the clipboard');
+});
+
+test('a CI result that failed after the paint: nothing is copied, and the page says what comes next', async () => {
+  const entry = ready();
+  const page = openPage(entry, async () => { });
+  entry.pullRequests[0].ciResultRuns = [ciRun('failure')];
+  await press();
+  eq(page.copied, [], 'the clipboard');
+  const html = page.els.detail.innerHTML;
+  ok(html.includes('The CI result failed. Next, the coordinator starts the builder again.') && !html.includes('CI result passed on commit'), 'why: ' + html);
 });
 
 test('a command that is Not known after the paint copies nothing', async () => {

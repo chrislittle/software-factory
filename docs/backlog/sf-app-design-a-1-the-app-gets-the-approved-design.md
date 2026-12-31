@@ -290,10 +290,10 @@ no limit of rounds. Now its third review says FIX FIRST, with the reason of the 
 
 | Hidden row | When it does not show | When it shows |
 |---|---|---|
-| Public repository (Releases, Repository) | Not set or None: nothing uses it yet | A value, or Not known |
+| Public repository (Releases, Repository) | Not set or None, and no later release step is in the public repository | A value, Not known, or such a step: the factory refuses the file without the value |
 | Later release steps (Releases) | Not set or None: nothing uses it yet | A value, or Not known |
-| Lock issue of the coordinator (Connections) | Not set, and `routines-coordinator` is Off or not in the registry | A value, Not known, that work type not Off, or a registry that was not read |
-| Azure region of the coordinator (Connections) | Not set: nothing uses it yet | A value, or Not known |
+| Lock issue of the coordinator (Connections) | Not set, and `routines-coordinator` and `azure-functions-coordinator` are Off or not in the registry | A value, Not known, one of them not Off, or a registry that was not read |
+| Azure region of the coordinator (Connections) | Not set, `azure-functions-coordinator` is Off or not in the registry, and the merge call is not `azure-functions` | A value, Not known, one of these two needs it, or a registry that was not read. Without a needed region, the coordinator stops its run |
 | Paths that need no test record, test command, test files (Safety) | The file has no test record check | The file has the check, or a check that the app cannot read. The row of the check itself always shows |
 | Builder slots kept for later versions, and each limit of one version (Rules) | Not set: nothing uses them yet | A value, or Not known |
 | Paid tests (Spend limits) | None: nothing uses them yet | A value, or Not known |
