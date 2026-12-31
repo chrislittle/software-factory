@@ -293,16 +293,16 @@ test('the status record takes the wait for the owner from the label', () => {
     const job = jobOf(entry, 42);
     job.labels = labels;
     job.status.document.needsOwner = field;
-    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('label factory:needs-owner: '));
+    return app.statusRecord(app.jobView(job, entry.pullRequests)).find(l => l.startsWith('label "Waits for the owner": '));
   };
   const plain = ['factory:review', 'round:2'];
   const waits = plain.concat('factory:needs-owner');
-  eq(line(waits, false), 'label factory:needs-owner: on the job ticket', 'label on, field false');
-  eq(line(waits, true), 'label factory:needs-owner: on the job ticket', 'label on, field true');
-  eq(line(plain, true), 'label factory:needs-owner: not on the job ticket', 'label off, field true');
-  eq(line(plain, false), 'label factory:needs-owner: not on the job ticket', 'label off, field false');
-  eq(line(null, true), 'label factory:needs-owner: Not known', 'labels not read, field true');
-  eq(line(null, false), 'label factory:needs-owner: Not known', 'labels not read, field false');
+  eq(line(waits, false), 'label "Waits for the owner": on the job ticket', 'label on, field false');
+  eq(line(waits, true), 'label "Waits for the owner": on the job ticket', 'label on, field true');
+  eq(line(plain, true), 'label "Waits for the owner": not on the job ticket', 'label off, field true');
+  eq(line(plain, false), 'label "Waits for the owner": not on the job ticket', 'label off, field false');
+  eq(line(null, true), 'label "Waits for the owner": Not known', 'labels not read, field true');
+  eq(line(null, false), 'label "Waits for the owner": Not known', 'labels not read, field false');
 });
 
 test('a work type comes from one worker label, then the status', () => {
