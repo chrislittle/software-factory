@@ -56,6 +56,7 @@ const SERVER = {
   // address first, and then it holds the session of this run.
   launchRefused: 'Start-SfApp refused the address. Its address works once. Another program can have taken the session. Stop Start-SfApp and start it again.',
   noStore: 'This browser does not keep the session of the tab (sessionStorage). The app cannot read Start-SfApp.',
+  readStopped: 'Start-SfApp stopped the read, because an owner action came first.',
   actionNoAnswer: 'Not known: Start-SfApp did not answer. The app does not know if GitHub took the write.',
 };
 
@@ -316,6 +317,8 @@ async function openServerSource(session, fetchImpl) {
   return withTimeLimit((async () => {
     let answer;
     try { answer = await get(SERVER.snapshotPath, init); } catch (e) { return failedSource(SERVER.noAnswer, 'server'); }
+    // SF-APP-ONE-JOB-1: Start-SfApp stops a read for an owner action.
+    if (answer && answer.status === 503) { return failedSource(SERVER.readStopped, 'server'); }
     if (!answer || !answer.ok) {
       return failedSource('Start-SfApp could not give the snapshot. The answer was HTTP ' + String(answer && answer.status) + '.', 'server');
     }

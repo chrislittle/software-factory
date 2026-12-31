@@ -295,6 +295,21 @@ h3.sub { font-size: 13px; margin: 10px 0 4px; }
 .drawer > header h2 { font: 600 17px/1.3 var(--f-body); margin: 2px 0 4px; }
 .drawer .scroll { overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; flex: 1; min-height: 0; }
 .blk h3 { font: 600 12px/1.2 var(--f-cond); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.steps li { display: flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 4px; border-radius: 4px; background: var(--sunk); color: var(--muted); font-size: 12.5px; }
+.steps li.s-done { background: var(--ok-soft); color: var(--ok); }
+.steps li.s-now { background: var(--fg); color: var(--surface); font-weight: 600; }
+.steps li.s-wait { background: var(--warn-soft); color: var(--warn); font-weight: 600; box-shadow: inset 0 0 0 1px var(--warn); }
+.steps + .note { margin: 6px 0 0; }
+.wnow p { margin: 0 0 4px; font-size: 13px; }
+.evs { border: 1px solid var(--line); border-radius: 5px; }
+.ev { display: grid; grid-template-columns: max-content 15px minmax(0, 1fr) auto; gap: 2px 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ev:last-child { border-bottom: 0; }
+.ev time { font-family: var(--f-mono); font-size: 11.5px; color: var(--muted); padding-top: 2px; min-width: 58px; }
+.ev > div { min-width: 0; overflow-wrap: anywhere; } .ev p { margin: 0; } .ev .note { margin-top: 2px; }
+.ev .ic { margin-top: 2px; color: var(--muted); } .ev.e-ok .ic { color: var(--ok); } .ev.e-warn .ic { color: var(--warn); } .ev.e-bad .ic { color: var(--bad); }
+.ev.e-warn b { color: var(--warn); } .ev.e-bad b { color: var(--bad); }
+.stale { margin: 10px 16px 0; padding: 8px 12px; border: 1px solid var(--warn); border-radius: 5px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
 .gate { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; align-items: center; }
 .gate:last-child { border-bottom: 0; }
 .labels { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -497,6 +512,37 @@ const DEMO = {
 const PAUSE_WRITE = {
   ms: 250 * 1000,
   overlap: ['Not known: another pause action ran at the same time.', 'Wait 5 minutes. Then choose the action again.']
+};
+
+/* The page reads GitHub again by itself (SF-APP-ONE-JOB-1, design section 11,
+ * The page reads again by itself). GitHub lets an account make 5,000 requests
+ * in an hour; perHour is half of that. An answer that knows less than the view
+ * on the page takes its place only at the count showLessAt. */
+const REFRESH = {
+  minMs: 30 * 1000, noOpenMs: 300 * 1000, maxMs: 900 * 1000, perHour: 2500, noOpenTimes: 4, showLessAt: 3,
+  failed: 'The newest read failed.',
+  stopped: 'The page stopped the read with an error.',
+  less: 'It did not get each part that the page shows.'
+};
+
+/* The five steps of one job, and the state labels of each (SF-APP-ONE-JOB-1). */
+const JOB_STEPS = [
+  { label: 'Sort', states: ['to-sort'] }, { label: 'Build', states: ['ready', 'building'] }, { label: 'Review', states: ['review'] },
+  { label: 'CI', states: ['ci'] }, { label: 'Merge', states: ['merged'] }
+];
+const STEP_WORDS = {
+  done: 'done', now: 'the job is here', wait: 'waits for you', next: 'not yet'
+};
+
+/* The workers and the decider's answers, as the job panel says them. */
+const WORKER_NAMES = {
+  decider: 'decider', builder: 'builder', reviewer: 'reviewer', 'security-reviewer': 'security reviewer'
+};
+const FACT_WORDS = {
+  intake: { eligible: '', 'not-for-the-factory': 'not a job for the factory', 'not-sure': 'not sure that the factory can do it' },
+  complexity: { simple: 'simple', complex: 'complex', 'not-sure': 'not sure if simple or complex' },
+  scope: { 'one-job': 'one job', feature: 'a feature that needs a design', 'not-sure': 'not sure if one job or a feature' },
+  risk: { normal: '', risky: 'risky', 'not-sure': 'not sure if risky' }
 };
 
 /* The screens of the navigation rail, in the order of the mock-up. An entry
@@ -1022,8 +1068,11 @@ function jobView(job, pulls) {
     pulls: mine.map(p => ({
       number: p.number, link: p.link, state: p.state, draft: !!p.draft,
       mergedAt: typeof p.mergedAt === 'string' ? p.mergedAt : null,
-      runs: Array.isArray(p.ciResultRuns) ? p.ciResultRuns.map(runWords) : null
-    }))
+      runs: Array.isArray(p.ciResultRuns) ? p.ciResultRuns.map(runWords) : null,
+      ciRuns: Array.isArray(p.ciResultRuns) ? p.ciResultRuns.filter(r => r && typeof r === 'object') : []
+    })),
+    // What happened (SF-APP-ONE-JOB-1): null is Not known, never "nothing".
+    events: Array.isArray(job.events) ? job.events.filter(e => e && typeof e === 'object') : null
   };
 }
 
@@ -1962,6 +2011,7 @@ function barHTML(model) {
   return '<button type="button" class="tbtn" data-open="picker" aria-haspopup="dialog" title="Choose a repository">' + ic('lock') + '<span class="mono">' + esc(model.repository || 'Choose a repository') + '</span>' + ic('caret') + '</button>' +
     '<button type="button" class="tchip' + (model.inWork === 'Not known' ? ' unk' : '') + '" data-a="nav" data-s="versions" title="Open Versions">' + ic('tag') + 'Released Not known yet · In work ' + esc(model.inWork || 'Not known') + '</button>' +
     '<span class="tgrp">Factory <span class="tchip' + (paused === 'Not known' ? ' unk' : paused === 'On' ? ' bad' : ' ok') + '">' + ic(paused === 'On' ? 'pause' : paused === 'Off' ? 'ok' : 'unk') + 'Pause: ' + paused + '</span>' +
+    (paused !== 'Not known' && model.pausedAt ? '<span title="When the app read the pause">at ' + esc(localTime(model.pausedAt, model.now)) + '</span>' : '') +
     (model.sourceKind === 'server' || model.sourceKind === 'demo' ? '<button type="button" class="tbtn" data-open="pause">Pause</button>' : '') + '</span>' +
     '<button type="button" class="tchip' + (model.coordinator === 'Not known' ? ' unk' : model.coordinator === 'Wrote in the last hour' ? ' ok' : '') + '" data-a="nav" data-s="connections" title="The newest status comment the coordinator wrote">' +
     ic(model.coordinator === 'Wrote in the last hour' ? 'ok' : model.coordinator === 'Not known' ? 'unk' : 'dot') + 'Coordinator: ' + esc(model.coordinator || 'Not known') + '</button>' +
@@ -1973,6 +2023,7 @@ function barHTML(model) {
     (typeof model.notKnownReads !== 'number' ? 'Not known' : model.notKnownReads === 0 ? 'every read passed' : model.notKnownReads + ' Not known') + '</button>' +
     '<span class="tchip" title="Where the app reads">Source: ' + esc(source) + '</span>' +
     '<span class="tgrp">' + (model.sourceKind === 'demo' ? (model.readAt ? 'The example data has the date ' + esc(fmtTime(model.readAt)) + '.' : 'The example data has no date.')
+      : model.sourceKind === 'server' && model.readAt ? (model.failed ? '<span class="tchip bad" title="' + esc(model.failed) + '">' + ic('bad') + esc(REFRESH.failed) + '</span>' : '') + '<span data-age="' + esc(model.readAt) + '" title="The read of GitHub started at ' + esc(fmtTime(model.readAt)) + '">' + esc(lastReadWords(model.readAt, model.now)) + '</span>'
       : model.readAt ? 'The read of GitHub started at ' + esc(fmtTime(model.readAt)) + '.' : 'GitHub read: Not known.') + '</span>';
 }
 
@@ -2314,8 +2365,179 @@ function ciRunnerWords(v, entry) {
   return t && Array.isArray(t.ciRunners) && t.ciRunners.length ? listWords(t.ciRunners) : 'Not known';
 }
 
+/* A time in the PC's own time zone, with the day when it is not today. now
+ * is in milliseconds. */
+function localTime(iso, now) {
+  const at = typeof iso === 'number' ? iso : typeof iso === 'string' ? Date.parse(iso) : NaN;
+  if (Number.isNaN(at)) { return 'Not known'; }
+  const d = new Date(at), today = new Date(typeof now === 'number' ? now : Date.now());
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const words = d.toDateString() === today.toDateString() ? time
+    : d.toLocaleDateString('en-US', Object.assign({ month: 'short', day: 'numeric' }, d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' })) + ', ' + time;
+  return words.replace(/\s+/g, ' ');
+}
+
+/* How long a worker ran, to the nearest minute, or null. */
+function ranWords(fromIso, toIso) {
+  const ms = Date.parse(toIso) - Date.parse(fromIso);
+  if (Number.isNaN(ms) || ms < 0) { return null; }
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 1) { return 'less than a minute'; }
+  const h = Math.floor(minutes / 60), m = minutes % 60;
+  return [h ? h + (h === 1 ? ' hour' : ' hours') : '', m ? m + (m === 1 ? ' minute' : ' minutes') : ''].filter(Boolean).join(' ');
+}
+
+/* The age of the view on the page, in words. */
+function lastReadWords(iso, now) {
+  const seconds = Math.floor((now - Date.parse(iso)) / 1000);
+  if (Number.isNaN(seconds) || seconds < 0) { return 'Last read: Not known'; }
+  return 'Last read ' + (seconds < 120 ? seconds + (seconds === 1 ? ' second' : ' seconds') : ageWords(iso, now)) + ' ago';
+}
+
+/* The first 7 characters of a commit, or null for anything else. */
+function shortCommit(commit) {
+  return typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 7) : null;
+}
+
+/* The link to the session of a worker. Only this one form is a link, whatever
+ * the snapshot holds. */
+function sessionLinkHTML(url, demo) {
+  return typeof url === 'string' && /^https:[/][/]claude[.]ai[/]code[/]session_[A-Za-z0-9]{8,128}$/.test(url) ? linkHTML(url, 'Open the session', demo) : '';
+}
+
+/* True when the coordinator says that the merge waits for the owner
+ * (SF-READY-TO-MERGE-1 writes the field ownerMerge). */
+function mergeWaits(v) {
+  const m = v.doc && v.doc.ownerMerge;
+  return !!m && typeof m === 'object' && v.open !== false && v.stage === 'ci' && v.doc.state === 'ci';
+}
+
+/* The five steps, each done, now, wait or next. With no step known, no step
+ * has a mark, and why says so. */
+function stepsOf(v) {
+  const closed = v.open === false && isOpenStage(v.stage);
+  const at = closed ? -1 : JOB_STEPS.findIndex(s => s.states.includes(v.stage));
+  if (at < 0) {
+    return { why: closed ? 'The issue is closed. No step is active.' : v.stage === 'stopped' ? 'The job stopped. No step is active.' : 'The step is Not known.', steps: JOB_STEPS.map(s => ({ label: s.label, state: 'next' })) };
+  }
+  const here = mergeWaits(v) ? at + 1 : at;
+  const mark = v.stage === 'merged' ? 'done' : mergeWaits(v) || v.needsOwner ? 'wait' : 'now';
+  return { why: null, steps: JOB_STEPS.map((s, i) => ({ label: s.label, state: i < here ? 'done' : i === here ? mark : 'next' })) };
+}
+
+function stepsHTML(v) {
+  const s = stepsOf(v);
+  const icons = { done: 'ok', now: 'run', wait: 'you', next: 'dot' };
+  return '<div class="blk"><ol class="steps" aria-label="Steps of this job">' + s.steps.map(x => '<li class="s-' + x.state + '"' + (x.state === 'now' || x.state === 'wait' ? ' aria-current="step"' : '') + '>' + ic(icons[x.state], x.state === 'now' ? 'f' : '') +
+    esc(x.label) + (s.why ? '' : '<span class="sr">: ' + esc(STEP_WORDS[x.state]) + '</span>') + '</li>').join('') + '</ol>' + (s.why ? '<p class="note">' + (v.stage === 'not-known' ? pill('unk', 'Not known') + ' ' : '') + esc(s.why) + '</p>' : '') + '</div>';
+}
+
+/* What comes after a worker, or after a stage with no worker. */
+function nextWords(v, worker) {
+  if (worker === 'builder') { return 'When the builder ends, the reviewer checks the change.'; }
+  if (worker) { return 'If each review passes, the job goes to CI. If not, ' + (v.round === 3 ? 'the job waits for you.' : 'the builder gets the findings.'); }
+  if (v.stage === 'to-sort') { return 'Next, the decider sorts the job.'; }
+  if (v.stage === 'ready') { return 'Next, the coordinator starts a builder.'; }
+  if (v.stage === 'ci') { return 'The job waits for its CI result and for the checks of the merge.'; }
+  return 'The coordinator does the next step when it runs.';
+}
+
+/* The worker that runs now, since when, and what comes next. Only a job that
+ * is open has one. A state that nobody knows says Not known (hard rule 13). */
+function workerNowHTML(v, entry, demo, now) {
+  if (v.open === false || !isOpenStage(v.stage)) { return ''; }
+  const waits = mergeWaits(v) ? 'The merge waits for you.' : v.needsOwner ? 'The job waits for you.' : null;
+  const lines = [];
+  const active = v.events === null ? [] : v.events.filter(e => e.kind === 'started' && ['running', 'past-limit', 'not-known'].includes(e.state));
+  for (const e of active) {
+    const name = wordOf(WORKER_NAMES, e.worker), since = localTime(e.at, now);
+    const link = sessionLinkHTML(e.session, demo);
+    lines.push('<p><b>' + (e.state === 'running' ? 'The ' + esc(name) + ' works since ' + esc(since) + '.'
+      : e.state === 'past-limit' ? 'The ' + esc(name) + ' started at ' + esc(since) + '. Its time limit is over.'
+        : 'The ' + esc(name) + ' started at ' + esc(since) + '. Its state is Not known.') + '</b>' + (link ? ' ' + link : '') + '</p>' +
+      '<p class="note">' + (e.round ? 'Round ' + esc(e.round) + ' of 3. ' : '') + esc(workTypeName(entry, e.workType)) + '.</p>');
+  }
+  if (v.events === null) { lines.push('<p>' + pill('unk', 'Not known') + ' The app does not know if a worker runs.</p>'); }
+  else if (!active.length) { lines.push('<p><b>No worker runs now.</b></p>'); }
+  const running = active.filter(e => e.state === 'running');
+  const next = waits || (active.length && !running.length) || v.events === null ? '' : nextWords(v, running.length ? running[running.length - 1].worker : null) + ' ';
+  return '<div class="blk wnow"><h3>The worker now</h3>' + lines.join('') + '<p>' + esc(next + (waits || 'Nothing waits for you.')) + '</p></div>';
+}
+
+/* The findings of a verdict, one line each. */
+function findingLines(list) {
+  return list.map(f => wordOf({ High: 'High', Medium: 'Medium', Low: 'Low' }, f && f.impact) + ': ' + textWord(f && f.text));
+}
+
+/* One event of the snapshot as { kind, title, lines }. The page builds every
+ * word; only the tests line and the findings are the worker's own text. */
+function eventWords(e, entry) {
+  const name = 'The ' + wordOf(WORKER_NAMES, e.worker);
+  const round = Number.isInteger(e.round) ? ' round ' + e.round : '';
+  const type = e.workType ? [workTypeName(entry, e.workType) + '.'] : [];
+  const commit = shortCommit(e.commit);
+  const on = commit ? ' on commit ' + commit : '';
+  if (e.kind === 'sorted') {
+    const f = e.facts && typeof e.facts === 'object' ? e.facts : null;
+    const words = f ? ['intake', 'complexity', 'scope', 'risk'].map(k => wordOf(FACT_WORDS[k], f[k])).filter(Boolean) : ['Not known'];
+    const unsure = !f || Object.values(f).includes('not-sure') || f.intake !== 'eligible';
+    return { kind: unsure ? 'warn' : 'ok', title: 'The decider sorted the job: ' + words.join(', ') + '.', lines: [] };
+  }
+  if (e.kind === 'started') { return { kind: 'run', title: name + ' started' + round + '.', lines: type }; }
+  if (e.kind === 'claimed') { return { kind: 'idle', title: 'A session took the work of the ' + wordOf(WORKER_NAMES, e.worker) + '.', lines: [] }; }
+  if (e.kind === 'extra-session') { return { kind: 'idle', title: 'An extra session opened.', lines: ['The job does not need it. It stops by itself.'] }; }
+  if (e.kind === 'ended') {
+    const ran = ranWords(e.startedAt, e.at);
+    const tests = typeof e.tests === 'string' && e.tests ? ['Tests: ' + e.tests] : [];
+    return e.result === 'finished' ? { kind: 'ok', title: name + ' finished' + round + (ran ? ' in ' + ran : '') + '.', lines: tests }
+      : e.result === 'failed' ? { kind: 'bad', title: name + ' failed in' + (round || ' its round') + (ran ? ', after ' + ran : '') + '.', lines: tests }
+        : { kind: 'unk', title: name + ' ended. The result is Not known.', lines: tests };
+  }
+  if (e.kind === 'verdict') {
+    const list = Array.isArray(e.findings) ? e.findings : null;
+    const n = list ? list.length : 0;
+    if (e.verdict === 'SHIP' || e.verdict === 'CLEAN') {
+      const small = n > 0 && list.every(f => f && f.impact === 'Low') ? 'small ' : '';
+      return { kind: 'ok', title: name + ' says ' + e.verdict + on + '.', lines: (!list ? ['The count of notes is Not known.'] : n ? [n + ' ' + small + (n === 1 ? 'note' : 'notes') + '. Nothing must change.'] : ['No findings.']).concat(findingLines(list || [])) };
+    }
+    if (e.verdict === 'FIX FIRST') {
+      return { kind: 'warn', title: name + ' sent it back with ' + (list && n ? n + (n === 1 ? ' finding' : ' findings') : 'findings') + '.', lines: (on ? ['The review was' + on + '.'] : []).concat(list && n ? findingLines(list) : ['The count of findings is Not known.']) };
+    }
+    return { kind: 'unk', title: name + ' gave a verdict that the app does not know.', lines: [] };
+  }
+  return { kind: 'unk', title: 'A record of the ' + wordOf(WORKER_NAMES, e.worker) + ' is Not known.', lines: ['It changed after its first write, or the factory cannot read it.'] };
+}
+
+/* Everything that happened to a job, newest first: its records, the end of
+ * each CI result run, and the merge. */
+function historyOf(v, entry) {
+  const out = (v.events || []).map(e => Object.assign({ at: e.at, session: e.session, link: null }, eventWords(e, entry)));
+  for (const p of v.pulls) {
+    for (const r of p.ciRuns) {
+      if (r.status !== 'completed' || typeof r.completedAt !== 'string') { continue; }
+      const commit = shortCommit(r.commit), on = commit ? ' on commit ' + commit : '';
+      const said = r.conclusion === 'success' ? ['ok', 'CI result passed' + on + '.'] : r.conclusion === 'failure' ? ['bad', 'CI result failed' + on + '.']
+        : ['unk', 'CI result ended' + on + '. GitHub says: ' + runWords(r) + '.'];
+      out.push({ at: r.completedAt, session: null, link: r.link, kind: said[0], title: said[1], lines: [] });
+    }
+    if (p.mergedAt) { out.push({ at: p.mergedAt, session: null, link: p.link, kind: 'ok', title: 'Pull request #' + p.number + ' merged.', lines: [] }); }
+  }
+  // The later record first, also for two records of one second.
+  return out.map((x, i) => [x, i]).sort((a, b) => (Date.parse(b[0].at) - Date.parse(a[0].at)) || (b[1] - a[1])).map(x => x[0]);
+}
+
+function historyHTML(v, entry, demo, now) {
+  const icons = { ok: 'ok', warn: 'bad', bad: 'bad', unk: 'unk', run: 'run', idle: 'dot' };
+  const rows = historyOf(v, entry).map(x => '<div class="ev e-' + x.kind + '"><time datetime="' + esc(x.at) + '">' + esc(localTime(x.at, now)) + '</time>' + ic(icons[x.kind], x.kind === 'run' ? 'f' : '') +
+    '<div><p><b>' + esc(x.title) + '</b></p>' + x.lines.map(l => '<p class="note">' + esc(l) + '</p>').join('') + '</div>' +
+    '<span>' + (sessionLinkHTML(x.session, demo) || (x.link ? linkHTML(x.link, 'Open on GitHub', demo) || '' : '')) + '</span></div>').join('');
+  return '<div class="blk"><h3>What happened to this job</h3>' +
+    (v.events === null ? nkYet('The records of this job: Not known', 'The read did not give them, or the settings file is Not known.') : '') +
+    (rows ? '<div class="evs">' + rows + '</div>' : v.events === null ? '' : '<p class="note">The job ticket has no record yet.</p>') + '</div>';
+}
+
 /* The job panel: Overview, the GitHub issue and the backlog file. */
-function jobDrawerBody(v, entry, tab, demo) {
+function jobDrawerBody(v, entry, tab, demo, now) {
   const tabs = '<div class="tabs" role="tablist" aria-label="Parts of this job">' + [['overview', 'Overview'], ['issue', 'GitHub issue'], ['file', 'Backlog file']].map(([k, l]) =>
     '<button type="button" role="tab" data-a="dtab" data-t="' + k + '" aria-selected="' + (tab === k) + '">' + l + '</button>').join('') + '</div>';
   const link = (url, words) => linkHTML(url, esc(words), demo) || esc(words);
@@ -2335,8 +2557,11 @@ function jobDrawerBody(v, entry, tab, demo) {
     const pulls = !v.pullsKnown ? pill('unk', 'Not known') : v.pulls.length ? v.pulls.map(p => '<div class="gate"><span>' + link(p.link, 'Pull request #' + p.number) + (p.draft ? ' <span class="tag">Draft</span>' : '') + '</span><span class="note">CI result runs: ' +
       (p.runs === null ? 'Not known' : p.runs.length ? esc(p.runs.join(', ')) : 'None yet') + '</span></div>').join('') : '<span class="note">Not known: no pull request read for this job ticket.</span>';
     body = (v.open === false && isOpenStage(v.stage) ? '<div class="nkbox"><b>Closed</b><p>The issue is closed. Its labels are from before it closed. ' + esc(lastLabelsWords(v)) + '.</p></div>' : '') +
+      stepsHTML(v) +
       (v.needsOwner && v.open !== false ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
       '<p class="note">' + (demo === true ? esc(DEMO.yourAction) : 'The app cannot act on this job yet. Act on GitHub.') + '</p></div></div></div>' : '') +
+      workerNowHTML(v, entry, demo, typeof now === 'number' ? now : Date.now()) +
+      historyHTML(v, entry, demo, typeof now === 'number' ? now : Date.now()) +
       (!v.statusKnown && v.statusResult !== 'none' ? '<div class="nkbox"><b>Status: Not known</b><p>' + esc(v.statusWhy) + '</p></div>' : '') +
       (v.readWait ? '<div class="nkbox"><b>The reads of this job fail</b><p>' + esc(v.readWait) + '</p></div>' : '') +
       '<div class="blk"><h3>Now</h3><dl class="kv"><dt>Stage</dt><dd>' + stagePill(v) + (v.stage === 'not-known' ? '<br><span class="note">' + esc(v.stageWhy) + '</span>' : '') + '</dd>' +
@@ -2550,6 +2775,10 @@ const ui = {
   screen: 'live', filter: { workType: 'all', show: 'all', q: '' }, arrange: 'stage', paused: null,
   writes: [], // the Pause parts whose write still runs (SF-APP-PAUSE-STATE-1)
   drawer: null, search: '',
+  pausedAt: null, // when the app read ui.paused, in milliseconds
+  // The reads that the page starts by itself (SF-APP-ONE-JOB-1). serverRead is
+  // the one read of Start-SfApp that runs; actions counts the owner actions.
+  fresh: { running: false, fails: 0, less: 0, why: null, dueAt: null }, serverRead: null, actions: 0,
   // SF-APP-FIRST-LOAD-1: true from the first view until showRepository has
   // what the first read gave. While it is true, paint() keeps the first view.
   reading: false,
@@ -2578,7 +2807,16 @@ function modelNow() {
   };
 }
 
-function paint() {
+/* Writes the HTML of one part of the page, only when it changed: then a part
+ * that did not change keeps its focus, its place and the marked text. */
+function put(el, html) {
+  if (el.sfHtml === html && el.innerHTML !== '') { return; }
+  el.innerHTML = html;
+  el.sfHtml = html;
+}
+
+/* keep true: a read painted, not the owner. The focus then does not move. */
+function paint(keep) {
   // SF-APP-FIRST-LOAD-1 (review): a resize or a new fragment while the first
   // read runs must not paint a page from empty state, which says Not known
   // and "Problems: 0". The first view stays; the read paints when it ends.
@@ -2586,7 +2824,7 @@ function paint() {
   document.title = windowTitle(ui.repository);
   const m = modelNow();
   const coord = connectionsOf(m.sourceKind, ui.list, ui.entry, m.now).find(r => r.name === 'Coordinator');
-  document.getElementById('topdyn').innerHTML = barHTML({
+  put(document.getElementById('topdyn'), barHTML({
     repository: ui.repository,
     actions: m.board.known ? m.lists.actions.length : null,
     problems: m.lists.problems.length,
@@ -2595,13 +2833,13 @@ function paint() {
     inWork: versionFacts(ui.entry).inWork,
     coordinator: coord ? coord.state : 'Not known',
     notKnownReads: ui.entry ? connectionsOf(m.sourceKind, ui.list, ui.entry, m.now).filter(r => r.state === 'Not known').length : null,
-    paused: ui.paused
-  });
-  document.getElementById('nav').innerHTML = navHTML(ui.screen, navCounts(m.board, ui.entry));
+    paused: ui.paused, pausedAt: ui.demo ? null : ui.pausedAt, failed: ui.fresh.why, now: m.now
+  }));
+  put(document.getElementById('nav'), navHTML(ui.screen, navCounts(m.board, ui.entry)));
   const main = document.getElementById('main');
   main.className = 'main' + (['live', 'backlog', 'history'].includes(ui.screen) && m.wide ? ' fit' : '') + (ui.demo ? ' demo' : '');
-  main.innerHTML = screenHTML(ui.screen, m);
-  paintParts();
+  put(main, screenHTML(ui.screen, m));
+  paintParts(keep === true);
   drawReturns();
 }
 
@@ -2633,9 +2871,16 @@ function drawReturns() {
     pathLabel(xi, xb - o, yF, words.foundShort, 'Found: Not known') + pathLabel(xb + o, xr + o, yB, words.back, words.backShort);
 }
 
-function paintParts() {
+/* The newest read failed, inside an open panel: the panel shows the view
+ * before it, with its age. */
+function staleHTML() {
+  if (!ui.fresh.why || !ui.entry) { return ''; }
+  return '<div class="stale" role="status"><b>' + esc(REFRESH.failed) + '</b> ' + esc(ui.fresh.why) + ' This is the view before it. <span data-age="' + esc(ui.entry.readAt) + '">' + esc(lastReadWords(ui.entry.readAt, Date.now())) + '</span>.</div>';
+}
+
+function paintParts(keep) {
   const board = boardOf(ui.entry, ui.readWhy);
-  document.getElementById('parts').innerHTML = ui.open.filter(id => id !== 'search' && id !== 'toast').map(id => {
+  put(document.getElementById('parts'), ui.open.filter(id => id !== 'search' && id !== 'toast').map(id => {
     if (id === 'picker') {
       const p = ui.pending;
       return partHTML(id, pickerBody({ sourceKind: p.source.kind, list: p.list, chosen: p.chosen, serverOffered: ui.served, demo: ui.demo }), false, ui.demo);
@@ -2645,24 +2890,142 @@ function paintParts() {
     }
     if (id === 'job') {
       const v = board.jobs.find(j => String(j.issue) === String(ui.drawer && ui.drawer.issue));
-      return v ? drawerHTML('job', v.title, 'Job ticket #' + v.issue, jobDrawerBody(v, ui.entry, ui.drawer.tab || 'overview', ui.demo),
+      return v ? drawerHTML('job', v.title, 'Job ticket #' + v.issue, staleHTML() + jobDrawerBody(v, ui.entry, ui.drawer.tab || 'overview', ui.demo, Date.now()),
         stagePill(v) + (v.item ? '<span class="jid">' + esc(v.item) + '</span>' : ''), ui.demo)
         : drawerHTML('job', 'Not known', 'Job ticket', '<div class="scroll">' + nkYet('Not known', 'The read holds no such job ticket.') + '</div>', null, ui.demo);
     }
     if (id === 'type') {
       let row = null;
       for (const g of workTypeRows(ui.entry, board).groups) { row = row || g.rows.find(r => r.key === (ui.drawer && ui.drawer.key)) || null; }
-      return row ? drawerHTML('type', row.name, 'Work type', typeDrawerBody(row), null, ui.demo)
+      return row ? drawerHTML('type', row.name, 'Work type', staleHTML() + typeDrawerBody(row), null, ui.demo)
         : drawerHTML('type', 'Not known', 'Work type', '<div class="scroll">' + nkYet('Not known', 'The registry holds no such work type.') + '</div>', null, ui.demo);
     }
     return '';
-  }).join('');
-  document.getElementById('gres').innerHTML = ui.open.includes('search') ? searchHTML(ui.reading ? [] : searchJobs(board, ui.search), ui.search, ui.demo, ui.reading, searchFacts(board, ui.entry, ui.search)) : '';
+  }).join(''));
+  put(document.getElementById('gres'), ui.open.includes('search') ? searchHTML(ui.reading ? [] : searchJobs(board, ui.search), ui.search, ui.demo, ui.reading, searchFacts(board, ui.entry, ui.search)) : '');
+  if (keep) { return; }
   const top = ui.open[ui.open.length - 1];
   if (top && top !== 'search' && top !== 'toast') {
     const first = document.querySelector('[data-part="' + top + '"] input, [data-part="' + top + '"] button');
     if (first) { first.focus(); }
   }
+}
+
+/* ---- The page reads again by itself (SF-APP-ONE-JOB-1) ---- */
+
+/* How long the page waits before the next read, in milliseconds. */
+function refreshWait(entry, fails) {
+  const n = entry && Number.isInteger(entry.gitHubRequests) ? entry.gitHubRequests : null;
+  const open = !!entry && Array.isArray(entry.jobs) && entry.jobs.some(j => j && j.open !== false && isOpenStage(stageOf(j.labels).stage));
+  let ms = n === null ? REFRESH.noOpenMs : Math.max(REFRESH.minMs, Math.ceil(n * 3600000 / REFRESH.perHour));
+  if (!open) { ms = Math.max(REFRESH.noOpenMs, ms * REFRESH.noOpenTimes); }
+  return Math.max(ms, Math.min(REFRESH.maxMs, ms * Math.pow(2, fails)));
+}
+
+/* True when a new answer knows less than the view on the page: a read that
+ * passed failed now, or the records of a job are Not known now. */
+function knowsLess(old, fresh) {
+  const passed = (e, k) => !!e.reads && !!e.reads[k] && e.reads[k].result === 'ok';
+  if (Object.keys(old.reads || {}).some(k => passed(old, k) && !passed(fresh, k))) { return true; }
+  const had = new Set((old.jobs || []).filter(j => Array.isArray(j.events)).map(j => j.issue));
+  return (fresh.jobs || []).some(j => had.has(j.issue) && !Array.isArray(j.events));
+}
+
+/* The one read of Start-SfApp. A second request for it, from the picker or
+ * from the page, gets the read that already runs. */
+function readServer() {
+  if (!ui.serverRead) {
+    const read = openServerSource(ui.session);
+    const done = () => { if (ui.serverRead === read) { ui.serverRead = null; } };
+    ui.serverRead = read;
+    read.then(done, done);
+  }
+  return ui.serverRead;
+}
+
+/* True when the page can start a read now: only for Start-SfApp, only while
+ * the browser shows the page, and never beside an owner action or an open
+ * choice. */
+function canRefresh() {
+  const busy = ui.writes.some(w => Date.now() - w.sentAt < PAUSE_WRITE.ms);
+  return !!ui.source && ui.source.kind === 'server' && !ui.demo && !!ui.repository && !ui.reading && !ui.fresh.running && !busy &&
+    !ui.open.includes('pause') && !ui.open.includes('picker') && document.visibilityState !== 'hidden';
+}
+
+/* One read by the page itself. The view changes only for an answer that is
+ * as good as the view; else the view stays, with its age and why. */
+async function refreshNow() {
+  const f = ui.fresh, before = ui.source, name = ui.repository, actions = ui.actions;
+  let source = null, list = null, read;
+  f.running = true;
+  try {
+    source = await readServer();
+    list = await source.listRepositories();
+    read = await source.readRepository(name);
+  } catch (e) {
+    read = { result: 'not-known', reason: REFRESH.stopped };
+  }
+  f.running = false;
+  // The owner chose another source or repository: this answer is not for it.
+  if (ui.fresh !== f || ui.source !== before || ui.repository !== name) { return; }
+  // An owner action ran at the same time: the answer can be from before it.
+  if (ui.actions !== actions) { f.dueAt = Date.now(); return; }
+  const got = read.result === 'ok' ? read.repository : null;
+  const less = !!got && !!ui.entry && knowsLess(ui.entry, got);
+  if (less) { f.less++; }
+  if (!got || (less && f.less < REFRESH.showLessAt)) {
+    f.fails++;
+    f.why = got ? REFRESH.less : read.reason;
+  } else {
+    ui.source = source;
+    ui.list = list;
+    ui.entry = got;
+    ui.readWhy = null;
+    Object.assign(f, { fails: 0, less: 0, why: null });
+  }
+  f.dueAt = Date.now() + refreshWait(ui.entry, f.fails);
+  repaint();
+}
+
+/* Once a second: the age of the view, and a read when one is due. */
+function refreshTick() {
+  const spans = typeof document.querySelectorAll === 'function' ? Array.from(document.querySelectorAll('[data-age]')) : [];
+  for (const el of spans) { el.textContent = lastReadWords(el.getAttribute('data-age'), Date.now()); }
+  return ui.fresh.dueAt !== null && Date.now() >= ui.fresh.dueAt && canRefresh() ? refreshNow() : null;
+}
+
+/* What names a control across two paints: its tag and its own attributes. */
+function controlKey(el) {
+  if (!el || !el.attributes || !el.tagName) { return null; }
+  const own = Array.from(el.attributes).filter(a => /^(id|name|value|href|role|data-.*)$/.test(a.name)).map(a => a.name + '=' + a.value);
+  return own.length ? el.tagName + ' ' + own.join(' ') : null;
+}
+
+function controlsLike(key) {
+  return key === null ? [] : Array.from(document.querySelectorAll('a,button,input,select,tr,[tabindex]')).filter(el => controlKey(el) === key);
+}
+
+/* Paints a new read and keeps the owner's place: the scroll of each part, the
+ * focus with its text mark, and the control that opened each open part. */
+function repaint() {
+  if (typeof document.querySelectorAll !== 'function') { paint(true); return; }
+  const places = '#main,#canvas,.canvas,.tscroll,.lst,[role="tabpanel"],.drawer .scroll,.dlg-body,.gres';
+  const scrolls = Array.from(document.querySelectorAll(places)).map(el => [el.scrollTop, el.scrollLeft]);
+  const page = typeof window.scrollY === 'number' ? [window.scrollX, window.scrollY] : null;
+  const find = el => { const key = controlKey(el); return { el, key, at: controlsLike(key).indexOf(el) }; };
+  const again = x => (x.el && document.contains(x.el) ? x.el : controlsLike(x.key)[x.at] || null);
+  const active = find(document.activeElement);
+  const mark = active.el && typeof active.el.selectionStart === 'number' ? [active.el.selectionStart, active.el.selectionEnd] : null;
+  const openers = ui.openers.map(find);
+  paint(true);
+  ui.openers = openers.map(x => again(x) || x.el);
+  const target = again(active);
+  if (target && target !== document.activeElement && active.key !== null) {
+    target.focus({ preventScroll: true });
+    if (mark) { try { target.setSelectionRange(mark[0], mark[1]); } catch (e) { /* not a text field */ } }
+  }
+  Array.from(document.querySelectorAll(places)).forEach((el, i) => { if (scrolls[i]) { el.scrollTop = scrolls[i][0]; el.scrollLeft = scrolls[i][1]; } });
+  if (page && typeof window.scrollTo === 'function') { window.scrollTo(page[0], page[1]); }
 }
 
 function openPart(id) {
@@ -2710,7 +3073,10 @@ async function showRepository(source, list, name) {
   ui.repository = name || null;
   ui.entry = null;
   // The pause was read for the choice before this one. The demo holds its own.
-  if (!ui.demo) { ui.paused = null; }
+  if (!ui.demo) { ui.paused = null; ui.pausedAt = null; }
+  // A read that runs for the choice before this one changes nothing now.
+  ui.fresh = { running: false, fails: 0, less: 0, why: null, dueAt: null };
+  const fresh = ui.fresh;
   ui.readWhy = list && list.result !== 'ok' ? list.reason : null;
   if (name) {
     const read = await source.readRepository(name);
@@ -2719,6 +3085,7 @@ async function showRepository(source, list, name) {
   }
   // The read ended: from here paint() shows what it gave (SF-APP-FIRST-LOAD-1).
   ui.reading = false;
+  if (ui.fresh === fresh) { fresh.dueAt = Date.now() + refreshWait(ui.entry, 0); }
   paint();
 }
 
@@ -2748,7 +3115,7 @@ async function onChange(ev) {
   if (ui.demo && (t.name === 'source' || (t.hasAttribute && t.hasAttribute('data-snapshot-file')))) { return; }
   if (t.name === 'source') {
     const pick = t.value === 'live' ? liveSource()
-      : t.value === 'server' ? await openServerSource(ui.session)
+      : t.value === 'server' ? await readServer()
       : (ui.pending.snapshot && ui.pending.snapshot.kind === 'snapshot' ? ui.pending.snapshot : await openSnapshotSource('snapshot.json'));
     await pickSource(pick);
   } else if (t.name === 'repo') {
@@ -2795,6 +3162,7 @@ async function onClick(ev) {
     ui.writes = ui.writes.filter(w => pause.sentAt - w.sentAt < PAUSE_WRITE.ms);
     pause.alone = !ui.writes.length;
     ui.writes.push(pause);
+    ui.actions++;
     if (!ui.demo) { ui.paused = null; }
     closePart('toast'); // the message can still say the old pause
     paint();
@@ -2803,6 +3171,9 @@ async function onClick(ev) {
       answer = await runOwnerAction(act.getAttribute('data-action'), ui.demo, ui.paused, ui.session && ui.session.token);
     } finally {
       ui.writes = ui.writes.filter(w => w !== pause);
+      // The page reads as soon as the Pause part closes (SF-APP-ONE-JOB-1).
+      ui.actions++;
+      ui.fresh.dueAt = Date.now();
     }
     if (ui.pause !== pause) { return; }
     if (!pause.alone) {
@@ -2816,6 +3187,7 @@ async function onClick(ev) {
     // answers for its own repository, so another source stays Not known.
     const read = answer && (answer.paused === true || answer.paused === false) ? answer.paused : null;
     ui.paused = ui.demo || (ui.source && ui.source.kind === 'server') ? read : null;
+    ui.pausedAt = ui.paused === null ? null : Date.now();
     // The status bar shows the new pause at once (SF-APP-DEMO-1: the demo
     // switches between paused and running, and the bar must follow).
     paint();
@@ -2928,6 +3300,12 @@ async function start() {
   let resize = null;
   window.addEventListener('resize', () => { clearTimeout(resize); resize = setTimeout(paint, 150); });
   ui.snapshot = await openFirstSource(window.location, ui.session, undefined, window, document);
+  // SF-APP-ONE-JOB-1: the page of Start-SfApp reads again by itself.
+  if (ui.served && !ui.demo) {
+    const timer = setInterval(refreshTick, 1000);
+    if (timer && typeof timer.unref === 'function') { timer.unref(); } // node only: a test then can end
+    document.addEventListener('visibilitychange', refreshTick);
+  }
   const list = await ui.snapshot.listRepositories();
   if (list.result === 'ok' && list.repositories.length === 1) {
     await showRepository(ui.snapshot, list, list.repositories[0]);

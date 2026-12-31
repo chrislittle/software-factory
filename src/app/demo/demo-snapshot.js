@@ -520,7 +520,7 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder is missing."
+                  "text": "The new switch has no effect when the output folder does not exist."
                 },
                 {
                   "impact": "Low",
@@ -625,7 +625,7 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder is missing."
+                  "text": "The new switch has no effect when the output folder does not exist."
                 },
                 {
                   "impact": "Low",
@@ -1136,7 +1136,7 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder is missing."
+                  "text": "The new switch has no effect when the output folder does not exist."
                 },
                 {
                   "impact": "Low",
@@ -1646,7 +1646,7 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder is missing."
+                  "text": "The new switch has no effect when the output folder does not exist."
                 },
                 {
                   "impact": "Low",
@@ -2352,7 +2352,7 @@ window.SF_DEMO_SNAPSHOT = {
               "findings": [
                 {
                   "impact": "Medium",
-                  "text": "The new switch has no effect when the output folder is missing."
+                  "text": "The new switch has no effect when the output folder does not exist."
                 },
                 {
                   "impact": "Low",

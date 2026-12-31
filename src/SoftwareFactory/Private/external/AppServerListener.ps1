@@ -161,6 +161,14 @@ function Invoke-SfAppListenerLoop {
         not come in time gets HTTP 408 and never reaches the handler. A
         request with a body that the loop did not read all of gets its answer
         with Connection: close.
+
+        SF-APP-ONE-JOB-1: the page reads again by itself, and one read can
+        take many seconds. So an owner action never waits behind a read. The
+        handler gets a second argument, a script block that says whether an
+        owner action waits: a request whose headers -TakesBody accepts. The
+        handler can then stop a read, and the loop takes the owner actions
+        that wait before every other request. A request that waits stays in
+        its order otherwise.
     #>
     [CmdletBinding()]
     param(
@@ -174,12 +182,36 @@ function Invoke-SfAppListenerLoop {
         # hold the loop, and for this long at most.
         [ValidateRange(1, 60000)][int]$BodyMilliseconds = 3000
     )
-    $pending = $null
+    # The requests that came while a handler ran, and the wait for the next
+    # one. One table, because the script block below changes it.
+    $sfLine = @{ Listener = $Listener; Next = $null; Waiting = [System.Collections.Generic.List[object]]::new(); TakesBody = $TakesBody }
+    $actionWaits = {
+        # At most 64: a program on the PC that sends many requests must not
+        # keep this check busy. The rest waits in the listener.
+        while ($sfLine.Waiting.Count -lt 64) {
+            if ($null -eq $sfLine.Next) { $sfLine.Next = $sfLine.Listener.GetContextAsync() }
+            if (-not $sfLine.Next.IsCompleted) { break }
+            $came = $sfLine.Next
+            $sfLine.Next = $null
+            $isAction = $false
+            try { $isAction = [bool](& $sfLine.TakesBody (Read-SfAppHttpRequest -Context $came.Result)) }
+            catch { Write-Verbose "Start-SfApp could not read a request that waits: $($_.Exception.Message)" }
+            $sfLine.Waiting.Add([pscustomobject]@{ Came = $came; IsAction = $isAction })
+        }
+        [bool]@($sfLine.Waiting | Where-Object { $_.IsAction }).Count
+    }
     while ([DateTime]::UtcNow -lt $Until) {
-        if ($null -eq $pending) { $pending = $Listener.GetContextAsync() }
-        if (-not $pending.Wait($WaitMilliseconds)) { continue }
-        $context = $pending.Result
-        $pending = $null
+        if ($sfLine.Waiting.Count) {
+            $first = @(@($sfLine.Waiting | Where-Object { $_.IsAction }) + @($sfLine.Waiting))[0]
+            $null = $sfLine.Waiting.Remove($first)
+            $context = $first.Came.Result
+        }
+        else {
+            if ($null -eq $sfLine.Next) { $sfLine.Next = $Listener.GetContextAsync() }
+            if (-not $sfLine.Next.Wait($WaitMilliseconds)) { continue }
+            $context = $sfLine.Next.Result
+            $sfLine.Next = $null
+        }
         $answer = $null
         $unread = $false
         try {
@@ -192,10 +224,10 @@ function Invoke-SfAppListenerLoop {
                     $request['Body'] = $body.Body
                     $request['BodyTooLarge'] = [bool]$body.TooLarge
                     $unread = [bool]$body.TooLarge
-                    $answer = & $Handler $request
+                    $answer = & $Handler $request $actionWaits
                 }
             }
-            else { $answer = & $Handler $request }
+            else { $answer = & $Handler $request $actionWaits }
         }
         catch { $answer = $null }
         if ($answer -isnot [System.Collections.IDictionary]) {
@@ -242,15 +274,18 @@ function Close-SfAppWorker {
 function Invoke-SfAppOnWorker {
     <#
         Runs -Script with -Arguments in the worker, until -Until (UTC). Gives
-        TimedOut, Result and Error. At the limit, or on Ctrl+C, it stops the
-        script; the worker stays open for the next request.
+        TimedOut, Stopped, Result and Error. At the limit, or on Ctrl+C, it
+        stops the script; the worker stays open for the next request. When
+        -StopWhen says yes, it stops the script too, and Stopped is true
+        (SF-APP-ONE-JOB-1).
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][object]$Worker,
         [Parameter(Mandatory)][scriptblock]$Script,
         [Parameter()][object[]]$Arguments = @(),
-        [Parameter(Mandatory)][datetime]$Until
+        [Parameter(Mandatory)][datetime]$Until,
+        [Parameter()][AllowNull()][scriptblock]$StopWhen
     )
     $shell = [System.Management.Automation.PowerShell]::Create()
     $shell.Runspace = $Worker
@@ -261,19 +296,23 @@ function Invoke-SfAppOnWorker {
     $finished = $false
     try {
         $handle = $shell.BeginInvoke()
-        while (-not $handle.IsCompleted -and [DateTime]::UtcNow -lt $Until) { $null = $handle.AsyncWaitHandle.WaitOne(250) }
+        $stop = $false
+        while (-not $stop -and -not $handle.IsCompleted -and [DateTime]::UtcNow -lt $Until) {
+            $null = $handle.AsyncWaitHandle.WaitOne(250)
+            if ($null -ne $StopWhen -and -not $handle.IsCompleted) { $stop = [bool](& $StopWhen) }
+        }
         if (-not $handle.IsCompleted) {
-            return [pscustomobject]@{ TimedOut = $true; Result = $null; Error = $null }
+            return [pscustomobject]@{ TimedOut = -not $stop; Stopped = $stop; Result = $null; Error = $null }
         }
         $finished = $true
         try {
             $output = @($shell.EndInvoke($handle))
             # PowerShell hands each item over without its PSObject wrapper.
             $result = if ($output.Count -eq 1) { $output[0] } else { $output }
-            [pscustomobject]@{ TimedOut = $false; Result = $result; Error = $null }
+            [pscustomobject]@{ TimedOut = $false; Stopped = $false; Result = $result; Error = $null }
         }
         catch {
-            [pscustomobject]@{ TimedOut = $false; Result = $null; Error = $_.Exception.Message }
+            [pscustomobject]@{ TimedOut = $false; Stopped = $false; Result = $null; Error = $_.Exception.Message }
         }
     }
     finally {

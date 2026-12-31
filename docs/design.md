@@ -8217,14 +8217,14 @@ source Start-SfApp only. A snapshot file and the demo do not change.
   and a read is due, it reads at once.
 - One read runs at a time. No read starts while an owner action runs, or while
   the Pause part or the repository picker is open. After an owner action, the
-  page reads at once. It drops a read that ran at the same time as an owner
+  page reads as soon as the Pause part closes. It drops a read that ran at the same time as an owner
   action.
 - The status bar says "Last read <n> seconds ago". The age is the age of what
   the page shows.
 - A read that fails, or that knows less than the view on the page, does not
   replace that view. The page keeps the view with its age, and it says that
-  the newest read failed, and why. After 3 such reads in a row that still gave
-  an answer, the page shows the newest answer, with its parts that are Not
+  the newest read failed, and why. When 3 such reads gave an answer, the
+  page shows the newest answer, with its parts that are Not
   known. So one part that GitHub refuses does not keep the page old.
 - A new view keeps the open panel, its tab, the place on the page, the focus,
   the filters and the typed text.
