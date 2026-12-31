@@ -313,7 +313,7 @@ Describe 'the example data of the demo' {
         $root = Join-Path $TestDrive 'bad'
         $null = New-Item -ItemType Directory -Force (Join-Path $root 'src/app/demo'), (Join-Path $root 'schemas')
         Copy-Item (Join-Path $script:repoRoot 'schemas/app-snapshot.schema.json') (Join-Path $root 'schemas')
-        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":4,"repositories":[]}')
+        [System.IO.File]::WriteAllText((Join-Path $root 'src/app/demo/demo-snapshot.json'), '{"schemaVersion":5,"repositories":[]}')
         { & $script:tool -Root $root } | Should -Throw '*app-snapshot*'
         Test-Path (Join-Path $root 'src/app/demo/demo-snapshot.js') | Should -BeFalse
     }
