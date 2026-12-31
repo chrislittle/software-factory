@@ -638,10 +638,12 @@ function Get-SfNextStep {
         move-to-ready step (the key ready) moves the job to Ready
         (SF-INTAKE-READY-1).
         One more key is read only at Building (when the reviewers would
-        start) and at Review, for a job with no risk: label: branchRisk, the
-        answer of Get-SfBranchRisk (result = risky|normal|not-known; reason;
-        SF-ROUTE-RISK-LABEL-1). Missing there, it is Not known. A write-risk
-        step writes risk:risky and the status; the job keeps its state.
+        start) and at Review: branchRisk, the answer of Get-SfBranchRisk
+        (result = risky|normal|not-known; reason; tooLarge;
+        SF-ROUTE-RISK-LABEL-1). Missing there, it is Not known for a job with
+        no risk: label. A write-risk step writes risk:risky and the status;
+        the job keeps its state. With tooLarge no reviewer starts, also for a
+        job with a risk: label (SF-REVIEW-READS-ALL-1).
         One more key is read only at a builder start of a job with a risk:
         label: builderPlace, the runsOn of the job's work type (or $null).
         A place outside Get-SfRiskyJobPlace, or one missing, makes the job
@@ -1264,6 +1266,15 @@ function Get-SfNextStep {
         }
         & $unread
     }
+    # A reviewer of too many files can give no record (design section 5, What
+    # a reviewer read), so none starts. $branchRiskStep says so for a job with
+    # no risk: label. Any other Not known does not stop a job with the label:
+    # the label is the owner's way on.
+    $tooLargeStop = {
+        $risk = if ($Job.Contains('branchRisk')) { $Job['branchRisk'] } else { $null }
+        if ($risk -is [System.Collections.IDictionary] -and $risk['tooLarge'] -eq $true) { return (& $notKnown $risk['reason']) }
+        $null
+    }
 
     switch ($state) {
         'ready' {
@@ -1318,6 +1329,8 @@ function Get-SfNextStep {
             }
             $riskStep = & $branchRiskStep
             if ($null -ne $riskStep) { return $riskStep }
+            $largeStop = & $tooLargeStop
+            if ($null -ne $largeStop) { return $largeStop }
             $scriptStop = & $scriptsStop $neededKinds
             if ($null -ne $scriptStop) { return $scriptStop }
             $starts = @($neededKinds | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })
@@ -1355,6 +1368,8 @@ function Get-SfNextStep {
                 else { $toStart.Add($k) }
             }
             if ($toStart.Count) {
+                $largeStop = & $tooLargeStop
+                if ($null -ne $largeStop) { return $largeStop }
                 $scriptStop = & $scriptsStop @($toStart)
                 if ($null -ne $scriptStop) { return $scriptStop }
                 $starts = @($toStart | ForEach-Object { [ordered]@{ do = 'start-worker'; kind = $_; round = $round; startCommit = $branchHead; findings = @() } })

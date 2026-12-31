@@ -32,8 +32,8 @@ BeforeAll {
         InModuleScope SoftwareFactory -Parameters @{ c = $Compare; s = $Settings } { param($c, $s) Get-SfBranchRisk -Compare $c -Settings $s }
     }
     function Test-SfNeed {
-        param([AllowEmptyString()][string]$State, [string[]]$Labels = @(), [AllowNull()][object]$Head = ('a' * 40))
-        InModuleScope SoftwareFactory -Parameters @{ st = $State; l = $Labels; h = $Head } { param($st, $l, $h) Test-SfBranchRiskNeed -State $st -Labels $l -Head $h }
+        param([AllowEmptyString()][string]$State, [AllowNull()][object]$Head = ('a' * 40))
+        InModuleScope SoftwareFactory -Parameters @{ st = $State; h = $Head } { param($st, $h) Test-SfBranchRiskNeed -State $st -Head $h }
     }
 }
 
@@ -69,9 +69,15 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
     It 'a list of 299 normal files is read; 300 files can be cut short and are Not known' {
         $files299 = @(1..299 | ForEach-Object { "docs/f$_.md" })
         (Get-SfRisk (New-SfCompare $files299)).result | Should -BeExactly 'normal'
+        (Get-SfRisk (New-SfCompare $files299)).tooLarge | Should -BeFalse
         $r = Get-SfRisk (New-SfCompare (@($files299) + 'docs/f300.md'))
         $r.result | Should -BeExactly 'not-known'
         $r.reason | Should -BeExactly ('Not known: the branch changes 300 files or more. The factory reads at most 300 changed files, so it cannot see the whole list. Split the item into smaller items.')
+        $r.tooLarge | Should -BeTrue
+        # The count needs no settings: the risk label is no way on here.
+        $noSettings = Get-SfRisk (New-SfCompare (@($files299) + 'docs/f300.md')) -Settings $null
+        $noSettings.reason | Should -BeExactly $r.reason
+        $noSettings.tooLarge | Should -BeTrue
     }
 
     It 'a risky file in a list of 300 or more is still Not known: the rule does not depend on the order' {
@@ -91,6 +97,7 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
         $r = Get-SfRisk $Compare
         $r.result | Should -BeExactly 'not-known'
         $r.reason | Should -BeExactly $Why
+        $r.tooLarge | Should -BeFalse
     }
 
     It 'settings that were not read are Not known, also for a list with a risky file' {
@@ -104,7 +111,10 @@ Describe 'Get-SfBranchRisk: the changed files of the branch, by the guard''s cla
 
 Describe 'Test-SfBranchRiskNeed: when the coordinator reads the changed files' {
 
-    It 'at <State> with a head commit and no risk label: <Want>' -ForEach @(
+    # A risk label is no input: the count of the files matters for each job
+    # (SF-REVIEW-READS-ALL-1). StepTable.Tests.ps1 reads the shared fixture of
+    # the labels. Before, a job with a risk label had no read.
+    It 'at <State> with a head commit: <Want>' -ForEach @(
         @{ State = 'building'; Want = $true }
         @{ State = 'review'; Want = $true }
         @{ State = 'ready'; Want = $false }
@@ -119,18 +129,6 @@ Describe 'Test-SfBranchRiskNeed: when the coordinator reads the changed files' {
     It 'no head commit: nothing to read' {
         Test-SfNeed -State 'review' -Head $null | Should -BeFalse
         Test-SfNeed -State 'building' -Head '' | Should -BeFalse
-    }
-
-    It 'any risk: label, in any case, means no read (SF-RISK-LABEL-CASE-1; the rule was with its case before)' {
-        Test-SfNeed -State 'review' -Labels @('factory:review', 'risk:risky') | Should -BeFalse
-        Test-SfNeed -State 'building' -Labels @('factory:building', 'risk:github') | Should -BeFalse
-        Test-SfNeed -State 'review' -Labels @('factory:review', 'RISK:risky') | Should -BeFalse
-    }
-
-    It 'reads each label of the shared fixture as the fixture says (SF-RISK-LABEL-CASE-1)' {
-        $cases = @(([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'tests/fixtures/risk-labels.json')) | ConvertFrom-Json -AsHashtable)['cases'])
-        $cases.Count | Should -Be 18
-        foreach ($c in $cases) { Test-SfNeed -State 'review' -Labels @('factory:review', $c.label, 'round:1') | Should -Be (-not $c.risky) -Because "label '$($c.label)'" }
     }
 }
 

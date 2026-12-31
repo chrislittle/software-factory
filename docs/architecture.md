@@ -46,7 +46,7 @@ The factory has four places.
   The builder agent that the install writes reads its start record, pushes the branch, and posts the end record.
   The reviewer agent posts its report as one comment, its record. The first line is `Verdict: SHIP` or `Verdict: FIX FIRST`.
   The security reviewer agent writes `Verdict: CLEAN` or `Verdict: FIX FIRST`.
-  Each report has a table of the changed files, with what the reviewer read of each. The review has a table of the claims too. `Publish-SfReviewRecord` compares the first table with GitHub's list of the changed files. It refuses a report that leaves out a file, so that report is never a record ([design section 5](design.md#5-the-factory-coordinator), What a reviewer read).
+  Each report has a table of the changed files, with what the reviewer read of each. The review has a table of the claims too. `Publish-SfReviewRecord` compares the first table with GitHub's list of the changed files. It refuses a report that leaves out a file. After one correction it posts a report with `FIX FIRST` also with a wrong table, so no finding is lost. A report that passes with a wrong table is never a record ([design section 5](design.md#5-the-factory-coordinator), What a reviewer read).
   The last line of each record is the record line that the start record gives. The reviewer writes no end record after it.
   The coordinator reads a reviewer as finished when its record is on its start commit ([design section 5](design.md#5-the-factory-coordinator), Who writes each record).
   No reviewer posted a record in a run yet ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
@@ -88,7 +88,7 @@ The label only makes an event. The cloud worker task reads the start record, nev
 | To sort to Ready | `Get-SfJobFactsWrite`: the trusted answer of the decider says eligible, and every job fact is on the job ticket or not needed ([SF-INTAKE-READY-1](backlog/sf-intake-ready-1-the-intake-answer-moves-a-job-to-ready.md)) | The coordinator adds the label Ready, removes the label To sort, and writes the status comment. Any other answer waits for the owner, who can set the label Ready by hand |
 | Ready, no worker label | `Get-SfJobRouting` and `Select-SfWorkType` | The coordinator writes `worker:<type>` |
 | Ready to Building | `Get-SfNextStep`: builder room, pause off | The coordinator writes labels and the builder's start record. For a cloud work type, it then adds the label `start:builder` |
-| Building to Review | `Get-SfNextStep`: the builder's end record says finished | The coordinator starts the reviewer, and the security reviewer for a `risk:` label. First, `Get-SfBranchRisk` reads the changed files of a branch with no `risk:` label, and the coordinator writes `risk:risky` when one is on a risky path. |
+| Building to Review | `Get-SfNextStep`: the builder's end record says finished | The coordinator starts the reviewer, and the security reviewer for a `risk:` label. First, `Get-SfBranchRisk` reads the changed files of the branch. The coordinator writes `risk:risky` when one is on a risky path and the job has no `risk:` label. A branch with 300 files or more waits for the owner, and no reviewer starts. |
 | Review to CI | `Get-SfNextStep`: SHIP on the head commit | The session of the last reviewer opens the pull request with `Open-SfJobPullRequest`, after its record. The coordinator writes the CI label. With no pull request, the coordinator as a cloud scheduled task opens it (no probe measured this). On the GitHub Actions host the job waits 15 minutes for that session, and then for the owner, who opens it ([design section 14.5](design.md#145-the-coordinator-host-is-a-choice-in-the-registry)) |
 | Review to Building | `Get-SfNextStep`: FIX FIRST, round plus 1 | The coordinator starts the builder with the findings. A job with a `risk:` label whose builder does not run on the PC or in Anthropic's cloud waits for the owner, at this and every builder start (`Get-SfRiskyBuilderPlaceWords`) |
 | CI to Building | `Get-SfNextStep`: `CI result` failed | The coordinator starts the builder, in the same round |
@@ -240,7 +240,7 @@ It makes no call to GitHub.
   - the labels, the workers and the verdicts;
   - the pull request, the `CI result` runs and main merged in;
   - the pause, the count of failed reads and the guard decision;
-  - at Building and at Review, for a job with no `risk:` label, whether the branch changes a risky path ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step);
+  - at Building and at Review, the changed files of the branch: whether one is on a risky path, and whether they are too many for a review ([`BranchRisk.ps1`](../src/SoftwareFactory/Private/steps/BranchRisk.ps1), design section 5, The branch risk step);
   - at each worker start, whether the scripts of its work type are on the default branch ([`WorkerScriptGate.ps1`](../src/SoftwareFactory/Private/steps/WorkerScriptGate.ps1)). With no answer, the step table asks the coordinator to read them (`ask-scripts`). A missing script starts no worker, and the job waits for the owner.
 - **Writes.** Nothing. It returns actions, and the coordinator does them.
 - **The status comment.** One comment on each job ticket holds a fenced JSON block (schema `job-status`) between two HTML comment markers, under plain lines for the owner.

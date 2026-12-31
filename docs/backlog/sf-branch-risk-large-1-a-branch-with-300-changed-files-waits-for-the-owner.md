@@ -15,9 +15,10 @@ comparison" (https://docs.github.com/en/rest/commits/commits, read
 2026-12-16). The step asks for no pages, and that the cap holds then too is
 not verified. The answer has no count of files. So the step reads a list of
 300 files or more as Not known, and the job waits for the owner at Building
-or at Review, with the owner's step: add the risk label. That is safe (hard
-rule 13), but a large job that changes no risky path still stops for the
-owner. A sandbox measurement of a compare with more than 300 files would
+or at Review, with the owner's step: split the item. The risk label is no way
+on since SF-REVIEW-READS-ALL-1: a review of such a branch gives no record, so a
+job with the label waits too. That is safe (hard rule 13), but a large job that
+changes no risky path still stops for the owner. A sandbox measurement of a compare with more than 300 files would
 settle the cap.
 
 The merge proof reads the changed files of a pull request with
@@ -29,6 +30,8 @@ only a pull request.
 
 ## What it must prove
 
+- `Publish-SfReviewRecord` reads the same whole list. Without that, a review of
+  a large branch still gives no record (design section 5, What a reviewer read).
 - A design decision: read the pull request's files when the job has an
   open pull request whose head is the head commit (with the count check of
   `ConvertTo-SfMergeProofChangedFile`), or open the draft pull request

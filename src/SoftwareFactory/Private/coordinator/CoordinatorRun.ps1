@@ -490,7 +490,7 @@ function Read-SfCoordinatorJob {
         # branch's head with it, the compare that "main merged in" reads. The
         # default branch is read fresh, as for the rules commit. Main's
         # settings come from the run. A failed read is a failed read.
-        if (Test-SfBranchRiskNeed -State $state -Labels $labels -Head $head) {
+        if (Test-SfBranchRiskNeed -State $state -Head $head) {
             $read['settings'] = if ($Context.Contains('Settings')) { $Context.Settings } else { $null }
             try {
                 $mainName = Read-SfCoordinatorDefaultBranch -Repository $repo

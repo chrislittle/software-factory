@@ -17,7 +17,7 @@ function Get-SfReviewTableWord {
     [CmdletBinding()]
     [OutputType([string[]])]
     param()
-    'full', 'deleted', 'binary', 'generated', 'part'
+    'full', 'deleted', 'binary', 'submodule', 'generated', 'part'
 }
 
 function Get-SfReviewTableForm {
@@ -214,6 +214,12 @@ function Test-SfReviewTable {
         ConvertTo-SfReviewFileName. The lines have a limit of about 20,000
         characters, and then say how many problems are left out.
 
+        Passes says if the verdict can pass. With FIX FIRST the claims are not
+        checked: the review has a finding, and a wrong row must not hold it
+        back.
+
+        -Allowed: names that a row can have and that need no row.
+
         The tables say what the reviewer read. Nothing here can tell if that
         is true (design section 5).
     #>
@@ -221,7 +227,8 @@ function Test-SfReviewTable {
     param(
         [Parameter(Mandatory)][ValidateSet('reviewer', 'securityReviewer')][string]$Kind,
         [Parameter()][AllowNull()][AllowEmptyString()][string]$Report,
-        [Parameter(Mandatory)][object[]]$Files
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Files,
+        [Parameter()][AllowEmptyCollection()][string[]]$Allowed = @()
     )
     $lines = @(([string]$Report -replace '\r\n?', "`n").Split("`n"))
     # Each other first line counts as a pass: a word that this check cannot
@@ -242,7 +249,7 @@ function Test-SfReviewTable {
 
     $changed = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::Ordinal)
     foreach ($f in $Files) { $changed[$f.path] = $f }
-    $oldNames = [System.Collections.Generic.HashSet[string]]::new([string[]]@($Files | Where-Object { $_.previousPath } | ForEach-Object { $_.previousPath }), [System.StringComparer]::Ordinal)
+    $oldNames = [System.Collections.Generic.HashSet[string]]::new([string[]](@($Files | Where-Object { $_.previousPath } | ForEach-Object { $_.previousPath }) + $Allowed), [System.StringComparer]::Ordinal)
 
     # ---- the files ----
     $block = & $open 'files-read'
@@ -264,12 +271,15 @@ function Test-SfReviewTable {
         if (-not $named.Add($path)) { & $say 'Two rows for this file' $path; continue }
         if ($word -ceq 'deleted' -and -not $file.removed) { & $say 'GitHub does not list this file as removed' $path }
         if ($word -ceq 'binary' -and $file.changes -gt 0) { & $say 'GitHub counts changed lines in this file, so it is not binary' $path }
+        # One line for the old commit and one for the new. Git has that count.
+        # The count of GitHub is not measured, so 0 is taken too.
+        if ($word -ceq 'submodule' -and $file.changes -gt 2) { & $say 'GitHub counts more than 2 changed lines in this file, so it is not a submodule' $path }
         if ($word -ceq 'part' -and $passes) { & $say 'The report passes, and the reviewer read this file in part' $path }
     }
     foreach ($f in $Files) { if (-not $named.Contains($f.path)) { & $say 'No row for this file' $f.path } }
 
     # ---- the claims ----
-    if ($Kind -ceq 'reviewer') {
+    if ($Kind -ceq 'reviewer' -and $passes) {
         $block = & $open 'claims'
         if ($block.State -ceq 'ok' -and -not $block.Rows.Count) { & $say 'The claims table has no row' }
         for ($i = 0; $i -lt $block.Rows.Count; $i++) {
@@ -290,11 +300,11 @@ function Test-SfReviewTable {
             if (-not $claims.Count) { & $say "Row $($i + 1) of claims is not in the form of the table"; continue }
             $known = @($claims | Where-Object { $changed.ContainsKey($_) })
             if (-not $known.Count) { & $say 'This claim is in a file that is not in the change' $claims[0]; continue }
-            if ($passes -and $row.StartsWith('not-proved', [System.StringComparison]::Ordinal)) { & $say 'The report passes, and a claim in this file has no proof' $known[0] }
+            if ($row.StartsWith('not-proved', [System.StringComparison]::Ordinal)) { & $say 'The report passes, and a claim in this file has no proof' $known[0] }
         }
     }
 
-    if (-not $problems.Count) { return [pscustomobject]@{ Problem = $null; Lines = [string[]]@() } }
+    if (-not $problems.Count) { return [pscustomobject]@{ Problem = $null; Passes = $passes; Lines = [string[]]@() } }
     $shown = [System.Collections.Generic.List[string]]::new()
     $length = 0
     foreach ($line in $problems) {
@@ -303,5 +313,5 @@ function Test-SfReviewTable {
         $shown.Add($line)
     }
     if ($shown.Count -lt $problems.Count) { $shown.Add("| $($problems.Count - $shown.Count) more problems are not in this answer.") }
-    [pscustomobject]@{ Problem = 'The tables of what the reviewer read are not correct.'; Lines = [string[]]($shown.ToArray() + @(Get-SfReviewTableForm -Kind $Kind)) }
+    [pscustomobject]@{ Problem = 'The tables of what the reviewer read are not correct.'; Passes = $passes; Lines = [string[]]($shown.ToArray() + @(Get-SfReviewTableForm -Kind $Kind)) }
 }

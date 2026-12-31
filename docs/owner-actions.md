@@ -850,8 +850,8 @@ and what waits for it.
       Step 2 above then pastes the new prompts.
       Do these steps while no worker runs: a worker needs its file.
     - If you do not do this, the jobs go on. The command refuses the first report
-      of each review, and tells the reviewer what is missing. If the second
-      report is refused too, the job waits for you.
+      of each review, and tells the reviewer what is missing. If a
+      report that passes is refused two times, the job waits for you.
 
 ## Done
 

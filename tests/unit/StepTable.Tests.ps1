@@ -4362,6 +4362,30 @@ Describe 'the step table: the branch risk step (SF-ROUTE-RISK-LABEL-1)' {
         @((Get-SfDo (Get-SfStep $job) 'start-worker') | ForEach-Object kind) | Should -Be @('reviewer', 'security-reviewer')
     }
 
+    # SF-REVIEW-READS-ALL-1: a review of 300 files or more gives no record, also
+    # for a job with a risk label. Such a review does not start.
+    It '<State> with a risk label, and 300 files or more: the job waits for the owner, and no reviewer starts' -ForEach @(@{ State = 'building' }, @{ State = 'review' }) {
+        $large = [ordered]@{ result = 'not-known'; reason = 'Not known: too many files. Split the item.'; tooLarge = $true }
+        $job = if ($State -ceq 'building') { New-SfBuiltJob @{ branchRisk = $large } } else { New-SfReviewJob @{ branchRisk = $large } }
+        $job.labels = @($job.labels) + 'risk:risky'
+        $out = Get-SfStep $job
+        $out.Step | Should -BeExactly 'wait-for-owner'
+        $out.Reason | Should -BeExactly $large.reason
+        (Get-SfDo $out 'start-worker').Count | Should -Be 0
+    }
+
+    It 'with a risk label, another Not known read stops nothing: the label is the owner''s way on' {
+        $other = [ordered]@{ result = 'not-known'; reason = 'Not known: x.'; tooLarge = $false }
+        (Get-SfStep (New-SfBuiltJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1', 'risk:risky'); branchRisk = $other })).Step | Should -BeExactly 'start-reviewers'
+    }
+
+    It 'Review with a risk label and both verdicts there: 300 files stop no job whose review is done' {
+        $large = [ordered]@{ result = 'not-known'; reason = 'Not known: x.'; tooLarge = $true }
+        $job = New-SfReviewJob @{ labels = @('factory:review', 'worker:pc-claude', 'round:1', 'risk:risky'); branchRisk = $large
+            verdicts = @((New-SfVerdict -Commit $script:B -Id 3), (New-SfVerdict -Kind 'security-reviewer' -Verdict 'pass' -Commit $script:B -Id 4)) }
+        (Get-SfStep $job).Step | Should -BeExactly 'open-pull-request'
+    }
+
     It 'Building while the builder runs: the step waits for the builder, and a Not known read does not make the owner wait' {
         $job = New-SfJob @{ labels = @('factory:building', 'worker:pc-claude', 'round:1'); branch = @{ head = $script:A }; workers = @((New-SfWorker -State 'running')); branchRisk = $script:unread }
         $out = Get-SfStep $job

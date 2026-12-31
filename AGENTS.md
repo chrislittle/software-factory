@@ -260,7 +260,8 @@ The builder reviews what it meant; somebody else reviews what it did.
 7. **A review covers the commit it read.** A commit added after the verdict is
    checked again by the reviewer before the pull request opens: that diff, and
    each file that it changes in full. Its table `files-read` has the files of that
-   diff only (`-Recheck -Range <reviewed commit>..HEAD`).
+   diff only (`-Recheck -Range <reviewed commit>..HEAD`). A file that a merge of
+   main brought, and that the branch does not change, needs no row.
 
 ### A security pass on risky paths
 

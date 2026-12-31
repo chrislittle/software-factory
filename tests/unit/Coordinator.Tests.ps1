@@ -6012,14 +6012,20 @@ Describe 'Invoke-SfCoordinatorRun: the job reader moves a job Building -> Review
             Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer')
         }
 
-        It 'Building: a job with a risk label reads no changed files' {
+        # Before SF-REVIEW-READS-ALL-1 such a job read no changed files, and a
+        # review started that could give no record.
+        It 'Building: a job with a risk label and <Count> changed files: <What>' -ForEach @(
+            @{ Count = 299; What = 'both reviewers start'; Kinds = @('builder', 'reviewer', 'security-reviewer') }
+            @{ Count = 300; What = 'the job waits for the owner, who splits the item'; Kinds = @('builder') }
+        ) {
             $gh = New-SfFakeGitHub
             Set-SfJobState $gh 'building' -More @('risk:risky')
             Add-SfBuilderDone $gh
+            $gh.changedFiles = @(1..$Count | ForEach-Object { "docs/f$_.md" })
             Use-SfFakeGitHub $gh
             $null = Invoke-SfRun
-            @($gh.calls | Where-Object { $_ -like 'GET repos/contoso/target/compare/*' }).Count | Should -Be 0
-            Get-SfStartKinds $gh | Should -Be @('builder', 'reviewer', 'security-reviewer')
+            Get-SfStartKinds $gh | Should -Be $Kinds
+            if ($Count -eq 300) { (Get-SfStatusDoc $gh).reason | Should -Match 'Split the item into smaller items\.$' }
         }
 
         It 'Review: a push after the SHIP adds a risky file: the risk label, then the security reviewer and the reviewer on the new head; no pull request opens' {

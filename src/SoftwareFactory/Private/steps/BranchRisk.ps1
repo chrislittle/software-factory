@@ -15,29 +15,29 @@
 function Test-SfBranchRiskNeed {
     <#
         Whether the coordinator reads the changed files of the branch: at
-        Building and at Review, with a head commit, and with no risk: label
-        (in any case, Test-SfRiskLabel; SF-RISK-LABEL-CASE-1). A
-        job with a risk: label is risky already. One rule for the reader
+        Building and at Review, with a head commit. A job with a risk: label
+        is risky already, and the coordinator still reads the list: a review
+        of too many files gives no record (tooLarge of Get-SfBranchRisk;
+        SF-REVIEW-READS-ALL-1). One rule for the reader
         (Read-SfCoordinatorJob) and for ConvertTo-SfCoordinatorJob.
     #>
     [CmdletBinding()]
     [OutputType([bool])]
     param(
         [Parameter()][AllowNull()][AllowEmptyString()][string]$State,
-        [Parameter()][AllowNull()][AllowEmptyCollection()][string[]]$Labels,
         [Parameter()][AllowNull()][object]$Head
     )
     if ($State -cnotin 'building', 'review') { return $false }
-    if ($Head -isnot [string] -or -not $Head) { return $false }
-    -not (Test-SfRiskLabel -Labels $Labels)
+    $Head -is [string] -and [bool]$Head
 }
 
 function Get-SfBranchRiskOwnerStep {
     <#
         The owner's step after a Not known of the branch risk step (review
-        of SF-ROUTE-RISK-LABEL-1), except for a branch with too many files. With any risk: label the step reads
-        nothing more (Test-SfBranchRiskNeed), and the security reviewer
-        starts. So the label is the one way on, and it is always safe.
+        of SF-ROUTE-RISK-LABEL-1), except for a branch with too many files.
+        With any risk: label the step table does not ask if the branch is
+        risky, and the security reviewer starts. So the label is the one way
+        on, and it is always safe.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -96,8 +96,10 @@ function Get-SfBranchRisk {
         -Compare: GitHub's compare answer (its files list: filename, and
         previous_filename for a renamed file), or $null when it was not
         read. -Settings: what Read-SfTargetSettings gave back, or $null.
-        Returns result (risky, normal or not-known) and reason ($null, or a
-        "Not known:" sentence for not-known).
+        Returns result (risky, normal or not-known), reason ($null, or a
+        "Not known:" sentence for not-known) and tooLarge ($true when the list
+        has as many files as GitHub gives, or more). With tooLarge no reviewer
+        starts, also for a job with a risk: label.
 
         The compare's documentation, under "Working with large comparisons",
         says that with pagination the list of changed files "includes up to
@@ -111,8 +113,14 @@ function Get-SfBranchRisk {
     [CmdletBinding()]
     param([Parameter()][AllowNull()][object]$Compare, [Parameter()][AllowNull()][object]$Settings)
     # Each Not known names the owner's step.
-    $notKnown = { param($why) [ordered]@{ result = 'not-known'; reason = $why } }
+    $notKnown = { param($why, $large = $false) [ordered]@{ result = 'not-known'; reason = $why; tooLarge = $large } }
     $ownerStep = Get-SfBranchRiskOwnerStep
+    $limit = Get-SfCompareFileLimit
+    # First, because no settings file and no label is a way on here: the record
+    # of a review needs the whole list too (SF-REVIEW-READS-ALL-1).
+    if ($Compare -is [System.Collections.IDictionary] -and $Compare['files'] -is [System.Collections.IList] -and $Compare['files'].Count -ge $limit) {
+        return (& $notKnown "Not known: the branch changes $limit files or more. The factory reads at most $limit changed files, so it cannot see the whole list. Split the item into smaller items." $true)
+    }
     if ($null -eq $Settings -or -not ($Settings.PSObject.TypeNames -contains 'SoftwareFactory.TargetSettings')) {
         return (& $notKnown ('Not known: the coordinator could not read the risky paths of the settings file.' + $ownerStep))
     }
@@ -120,20 +128,14 @@ function Get-SfBranchRisk {
     if ($Compare -isnot [System.Collections.IDictionary] -or -not $Compare.Contains('files')) { return (& $notKnown $unread) }
     $files = $Compare['files']
     if ($files -isnot [System.Collections.IList]) { return (& $notKnown $unread) }
-    $limit = Get-SfCompareFileLimit
     # An empty list is more likely a failed read than a branch with no
     # change, as for the guard (Get-SfChangedPath). Its reason says so.
     if ($files.Count -eq 0) { return (& $notKnown ('Not known: GitHub listed no changed file for the branch.' + $ownerStep)) }
-    if ($files.Count -ge $limit) {
-        # The risk label is no way on here: the record of a review needs the
-        # whole list too (SF-REVIEW-READS-ALL-1).
-        return (& $notKnown "Not known: the branch changes $limit files or more. The factory reads at most $limit changed files, so it cannot see the whole list. Split the item into smaller items.")
-    }
     # The merge proof's own converter and the guard's own path list: one
     # reading of a changed file for the whole factory.
     $changed = ConvertTo-SfMergeProofChangedFile -Files $files -ExpectedCount $files.Count
     $paths = Get-SfChangedPath -ChangedFiles $changed
     if ($null -eq $paths) { return (& $notKnown $unread) }
     $risky = Test-SfRiskyPath -Settings $Settings -Path $paths
-    [ordered]@{ result = $(if ($risky) { 'risky' } else { 'normal' }); reason = $null }
+    [ordered]@{ result = $(if ($risky) { 'risky' } else { 'normal' }); reason = $null; tooLarge = $false }
 }

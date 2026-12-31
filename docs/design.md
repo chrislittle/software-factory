@@ -1871,8 +1871,8 @@ change a risky path that the item did not name. This step finds it before
 the guard runs:
 
 - **When.** At Building, when the step table would start the reviewers. At
-  Review, in each run that steps the job. Only for a job with no `risk:`
-  label: a job with one is risky already, and nothing reads its files.
+  Review, in each run that steps the job. A job with a `risk:` label is risky
+  already, so only the count of its files matters (Too many files, below).
 - **What it reads.** The changed files of the branch at its head commit:
   GitHub's compare of the default branch's head commit with the head commit
   (GET /repos/{owner}/{repo}/compare/{base}...{head},
@@ -1901,9 +1901,15 @@ the guard runs:
   goes to a review without the security reviewer on a list that the
   coordinator could not read. Each reason names the owner's step: add the
   risk label to the job ticket, and the security reviewer reads the branch.
-  With any `risk:` label on the job, the step reads nothing more. For 300
-  files or more the step is another one: split the item. A review of such a
-  branch gives no record (What a reviewer read, below).
+  With any `risk:` label on the job, a list that is Not known stops nothing,
+  except a list that is too long.
+- **Too many files** (SF-REVIEW-READS-ALL-1). A review of 300 files or more
+  gives no record (What a reviewer read, below). So no reviewer starts on such
+  a branch, also for a job with a `risk:` label. The job waits for the owner,
+  and the reason says: split the item into smaller items. The coordinator
+  reads the list for a job with a `risk:` label too. A read that GitHub does
+  not answer is then a failed read, as for each other job. A job whose reviews
+  are done on the head commit goes on.
 - **A job that becomes risky after routing.** Routing reads the place rule
   of a risky job once (section 7, Which builder takes a risky job). The
   work type label stays when this step writes `risk:risky`. So each builder
@@ -3254,9 +3260,11 @@ text with two roles.
   runs `Open-SfJobPullRequest` one time, whatever its verdict is. The command
   decides from a fresh read of GitHub. The reviewer decides nothing (section
   14.5, Who opens the job's pull request; SF-CI-AFTER-REVIEW-1).
-- **The answers.** A report with a wrong form can be corrected once: the
-  verdict and the findings stay. When nothing was posted, the reviewer posts
-  its end record with `failed`. When the command cannot say if the comment is
+- **The answers.** A refused report can be corrected once. Each finding stays.
+  A verdict that passes can change to `FIX FIRST`, because the reviewer first
+  reads what it did not read. It never changes the other way. When nothing was
+  posted, the reviewer posts its end record with `failed`, and writes its
+  findings below it, so the owner can read them. When the command cannot say if the comment is
   there, its answer is Not known, and the reviewer posts nothing more. Then
   the time limit of the work type ends the wait (section 14.3).
 - **What this does not do.** It is no barrier: the session holds access that
@@ -3288,12 +3296,16 @@ row starts with text of the branch, so a file name cannot make a row, a
   | `full` | It read the file from its start to its end | Takes the row |
   | `deleted` | The change deletes the file. It read the deleted lines, and looked for code that still uses them | Refuses the row when GitHub does not list the file as removed |
   | `binary` | The file has no text | Refuses the row when GitHub counts changed lines in the file |
+  | `submodule` | The change adds a submodule, or points it at another commit. It checked the commit and the address against the item | Refuses the row when GitHub counts more than 2 changed lines |
   | `generated` | A tool wrote the file, for example a lock file. It found that tool or its input, and read each changed line | Takes the row |
   | `part` | It did not read the whole file, for example because the file is too large | Refuses a report that passes. Takes a report with `FIX FIRST` |
 
-  A reviewer that cannot read a file in full, and that has no finding, posts
-  its end record with `failed`. Then the job waits for the owner: a builder
-  cannot repair that.
+  A file that the reviewer cannot read is no finding: a builder cannot repair
+  that. A reviewer that cannot read a file in full, and that has no other
+  finding, posts its end record with `failed`. Then the job waits for the owner.
+  A file name with a quote is no reason for `part`: `git diff --raw` prints the
+  id of each file, and `git show <id>` shows the file with no name in the
+  command.
 - **The claims, in a review only.** The block is `claims`. It has one row for
   each new or changed sentence, label or claim, or for one range of lines that
   one place proves: `proved <file>:<line> <- <file>:<line>`. The place after
@@ -3301,8 +3313,10 @@ row starts with text of the branch, so a file name cannot make a row, a
   documentation page. A claim with no proof is
   `not-proved <file>:<line>`, and it is a finding. When the change has none,
   the one row is `none`. The factory refuses a claim in a file that the change
-  does not have, and a report that passes with a `not-proved` row. The security
-  pass has no claims table: the reviewer does that work.
+  does not have, and a report that passes with a `not-proved` row. It checks
+  this table only for a report that passes. With `FIX FIRST`, a wrong row never
+  holds the finding back. The security pass has no claims table: the reviewer
+  does that work.
 - **A renamed file** has one row, with its new name. A row with its old name is
   allowed and not needed, because git and GitHub can disagree on a rename.
 - **A file name** is the one that `git -c core.quotePath=false diff --name-only`
@@ -3318,6 +3332,23 @@ the form of the tables. So one correction is enough. A name in the answer is
 data: it is on a line that starts with `| `, and a character that nobody sees
 is an escape.
 
+**The second run loses no finding.** The reviewer runs the command one more
+time, with `-SecondTry`:
+
+| The corrected report | What the command does |
+|---|---|
+| It is correct | Posts it |
+| `FIX FIRST`, and the table of the files is still wrong | Posts it as `FIX FIRST`. The comment says that its tables are not correct |
+| It passes, and a table is still wrong | Refuses it. The reviewer posts its end record with `failed` |
+| The comment is too long, and the rules above let it through | Takes the tables out after it checked them, and says so in the comment |
+| It has no verdict line, or another wrong form, or it is too long also with no table | Refuses it. The reviewer writes its findings below its end record |
+
+**The length.** The command refuses a comment of more than 60,000 bytes. The
+answer gives the length, the limit and the way to shorten it: join the rows of
+the claims table that one place proves. GitHub's documentation of the call
+gives no limit (https://docs.github.com/en/rest/issues/comments, read
+2026-12-31). A limit of 65,536 characters is often named. It is not verified.
+
 - The list of the changed files is GitHub's compare of the rules commit with
   the start commit: the diff that the reviewer reads. A list that GitHub did
   not give, an empty list, a file with no name, and a list of 300 files or more
@@ -3331,7 +3362,8 @@ is an escape.
   are for the whole change again, never only for the last commit. In this
   repository a reviewer can re-check one commit after its verdict (AGENTS.md
   section 5). The table of that re-check has the files of that commit only,
-  and each one is read in full.
+  and each one is read in full. A file that a merge of `main` brought needs no
+  row, when the branch does not change it (`-Recheck` of the tool below).
 - **This repository.** `tools/Test-SfReviewReport.ps1` checks a report of
   `sf-reviewer` or `sf-security-reviewer` with the same rules. The list of the
   changed files comes from git.
@@ -3355,8 +3387,10 @@ What this does not do:
 factory, so the check starts with the merge of this change. With an older
 agent definition or an older prompt, the first report has no tables. The
 command refuses it and prints the form and each missing file. The reviewer
-then reads those files and corrects the report. If it cannot, it posts its end
-record with `failed`, and the job waits for the owner. The owner updates the
+then reads those files and corrects the report. The answer also names
+`-SecondTry`, which an older prompt does not have. If the reviewer cannot
+correct a report that passes, it posts its end record with `failed`, and the
+job waits for the owner. The owner updates the
 agent definitions first and then the prompts (docs/owner-actions.md, action
 23).
 
@@ -4733,8 +4767,8 @@ job wait for the owner at once.
 - At CI, with an open pull request: main merged in. It is true when GitHub's
   compare of main's head commit and the head commit gives main's head as the
   merge base, the rule the guard uses.
-- At Building and at Review, with a head commit and no `risk:` label: the
-  changed files of the branch (The branch risk step, below). A read that
+- At Building and at Review, with a head commit: the changed files of the
+  branch (The branch risk step, below). A read that
   GitHub does not answer is a failed read.
 - At Ready with no work type label: the item file that the job ticket's text
   names, read from the default branch, and the running jobs of each builder

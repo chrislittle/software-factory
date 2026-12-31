@@ -36,6 +36,21 @@ function Get-SfRecordPassVerdict {
     $words.Clean
 }
 
+function Get-SfRecordCommentLimit {
+    <#
+        The most bytes (UTF-8) of a record comment. GitHub's documentation of
+        the comment call gives no limit
+        (https://docs.github.com/en/rest/issues/comments, read 2026-12-31), and
+        no measurement of the factory has one. A limit of 65,536 characters is
+        often named: not verified. So this limit is below it, and it counts
+        bytes, which are never fewer than the characters.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param()
+    60000
+}
+
 function New-SfRecordLine {
     <#
         The record line of a review or a security pass on one commit:

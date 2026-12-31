@@ -75,4 +75,5 @@ reads it.
 When the task asks you to re-check only a commit added after your verdict,
 read that diff, and each file that it changes from its start to its end. Answer
 in under 80 words: `ok`, or the defect with file:line. Then comes the table
-`files-read` with the files of that commit only.
+`files-read` with the files of that commit only. A file that a merge of main
+brought, and that the branch does not change, needs no row.

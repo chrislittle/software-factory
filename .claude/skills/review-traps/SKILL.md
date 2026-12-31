@@ -338,6 +338,12 @@ reviewer reports it under NEW TRAP KINDS).
   place on an odd quote or a `<` in a script, and skips what comes after. Spot:
   plant the forbidden tag after a script that holds one unpaired quote.
 
+- A rule demands what the prompt or the agent file forbids: a check wants each
+  file read whole, and the prompt allows no command for a file whose name has a
+  quote. The job then stops with no way on. Spot: for each thing that a check
+  demands, do it with only the commands that the prompt allows, on the oddest
+  input that the check takes. Read what each text says about an input that the
+  worker cannot handle: the texts must give one answer.
 - A repair that proves a stopped step from label names alone, while a newer
   rule trusts the same labels by who set them. Spot: for each rule about who
   may set a label, list each other place that removes or keeps that label by

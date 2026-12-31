@@ -31,7 +31,7 @@ BeforeAll {
     $script:recordKinds = @{ 'reviewer' = 'reviewer'; 'security-reviewer' = 'securityReviewer' }
     $script:stopWords = 'The command posted nothing. Do not post the report in another way. Post the end record with failed.'
     $script:unknownWords = 'Do not run this command again. Do not post the report or an end record.'
-    $script:refusedWords = 'The command posted nothing. Correct the form of the report file. Do not change the verdict or what the review found.'
+    $script:refusedWords = 'The command posted nothing. Correct the form of the report file. Do not change the verdict or what the review found. The next run of the command is the last one. Add -SecondTry to it.'
     $script:unclear = 'GitHub gave no clear answer to the call that posts the record, and the command did not find the record on the job ticket.'
     $settings = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/target-settings.json')) | ConvertFrom-Json -AsHashtable
     $settings['trustedSources'] = @(
@@ -49,7 +49,7 @@ BeforeAll {
     $fence = '`' * 3
     $script:filesTable = "${fence}files-read`nfull src/a.ps1`ndeleted docs/old.md`n$fence"
     $script:tables = @{ 'reviewer' = "$($script:filesTable)`n${fence}claims`nnone`n$fence"; 'security-reviewer' = $script:filesTable }
-    $script:refusedTables = 'The command posted nothing. First read each file that you did not read in full. Then correct the report file, and keep each finding. Write full only for a file that you read from its start to its end. You can change a verdict that passes to FIX FIRST, and never the other way.'
+    $script:refusedTables = 'The command posted nothing. First read each file that you did not read in full. Then correct the report file, and keep each finding. Write full only for a file that you read from its start to its end. You can change a verdict that passes to FIX FIRST, and never the other way. The next run of the command is the last one. Add -SecondTry to it.'
 
     function New-SfTestComment {
         param([long]$Id, [string]$Body, [string]$Login = 'github-actions[bot]', [AllowNull()][object]$App = $null, [switch]$Edited)
@@ -109,7 +109,7 @@ BeforeAll {
         }
         foreach ($a in @($answer)) { if ($null -ne $a) { $a | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json -AsHashtable } }
     }
-    function Publish-SfTestReview { param([string]$ReportPath = $script:reportPath) Publish-SfReviewRecord -Repository 'contoso/target' -Issue 7 -StartRecord 5001 -ReportPath $ReportPath }
+    function Publish-SfTestReview { param([string]$ReportPath = $script:reportPath, [switch]$SecondTry) Publish-SfReviewRecord -Repository 'contoso/target' -Issue 7 -StartRecord 5001 -ReportPath $ReportPath -SecondTry:$SecondTry }
     function Get-SfTestWrites { @($script:gh.calls | Where-Object { $_ -cnotlike 'GET *' }) }
     function Get-SfTestRecord {
         <# The record that the guard's own reader finds. #>
@@ -249,6 +249,99 @@ Describe 'Publish-SfReviewRecord (SF-CLOUD-REVIEWERS-1)' {
         It 'a path from the current folder of PowerShell is read there' {
             Push-Location $TestDrive
             try { (Publish-SfTestReview -ReportPath './report.md').Recorded | Should -BeTrue } finally { Pop-Location }
+        }
+    }
+
+    Context 'a comment that is too long' {
+        BeforeAll {
+            $script:finding = '- src/a.ps1:4 - It loses a job. Impact: High.'
+            $script:lastWords = 'The command posted nothing. Post the end record with failed, and write each finding below it.'
+            function Set-SfTestLongReport {
+                <# A report with a finding and more than 60000 bytes of claims (-In claims) or of findings. #>
+                param([string]$Verdict = 'SHIP', [string]$In = 'claims', [string]$Files = '')
+                $text = (New-SfTestReport -Verdict $Verdict).Replace('Tests: not run by this review.', "Tests: not run by this review.`n`n$($script:finding)")
+                $long = @(1..1500 | ForEach-Object { "proved src/a.ps1:$_ <- src/other/long name of a file.ps1:$_" }) -join "`n"
+                $text = if ($In -ceq 'claims') { $text.Replace("claims`nnone", "claims`n$long") } else { $text.Replace($script:finding, "$($script:finding)`n$long") }
+                if ($Files) { $text = $text.Replace('full src/a.ps1', $Files) }
+                [System.IO.File]::WriteAllText($script:reportPath, $text)
+            }
+        }
+
+        It 'the first run refuses it, with its length, the limit and the way to shorten it' {
+            Set-SfTestLongReport
+            $r = Publish-SfTestReview
+            @(Get-SfTestWrites).Count | Should -Be 0
+            $r.Report[0] | Should -BeExactly 'Review record: report refused'
+            $r.Report[1] | Should -Match '^Not known: the report is not a record\. The comment has [0-9]{5} bytes, and the limit of the factory is 60000 bytes\. Join the rows of the claims table that one place proves\. Keep each finding\.$'
+            $r.Report[2] | Should -BeExactly $script:refusedWords
+            [int][regex]::Match($r.Report[1], '[0-9]{5}').Value | Should -BeGreaterThan 60000
+        }
+
+        It 'the limit counts bytes, and 60000 are taken: <Extra>' -ForEach @(@{ Extra = 0 }, @{ Extra = 1 }) {
+            # A letter of 2 bytes, so a count of letters gives another answer.
+            $size = { [System.Text.Encoding]::UTF8.GetByteCount((New-SfTestRecordBody).Replace('Tests:', "$($args[0])Tests:")) }
+            $pad = 'x' + [string]::new([char]0xE9, 20000)
+            $pad += 'y' * (60000 + $Extra - (& $size $pad))
+            [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport).Replace('Tests:', "${pad}Tests:"))
+            (Publish-SfTestReview).Recorded | Should -Be (-not $Extra)
+        }
+
+        It 'the second run takes the tables out and posts <Verdict> with its finding' -ForEach @(@{ Verdict = 'SHIP' }, @{ Verdict = 'FIX FIRST' }) {
+            Set-SfTestLongReport -Verdict $Verdict
+            $r = Publish-SfTestReview -SecondTry
+            $r.Recorded | Should -BeTrue
+            $body = $script:gh.posts[0].body
+            foreach ($part in $script:finding, 'Gaming: solves the problem', 'The command of the factory took the tables out of this comment, because the comment was too long.') { $body.Contains($part) | Should -BeTrue -Because $part }
+            $body | Should -Not -Match 'files-read|claims'
+            (Get-SfTestRecord).verdict | Should -BeExactly $Verdict
+        }
+
+        It 'a report that passes with a wrong table is never posted, also when it is too long' {
+            Set-SfTestLongReport -Files 'part src/a.ps1'
+            $r = Publish-SfTestReview -SecondTry
+            $r.Report[0] | Should -BeExactly 'Review record: report refused'
+            @(Get-SfTestWrites).Count | Should -Be 0
+        }
+
+        It 'too long also with no table: the second run refuses it, and the findings go below the end record' {
+            Set-SfTestLongReport -Verdict 'FIX FIRST' -In findings
+            $r = Publish-SfTestReview -SecondTry
+            @(Get-SfTestWrites).Count | Should -Be 0
+            $r.Report[0] | Should -BeExactly 'Review record: report refused'
+            $r.Report[2] | Should -BeExactly $script:lastWords
+        }
+    }
+
+    Context 'the second run (-SecondTry) loses no finding, and lets nothing pass' {
+        It 'FIX FIRST with a wrong table of the files: posted as FIX FIRST, and the comment says that the table is wrong (<Kind>)' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {
+            Use-SfTestGitHub -Kind $Kind
+            [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport -Kind $Kind -Verdict 'FIX FIRST').Replace("`ndeleted docs/old.md", ''))
+            (Publish-SfTestReview).Report[0] | Should -BeExactly 'Review record: report refused'
+            $r = Publish-SfTestReview -SecondTry
+            $r.Recorded | Should -BeTrue
+            $script:gh.posts.Count | Should -Be 1
+            $script:gh.posts[0].body.Contains("`n`nThe tables of this report are not correct. The command of the factory posted it because its verdict is FIX FIRST.`n<!-- software-factory:record") | Should -BeTrue
+            (Get-SfTestRecord -Kind $Kind).verdict | Should -BeExactly 'FIX FIRST'
+        }
+
+        It 'a <Kind> that passes with a wrong table of the files: refused again' -ForEach @(@{ Kind = 'reviewer' }, @{ Kind = 'security-reviewer' }) {
+            Use-SfTestGitHub -Kind $Kind
+            [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport -Kind $Kind).Replace("`ndeleted docs/old.md", ''))
+            $r = Publish-SfTestReview -SecondTry
+            $r.Report[0] | Should -BeExactly 'Review record: report refused'
+            $r.Report[2] | Should -BeExactly 'The command posted nothing. Post the end record with failed, and write each finding below it.'
+            @(Get-SfTestWrites).Count | Should -Be 0
+        }
+
+        It 'FIX FIRST with a wrong form: refused again, never posted as a record that the reader cannot read' {
+            [System.IO.File]::WriteAllText($script:reportPath, (New-SfTestReport -Verdict 'FIX FIRST').Replace('Gaming: solves the problem', 'x'))
+            (Publish-SfTestReview -SecondTry).Report[0] | Should -BeExactly 'Review record: report refused'
+            @(Get-SfTestWrites).Count | Should -Be 0
+        }
+
+        It 'a correct report is posted with no added sentence' {
+            $null = Publish-SfTestReview -SecondTry
+            $script:gh.posts[0].body | Should -BeExactly (New-SfTestRecordBody)
         }
     }
 

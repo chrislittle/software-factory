@@ -135,6 +135,7 @@ proved docs/guide.md:20-26 <- https://docs.github.com/en/rest
   `git -c core.quotePath=false diff --name-only <range>` prints. `full`: you read
   the file from its start to its end. `deleted`: you read the deleted lines, and
   looked for code that still uses them. `binary`: the file has no text.
+  `submodule`: the change adds a submodule, or points it at another commit.
   `generated`: a tool wrote the file, you found the tool or its input, and you
   read each changed line. `part`: you did not read the whole file, and then the
   report cannot pass. A renamed file has one row, with its new name.

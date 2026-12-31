@@ -71,7 +71,13 @@ Describe 'the form of the tables' {
 
     It 'the form that a refusal prints has the words of the reader' {
         $form = InModuleScope SoftwareFactory { (Get-SfReviewTableForm -Kind reviewer) -join "`n" }
-        foreach ($part in 'full, deleted, binary, generated, part.', '```files-read', '```claims', 'not-proved <file>:<line>', 'the one row none') { $form.Contains($part) | Should -BeTrue -Because $part }
+        foreach ($part in 'full, deleted, binary, submodule, generated, part.', '```files-read', '```claims', 'not-proved <file>:<line>', 'the one row none') { $form.Contains($part) | Should -BeTrue -Because $part }
+    }
+
+    It '<File>: a file that the reviewer cannot read is no finding for the builder' -ForEach @($script:formFiles | Where-Object { $_.File -like '*agents/*' }) {
+        $flat = (Get-SfRuleText $File) -replace '\s+', ' '
+        $flat.Contains('That is no finding: a builder cannot repair it. If you have no other finding, post the end record with `failed`.') | Should -BeTrue
+        $flat.Contains('`git diff --raw --no-abbrev <rules commit>...<start commit>`') | Should -BeTrue
     }
 
     It 'AGENTS.md sends each report through the tool' {

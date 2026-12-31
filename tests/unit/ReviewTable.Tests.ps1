@@ -114,6 +114,11 @@ Describe 'the table of the files (Test-SfReviewTable)' {
         Assert-SfTestRefused (Test-SfTestTables -Changed @(New-SfTestFile 'a.ps1' -Changes 1) -Report (New-SfTestTables -Files 'binary a.ps1')) @('| GitHub counts changed lines in this file, so it is not binary: a.ps1')
     }
 
+    It 'takes submodule for a file with at most 2 changed lines, and for no other' {
+        foreach ($lines in 0, 1, 2) { Assert-SfTestTaken (Test-SfTestTables -Changed @(New-SfTestFile 'lib/x' -Changes $lines) -Report (New-SfTestTables -Files 'submodule lib/x')) }
+        Assert-SfTestRefused (Test-SfTestTables -Changed @(New-SfTestFile 'a.ps1' -Changes 3) -Report (New-SfTestTables -Files 'submodule a.ps1')) @('| GitHub counts more than 2 changed lines in this file, so it is not a submodule: a.ps1')
+    }
+
     It 'takes generated with a verdict that passes' {
         Assert-SfTestTaken (Test-SfTestTables -Changed @(New-SfTestFile 'package-lock.json' -Changes 9000) -Report (New-SfTestTables -Files 'generated package-lock.json'))
     }
@@ -159,8 +164,22 @@ Describe 'the table of the claims (Test-SfReviewTable)' {
         Assert-SfTestRefused (Test-SfTestTables -Changed $script:guide -Report (New-SfTestTables -Files $script:read -Claims $Row)) @($Says)
     }
 
-    It 'takes a claim with no proof when the verdict is FIX FIRST' {
-        Assert-SfTestTaken (Test-SfTestTables -Changed $script:guide -Report (New-SfTestTables -Verdict 'FIX FIRST' -Files $script:read -Claims 'not-proved docs/guide.md:12', 'proved docs/guide.md:14 <- src/a.ps1:3'))
+    It 'with FIX FIRST the claims never refuse the report: <What>' -ForEach @(
+        @{ What = 'a claim with no proof'; Claims = @('not-proved docs/guide.md:12', 'proved docs/guide.md:14 <- src/a.ps1:3') }
+        @{ What = 'a row in another form'; Claims = @('docs/guide.md is wrong') }
+        @{ What = 'a file that is not in the change'; Claims = @('proved docs/other.md:12 <- src/a.ps1:4') }
+        @{ What = 'no row'; Claims = @() }
+        @{ What = 'no table'; Claims = $null }
+    ) {
+        Assert-SfTestTaken (Test-SfTestTables -Changed $script:guide -Report (New-SfTestTables -Verdict 'FIX FIRST' -Files $script:read -Claims $Claims))
+        (Test-SfTestTables -Changed $script:guide -Report (New-SfTestTables -Files $script:read -Claims $Claims)).Problem | Should -Not -BeNullOrEmpty
+    }
+
+    It 'says if the verdict passes, also for a report that it refuses' {
+        foreach ($rows in $script:read, @('full src/a.ps1')) {
+            (Test-SfTestTables -Changed $script:guide -Report (New-SfTestTables -Files $rows)).Passes | Should -BeTrue
+            (Test-SfTestTables -Changed $script:guide -Report (New-SfTestTables -Verdict 'FIX FIRST' -Files $rows)).Passes | Should -BeFalse
+        }
     }
 
     It 'refuses none beside a claim' {

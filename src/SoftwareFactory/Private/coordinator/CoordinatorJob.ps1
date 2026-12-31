@@ -1180,12 +1180,12 @@ function ConvertTo-SfCoordinatorJob {
         }
     }
 
-    # The branch risk step, at Building and at Review with a head commit and
-    # no risk: label (Test-SfBranchRiskNeed; design section 5, The branch
+    # The branch risk step, at Building and at Review with a head commit
+    # (Test-SfBranchRiskNeed; design section 5, The branch
     # risk step; SF-ROUTE-RISK-LABEL-1). A read GitHub did not answer is a
     # failed read; a compare the reader was not given is Not known.
     $branchRisk = $null
-    $riskNeeded = Test-SfBranchRiskNeed -State $state -Labels $labels -Head $head
+    $riskNeeded = Test-SfBranchRiskNeed -State $state -Head $head
     if ($riskNeeded) {
         if ($Read['riskError']) { $failedReads.Add('the changed files of the branch') }
         else {

@@ -706,7 +706,9 @@ The [design](design.md#3b-the-three-loops) holds each loop in full.
 | Memory loop | A fix verdict, a refusal or a job that opens again gives a memory note. Memory notes become rules, and rules become checks. | Not built yet. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md). |
 
 The reviewer and the security reviewer read each changed file from its start to its end. Each report has a table with every changed file, and says if the reviewer read it in full.
-The factory refuses a report that leaves out a changed file. The table shows what the reviewer says that it read. It does not prove that the reviewer understood the file.
+The factory refuses a report that leaves out a changed file, and the reviewer corrects it one time. A report with a wrong table never passes the review.
+If a branch changes 300 files or more, no review starts, and the job waits for you. Split the item into smaller items.
+The table shows what the reviewer says that it read. It does not prove that the reviewer understood the file.
 
 The outer loop will read these feedback sources:
 

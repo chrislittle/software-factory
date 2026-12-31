@@ -875,13 +875,18 @@ Describe 'the step table''s input from the reads (ConvertTo-SfCoordinatorJob)' {
             (ConvertTo-SfJobOf $rd).Job.branchRisk.result | Should -BeExactly 'not-known'
         }
 
+        It 'a job with a risk label has the read too: a branch with 300 files is too large to review (SF-REVIEW-READS-ALL-1)' {
+            $rd = New-SfRead -State 'review'
+            $rd.issue.labels = @($rd.issue.labels) + @{ name = 'risk:risky' }
+            $rd.riskCompare = @{ files = @(1..300 | ForEach-Object { @{ filename = "f$_" } }) }
+            (ConvertTo-SfJobOf $rd).Job.branchRisk.tooLarge | Should -BeTrue
+        }
+
         It 'no read and no key where the step table does not need one: <What>' -ForEach @(
-            @{ What = 'a job with a risk label'; State = 'review'; Risk = $true; Head = ('a' * 40) }
-            @{ What = 'a job at CI'; State = 'ci'; Risk = $false; Head = ('a' * 40) }
-            @{ What = 'a job with no head commit'; State = 'building'; Risk = $false; Head = $null }
+            @{ What = 'a job at CI'; State = 'ci'; Head = ('a' * 40) }
+            @{ What = 'a job with no head commit'; State = 'building'; Head = $null }
         ) {
             $rd = New-SfRead -State $State -Head $Head
-            if ($Risk) { $rd.issue.labels = @($rd.issue.labels) + @{ name = 'risk:risky' } }
             $rd.riskError = $true
             $built = ConvertTo-SfJobOf $rd
             $built.Job.Contains('branchRisk') | Should -BeFalse

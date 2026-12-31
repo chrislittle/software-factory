@@ -46,6 +46,7 @@ Describe 'the check of a report of this repository (tools/Test-SfReviewReport.ps
             $file = Join-Path $TestDrive 'review.md'
             [System.IO.File]::WriteAllText($file, $Report)
             $global:LASTEXITCODE = 0
+            if ($With.Recheck -and -not $With.Main) { $With.Main = 'main' }
             $out = @(& $script:tool -ReportPath $file -Range $Range -Root $script:repo @With)
             # The tool loads the module again.
             Block-SfExternalCalls
@@ -77,6 +78,41 @@ Describe 'the check of a report of this repository (tools/Test-SfReviewReport.ps
         $again = "ok`n$($script:fence)files-read`nfull later.md`n$($script:fence)"
         (Invoke-SfTestTool $again -Range 'work~1..work' -With @{ Recheck = $true }).Out[0] | Should -BeExactly 'Report: complete'
         (Invoke-SfTestTool $again.Replace('full', 'part') -Range 'work~1..work' -With @{ Recheck = $true }).Out[0] | Should -BeExactly 'Report: refused'
+    }
+
+    It 'a re-check after a merge of main asks for the files of the branch, and not for the files that main brought' {
+        Invoke-SfTestGit @('checkout', '--quiet', '-b', 'side', 'main')
+        Set-SfTestFile 'from main.md' "a line of main`n"
+        Invoke-SfTestGit @('add', '-A'); Invoke-SfTestGit @('commit', '--quiet', '-m', 'main moved')
+        Invoke-SfTestGit @('checkout', '--quiet', '-b', 'merged', 'work')
+        Invoke-SfTestGit @('merge', '--quiet', '--no-edit', 'side')
+        $table = { "ok`n$($script:fence)files-read`n$($args -join "`n")`n$($script:fence)" }
+        # The merge alone: no file is left to read.
+        (Invoke-SfTestTool (& $table) -Range 'work..merged' -With @{ Recheck = $true; Main = 'side' }).Out[0] | Should -BeExactly 'Report: complete'
+        # Then the branch changes one file, and takes back one of its own.
+        Set-SfTestFile 'fix.md' "another line`n"
+        Remove-Item -LiteralPath (Join-Path $script:repo 'later.md')
+        Invoke-SfTestGit @('add', '-A'); Invoke-SfTestGit @('commit', '--quiet', '-m', 'fix')
+        $with = @{ Recheck = $true; Main = 'side' }
+        (Invoke-SfTestTool (& $table 'full fix.md' 'deleted later.md') -Range 'work..merged' -With $with).Out[0] | Should -BeExactly 'Report: complete'
+        # A row for a file of main is allowed.
+        (Invoke-SfTestTool (& $table 'full fix.md' 'deleted later.md' 'full from main.md') -Range 'work..merged' -With $with).Out[0] | Should -BeExactly 'Report: complete'
+        (Invoke-SfTestTool (& $table 'full from main.md') -Range 'work..merged' -With $with).Out[2..3] | Should -Be @('| No row for this file: fix.md', '| No row for this file: later.md')
+        # The branch takes back a file, and main brings one with the same text: git calls it a rename.
+        Invoke-SfTestGit @('checkout', '--quiet', '-b', 'pair', 'side')
+        Set-SfTestFile 'pair.md' "text`n"
+        Invoke-SfTestGit @('add', '-A'); Invoke-SfTestGit @('commit', '--quiet', '-m', 'pair')
+        Invoke-SfTestGit @('checkout', '--quiet', 'merged'); Invoke-SfTestGit @('merge', '--quiet', '--no-edit', 'pair')
+        (Invoke-SfTestTool (& $table 'full fix.md') -Range 'work..merged' -With @{ Recheck = $true; Main = 'pair' }).Out[2] | Should -BeExactly '| No row for this file: pair.md'
+        # With no such branch the tool says so, and never complete.
+        { Invoke-SfTestTool (& $table 'full fix.md') -Range 'work..merged' -With @{ Recheck = $true; Main = 'none' } } | Should -Throw 'git could not list the changed files of none...work *'
+    }
+
+    It 'a changed submodule has its own word' {
+        Invoke-SfTestGit @('checkout', '--quiet', '-b', 'linked', 'main')
+        Invoke-SfTestGit @('update-index', '--add', '--cacheinfo', "160000,$('a' * 40),lib")
+        Invoke-SfTestGit @('commit', '--quiet', '-m', 'link')
+        (Invoke-SfTestTool (New-SfTestTables -Files 'submodule lib') -Range 'main...linked').Out[0] | Should -BeExactly 'Report: complete'
     }
 
     It 'a range that git does not know, or with no change, is an error that says why, and never complete: <Range>' -ForEach @(

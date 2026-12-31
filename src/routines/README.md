@@ -225,8 +225,9 @@ leaves out a changed file. A cloud session runs the newest commit of the
 factory, so the check also reads the report of a target with older files. The
 older agent definition does not name the tables. Then the command refuses the
 first report and prints the form and each missing file, and the reviewer
-corrects its report one time. If the second report is refused too, the job
-waits for the owner. So replace the agent definitions of the builder, the
+corrects its report one time, with `-SecondTry`. Then a report with `FIX FIRST`
+is posted also with a wrong table, so no finding is lost. If a report that
+passes is refused again, the job waits for the owner. So replace the agent definitions of the builder, the
 reviewer and the security reviewer first, then paste the new text into the two
 reviewer tasks.
 
@@ -249,7 +250,7 @@ What the prompt makes sure of:
 - The report goes from a file to the job ticket with
   `Publish-SfReviewRecord`. No text of the branch gets into a shell command.
   The command posts at most one comment. It posts none for a report that
-  leaves out a changed file.
+  passes and leaves out a changed file.
 - The code decides if the pull request opens, never the reviewer.
 - The reviewer writes no code, and it pushes nothing and merges nothing.
 

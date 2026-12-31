@@ -27,6 +27,9 @@ needs the owner's Claude Security branch scan (AGENTS.md section 5).
   in the merge proof already. They can differ from the compare that the
   reviewer read, because `main` can move after the review.
 - What happens to a record from before the change that has no table.
+- What happens to a record whose tables the command took out because the comment
+  was too long, and to a record with `FIX FIRST` and a wrong table. The command
+  checked both, and each one says so in one sentence.
 
 ## What it must prove
 
