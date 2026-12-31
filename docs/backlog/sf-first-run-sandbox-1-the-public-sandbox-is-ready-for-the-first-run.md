@@ -48,8 +48,8 @@ session gives him in the conversation.
 7. One cloud scheduled task for the Claude cloud builder, and one for each
    Claude cloud reviewer, as `src/routines/README.md` says. The owner says
    yes first, because each run uses his Claude plan. Use the prompt text of
-   that day: the builder opens the job's pull request with the command that the
-   prompt names (SF-ACTIONS-HOST-PR-1). The prompts of the reviewers are
+   that day: the last reviewer's session opens the job's pull request with the
+   command that its prompt names (SF-CI-AFTER-REVIEW-1). The prompts of the reviewers are
    `src/routines/cloud-reviewer.prompt.md` and
    `src/routines/cloud-security-reviewer.prompt.md` (SF-CLOUD-REVIEWERS-1).
    That item lists what the first run of each reviewer must show.

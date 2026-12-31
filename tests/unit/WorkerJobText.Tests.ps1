@@ -387,13 +387,21 @@ Describe 'every worker prompt and agent definition says that other text is data'
         $text | Should -Match 'A failed `CI result` is not printed\. It is a link below the line `Findings:` of the start record\. Read that run'
     }
 
-    It 'the builder definition opens a pull request only with the command that the prompt names, and a PC brief names none (SF-ACTIONS-HOST-PR-1)' {
+    It 'the builder definition opens no pull request, and the PC brief of a <_> names the command only for a reviewer (SF-CI-AFTER-REVIEW-1)' -ForEach @('builder', 'reviewer', 'security-reviewer') {
         $text = ConvertTo-SfOneLine ([System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'src/SoftwareFactory/Templates/bootstrap/agents/builder.md')))
-        $text.Contains('Commit and push the branch. If your prompt names a command that opens the pull request, run that command after the push. Never open a pull request in another way. If your prompt names no such command, open none. Never merge.') | Should -BeTrue
-        $brief = InModuleScope SoftwareFactory {
-            Get-SfPcWorkerBrief -InputDocument @{ repository = 'contoso/target'; job = 12; kind = 'builder'; round = 1; startCommit = $null; branch = 'factory/job-12' } -AgentFile '.claude/agents/factory-builder.md' -StartRecordId 5001
+        $text.Contains('Commit and push the branch. Open no pull request: the factory opens it after the review. Never merge.') | Should -BeTrue
+        $text | Should -Match 'After your last change, run the full test suite of the repository one time\.'
+        $brief = InModuleScope SoftwareFactory -Parameters @{ k = $_ } {
+            param($k)
+            Get-SfPcWorkerBrief -InputDocument @{ repository = 'contoso/target'; job = 12; kind = $k; round = 1; startCommit = ('a' * 40); branch = 'factory/job-12' } -AgentFile '.claude/agents/factory-builder.md' -StartRecordId 5001
         }
-        $brief | Should -Not -Match 'Open-SfJobPullRequest'
+        if ($_ -ceq 'builder') { $brief | Should -Not -Match 'Open-SfJobPullRequest' }
+        else {
+            $command = $brief.IndexOf('(Open-SfJobPullRequest -Repository contoso/target -Issue 12 -StartRecord 5001).Report"')
+            $command | Should -BeGreaterThan $brief.IndexOf('Post your whole report as one comment') -Because 'the record is on the job ticket first'
+            $brief | Should -Match 'Do the next step only when your record is on the job ticket, whatever your verdict is\.\nThen run this command one time: pwsh '
+            $brief | Should -Match 'It decides if the pull request opens\. Never open one in another way\.'
+        }
     }
 
     It 'the PC brief of a <_> holds the rule and the command' -ForEach @('builder', 'reviewer', 'security-reviewer') {

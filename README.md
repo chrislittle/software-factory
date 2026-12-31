@@ -8,7 +8,7 @@
 The Software Factory works the backlog of one GitHub repository with AI workers.
 Each backlog item becomes a job.
 A builder builds the job on its own branch, and reviewers check it.
-Your CI runs on the pull request.
+The pull request opens after the review, and then your CI runs on it.
 A tested guard checks every proof for the exact commit before the merge.
 The goal: you answer only judgement questions, and you never review code.
 You watch each job in one control panel.
@@ -99,7 +99,7 @@ The factory does these things:
 
 - It works the backlog of one GitHub repository: the target.
 - It builds each backlog item on its own branch, and gets it reviewed.
-- It opens one pull request for each job, and reads the CI result of your CI.
+- It opens one pull request for each job after the review, and reads the CI result of your CI.
 - Its guard checks every proof for the exact commit before a merge.
 
 The factory does not do these things:
@@ -317,6 +317,7 @@ Then update the target:
 - That run opens a pull request that updates the copy. It also changes a settings file of version 1 to the newest version.
 - The factory does not check this pull request. Read the list of files in its description. Then merge it.
 - If the report asks you to delete a branch, look at its commit first, as the report says. Delete the branch. Then run the install again.
+- The Claude cloud scheduled tasks of the builder and the reviewers hold a copy of their prompt. After the merge, copy the new text into each one, as `src/routines/README.md` says.
 
 ### Coming
 

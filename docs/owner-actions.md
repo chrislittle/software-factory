@@ -821,6 +821,22 @@ and what waits for it.
       change only the tasks, the control panel still names the old model as the
       model asked for.
 
+23. **Update each target that has Claude Code cloud scheduled tasks for its workers, in this order**
+    (SF-CI-AFTER-REVIEW-1, design section 14.5, An update of the factory).
+    - Why: the pull request of a job now opens after the review. The session of
+      the last reviewer opens it, so its task needs the new prompt.
+    - Do this for each target:
+      1. If the target uses the GitHub Actions coordinator, merge the pull
+         request with the new copy of the module first.
+      2. Then paste the three new prompts into the cloud scheduled tasks for the
+         builder, the reviewer and the security reviewer.
+         `src/routines/README.md` says how.
+    - Between the two steps, no session opens the pull request. With the GitHub
+      Actions coordinator, the job waits for you 15 minutes after the review.
+      The status comment gives the steps.
+    - If you do step 2 first, each job waits for you after its review.
+    - What waits: SF-ACTIONS-HOST-PR-SANDBOX-1.
+
 ## Done
 
 - 2026-12-24: the owner decided that a change to the rule files of this

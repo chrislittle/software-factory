@@ -434,6 +434,18 @@ test('On GitHub names a pull request that is not the factory\'s as such', () => 
   const unknown = part({ own: { result: 'not-known', number: null } });
   ok(unknown.includes('Pull request #12 Its text says that it closes this job ticket. The app does not know if the factory made it.'), unknown);
   ok(part({ own: { result: 'none', number: null } }).includes('No pull request comes from the branch of this job.'), 'none');
+  // SF-CI-AFTER-REVIEW-1: before CI the job has no pull request, and that is
+  // the normal order. The panel says when it opens.
+  const early = { 'to-sort': true, ready: true, building: true, review: true, ci: false, merged: false, stopped: false };
+  eq(Object.keys(early).sort(), global.STAGE_ORDER.slice().sort(), 'every stage');
+  for (const [stage, yet] of Object.entries(early)) {
+    const words2 = part({ own: { result: 'none', number: null }, labels: ['factory:' + stage, 'round:1'] });
+    eq(words2.includes('No pull request yet. The factory opens one after the review.'), yet, stage + ': ' + words2);
+    eq(words2.includes('No pull request comes from the branch of this job.'), !yet, stage + ': ' + words2);
+  }
+  ok(!part({ labels: ['factory:review', 'round:2'] }).includes('No pull request yet.'), 'a pull request that is open in a later round');
+  const [closed, e] = viewOf({ own: { result: 'none', number: null }, labels: ['factory:review', 'round:1'] });
+  ok(!app.jobDrawerBody(Object.assign(closed, { open: false }), e, 'overview').includes('No pull request yet.'), 'a closed job ticket gets none');
 });
 
 test('a pull request that is not known is said in the history, and also when its CI result runs are not known', () => {

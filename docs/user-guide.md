@@ -383,7 +383,7 @@ The panel has three tabs:
    - Only a Claude worker in Anthropic's cloud says which model it used. For each other worker, and for a job from an older factory, the page says Not known.
    - Claude Code can change the model of a session after its start. The page does not show that. [Coming](backlog/sf-model-switch-record-1-a-session-that-changes-its-model-says-so.md).
    - **Checks before the merge** shows the independent review, the security pass, the CI result and the merge.
-   - **On GitHub** shows the job ticket and its pull request. Anybody can write in a pull request that it closes a job ticket. The page lists such a pull request too, and says that it is not the factory's.
+   - **On GitHub** shows the job ticket and its pull request. Before the review ends, a job has no pull request, and the page says so. Anybody can write in a pull request that it closes a job ticket. The page lists such a pull request too, and says that it is not the factory's.
 2. **GitHub issue.** The labels of the job ticket, and the status comment that the coordinator wrote.
 3. **Backlog file.** The item ID. The item file itself is Not known yet: the status comment holds the item ID only, not the file name.
 
@@ -465,6 +465,22 @@ gh issue create --repo <owner>/<repo> --title "<title>" --body "The spec is docs
 3. Look at the top bar. Problems and Your actions tell you what needs you.
 4. Open a job to follow it from its start to its merge.
 5. Keep the page open. It reads GitHub again by itself.
+
+**The order of a job.** The builder pushes its work to the branch of the job. The reviewer reads that branch, and the security reviewer too on a risky path. Only after they pass, the pull request opens. Then your CI runs. So your CI does not run on code that the review sends back.
+
+- When your CI also starts on each push of a branch, it still runs in each round.
+- When your CI fails after the review, the builder repairs the code. The pull request stays open, and each new push runs your CI again.
+- The GitHub Copilot cloud agent opens its own pull request when it starts. So your CI can run before the review of its jobs.
+- GitHub Copilot code review reads only a pull request, so it needs one before the review. The factory cannot use it as a reviewer yet. [Coming](backlog/sf-step-draft-pr-1-draft-pull-request-for-a-pr-only-reviewer.md).
+
+**If no pull request opens.** The session of the last reviewer opens the pull request. If that session stops first, the job stays at Review. With the GitHub Actions coordinator, open the pull request yourself 15 minutes after the review:
+
+1. Read the reason in the status comment of the job ticket. It names the branch.
+2. On GitHub, open a pull request from that branch to the default branch.
+3. Write the line `Closes #<issue>` in its text, with the number of the job ticket.
+4. If the job ticket has the label `factory:needs-owner`, remove it.
+
+Do not merge that pull request by hand.
 
 ### Do Your actions
 
@@ -800,6 +816,13 @@ End with Test-SfFactoryReady, and tell me in plain words what is left.
 ### Update
 
 Today the factory has no releases. So the newest release is the newest commit of the factory.
+
+Do the update in this order:
+
+1. Merge the update pull request, if the update made one. It holds the new copy of the module.
+2. Copy the new prompt texts into your cloud scheduled tasks for the builder, the reviewer and the security reviewer. The file `src/routines/README.md` of the factory says how.
+
+Between the two steps, no session opens the pull request of a job. With the GitHub Actions coordinator, the job waits for you 15 minutes after the review. The status comment then tells you how to open the pull request.
 
 **Prompt: Update to the newest release**
 
