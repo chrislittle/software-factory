@@ -1,8 +1,8 @@
 # SF-REVIEW-READS-ALL-1: a builder and a reviewer read each changed file in full, and the review shows it
 
-**DONE 2026-12-31.** PR: feat/sf-review-reads-all-1-a-review-reads-each-changed-file-in-full. Filed 2026-12-31, asked for by the owner. Kind: design, agent rules and product code.
+**OPEN.** Filed 2026-12-31. Kind: code. Built once, not merged: see the last section.
 
-> **Open board** | Closed since this list was last checked | 1 | **SF-REVIEW-READS-ALL-1** | 2026-12-31. **A review report names each changed file that the reviewer read, and the factory posts no record when a file is missing** |
+> **Open board** | Open work | 1 | **SF-REVIEW-READS-ALL-1** | **A review can skip a changed part and nobody sees it. The built rule asks for each file in full, which a large file makes impossible. It changes to: each changed line, its section and its users, with a list that the factory checks** |
 
 ## What is wrong
 
@@ -144,3 +144,37 @@ The new trap kind (a rule demands what the prompt forbids) is in review-traps.
 
 **Not proven.** GitHub's count of changed lines for a submodule is not measured.
 Git gives 2 for a changed one, and the check takes 0 to 2.
+
+## Not merged: the rule changes (2026-12-31)
+
+This item is OPEN again. The build at bc194d65 asks for each changed file in
+full, and that does not work for a large file:
+
+- `tests/unit/Coordinator.Tests.ps1` (829 KB) and `docs/design.md` (782 KB) do
+  not fit in one reviewer session. 36 of the last 40 merges into main changed a
+  file over 400 KB. The check refuses a pass with a `part` row, so nearly each
+  job would wait.
+- Two reviewers said so in their tables. The security pass has no verdict.
+- Anthropic's guidance (Effective context engineering for AI agents, and Claude
+  Code best practices, read 2026-12-31) says to give the smallest set of useful
+  context. Neither page says to read whole files.
+
+**The owner's decision (2026-12-31, "Yes"):**
+
+1. Read every changed line, and the whole function or section around it.
+2. Read the code that uses it.
+3. Trace each new sentence or label to the code that proves it.
+4. List what was read and what was not, with line ranges. The factory compares
+   the list with the diff, and refuses a review that misses a changed line.
+
+A small file is normally read whole.
+
+**Also to do:**
+
+- The full suite at bc194d65: 1 failed, 12,651 passed. `JobPullRequest.Tests.ps1`,
+  "the default branch, just before the POST", fails each time on this branch and
+  passes on main (433b74d3).
+- The help at `CoordinatorJob.ps1:988` still says that `riskCompare` is given
+  with no `risk:` label.
+- `docs/design.md:1906-1912`: "A job whose reviews are done goes on" holds only
+  with a `risk:` label.
