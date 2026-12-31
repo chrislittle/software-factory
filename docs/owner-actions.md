@@ -836,6 +836,22 @@ and what waits for it.
       The status comment gives the steps.
     - If you do step 2 first, each job waits for you after its review.
     - What waits: SF-ACTIONS-HOST-PR-SANDBOX-1.
+    - **The tables of what a reviewer read** (SF-REVIEW-READS-ALL-1). A reviewer
+      now names each changed file in its report. The factory refuses a report
+      that leaves out a file. For each target, do these steps between step 1
+      and step 2 above:
+      1. In a pull request of the target, delete the older files
+         `.claude/agents/factory-builder.md`,
+         `.claude/agents/factory-reviewer.md` and
+         `.claude/agents/factory-security-reviewer.md`. If you changed one, keep
+         it, and add the new rules by hand.
+      2. Merge that pull request. Run the bootstrap again. Merge its pull
+         request.
+      Step 2 above then pastes the new prompts.
+      Do these steps while no worker runs: a worker needs its file.
+    - If you do not do this, the jobs go on. The command refuses the first report
+      of each review, and tells the reviewer what is missing. If the second
+      report is refused too, the job waits for you.
 
 ## Done
 

@@ -705,6 +705,9 @@ The [design](design.md#3b-the-three-loops) holds each loop in full.
 | Outer loop | After the merge, the factory reads feedback about the change. The decider sorts each piece of feedback. | Not built yet. [Coming](backlog/sf-outer-loop-1-the-factory-reads-feedback-after-a-merge.md). |
 | Memory loop | A fix verdict, a refusal or a job that opens again gives a memory note. Memory notes become rules, and rules become checks. | Not built yet. [Coming](backlog/sf-memory-loop-1-fix-verdicts-become-rules-and-checks.md). |
 
+The reviewer and the security reviewer read each changed file from its start to its end. Each report has a table with every changed file, and says if the reviewer read it in full.
+The factory refuses a report that leaves out a changed file. The table shows what the reviewer says that it read. It does not prove that the reviewer understood the file.
+
 The outer loop will read these feedback sources:
 
 - CI result on `main` after the merge;

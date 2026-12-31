@@ -3291,6 +3291,9 @@ row starts with text of the branch, so a file name cannot make a row, a
   | `generated` | A tool wrote the file, for example a lock file. It found that tool or its input, and read each changed line | Takes the row |
   | `part` | It did not read the whole file, for example because the file is too large | Refuses a report that passes. Takes a report with `FIX FIRST` |
 
+  A reviewer that cannot read a file in full, and that has no finding, posts
+  its end record with `failed`. Then the job waits for the owner: a builder
+  cannot repair that.
 - **The claims, in a review only.** The block is `claims`. It has one row for
   each new or changed sentence, label or claim, or for one range of lines that
   one place proves: `proved <file>:<line> <- <file>:<line>`. The place after
@@ -9215,6 +9218,12 @@ The owner publishes it with his own key; no build session publishes it
   version only too: it writes no `gamingCheck`, so the gaming check stays
   off (section 5, The gaming answer). A new settings file is version 4,
   with no `gamingCheck`.
+- **The reading rule** (SF-REVIEW-READS-ALL-1). The builder, the reviewer and
+  the security reviewer agent read each changed file from its start to its
+  end, and the code that uses what the change writes. They find the line of
+  code that proves each new sentence, label and claim. The two reviewer agents
+  show the tables of the report (section 5, What a reviewer read). The agents
+  of this repository have the same rule, and a test holds them together.
 - **The gaming question.** The reviewer agent and the security reviewer
   agent ask if the fix solves the problem that the job ticket states, or
   only makes the checks pass. Each lists the known shapes, and checks them

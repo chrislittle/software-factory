@@ -26,7 +26,10 @@ Decide the path, without a coordinator that posts a record:
 - another way that the review bake-off (SF-REVIEW-BAKEOFF-1) measures.
 
 The verdict words, the gaming answer and the source rules of design
-section 5 still hold. SF-COPILOT-REVIEW-SOURCE-1 holds the risk that a
+section 5 still hold. So does the rule of the tables (design section 5, What a
+reviewer read; SF-REVIEW-READS-ALL-1): a review counts only when it names each
+changed file. No measurement says if Copilot code review can write that table,
+so the path must say what counts for it. SF-COPILOT-REVIEW-SOURCE-1 holds the risk that a
 builder changes the review instructions in its own branch.
 
 ## What it must prove

@@ -198,8 +198,8 @@ target. The bootstrap writes them. Their templates are in
 `src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-reviewer/`
 and `src/SoftwareFactory/Templates/bootstrap/work-types/claude-cloud-security-reviewer/`.
 Replace an older reviewer definition of the target too: it tells the reviewer
-to run a test and to copy the record line, and it does not name the command
-that posts the record.
+to run a test and to copy the record line, it does not name the command
+that posts the record, and it has no tables of what the reviewer read.
 
 Why a reviewer runs `Open-SfJobPullRequest` after its record: the pull request
 opens only after the review, so the CI does not run on code that the review
@@ -219,6 +219,17 @@ prompt nobody runs the command. The coordinator cloud scheduled task then opens
 the pull request. On the GitHub Actions host the job waits for the owner, 15
 minutes after the review.
 
+**The tables of what the reviewer read** (design section 5, What a reviewer
+read; SF-REVIEW-READS-ALL-1). `Publish-SfReviewRecord` refuses a report that
+leaves out a changed file. A cloud session runs the newest commit of the
+factory, so the check also reads the report of a target with older files. The
+older agent definition does not name the tables. Then the command refuses the
+first report and prints the form and each missing file, and the reviewer
+corrects its report one time. If the second report is refused too, the job
+waits for the owner. So replace the agent definitions of the builder, the
+reviewer and the security reviewer first, then paste the new text into the two
+reviewer tasks.
+
 **An older agent definition.** The bootstrap writes an agent definition only
 when the target has no file at that path. It never changes one that is there,
 and no part of the factory updates one yet (SF-FACTORY-UPDATE-JOB-1). So
@@ -237,7 +248,8 @@ What the prompt makes sure of:
   GitHub access, so a script of the branch could use it. CI runs the tests.
 - The report goes from a file to the job ticket with
   `Publish-SfReviewRecord`. No text of the branch gets into a shell command.
-  The command posts at most one comment.
+  The command posts at most one comment. It posts none for a report that
+  leaves out a changed file.
 - The code decides if the pull request opens, never the reviewer.
 - The reviewer writes no code, and it pushes nothing and merges nothing.
 

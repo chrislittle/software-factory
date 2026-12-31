@@ -46,6 +46,7 @@ The factory has four places.
   The builder agent that the install writes reads its start record, pushes the branch, and posts the end record.
   The reviewer agent posts its report as one comment, its record. The first line is `Verdict: SHIP` or `Verdict: FIX FIRST`.
   The security reviewer agent writes `Verdict: CLEAN` or `Verdict: FIX FIRST`.
+  Each report has a table of the changed files, with what the reviewer read of each. The review has a table of the claims too. `Publish-SfReviewRecord` compares the first table with GitHub's list of the changed files. It refuses a report that leaves out a file, so that report is never a record ([design section 5](design.md#5-the-factory-coordinator), What a reviewer read).
   The last line of each record is the record line that the start record gives. The reviewer writes no end record after it.
   The coordinator reads a reviewer as finished when its record is on its start commit ([design section 5](design.md#5-the-factory-coordinator), Who writes each record).
   No reviewer posted a record in a run yet ([SF-FLOWS-1](backlog/sf-flows-1-end-to-end-flows.md)).
@@ -524,6 +525,7 @@ The `NoLiveIdentifiers` gate refuses emails, ids and GitHub URLs of real account
 **What is not in place yet:**
 
 - A reviewer GitHub App, so that a builder cannot write as the reviewer: [SF-REVIEWER-APP-1](backlog/sf-reviewer-app-1-the-reviewer-posts-as-its-own-github-app.md), [SF-SECURITY-REVIEWER-APP-1](backlog/sf-security-reviewer-app-1-the-reviewer-can-write-a-security-pass.md).
+- A check of the tables of a record that a session posts in another way than with the command: [SF-REVIEW-READS-RECORD-1](backlog/sf-review-reads-record-1-a-record-posted-in-another-way-has-no-check-of-its-tables.md).
 - A coordinator identity that no other process of the owner can use: [SF-COORDINATOR-IDENTITY-1](backlog/sf-coordinator-identity-1-the-coordinator-is-the-factory-github-app.md), [SF-COORDINATOR-SOURCE-1](backlog/sf-coordinator-source-1-other-routines-match-the-coordinator.md).
 - On the GitHub Actions host, any workflow can write as `github-actions[bot]`: [SF-ACTIONS-HOST-IDENTITY-1](backlog/sf-actions-host-identity-1-any-workflow-can-write-as-the-coordinator.md).
 - On the GitHub Actions host, a job waits for the owner when the session of the last reviewer ended before it opened the pull request: [SF-PR-OPEN-RECOVERY-1](backlog/sf-pr-open-recovery-1-the-owner-opens-a-pull-request-that-no-session-opened.md).
