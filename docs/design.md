@@ -8281,8 +8281,8 @@ follow a job. The top of its Overview has these parts, in this order:
 
 - **The step bar:** Sort, Build, Review, CI, Merge. The state label gives the
   present step. The steps before it are done. If the job waits for the owner,
-  the present step has the warn colour. The step Merge has it when the job is
-  ready to merge (above). A job whose state is Not known has no marked step, and
+  the present step has the warn colour, also at Merged. The step Merge has it
+  when the job is ready to merge (above) too. A job whose state is Not known has no marked step, and
   the bar says Not known.
 - **Your action**, when the job waits for the owner. For a job that is ready
   to merge, it is the box with the button "Copy the merge command" (above).

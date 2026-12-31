@@ -1461,13 +1461,14 @@ function liveStages(board, entry, filter) {
 /* The Live view arranged by where each job runs: what waits for you, what
  * has not started, one column for each place of the registry where a work
  * type is on or a job runs, and the jobs whose work type is not in the
- * registry. Only open jobs: a merged or stopped job runs nowhere. */
+ * registry. A merged or stopped job runs nowhere: it is here only when it is
+ * open and waits for you. */
 function placesOf(board, entry, filter) {
   if (!board.known) { return []; }
   const types = registryOf(entry).types;
   const order = (a, b) => b.issue - a.issue;
   const open = board.jobs.filter(isLive).sort(order);
-  const you = open.filter(waitsForYou);
+  const you = board.jobs.filter(waitsForYou).sort(order);
   const rest = open.filter(v => !waitsForYou(v));
   const queue = rest.filter(v => v.stage === 'to-sort' || v.stage === 'ready');
   const running = rest.filter(v => !queue.includes(v));
@@ -2130,8 +2131,9 @@ function tableHTML(cols, rowsHTML, st, table) {
 /* The pill of a job's stage. */
 function stagePill(v) {
   if (v.open === false && isOpenStage(v.stage)) { return pill('idle', 'Closed'); }
-  if (v.needsOwner) { return pill('you', STATE_WORDS[v.stage] + ', waits for you'); }
-  if (v.ownerMerge && v.ownerMerge.known) { return '<span class="pill p-warn">' + ic('you') + 'Ready to merge</span>'; }
+  if (waitsForYou(v)) {
+    return v.ownerMerge && v.ownerMerge.known ? '<span class="pill p-warn">' + ic('you') + 'Ready to merge</span>' : pill('you', STATE_WORDS[v.stage] + ', waits for you');
+  }
   if (v.stage === 'not-known') { return pill('unk', 'Not known'); }
   if (v.stage === 'merged') { return pill('ok', 'Merged'); }
   if (v.stage === 'stopped') { return pill('idle', 'Stopped'); }
@@ -2251,7 +2253,7 @@ function sTrends(m) {
   const box = title => '<div class="cbox"><h3>' + esc(title) + '</h3>' + nkYet('Not known yet', NOT_KNOWN_YET.trends) + '</div>';
   return '<div class="sh"><h1>Trends</h1><p>One point for each week. The facts below are from one read.</p></div>' +
     '<div style="margin:12px 0">' + facts([[n(['to-sort', 'ready', 'building', 'review', 'ci', 'not-known']), 'Open job tickets now', !b.known], [n(['merged']), 'Merged job tickets in the read', !b.known],
-      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(v => isLive(v) && waitsForYou(v)).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
+      [n(['stopped']), 'Stopped job tickets in the read', !b.known], [b.known ? String(b.jobs.filter(waitsForYou).length) : 'Not known', 'Waits for you now', !b.known]]) + '</div>' +
     '<div class="charts">' + box('Open job tickets at the end of each week') + box('Jobs merged and items filed, for each week') +
       box('Hours from job start to merge, median of each week') + box('Jobs sent back 1 time or more, percent of each week') + '</div>';
 }
@@ -2389,8 +2391,7 @@ function whereWords(v, entry) {
     'to-sort': 'Intake: To sort', ready: 'Build: Ready, waits for a builder', review: 'Review', ci: 'CI',
     merged: 'Merge: Merged', stopped: 'Merge: Stopped', 'not-known': 'Not known'
   };
-  if (v.stage === 'building') { return 'Build: ' + workTypeName(entry, v.workType); }
-  return (words[v.stage] || 'Not known') + (waitsForYou(v) ? ', waits for you' : '');
+  return (v.stage === 'building' ? 'Build: ' + workTypeName(entry, v.workType) : words[v.stage] || 'Not known') + (waitsForYou(v) ? ', waits for you' : '');
 }
 
 /* The builder of a job: the name of its work type. */
@@ -2483,7 +2484,7 @@ function stepsOf(v) {
   }
   // Only a merge command that the app checked moves the mark to Merge.
   const here = v.ownerMerge && v.ownerMerge.known ? at + 1 : at;
-  const mark = v.stage === 'merged' ? 'done' : waitsForYou(v) ? 'wait' : 'now';
+  const mark = waitsForYou(v) ? 'wait' : v.stage === 'merged' ? 'done' : 'now';
   return { why: null, steps: JOB_STEPS.map((s, i) => ({ label: s.label, state: i < here ? 'done' : i === here ? mark : 'next' })) };
 }
 
@@ -2677,7 +2678,7 @@ function jobDrawerBody(v, entry, tab, demo, now, copyFailed) {
       (v.pullsKnown ? 'This is not the pull request of the factory. Its text says that it closes this job ticket.' : 'Its text says that it closes this job ticket. The app does not know if the factory made it.') + '</span></div>').join('');
     body = (v.open === false && isOpenStage(v.stage) ? '<div class="nkbox"><b>Closed</b><p>The issue is closed. Its labels are from before it closed. ' + esc(lastLabelsWords(v)) + '.</p></div>' : '') +
       stepsHTML(v) +
-      (v.needsOwner && v.open !== false ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
+      (waitsForYou(v) && !v.ownerMerge ? '<div class="blk"><h3>Your action</h3><div class="lst"><div class="arow you"><div class="kind">' + ic('you') + 'Waits for the owner</div><p>' + esc(v.ownerReason || (v.statusKnown ? 'The status comment gives no reason.' : 'The reason is Not known. ' + v.statusWhy)) + '</p>' +
       '<p class="note">' + (demo === true ? esc(DEMO.yourAction) : 'The app cannot act on this job yet. Act on GitHub.') + '</p></div></div></div>' : '') +
       (v.ownerMerge ? readyBoxHTML(v.ownerMerge, demo, copyFailed) : '') +
       workerNowHTML(v, entry, demo, typeof now === 'number' ? now : Date.now()) +

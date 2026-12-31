@@ -99,18 +99,54 @@ for (const [name, o, history] of [
   });
 }
 
-test('one answer says if a job waits for you, on each screen', () => {
-  const say = o => {
-    const [v, e] = viewOf(o), board = app.boardOf(e);
-    return [app.waitsForYou(v), steps(o).some(s => s.endsWith(' wait')), /The (merge|job) waits for you\./.test(nowPart(panel(o))) || v.open === false && null, app.whereWords(v, e).includes('waits for you'),
-      app.actionsOf(board).length === 1, app.matchJob(v, { workType: 'all', show: 'you', q: '' })];
+/* Each place of the page that says if a job waits for you, as its own answer:
+ * true or false, or null when that place says nothing about this job. */
+function waitAnswers(o, change) {
+  const e = entryOf(o);
+  if (change) { change(e); }
+  const board = app.boardOf(e), v = board.jobs[0], all = { workType: 'all', show: 'all', q: '' };
+  const html = app.jobDrawerBody(v, e, 'overview', false, NOW), bar = app.stepsOf(v), now = nowPart(html);
+  const inYou = list => list.some(s => s.stations.some(x => x.you && x.jobs.length));
+  const m = { board, entry: e };
+  return {
+    rule: app.waitsForYou(v),
+    actions: app.actionsOf(board).length === 1,
+    filter: app.matchJob(v, { workType: 'all', show: 'you', q: '' }),
+    column: board.columns.reduce((n, c) => n + c.waiting, 0) === 1,
+    stages: v.stage === 'not-known' ? null : inYou(app.liveStages(board, e, all)),
+    places: inYou(app.placesOf(board, e, all)),
+    trends: />1<\/b><span>Waits for you now/.test(app.sTrends(m)),
+    token: /data-waits="true"/.test(app.tokHTML(v)) && /ev-you/.test(app.tokHTML(v)),
+    pill: /waits for you|Ready to merge/.test(app.stagePill(v)),
+    steps: bar.why ? null : bar.steps.some(s => s.state === 'wait'),
+    where: app.whereWords(v, e).includes('waits for you'),
+    now: now ? /The (merge|job) waits for you\./.test(now) : null,
+    box: html.includes('<h3>Your action</h3>'),
   };
-  const L = ['factory:ci', 'round:2'];
-  eq(say({ doc: status({ ownerMerge: mergeNow() }) }), Array(6).fill(true), 'ready to merge');
-  eq(say({ doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }), Array(6).fill(true), 'a merge command that is Not known');
-  eq(say({ labels: L.concat('factory:needs-owner') }), Array(6).fill(true), 'the label');
-  eq(say({ doc: status({ ownerMerge: null }) }), Array(6).fill(false), 'nothing');
-  eq(say({ labels: L.concat('factory:needs-owner'), open: false }), [false, false, null, false, false, false], 'a closed job ticket');
+}
+const OWNER = 'factory:needs-owner';
+for (const [name, want, o, change] of [
+  ['ready to merge', true, { doc: status({ ownerMerge: mergeNow() }) }],
+  ['a merge command that is Not known', true, { doc: status({ ownerMerge: mergeNow({ command: 'x' }) }) }],
+  ['a merge command, and the pull requests were not read', true, { doc: status({ ownerMerge: mergeNow() }) }, e => { e.pullRequests = null; }],
+  ['a merge command for an older commit', false, { doc: status({ ownerMerge: mergeNow({ commit: 'b'.repeat(40) }) }) }],
+  ['no merge command', false, { doc: status({ ownerMerge: null }) }],
+  ...['to-sort', 'ready', 'building', 'review', 'ci', 'merged', 'stopped'].flatMap(s => [
+    ['the label at ' + s, true, { labels: ['factory:' + s, 'round:1', OWNER] }],
+    ['the label at ' + s + ', closed', false, { labels: ['factory:' + s, 'round:1', OWNER], open: false }],
+    ['no label at ' + s, false, { labels: ['factory:' + s, 'round:1'] }]]),
+  ['the label with two states', true, { labels: ['factory:ci', 'factory:review', 'round:1', OWNER] }],
+]) {
+  test('one answer says if a job waits for you, on each screen: ' + name, () => {
+    const got = waitAnswers(o, change);
+    eq(Object.entries(got).filter(([, x]) => x !== null && x !== want).map(([k]) => k), [], 'the places that say something else');
+    ok(Object.values(got).filter(x => x !== null).length >= 11, 'the places that were asked');
+  });
+}
+
+test('an open job at Merged that waits for you: the step Merge waits', () => {
+  eq(steps({ labels: ['factory:merged', OWNER] }), ['Sort done', 'Build done', 'Review done', 'CI done', 'Merge wait'], 'open');
+  eq(steps({ labels: ['factory:merged', OWNER], open: false }), ['Sort done', 'Build done', 'Review done', 'CI done', 'Merge done'], 'closed');
 });
 
 test('the step bar names the present step for a screen reader, and says Not known when no step is known', () => {

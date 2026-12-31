@@ -144,6 +144,18 @@ Mutation checks of the join: 19 applied, 19 caught. One
 passed at first, and got a test. A headless browser showed
 the panel of a ready job at 1300 pixels.
 
+**Review of the join.** The stage pill read the label itself, so it did not say
+the same as the step bar. It now asks `waitsForYou`. A search of each reader found
+four more places, and each one now asks it too:
+
+- The step bar said that Merge was done for an open job at Merged that waits.
+- Where said nothing about the wait of a job at Building.
+- The Live view by place and the count on Trends left out an open job at Merged
+  or Stopped that waits.
+
+One test asks 13 places of the page for each state, open and closed. Mutation
+checks: 11 applied, 11 caught.
+
 **Not measured.** The session line in a real cloud session. A read of a real
 target by the page itself, and its count of requests.
 
