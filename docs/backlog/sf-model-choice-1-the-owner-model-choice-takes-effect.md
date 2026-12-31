@@ -45,6 +45,7 @@ to Claude Fable 5.2 changes nothing.
   that a changed registry entry changes the call.
 - The start or end record names the model actually used, and the app shows
   "asked for" next to "used". A model that no record shows is Not known.
+  SF-MODEL-NEWEST-1 builds this for a worker in the Claude cloud.
 - Until the start scripts pass the model, the app says on the Work types
   screen that the factory does not use the model yet (SF-APP-HONEST-1).
 - A sandbox run with a builder set to a model other than the default, and
@@ -107,61 +108,48 @@ measured in the sandbox, and it is not yet in the factory's call.
 
 ## The owner's rule of 2026-12-30: find the models, and move up by itself
 
-The owner wants the factory to find the Claude models of the owner's account, as
-the Copilot list does, with no model written in the code. When a newer model
-comes, the factory uses it by default.
+The owner wants no model version written in the factory. When a newer model
+comes, the factory uses it by default. The owner can lock one exact version. The
+factory never moves from one family to another by itself.
 
-What to build:
+**A proposal that is withdrawn.** The first text of this part also had a list
+"What to build". It said that the factory tests a new model one time first,
+keeps the old one if that test fails, and changes the model only between two
+jobs. The owner did not ask for that. It was a proposal of the maintainer, and
+the maintainer withdrew it on 2026-12-31 for the Claude cloud. No owner decision
+was reversed. Without that test, a new version that does not work for the
+account can make each cloud worker fail until the owner locks an exact id
+(design section 7, The newest Claude model).
 
-- The setting names a family (for example Opus or Sonnet) and the choice "the
-  newest". "The newest" is the default. The owner can name one exact version,
-  and then the factory never changes it.
-- "Newer" stays in the same family. The factory never moves from one family to
-  another by itself, because the price and the use differ.
-- A change takes effect only between two jobs. The factory tests the new model
-  one time first. If that test fails or cannot run, the old model stays, and the
-  app says so.
-- The app shows the model in use, and says when it changed.
+**SF-MODEL-NEWEST-1 has the part for the Claude cloud and the decider**
+(2026-12-31). A Claude cloud scheduled task takes the name of a family, and
+Anthropic decides the version. So that part needs no list of models and no test
+request. This item keeps:
 
-Ways to find the models. Read the pages and measure before the choice:
+- the models of GitHub Copilot, and how the factory finds the newest one;
+- the effort of each work type;
+- the start scripts on the PC. The Claude work types on the PC still name Claude
+  Opus 5.6. Claude Code on the PC takes the same family names in `--model` and in
+  the agent file (https://code.claude.com/docs/en/model-config.md, read
+  2026-12-31), and its version decides what a name gives;
+- the work types that use the Claude API or Claude Security. The Claude API has
+  no family name that moves
+  (https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md,
+  read 2026-12-31).
 
-- The Claude API has a list of models, `GET /v1/models`, with the newest first
-  (https://platform.claude.com/docs/en/api/models/list, read 2026-12-30). If the
-  sign-in of a Claude subscription can read it is not verified. The decider has
-  such a sign-in, not an API key.
-- Claude Code has names for the newest model of a family (the facts below). The
-  decider can use such a name with no list. Not measured.
-- The model of a cloud scheduled task is a field of the task (design section 7).
-  If that field takes such a name, or if a program of the factory can change it,
-  is not verified. If neither works, the app tells the owner what to change.
+Facts for a list of models, if a later part needs one:
 
-Facts for this choice, read 2026-12-31 by SF-MODELS-5-6-1:
-
-- Claude Code has names that move with time. On the Anthropic API, `opus`
-  gives Opus 5.6 and `sonnet` gives Sonnet 5.6 today, and the page says that
-  aliases "update over time"
-  (https://code.claude.com/docs/en/model-config.md). The version of Claude
-  Code decides what an alias gives: before 2.1.354, `opus` gives Opus 5.5. So
-  an alias in the decider follows the pinned action, not the day of the
-  release. SF-MODELS-5-6-1 used no alias. This item decides it.
-- A full id, such as `claude-opus-5-6`, is one fixed version and never moves
-  (https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md).
-- The Claude Agent SDK documents `supportedModels()`, which "Returns available
-  models with display info"
-  (https://code.claude.com/docs/en/agent-sdk/typescript.md). That it works
-  with the token of a Claude subscription is not verified.
-- The example of `GET /v1/models` uses an API key, and the page names no other
-  sign-in for Anthropic's own API. Each model in the answer has a field `line`
-  (such as `opus`) and a field `lifecycle`
-  (https://platform.claude.com/docs/en/api/models/list).
-
-SF-MODELS-5-6-1 comes first: it moves the factory to the versions of today.
+- `GET /v1/models` gives the models with the newest first. The example uses an
+  API key, and the page names no other sign-in for Anthropic's own API. Each
+  model has a field `line` (such as `opus`) and a field `lifecycle`
+  (https://platform.claude.com/docs/en/api/models/list, read 2026-12-31).
+- The Claude Agent SDK documents `supportedModels()`
+  (https://code.claude.com/docs/en/agent-sdk/typescript.md, read 2026-12-31).
+  That it works with the token of a Claude subscription is not verified.
 
 What it must prove, for this part:
 
-- A newer model of the same family in the list becomes the model of the next
-  job, and never of a job that runs.
+- A newer model of the same family becomes the model of the next worker.
 - A newer model of another family changes nothing.
 - A named version stays when a newer one comes.
-- A failed test of the new model keeps the old one, with a line for the owner.
 - A list that cannot be read is Not known and changes nothing.

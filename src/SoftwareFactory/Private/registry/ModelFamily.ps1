@@ -25,6 +25,14 @@ function Get-SfWorkTypeModelFamily {
         model name as its maker writes it, or one model id as a tool takes
         it:
         - "Claude <Name> <version>" (Claude Opus 5.6): Claude;
+        - "Newest Claude <Name>" (Newest Claude Opus): Claude. A Claude cloud
+          work type asks for the newest version of one family so
+          (SF-MODEL-NEWEST-1);
+        - a Claude id as Anthropic writes it, claude-<name>-<major>, then
+          -<minor> and a date of 8 digits if there are (claude-opus-5-6,
+          claude-haiku-4-5-20251001): Claude. The form is on
+          https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md,
+          read 2026-12-31;
         - "GPT-<version>" with an optional name (GPT-6.1 Sol): GPT;
         - "Gemini <version> <Name>", with one or more names, each of which
           can join two words with a dash (Gemini 4 Carbon, Gemini 2.5
@@ -54,6 +62,8 @@ function Get-SfWorkTypeModelFamily {
     foreach ($part in ($model -csplit ',| and ')) {
         $name = $part.Trim()
         if ($name -cmatch '^Claude [A-Z][a-z]+ [0-9]+(\.[0-9]+)*$') { $found.Add($names.Claude) }
+        elseif ($name -cmatch '\ANewest Claude (?!(Claude|Gpt|Gemini|Or|And)\z)[A-Z][a-z]+\z') { $found.Add($names.Claude) }
+        elseif ($name -cmatch '\Aclaude-(?!(claude|gpt|gemini|or|and)-)[a-z]+-[0-9]{1,2}(-[0-9]{1,2}(-[0-9]{8})?)?\z') { $found.Add($names.Claude) }
         elseif ($name -cmatch '^GPT-[0-9]+(\.[0-9]+)*( [A-Z][a-z]+)?$') { $found.Add($names.Gpt) }
         # A word after the maker is never a maker's name or a joining word,
         # so one name or id cannot name two makers (review of

@@ -433,6 +433,8 @@ Describe 'one run of the Copilot start command (Invoke-SfCopilotAgentStart)' {
         $claim = @($script:h.comments | Where-Object { ([string]$_.body).StartsWith('claim worker ') })
         $claim.Count | Should -Be 1
         $claim[0].body | Should -Not -Match 'Session'
+        # And no model: a claim names one only in Anthropic's cloud (SF-MODEL-NEWEST-1).
+        @(([string]$claim[0].body) -split "`n").Count | Should -Be 1
     }
 
     It 'the claim of the run counts: it carries the owner''s login with no GitHub App, as the token posts it' {

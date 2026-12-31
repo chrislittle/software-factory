@@ -130,7 +130,7 @@ Describe 'app snapshot: the schema refuses what it must' {
         @{ What = 'a not-known document with no reason'; Change = { param($d) $d.repositories[0].registry.reason = $null } }
         @{ What = 'a none status with a document'; Change = { param($d) $d.repositories[0].jobs[3].status.document = @{ schemaVersion = 1 } } }
         @{ What = 'a field it does not know on a job'; Change = { param($d) $d.repositories[0].jobs[0]['stage'] = 'review' } }
-        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 4 } }
+        @{ What = 'another schemaVersion'; Change = { param($d) $d.schemaVersion = 5 } }
         @{ What = 'version 2, which has no events'; Change = { param($d) $d.schemaVersion = 2 } }
         @{ What = 'a job with no events field'; Change = { param($d) $d.repositories[0].jobs[0].Remove('events') } }
         @{ What = 'an event of a kind that nobody writes'; Change = { param($d) $d.repositories[0].jobs[0].events[0].kind = 'merged' } }
@@ -640,10 +640,10 @@ Describe 'app snapshot: one file for several repositories' {
     }
 
     It 'refuses to write over a file of another schema version, by name' {
-        { Merge-SfSnapshot '{ "schemaVersion": 4, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 4. This tool writes version 3*'
+        { Merge-SfSnapshot '{ "schemaVersion": 5, "repositories": [] }' (ConvertTo-SfEntry (New-SfReads)) } | Should -Throw '*schema version 5. This tool writes version 4*'
     }
 
-    It 'moves a version 1 file to version 3, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
+    It 'moves a version 1 file to version 4, and keeps its other repositories (SF-CONTROL-ISSUE-JOBS-1)' {
         # The tool that wrote version 1 left no issue out: an empty list where
         # the jobs are known, and null where the issues were not read.
         $old = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json')) | ConvertFrom-Json -AsHashtable
@@ -654,7 +654,7 @@ Describe 'app snapshot: one file for several repositories' {
         $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
         Test-SfSnapshotJson $json | Should -BeTrue
         $doc = $json | ConvertFrom-Json -AsHashtable
-        $doc.schemaVersion | Should -Be 3
+        $doc.schemaVersion | Should -Be 4
         @($doc.repositories.repository) | Should -Be @('contoso/target', 'contoso/second-target', 'contoso/third-target')
         @($doc.repositories[0].jobs).Count | Should -Be 8
         $null -eq $doc.repositories[0].leftOutIssues | Should -BeFalse
@@ -671,7 +671,7 @@ Describe 'app snapshot: one file for several repositories' {
         @($doc.repositories[0].leftOutIssues.issue) | Should -Be @(9)
     }
 
-    It 'moves a version 2 file to version 3: what that version did not hold is null, and a version 3 entry keeps it (SF-APP-ONE-JOB-1)' {
+    It 'moves a version 2 file to version 4: what that version did not hold is null, and an entry of this version keeps it (SF-APP-ONE-JOB-1)' {
         $sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json'))
         $old = $sample | ConvertFrom-Json -AsHashtable
         $old.schemaVersion = 2
@@ -693,6 +693,27 @@ Describe 'app snapshot: one file for several repositories' {
         $kept = (Merge-SfSnapshot $sample $entry) | ConvertFrom-Json -AsHashtable
         @($kept.repositories[0].jobs[0].events).Count | Should -BeGreaterThan 5
         $kept.repositories[0].gitHubRequests | Should -Be 27
+    }
+
+    It 'moves a version 3 file to version 4: the model of each event is null, and the rest stays (SF-MODEL-NEWEST-1)' {
+        $sample = [System.IO.File]::ReadAllText((Join-Path $script:repoRoot 'schemas/samples/app-snapshot.json'))
+        $old = $sample | ConvertFrom-Json -AsHashtable
+        $old.schemaVersion = 3
+        foreach ($r in $old.repositories) { foreach ($j in @($r.jobs)) { if ($j) { foreach ($e in @($j.events)) { if ($e) { $e.Remove('model') } } } } }
+        $old.repositories[0].jobs[1].events = $null
+        $entry = ConvertTo-SfEntry (New-SfReads)
+        $entry.repository = 'contoso/third-target'
+        $json = Merge-SfSnapshot ($old | ConvertTo-Json -Depth 40) $entry
+        Test-SfSnapshotJson $json | Should -BeTrue
+        $doc = $json | ConvertFrom-Json -AsHashtable
+        $doc.schemaVersion | Should -Be 4
+        $doc.repositories[0].gitHubRequests | Should -Be 27
+        @($doc.repositories[0].jobs[0].events).Count | Should -Be @($old.repositories[0].jobs[0].events).Count
+        @($doc.repositories[0].jobs[0].events | Where-Object { $_.session }).Count | Should -BeGreaterThan 0
+        @($doc.repositories[0].jobs[0].events | Where-Object { $_.model }).Count | Should -Be 0
+        $null -eq $doc.repositories[0].jobs[1].events | Should -BeTrue
+        $kept = (Merge-SfSnapshot $sample $entry) | ConvertFrom-Json -AsHashtable
+        @($kept.repositories[0].jobs[0].events | Where-Object { $_.model }).Count | Should -BeGreaterThan 0
     }
 
     It 'refuses to write over a file that is not JSON' {

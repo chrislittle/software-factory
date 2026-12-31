@@ -279,6 +279,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": {
         "intake": "eligible",
@@ -300,6 +301,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -316,6 +318,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -332,6 +335,7 @@
       "commit": null,
       "tests": "passed. ./tools/Invoke-LcTests.ps1 (110 tests passed, and the PSScriptAnalyzer lint ran with no error), after the last change on commit ac25ccc.",
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -348,6 +352,7 @@
       "commit": "ac25ccc000000000000000000000000000000000",
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -364,6 +369,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -380,6 +386,7 @@
       "commit": "ac25ccc000000000000000000000000000000000",
       "tests": null,
       "session": null,
+      "model": null,
       "findings": [
         {
           "impact": "Medium",
@@ -407,6 +414,7 @@
       "commit": "ac25ccc000000000000000000000000000000000",
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -423,6 +431,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -439,6 +448,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -455,6 +465,7 @@
       "commit": null,
       "tests": "passed. ./tools/Invoke-LcTests.ps1 (PSScriptAnalyzer and 117 Pester tests), run after the last change.",
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -471,6 +482,7 @@
       "commit": "73e8a08000000000000000000000000000000000",
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -487,6 +499,7 @@
       "commit": null,
       "tests": null,
       "session": null,
+      "model": null,
       "findings": null,
       "facts": null
     },
@@ -503,6 +516,7 @@
       "commit": "73e8a08000000000000000000000000000000000",
       "tests": null,
       "session": null,
+      "model": null,
       "findings": [
         {
           "impact": "Low",
