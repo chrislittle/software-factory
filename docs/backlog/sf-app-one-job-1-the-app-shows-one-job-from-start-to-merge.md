@@ -140,7 +140,8 @@ applied, 14 caught.
 - After the merge, The worker now says that the pull request merged.
 - The demo shows one job that is ready to merge, with its history.
 
-Mutation checks of the join: MUTN applied, MUTN caught. A headless browser showed
+Mutation checks of the join: 19 applied, 19 caught. One
+passed at first, and got a test. A headless browser showed
 the panel of a ready job at 1300 pixels.
 
 **Not measured.** The session line in a real cloud session. A read of a real

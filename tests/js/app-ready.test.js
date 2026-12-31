@@ -165,6 +165,12 @@ for (const [name, change] of REFUSED) {
   });
 }
 
+test('a pull request of the job that is Not known and one that is another have their own reasons', () => {
+  const why = change => viewOf(ready(change)).ownerMerge.why;
+  eq(why(p => { delete p.job.pullRequest; }), 'The app does not know the pull request of this job.', 'Not known');
+  eq(why(p => { p.job.pullRequest = { result: 'none', number: null }; }), 'The app found a merge command for another repository, job or pull request.', 'another one');
+});
+
 test('the own pull request of the job counts, also when its text does not name the job ticket', () => {
   eq(viewOf(ready(p => { p.pull.closesIssues = []; })).ownerMerge.known, true, 'known');
 });
