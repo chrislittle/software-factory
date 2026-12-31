@@ -784,9 +784,14 @@ and what waits for it.
     - What was found: a cloud scheduled task can hold the name of a model family
       in place of one version. Then Anthropic decides the version, and each new
       session uses the newest one.
+    - A target from before this change also keeps the old text, for example
+      "Claude Opus 5.6", in its own `.factory/work-types.json`. The bootstrap
+      never changes that file in a target that has one. The control panel shows
+      that text as the model asked for. So change both: the tasks and the file.
     - Who does it: the build session does it for the sandbox. For your own
-      target, you do it, because no factory code changes a cloud scheduled task.
-    - Do this between two jobs, while no worker runs.
+      target, you do it, because no factory code changes a cloud scheduled task
+      or the registry of a target.
+    - Do all the steps between the same two jobs, while no worker runs.
 
     1. Open the list of tasks: https://claude.ai/code/routines.
     2. Write down each task of the target: the builder, the reviewer, the
@@ -796,12 +801,24 @@ and what waits for it.
        `job_config.ccr.session_context.model` to `opus`.
     5. Ask Claude to read the task back. The field must hold `opus`, with no
        version.
+    6. In the target, open `.factory/work-types.json`. Find each of these work
+       types that the file has: `claude-cloud-builder`, `claude-cloud-reviewer`,
+       `claude-cloud-security-reviewer`, `routines-coordinator` and
+       `routine-decider`.
+    7. In each one, write "Newest Claude Opus" in the field `model`. Change no
+       other work type.
+    8. Open a pull request with this change, and merge it before the next job
+       starts.
+    9. Open a job in the control panel. For a cloud worker, **Models** must say
+       "Asked for: Newest Claude Opus".
 
     - To lock one version, use its exact id in step 4, for example
-      `claude-opus-5-6`. Write the same id in the field `model` of the work type
-      in `.factory/work-types.json`, with a pull request.
+      `claude-opus-5-6`. Write the same id in step 7, in place of "Newest Claude
+      Opus".
     - The model selector on claude.ai is not checked for a family with no version.
-    - What waits: nothing. A task that holds a version keeps that version.
+    - What waits: nothing. A task that holds a version keeps that version. If you
+      change only the tasks, the control panel still names the old model as the
+      model asked for.
 
 ## Done
 

@@ -112,6 +112,18 @@ holds the module, the schema and the page to one form of a model id.
 **Found on the way.** The first full suite refused a made-up id in the new test
 file. The tests now use the ids that the repository allows.
 
+**Review of f16afb23.** No defect in the code. Four text findings, each fixed:
+
+- Owner action 22 changed only the tasks. It now changes the registry of the
+  target too. The design, the user guide, the agent guide, the setup text of the
+  tasks, SF-MODELS-5-6-1 and SF-MODEL-CLAIM-PROBE-1 say the same.
+- The design and SF-MODEL-CHOICE-1 now say that the test before a move and the
+  limit "between two jobs" were a proposal of the maintainer, not a decision of
+  the owner.
+- The design now says that "newest" covers only the cloud scheduled task, and
+  that Claude Managed Agents needs an exact id.
+- The setup text of the tasks now describes the line `Model:`.
+
 **Not proven here.**
 
 - That a cloud session has its log at the moment of the claim:

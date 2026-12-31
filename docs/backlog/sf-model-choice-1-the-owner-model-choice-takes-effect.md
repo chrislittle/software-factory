@@ -112,6 +112,15 @@ The owner wants no model version written in the factory. When a newer model
 comes, the factory uses it by default. The owner can lock one exact version. The
 factory never moves from one family to another by itself.
 
+**A proposal that is withdrawn.** The first text of this part also had a list
+"What to build". It said that the factory tests a new model one time first,
+keeps the old one if that test fails, and changes the model only between two
+jobs. The owner did not ask for that. It was a proposal of the maintainer, and
+the maintainer withdrew it on 2026-12-31 for the Claude cloud. No owner decision
+was reversed. Without that test, a new version that does not work for the
+account can make each cloud worker fail until the owner locks an exact id
+(design section 7, The newest Claude model).
+
 **SF-MODEL-NEWEST-1 has the part for the Claude cloud and the decider**
 (2026-12-31). A Claude cloud scheduled task takes the name of a family, and
 Anthropic decides the version. So that part needs no list of models and no test
@@ -140,8 +149,7 @@ Facts for a list of models, if a later part needs one:
 
 What it must prove, for this part:
 
-- A newer model of the same family becomes the model of the next job, and never
-  of a job that runs.
+- A newer model of the same family becomes the model of the next worker.
 - A newer model of another family changes nothing.
 - A named version stays when a newer one comes.
 - A list that cannot be read is Not known and changes nothing.

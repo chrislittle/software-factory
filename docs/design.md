@@ -5448,9 +5448,31 @@ worker uses the newest version of its family, and moves up by itself.
   makes the task writes the word in it (`src/routines/README.md`, The model of
   each task). No code compares the task with the registry. So a change of the
   choice needs both: the registry and the task.
+- **A target from before this change** keeps its own registry, because the
+  bootstrap never changes one that is there. Its text, for example "Claude Opus
+  5.6", stays the model asked for in the control panel until the owner changes
+  it with a pull request. Its tasks keep their version too. The owner changes
+  both between the same two jobs (`docs/owner-actions.md`, action 22).
+- **Only a cloud scheduled task.** The work type `claude-cloud-builder` can also
+  run through Claude Managed Agents. "Newest" does not cover that route. The
+  field `model` of an agent there takes a model id, for example
+  `claude-opus-5-6`
+  (https://platform.claude.com/docs/en/managed-agents/agent-setup, read
+  2026-12-31), and such an id never moves to a newer model (The Claude models
+  and their ids, above). So a target that uses Managed Agents names one exact
+  id in the field `model` of the work type and the same id in the agent. The
+  owner changes both for a newer model.
 - **Never another family.** The name of a family gives a version of that family
   only. The price and the use of the families differ, so only the owner changes
   the family.
+
+**What the owner asked for, and what the maintainer added.** The owner asked for
+three things: no model version fixed in the factory, a factory that finds the
+newest model by itself, and a move to it by default. The first text of
+SF-MODEL-CHOICE-1 also said that the factory tests a new model one time first,
+keeps the old one if that test fails, and changes the model only between two
+jobs. That was a proposal of the maintainer, and never a decision of the owner.
+The maintainer withdrew it on 2026-12-31. No owner decision was reversed.
 
 What this choice gives up. The maintainer decided it on 2026-12-31. The factory
 has no list of the models, no timer that reads one, and no test request before a

@@ -35,6 +35,10 @@ field of the task:
   the word in this field. Then read the task back, and make sure that the field
   holds the word and not a version.
 - Change the model between two jobs, never while a worker runs.
+- A target that is installed keeps its own registry and its own tasks. To move it
+  to the newest model, change both (`docs/owner-actions.md`, action 22).
+- These words are for a cloud scheduled task only. Claude Managed Agents takes an
+  exact model id (design section 7, The newest Claude model).
 - To lock one version, write its exact id in the registry with a pull request,
   and in the field of the task. The factory does not compare the two.
 - A task moves to a newer version by itself, on the day that Anthropic moves the
@@ -142,7 +146,11 @@ the worker. A run whose claim lost looks for another start record of the
 work type that has no claim. The second line of the claim can be the page of
 the session on claude.ai (`Session: https://claude.ai/code/session_...`). The
 control panel shows it as a link. It needs a sign-in to Claude, and it decides
-nothing.
+nothing. The line after it, or the second line when there is no session line, is
+`Model: <id>`: the model that the session used at its start, for example
+`Model: claude-opus-5-6`. The command reads the id from the log of the session.
+If it cannot, the line is `Model: Not known`. The control panel shows it as the
+model used, and it decides nothing.
 
 The start, status and stop scripts of the work type must be on the default
 branch of the target, at the paths that the work-type registry names. The

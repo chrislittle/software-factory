@@ -35,6 +35,10 @@ one command that prints if the file for `CLAUDE_CODE_SESSION_ID` is there, and
 the last model that it names. The command must not print the log or another
 variable.
 
+Before the run, change the sandbox as `docs/owner-actions.md`, action 22, says:
+the tasks and the registry of the sandbox. If not, the control panel still names
+the old model as the model asked for.
+
 If the log is not there, find another source for the model, or write the line
 later in the session. SF-MODEL-SWITCH-RECORD-1 has the record at the end.
 
@@ -42,4 +46,5 @@ later in the session. SF-MODEL-SWITCH-RECORD-1 has the record at the end.
 
 - In a sandbox run, the claim comment has the line `Model: <id>`.
 - That id is the model that the log of the same session names at its end.
-- The control panel shows that id as the model used.
+- The control panel shows that id as the model used, and "Newest Claude Opus"
+  as the model asked for.

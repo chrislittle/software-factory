@@ -84,8 +84,9 @@ design (3); the family rule refuses 5.6, and takes other words as a model (2).
 
 This item stays open for the live part. It needs the sandbox:
 
-- Change the model of the three cloud scheduled tasks of the sandbox to Claude
-  Opus 5.6, between two jobs.
+- Change the three cloud scheduled tasks of the sandbox and its registry,
+  between the same two jobs. Since SF-MODEL-NEWEST-1, the task holds `opus` and
+  the registry holds "Newest Claude Opus" (`docs/owner-actions.md`, action 22).
 - One decider run, and one run of each cloud task, show the new model in
   their logs. The decider run also answers SF-DECIDER-ACTION-VERSION-1.
 - An installed target keeps the decider workflow and the registry that it has.
