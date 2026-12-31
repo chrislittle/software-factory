@@ -419,18 +419,24 @@ Describe 'The agent guide, the prompts and the rule files are risky paths of thi
     }
 
     It 'the security-review skill and the security reviewer name them, and neither skips them as documents: <Rel>' -ForEach @(
-        @{ Rel = '.claude/skills/security-review/SKILL.md' }
-        @{ Rel = '.claude/agents/sf-security-reviewer.md' }
+        @{ Rel = '.claude/skills/security-review/SKILL.md'; SkipCount = 1 }
+        @{ Rel = '.claude/agents/sf-security-reviewer.md'; SkipCount = 0 }
     ) {
         $text = Read-SfRepoText $Rel
         $description = [regex]::Match($text, '(?m)^description: .+$').Value
         $description | Should -Match 'the agent guide or a prompt that the owner copies'
         $description | Should -Match 'the rule files of this repository'
-        # Both files tell the reviewer to leave documents out. Without the
-        # exception, the pass on these paths would read nothing.
+        # The skill says that a defect in a document is no finding, with these
+        # files as the exception. The agent reads every changed file, so it
+        # leaves no document out (SF-REVIEW-READS-ALL-1).
         $body = ($text -replace '(?s)\A---.*?\n---\n', '') -replace '\s+', ' '
         $skips = @([regex]::Matches($body, '[^.;]*\bdocs(?! ?/)\b[^.;]*[.;]') | ForEach-Object { $_.Value.Trim() } | Where-Object { $_ -cnotmatch '`docs/[^`]*`' })
-        $skips.Count | Should -Be 1 -Because "one sentence of $Rel leaves documents out"
+        $skips.Count | Should -Be $SkipCount -Because "$SkipCount sentence(s) of $Rel leave documents out"
+        if (-not $SkipCount) {
+            $body.Contains('Read each changed file from its start to its end') | Should -BeTrue
+            $body.Contains('The tests and the documents count too.') | Should -BeTrue
+            return
+        }
         # The match stops at the first dot, so the whole phrase is read apart.
         $skips[0] | Should -Match 'docs other than the rule files of this repository'
         $body.Contains('docs other than the rule files of this repository (`CLAUDE.md`, `AGENTS.md` and `.claude/`), the agent guide and the prompts that the owner copies') | Should -BeTrue -Because "$Rel names each file that it does not leave out"

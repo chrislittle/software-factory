@@ -86,9 +86,9 @@ No refusal of the guard, no permission, no token and no key path changed.
 
 **Tests.** New: `ReviewTable`, `ReviewReportTool`, `ReadingRule`. Changed:
 `ReviewRecord`, `AppJobEvents`, `BranchRisk`, `CloudReviewerRoutine`,
-`Coordinator`.
+`Coordinator`, `AgentGuide` (the security reviewer leaves no document out now).
 
-**Mutation checks.** 56 applied, 56 caught. Three survived at first: names that
+**Mutation checks.** 58 applied, 58 caught. Three survived at first: names that
 differ only in case, and the two errors of the tool (Git gave an error, and the
 list is Not known). A new test and an exact message in a test catch them now.
 
