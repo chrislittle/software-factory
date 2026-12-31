@@ -101,9 +101,28 @@ label, tests in `StepTable`, `JobStatusComment`, `MergeCommand`, `Bootstrap` and
 
 Mutation checks: 61 applied, 61 caught.
 
-Left out, as its own item: SF-APP-READY-COUNT-1, the Live view filter and the
-Repository count do not count a job that is ready to merge.
-
 Not measured yet, for the sandbox: the label on a real job ticket, that it
 starts no cloud session, that GitHub takes the label on a target that has no
 such label yet, and the copy in the page of `Start-SfApp`.
+
+### The fix round of the review
+
+1. **A job ticket that closed outside the merge command kept the label.** The
+   coordinator did nothing for a closed issue. Its run now removes
+   `ready-to-merge` and the start labels from a closed job ticket, and nothing
+   else (`ClosedJob.ps1`; design section 7, The event of a closed job ticket).
+   This also closes SF-CLOSED-START-LABEL-1. The old test "an event on a closed
+   issue does nothing" has the new rule. No workflow permission and no guard
+   rule changed.
+2. **The app did not name the folder for the command.** The panel, the message
+   after the copy and the user guide name it now.
+3. **Notes.** Comments are beside their code again, two comments and three test
+   titles name version 6, and the ready job of the demo has its own item ID.
+4. **The Live view, its filter and the counts left out a ready job.** One
+   function, `waitsForYou`, now answers for all of them.
+
+Mutation checks of this round: 28 applied, 28 caught. Three survived the first
+run, and three new tests catch them.
+
+Not measured yet, for the sandbox: that a merge by hand takes the label off, on
+both hosts of the coordinator.

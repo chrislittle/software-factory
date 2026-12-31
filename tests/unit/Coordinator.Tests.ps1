@@ -11380,6 +11380,38 @@ Describe 'Invoke-SfCoordinatorRun: the label ready-to-merge on the job ticket (S
             $g.issues["$Number"].labels | Should -Contain 'start:builder'
         }
 
+        It 'a read that shows no factory label gives no label to remove: that is no job ticket' {
+            InModuleScope SoftwareFactory {
+                @(Get-SfClosedJobLabel -Labels @('ready-to-merge', 'start:builder', 'bug')).Count | Should -Be 0
+                @(Get-SfClosedJobLabel -Labels @('ready-to-merge', 'start:builder', 'factory:ci')) | Should -Be @('start:builder', 'ready-to-merge')
+            }
+        }
+
+        It 'a pull request event that names another closed pull request with such labels touches neither' {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            $script:rdPr = @{ number = 11; state = 'closed'; labels = @(@{ name = 'factory:ci' }, @{ name = 'ready-to-merge' }); pull_request = @{ url = 'x' } }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorPullRequest { @{ number = 11; head = @{ ref = 'fix'; repo = @{ full_name = 'contoso/target' } }; base = @{ repo = @{ full_name = 'contoso/target' } }; body = 'Closes #12' } }
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue { $script:rdPr } -ParameterFilter { $Issue -in 11, 12 }
+            $null = Invoke-SfRun -Issue '11'
+            Get-SfReadyAllWrites $g | Should -BeNullOrEmpty
+        }
+
+        It 'another run removed the labels after the event was read: no claim and no write' {
+            $g = New-SfReadyGitHub
+            Use-SfReadyGitHub $g
+            Close-SfReadyJob $g -NotMerged
+            $script:rdReads = 0
+            Mock -ModuleName SoftwareFactory Read-SfCoordinatorIssue {
+                $script:rdReads++
+                $names = @('factory:ci', 'round:1') + @(if ($script:rdReads -eq 1) { 'ready-to-merge' })
+                @{ number = 7; title = 'SF-READY-1: x'; state = 'closed'; labels = @($names | ForEach-Object { @{ name = $_ } }) }
+            } -ParameterFilter { $Issue -eq 7 }
+            (Invoke-SfRun).Summary | Should -BeLike '*The job ticket is closed. Nothing to do. It posted no claim.*'
+            $script:rdReads | Should -Be 2
+            Get-SfReadyAllWrites $g | Should -BeNullOrEmpty
+        }
+
         It 'the factory is paused: the labels still go, and no worker starts' {
             $g = New-SfReadyGitHub -More 'ready-to-merge', 'start:builder'
             Use-SfReadyGitHub $g
