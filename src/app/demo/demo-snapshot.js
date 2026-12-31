@@ -3255,7 +3255,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "builder"
               ],
               "product": "Claude Code, with the target's builder agent",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "pc",
               "canDo": [
                 "pc-tools",
@@ -3371,7 +3371,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "builder"
               ],
               "product": "A Claude Code cloud scheduled task or Claude Managed Agents",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "anthropic-cloud",
               "canDo": [
                 "risky-path"
@@ -3410,7 +3410,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reviewer"
               ],
               "product": "A Claude Code cloud scheduled task, with the target's reviewer agent",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3437,7 +3437,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "security-reviewer"
               ],
               "product": "A Claude Code cloud scheduled task, with the target's security reviewer agent",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3464,7 +3464,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "reviewer"
               ],
               "product": "GitHub Copilot code review, effort Max",
-              "model": "Several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol)",
+              "model": "GitHub chooses the models",
               "runsOn": "github-hosted-runner",
               "canDo": [],
               "ciRunners": [],
@@ -3541,7 +3541,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "coordinator"
               ],
               "product": "Claude Code cloud scheduled tasks",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3610,7 +3610,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "decider"
               ],
               "product": "A Claude Code cloud scheduled task",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3635,7 +3635,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "decider"
               ],
               "product": "The Claude API",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "anthropic-cloud",
               "canDo": [],
               "ciRunners": [],
@@ -3682,7 +3682,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "layer-2-scan"
               ],
               "product": "Claude Security",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "owner-session",
               "canDo": [],
               "ciRunners": [],
@@ -3704,7 +3704,7 @@ window.SF_DEMO_SNAPSHOT = {
                 "release-security-scan"
               ],
               "product": "Claude Security, at medium",
-              "model": "Claude Opus 5.5",
+              "model": "Claude Opus 5.6",
               "runsOn": "owner-session",
               "canDo": [],
               "ciRunners": [],

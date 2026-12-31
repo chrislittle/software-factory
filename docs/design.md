@@ -3683,8 +3683,9 @@ of the action was read at the pinned commit):
   no MCP server.
 - `--setting-sources user` and `--disable-slash-commands`: no settings and no
   skill of the target.
-- `--max-turns 10`, and `--model claude-opus-5-5`, the model that the
-  catalogue names.
+- `--max-turns 10`, and `--model claude-opus-5-6`, the model that the
+  catalogue names. The id names one fixed version of the model, not an alias
+  (section 7, The Claude models and their ids).
 - The workflow never sets `show_full_output` or `display_report`: the output
   can hold text of the job, and a log of a public repository is public.
 
@@ -3705,6 +3706,15 @@ which secrets of the environment go to the runner.
   last defence is that GitHub does not send an output with a secret in it.
 - The action installs Claude Code at run time. The commit SHA pins the
   action, not that program.
+- The code of the pinned action (v1.0.298) installs Claude Code 2.1.345.
+  Anthropic's page says "Use Claude Code v2.1.354 or later with Opus 5.6 and
+  Sonnet 5.6" (https://code.claude.com/docs/en/model-config.md, read
+  2026-12-31). On that day no release of the action installed such a version.
+  Measured on a PC on 2026-12-31: Claude Code 2.1.346, with the model and
+  the limits of this workflow, ran Claude Opus 5.6, read one file and wrote
+  the answer. It printed the line `unrecognized_model` first. A run with
+  2.1.345 in the workflow is not measured. If it fails, the answer is not
+  sure and the job waits for the owner (SF-DECIDER-ACTION-VERSION-1).
 - When main moves while a run waits or works, the run refuses, and the job
   waits for the owner after 30 minutes (SF-DECIDER-MAIN-MOVED-1).
 - A model with no file tool at all is a narrower choice: the data goes in the
@@ -5337,15 +5347,32 @@ CI runners in its settings file (section 9), not from the factory.
 
 | Work type | Product | Model | Runs on | At once |
 |---|---|---|---|---|
-| Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.5 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
-| Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.5 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
+| Claude Code GitHub Action builder (not built; since 2026-12-14 the second choice of Claude builder, after the Claude cloud builder) | Claude Code in a GitHub Actions job of the target, through the Claude Code GitHub Action, with the target's builder agent | Claude Opus 5.6 (to be set in the workflow) | A GitHub Actions job on a GitHub-hosted runner, or, only when the owner chooses it for a private target, on a builder-only pool of single-use self-hosted runners that never runs CI (Where builders run by default, below) | One per issue; the limit is to be set (SF-ACTION-BUILDER-1) |
+| Claude Code builder on the PC (off by default by the decision of 2026-12-14, and the owner turns it on; the catalogue sets it off since SF-WORKTYPE-STARTER-SET-1) | Claude Code, the target's builder agent (the bootstrap adds a default) | Claude Opus 5.6 | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shared PC limit of 4. Each runs the full suite on the PC. At most 2 suites run at once. |
 | GitHub Copilot CLI builder on the PC (to be proven; off by default by the decision of 2026-12-14) | GitHub Copilot CLI | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | The owner's PC, its own git worktree; pulls jobs while the PC is on | Shares the PC limit |
 | GitHub Copilot cloud agent (the default builder for an owner with only GitHub Copilot) | GitHub Copilot cloud agent, which starts from an issue assignment | GPT-6.1 Sol | A GitHub Actions job: on a GitHub-hosted Ubuntu runner for a public target; on the owner's builder-only pool of single-use self-hosted Ubuntu x64 runners for a private target, never a CI runner (Where builders run by default, below) | One per issue |
-| Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.5 | Anthropic's cloud | One per issue |
-| Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.5 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
-| Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.5 | as the Independent reviewer | One per item in review on a risky path |
-| Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | several models together (Claude Opus 5.5, Claude Sonnet 5.5, GPT-6 Astra, GPT-6.1 Sol), about $10 each | A GitHub Actions job | One per pull request |
+| Claude cloud builder (to be proven; since 2026-12-14 the default Claude builder of every target) | A Claude Code cloud scheduled task (the owner's Claude plan) or Claude Managed Agents (API credit) | Claude Opus 5.6 | Anthropic's cloud | One per issue |
+| Independent reviewer (to be proven) | the target's reviewer agent | Claude Opus 5.6 | To be proven: a cloud scheduled task; otherwise Managed Agents, or the PC | One per item in review |
+| Security reviewer (to be proven) | the target's security reviewer agent | Claude Opus 5.6 | as the Independent reviewer | One per item in review on a risky path |
+| Copilot code review at Max (to be proven as a reviewer) | GitHub Copilot code review, effort Max | GitHub chooses the models, about $10 for each review | A GitHub Actions job | One per pull request |
 | Copilot CLI reviewer (to be proven) | GitHub Copilot CLI, with the target's reviewer agent | the model set in GitHub Copilot CLI, or fixed by an organization setting (as in the one run of SF-COPILOT-CLI-1) | To be proven, in the review bake-off | One per item in review |
+
+**The Claude models and their ids** (SF-MODELS-5-6-1; pages read 2026-12-31).
+The catalogue names Claude Opus 5.6 for each Claude work type.
+
+- The ids are `claude-opus-5-6` and `claude-sonnet-5-6`. The 5.5 models are
+  still active, so a target whose registry names Claude Opus 5.5 still works
+  (https://platform.claude.com/docs/en/about-claude/model-deprecations.md).
+- An id with no date is one fixed version, from the 4.6 models on. It is not
+  an alias, and it never moves to a newer model
+  (https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions.md).
+- Claude Opus 5.6 needs 30-day data retention, unless Anthropic lets the
+  organization use it with zero data retention. Without that, the Claude API
+  answers with error 400
+  (https://platform.claude.com/docs/en/models/opus-5-6/overview).
+- GitHub chooses the models of Copilot code review. Its page calls them "a
+  carefully tuned mix of models" and names none
+  (https://docs.github.com/en/copilot/concepts/agents/code-review).
 
 Only builders have a limit, and it has a reason. A reviewer only reads and never
 runs the suite, so one starts for each item that reaches review.
@@ -5609,7 +5636,7 @@ measured:
 
 - the field is cut at each comma and each " and ". Each part must be one
   model name as its maker writes it, or one model id as a tool takes it;
-- parts that are all Claude models (`Claude Opus 5.5`) give the family
+- parts that are all Claude models (`Claude Opus 5.6`) give the family
   Claude;
 - parts that are all GPT models (`GPT-6.1 Sol`) give the family GPT;
 - parts that are all Gemini models (`Gemini 4 Carbon`, `Gemini 2.5
@@ -5626,8 +5653,9 @@ measured:
   version ("Gemini", "gpt"), "to be measured", "No model", or other words.
 
 The compare holds the case of each word. The `product` field never gives a
-family: GitHub Copilot is a product, never a family. Copilot code review at
-Max names Claude and GPT models together, so its family is Not known. The
+family: GitHub Copilot is a product, never a family. For Copilot code review
+at Max, the field says that GitHub chooses the models. That names no model, so
+its family is Not known. The
 Copilot CLI entries say that the model is set in the tool or by an
 organization setting. That names no model, so their family is Not known too.
 

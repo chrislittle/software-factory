@@ -401,7 +401,7 @@ Describe 'the decider workflow template: the model step' {
     It 'gives the model two tools and two files, no question to a person, no MCP server, and no settings or skill of the target' {
         $files = InModuleScope SoftwareFactory { Get-SfDeciderFileName }
         $script:claudeArgs | Should -Be @(
-            '--model claude-opus-5-5'
+            '--model claude-opus-5-6'
             '--max-turns 10'
             '--restricted'
             '--permission-mode dontAsk'
