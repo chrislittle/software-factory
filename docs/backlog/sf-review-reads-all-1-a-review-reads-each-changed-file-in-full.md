@@ -72,7 +72,8 @@ This holds here and in each target.
   and the form, and nothing is posted. Thus it never counts as SHIP or CLEAN.
 - A list that GitHub did not give, or that can be cut (300 files or more), is
   Not known. Nothing is posted, and the job waits for the owner.
-- `part` and `not-proved` are refused with a passing verdict only.
+- `part` and `not-proved` are refused with a passing verdict only. With
+  `FIX FIRST`, the claims table is not checked.
 - `tools/Test-SfReviewReport.ps1` applies the same rules to a report in this
   repository, with the list of Git.
 - The builder, the reviewer and the security reviewer of this repository and
@@ -105,5 +106,37 @@ list is Not known). A new test and an exact message in a test catch them now.
 
 **Older targets.** The check starts for each target when this change is
 merged. A reviewer with older agent files gets one refusal that prints the form
-and the missing files. A second refusal makes the job wait for the owner. The
+and the missing files. If a report that passes is refused again, the job waits
+for the owner. The
 steps of the owner are in action 23 of `docs/owner-actions.md`.
+
+### The review, and what happened to each finding
+
+The review of 8ea6de8a said FIX FIRST: 4 to fix, 3 notes. All are fixed here.
+
+1. **A file whose name has a quote could not be read in full.** The reviewer now
+   takes the id of the file from `git diff --raw --no-abbrev`, and `git show
+   <id>` shows it whole. The review proposed `git diff -U1000000`. That command
+   shows nothing of a file that was only moved or got another mode, so the id is
+   used. The prompt and the agent file now say one thing: a file that cannot be
+   read is no finding, and it starts no builder round.
+2. **A comment had no size check.** More than 60,000 bytes is refused, with the
+   length, the limit and the way to shorten it. The limit of GitHub is not
+   verified. The second run (`-SecondTry`) takes the checked tables out.
+3. **A job with a `risk:` label and 300 files or more started a review that
+   could give no record.** The coordinator now reads the count for that job too,
+   and the reason says: split the item. SF-BRANCH-RISK-LARGE-1 says so.
+4. **The design said that the verdict stays in a correction.** It can change from
+   a pass to `FIX FIRST`.
+5. Note: with `FIX FIRST`, a wrong claims table refuses nothing. The second run
+   posts the report as `FIX FIRST` also with a wrong table of the files. In each
+   other case the findings go below the end record.
+6. Note: `-Recheck` asks for no file that a merge of `main` brought.
+7. Note: a changed submodule has the word `submodule`.
+
+The new trap kind (a rule demands what the prompt forbids) is in review-traps.
+
+**Mutation checks of this round.** 33 applied, 33 caught.
+
+**Not proven.** GitHub's count of changed lines for a submodule is not measured.
+Git gives 2 for a changed one, and the check takes 0 to 2.
