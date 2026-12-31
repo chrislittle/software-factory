@@ -485,6 +485,7 @@ test('On GitHub has the CI workflow run that is not over, else the one that ende
   eq(link([run(1, '2026-12-30T20:00:00Z'), run(2, '2026-12-30T21:00:00Z'), run(3, '2026-12-30T20:30:00Z')]), run(2).link, 'the newest end');
   eq(link([run(1, '2026-12-30T20:00:00Z'), run(4, null), run(2, '2026-12-30T21:00:00Z')]), run(4).link, 'a run that is not over');
   eq([link([]), link([Object.assign(run(1, null), { link: 'javascript:alert(1)' })])], [null, null], 'no run, and an address that is no link');
+  ok(!panel({ ci: [Object.assign(run(1, null), { link: 'javascript:alert(1)' })] }).includes('CI workflow run<'), 'and no words with nothing to open');
 });
 
 test('On GitHub names a pull request that is not the factory\'s as such', () => {

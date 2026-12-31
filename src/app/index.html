@@ -2258,7 +2258,7 @@ function startAppHTML(m) {
  * no answer that the app read is Not known (hard rule 13). An answer that sent
  * the job back stays in its box while the builder works again. */
 function stepAnswer(v, step, none) {
-  const said = !v.statusKnown ? '' : step.label === 'Review' ? v.review : step.label === 'CI' ? v.ciResult : '';
+  const said = step.label === 'Review' ? v.review : step.label === 'CI' ? v.ciResult : '';
   const bad = said === 'FIX FIRST' || said === 'Failed', answer = bad || said === 'SHIP' || said === 'Passed' ? said : '';
   if (none) { return [answer, bad]; }
   if (step.state === 'done') {
