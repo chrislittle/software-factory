@@ -14,7 +14,11 @@ commit installs Claude Code 2.1.345 (`src/entrypoints/run.ts`, read
 
 Anthropic's page says: "Use Claude Code v2.1.354 or later with Opus 5.6 and
 Sonnet 5.6" (https://code.claude.com/docs/en/model-config.md, read
-2026-12-31). The page does not say what an older version does with the name.
+2026-12-31). That page does not say what an older version does with the name.
+The page of errors (https://code.claude.com/docs/en/errors.md, read
+2026-12-31) has two entries for it. Claude Code sends a model id that it does
+not know as it is. The Claude API can refuse a Claude Code that is too old,
+with error 400.
 
 **Measured 2026-12-31 on a PC:** Claude Code 2.1.346, also older than 2.1.354,
 got `--model claude-opus-5-6` and the same limits as the workflow. It read one
